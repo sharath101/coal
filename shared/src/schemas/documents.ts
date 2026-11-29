@@ -98,6 +98,10 @@ export const DocumentSummary = z.object({
   stepKey: StepKey,
   status: DocStatus,
   latestVersionNo: z.number().int(),
+  /** That version has a PDF to open (its links: `documents.versionLinks`). False when restricted. */
+  latestHasPdf: z.boolean(),
+  /** The name of that version's own file where it isn't the PDF itself (a Word form, a drawing). Null when there is none, or when restricted. */
+  latestFileName: z.string().nullable(),
   /** The revision letter of the latest approved version. */
   approvedRev: z.string().nullable(),
   /** The person sees that it exists and its outcome, not its content (docs/roles-and-access.md). */

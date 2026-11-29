@@ -55,6 +55,8 @@ interface Loaded {
   requests: Map<string, RequestRow[]>;
   types: Map<string, TypeRow>;
   people: Map<string, string>;
+  /** The name of each version's own file (not a PDF COAL made), by file id. */
+  fileNames: Map<string, string>;
 }
 
 async function loadAround(ex: Executor, v: Viewer, docs: DocumentRow[]): Promise<Loaded> {
@@ -79,7 +81,18 @@ async function loadAround(ex: Executor, v: Viewer, docs: DocumentRow[]): Promise
       .flat()
       .flatMap((r) => [r.assigneeId, r.returnedBy].filter((i): i is string => !!i)),
   ]);
-  return { versions, requests, types, people: new Map(users.map((u) => [u.id, u.name])) };
+  const ownFiles = await findFiles(
+    ex,
+    v.facts.orgId,
+    allVersions.flatMap((x) => (x.fileId && x.fileId !== x.pdfFileId ? [x.fileId] : [])),
+  );
+  return {
+    versions,
+    requests,
+    types,
+    people: new Map(users.map((u) => [u.id, u.name])),
+    fileNames: new Map(ownFiles.map((f) => [f.id, f.name])),
+  };
 }
 
 const requestsOfDocument = (l: Loaded, doc: DocumentRow) =>
@@ -130,6 +143,13 @@ function summarise(v: Viewer, l: Loaded, doc: DocumentRow): DocumentSummary | nu
       ? (shown.status as DocumentSummary['status'])
       : 'approved',
     latestVersionNo: shown.versionNo,
+    // What the list offers to open and download: nothing of a document the person may not read.
+    latestHasPdf: full && !!shown.pdfFileId,
+    // An uploaded PDF is its own PDF, so it has no other file.
+    latestFileName:
+      full && shown.fileId && shown.fileId !== shown.pdfFileId
+        ? (l.fileNames.get(shown.fileId) ?? null)
+        : null,
     approvedRev: approved?.revLabel ?? null,
     restricted: !full,
     createdBy: person(l.people, doc.createdBy),

@@ -76,6 +76,9 @@ describe('making a document', () => {
       type: { code: 'PID', kind: 'template', sensitivity: 'normal' },
       template: { version: 1 },
       latestVersionNo: 1,
+      // Filled from a specification: there is a PDF, and no file of its own.
+      latestHasPdf: true,
+      latestFileName: null,
       restricted: false,
       createdBy: { name: 'Hari Example' },
       can: { edit: true, submit: true },
@@ -166,6 +169,8 @@ describe('making a document', () => {
     expect(doc.number).toMatch(/-DOC-01$/);
     expect(doc.current.contentSha256).toBe(createHash('sha256').update(PDF).digest('hex'));
     expect(doc.current.pdfSha256).toBe(doc.current.contentSha256);
+    // An uploaded PDF is its own PDF: there is no second file to download.
+    expect(doc).toMatchObject({ latestHasPdf: true, latestFileName: null });
 
     // Someone else's upload can't be used.
     const theirs = await w.upload('designer', 'theirs.pdf', PDF);
@@ -939,11 +944,22 @@ describe('need-to-know', () => {
     expect((await ok(call('GET', `/projects/${id}/documents?step=4`, 'md'))).items).toEqual([]);
     expect((await open(paper.id, 'md')).status).toBe(404);
     const lead = (await ok(call('GET', `/projects/${id}/documents?step=4`, 'lead'))).items;
-    expect(lead).toMatchObject([{ title: 'Board paper', restricted: true, status: 'draft' }]);
+    // Outcome only: the list offers them nothing to open or download.
+    expect(lead).toMatchObject([
+      {
+        title: 'Board paper',
+        restricted: true,
+        status: 'draft',
+        latestHasPdf: false,
+        latestFileName: null,
+      },
+    ]);
 
     await ok(submit(paper.id, 1, 'vp'));
     const board = (await ok(call('GET', `/projects/${id}/documents?step=4`, 'md'))).items;
-    expect(board).toMatchObject([{ title: 'Board paper', restricted: false, status: 'in_review' }]);
+    expect(board).toMatchObject([
+      { title: 'Board paper', restricted: false, status: 'in_review', latestHasPdf: true },
+    ]);
     expect((await ok(open(paper.id, 'md'))).current.versionNo).toBe(1);
 
     const asLead = await ok(open(paper.id, 'lead'));

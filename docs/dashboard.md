@@ -104,7 +104,7 @@ Opened from any widget row. It shows:
 
 - **Header:** code, name, product line, stage, health, forecast launch, Lead.
 - **The route:** all 28 steps in their stages, live: locked, ready, in progress, in review, returned, approved, not required. Overdue steps get a red ring, and reopened steps show their iteration ("×2").
-- **Steps:** each step shows its doers and signer by name, tasks, documents and their signature status, dates, decisions, the prerequisites recorded at it ([workflow.md](./workflow.md#starting-steps)), comments, pictures, sources and earlier iterations.
+- **Steps:** each step shows its doers and signer by name, tasks, documents and their signature status, dates, decisions, the prerequisites recorded at it ([workflow.md](./workflow.md#starting-steps)), comments, pictures, sources and earlier iterations. A document's number and title open the document with its versions; beside them, **Preview** opens the PDF of its latest version in a new tab and **Download** saves that version's own file (the Word file, a drawing), or the PDF where it has no other file, without leaving the page. A document the person sees only the outcome of has neither ([P130](./decisions.md)).
 - **Milestones:** the project's milestones beside the route, with their target dates and state ([below](#milestones)). The VP and the R&D Head add, change and remove them here.
 - **Other tabs:** Documents, Timeline (planned against forecast, the milestones, and the deviations), Team, Activity.
 

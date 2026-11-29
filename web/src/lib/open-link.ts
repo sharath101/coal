@@ -5,6 +5,8 @@ import { useState } from 'react';
 interface OpenOptions {
   /** The link is a PDF: show it in the tab instead of downloading it. */
   pdf?: boolean;
+  /** Save the file instead of showing it: no tab is opened, the browser downloads from the link. */
+  download?: boolean;
 }
 
 /**
@@ -24,14 +26,15 @@ async function showablePdf(url: string): Promise<string> {
 
 /**
  * Opens a short-lived link (a PDF, a stored file) in a new tab. The tab is opened straight away,
- * inside the click, so pop-up blockers allow it; the link is fetched next and put in it.
+ * inside the click, so pop-up blockers allow it; the link is fetched next and put in it. A download
+ * needs no tab: storage links ask the browser to save the file, so the page stays where it is.
  */
 export function useOpenLink() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
   const run = async (getUrl: () => Promise<string | null>, options: OpenOptions) => {
-    const tab = window.open('', '_blank');
+    const tab = options.download ? null : window.open('', '_blank');
     if (tab) tab.opener = null;
     setPending(true);
     setError(null);

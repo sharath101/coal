@@ -273,6 +273,17 @@ describe('a document is a copy of the form, filled in Word or with the assistant
     );
     const saved = await ok(call('POST', `/documents/${doc.id}/versions`, 'head', { fileId: next }));
     expect(saved.current).toMatchObject({ versionNo: 2, hasPdf: true });
+
+    // The project's list says what there is to open and to download: the latest PDF and Word file.
+    const listed = (await ok(call('GET', `/projects/${projectId}/documents`, 'head'))).items;
+    expect(listed.find((d: any) => d.id === doc.id)).toMatchObject({
+      latestVersionNo: 2,
+      latestHasPdf: true,
+      latestFileName: 'filled-2.docx',
+    });
+    const links = await ok(call('GET', `/documents/${doc.id}/versions/2/links`, 'head'));
+    expect(links.pdf.url).toMatch(/^http/);
+    expect(text(await download(links.file.url))).toContain('Second.');
   });
 });
 
