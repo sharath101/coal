@@ -120,12 +120,45 @@
       "three": "What am I signing, and what changed?"
     },
     "pin": {
-      "about": "About",
-      "step": "step {key}",
-      "document": "a document",
-      "task": "a task",
-      "widget": "the {key} widget",
-      "clear": "Start a chat about nothing in particular"
+      "label": "What this chat is about",
+      "asking": {
+        "task": "Asking about this task",
+        "document": "Asking about this document",
+        "step": "Asking about this step",
+        "project": "Asking about this project",
+        "widget": "Asking about this Dashboard widget"
+      },
+      "step": "Step {label}",
+      "stepNamed": "Step {label} · {name}",
+      "onDashboard": "On your Dashboard",
+      "fallback": {
+        "task": "A task",
+        "document": "A document"
+      },
+      "note": "The assistant looks at it when it answers. You can still ask about anything else.",
+      "clear": "Start a chat about nothing in particular",
+      "examples": {
+        "task": {
+          "one": "What do I need to do for this task, and by when?",
+          "two": "What is this task waiting on?"
+        },
+        "document": {
+          "one": "Summarise this document",
+          "two": "What changed in the latest version?"
+        },
+        "step": {
+          "one": "What does this step still need before it can be handed in?",
+          "two": "Who is working on this step, and is it late?"
+        },
+        "project": {
+          "one": "How is this project going?",
+          "two": "What is late or waiting, and on whom?"
+        },
+        "widget": {
+          "one": "Explain what this shows",
+          "two": "What here needs my attention first?"
+        }
+      }
     },
     "composer": {
       "label": "Message",

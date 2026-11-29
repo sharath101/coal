@@ -11,6 +11,7 @@ import {
   getProjectRoute,
   getResearch,
   getStep,
+  getTask,
   getTimeline,
   getWidget,
   listAttachments,
@@ -55,6 +56,8 @@ export const queryKeys = {
   step: (id: string, key: string) => ['project', id, 'step', key] as const,
   activity: (id: string) => ['project', id, 'activity'] as const,
   tasks: ['tasks'] as const,
+  // Under the tasks' key, so refreshing the lists also refreshes one task.
+  task: (id: string) => ['tasks', 'one', id] as const,
   chats: ['chats'] as const,
   chat: (id: string) => ['chats', id] as const,
   people: ['people'] as const,
@@ -174,6 +177,15 @@ export const flatten = <T>(pages: { items: T[] }[] | undefined): T[] =>
   pages?.flatMap((p) => p.items) ?? [];
 
 /** Each kind of document, with its active template. Changes only when a template is activated. */
+/** One task: mine, or one waiting in my role queue. */
+export const useTask = (id: string | undefined) =>
+  useQuery({
+    queryKey: queryKeys.task(id ?? ''),
+    queryFn: () => api(getTask, { params: { id: id ?? '' } }),
+    enabled: !!id,
+    retry: false,
+  });
+
 export const useDocumentTypes = () =>
   useQuery({
     queryKey: queryKeys.documentTypes,

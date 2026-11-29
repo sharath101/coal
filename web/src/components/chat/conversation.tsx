@@ -6,7 +6,6 @@ import {
   MAX_CHAT_FILES,
   createChat,
   sendFeedback,
-  stepLabel,
   stopReply,
   type ChatDetail,
   type ChatMessage,
@@ -15,12 +14,12 @@ import {
   type MessagePart,
 } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Globe, Loader2, ThumbsDown, ThumbsUp, X } from 'lucide-react';
-import Link from 'next/link';
+import { Globe, Loader2, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { ActionCard } from '@/components/chat/action-card';
 import { Composer, FileIcon } from '@/components/chat/composer';
+import { ContextBox } from '@/components/chat/context-box';
 import { MessageText } from '@/components/chat/message-text';
 import { WebLookupView } from '@/components/chat/web-lookup';
 import { DraftCard, IdeaCard } from '@/components/chat/writing-cards';
@@ -31,8 +30,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { streamReply } from '@/lib/chat-stream';
 import { uploadFile } from '@/lib/upload';
-import { queryKeys, useChat, useMe, useProject } from '@/lib/queries';
-import { isPinned, type Pin } from '@/lib/workstation';
+import { queryKeys, useChat, useMe } from '@/lib/queries';
+import { pinKind, type Pin } from '@/lib/workstation';
 import { cn } from '@/lib/utils';
 
 interface Activity {
@@ -59,36 +58,6 @@ const streamError = (code: string, detail: string) =>
     code: code as ErrorCode,
     detail,
   });
-
-function ProjectLabel({ id }: { id: string }) {
-  const project = useProject(id);
-  return project.data ? (
-    <Link href={`/projects/${id}`} className="hover:underline">
-      {project.data.code} · {project.data.name}
-    </Link>
-  ) : null;
-}
-
-/** What the chat is about, with a way to drop it before the first message. */
-function PinChips({ pin, onClear }: { pin: Pin; onClear?: () => void }) {
-  const t = useTranslations('workstation.pin');
-  if (!isPinned(pin)) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-xs text-muted-foreground">
-      <span>{t('about')}</span>
-      {pin.projectId && <ProjectLabel id={pin.projectId} />}
-      {pin.stepKey && <span>{t('step', { key: stepLabel(pin.stepKey) })}</span>}
-      {pin.documentId && <span>{t('document')}</span>}
-      {pin.taskId && <span>{t('task')}</span>}
-      {pin.widgetKey && <span>{t('widget', { key: pin.widgetKey })}</span>}
-      {onClear && (
-        <Button size="icon-xs" variant="ghost" onClick={onClear} aria-label={t('clear')}>
-          <X aria-hidden />
-        </Button>
-      )}
-    </div>
-  );
-}
 
 /** What the assistant looked at, one line, opening to the list. */
 function ActivityLines({ items }: { items: { label: string; ok: boolean }[] }) {
@@ -486,11 +455,16 @@ export function Conversation({
   const messages = (chat.data?.messages ?? []).filter((m) => m.id !== live?.userId);
   const empty = messages.length === 0 && !live;
   const context = chat.data?.context ?? pin;
+  const kind = pinKind(context);
+  // A chat about something suggests questions about that thing.
+  const examples = (['one', 'two'] as const).map((key) =>
+    kind ? t(`pin.examples.${kind}.${key}`) : t(`examples.${key}`),
+  );
+  if (!kind) examples.push(t('examples.three'));
   const webPages = webPagesOf(messages);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <PinChips pin={context} {...(!chatId && { onClear: onClearPin })} />
       {chat.data?.usedWeb && (
         <p className="flex items-center gap-1.5 border-b px-4 py-1.5 text-xs text-muted-foreground">
           <Globe className="size-3.5" aria-hidden />
@@ -502,14 +476,10 @@ export function Conversation({
           <div className="mx-auto grid max-w-md gap-4 py-8 text-center">
             <p className="text-sm text-muted-foreground">{t('conversationEmpty')}</p>
             <ul className="grid gap-2">
-              {(['one', 'two', 'three'] as const).map((key) => (
-                <li key={key}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => void send(t(`examples.${key}`))}
-                  >
-                    {t(`examples.${key}`)}
+              {examples.map((example) => (
+                <li key={example}>
+                  <Button variant="outline" size="sm" onClick={() => void send(example)}>
+                    {example}
                   </Button>
                 </li>
               ))}
@@ -575,6 +545,7 @@ export function Conversation({
       <div className="border-t p-4">
         <div className="mx-auto grid max-w-3xl gap-2">
           <ProblemMessage error={error ?? chat.error} />
+          <ContextBox pin={context} intro={empty} {...(!chatId && { onClear: onClearPin })} />
           <Composer
             value={input}
             onChange={setInput}

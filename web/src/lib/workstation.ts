@@ -3,8 +3,6 @@ import type { ChatContext } from '@coal/shared';
 /** What a chat is about. */
 export type Pin = ChatContext;
 
-export const isPinned = (pin: Pin): boolean => Object.values(pin).some(Boolean);
-
 /**
  * The Workstation with a new chat about something: "Ask AI" and "Open in Workstation" use it.
  * `say` is typed into the message box for the person to read and send.
@@ -39,4 +37,16 @@ export function fromParams(params: URLSearchParams): {
   if (task) pin.taskId = task;
   if (widget) pin.widgetKey = widget as Pin['widgetKey'];
   return { chatId: params.get('chat'), pin, say: params.get('say') ?? '' };
+}
+
+/** What "Ask AI" was pressed on: the most specific thing the chat is pinned to. */
+export type PinKind = 'task' | 'document' | 'step' | 'project' | 'widget';
+
+export function pinKind(pin: Pin): PinKind | null {
+  if (pin.taskId) return 'task';
+  if (pin.documentId) return 'document';
+  if (pin.projectId && pin.stepKey) return 'step';
+  if (pin.projectId) return 'project';
+  if (pin.widgetKey) return 'widget';
+  return null;
 }
