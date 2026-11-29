@@ -40,10 +40,23 @@ export interface ModelTurn {
   onText(delta: string): void;
 }
 
+/**
+ * What a turn used. `inputTokens` is everything the model read. Of those, some may have been read
+ * from the provider's cache (cheaper) or written to it (a little dearer): a provider that keeps
+ * none leaves both out.
+ */
+export interface TurnUsage {
+  calls: number;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}
+
 export interface TurnOutcome {
   /** The model that answered, as the provider names it. */
   model: string;
-  usage: { calls: number; inputTokens: number; outputTokens: number };
+  usage: TurnUsage;
 }
 
 export interface AiProvider {
@@ -75,8 +88,10 @@ export interface WebLookupRun {
   maxPages: number;
   signal: AbortSignal;
   timeoutMs: number;
-  /** Told as each search is sent and each page is opened, so the person sees it working. */
-  onProgress?(step: { kind: 'search'; query: string } | { kind: 'read'; url: string }): void;
+  /** Told as each search is sent, each page is opened and the report is begun, so the person sees it working. */
+  onProgress?(
+    step: { kind: 'search'; query: string } | { kind: 'read'; url: string } | { kind: 'write' },
+  ): void;
 }
 
 export interface WebLookupOutcome {
@@ -90,6 +105,12 @@ export interface WebLookupOutcome {
    */
   pages: { url: string; title: string; date: string | null; read: boolean }[];
   usage: TurnOutcome['usage'];
+  /**
+   * Set when the lookup broke off before the web assistant finished: the time ran out, or the
+   * provider failed. What it did until then is still here, since those searches were sent and cost
+   * money. `text` may stop mid-sentence: only its whole lines are used.
+   */
+  cutOff?: { reason: 'timeout' | 'error'; message: string };
 }
 
 export interface WebSearch {

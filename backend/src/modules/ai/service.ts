@@ -166,7 +166,14 @@ export async function saveFeedback(
     .values(input)
     .onConflictDoUpdate({
       target: [aiFeedback.messageId, aiFeedback.userId],
-      set: { rating: input.rating, comment: input.comment, updatedAt: new Date() },
+      set: {
+        rating: input.rating,
+        // Pressing the same thumb again keeps what the person said was wrong; changing the thumb clears it.
+        comment:
+          input.comment ??
+          sql`case when ${aiFeedback.rating} = ${input.rating} then ${aiFeedback.comment} end`,
+        updatedAt: new Date(),
+      },
     });
 }
 

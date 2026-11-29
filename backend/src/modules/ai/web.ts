@@ -16,7 +16,7 @@ import { AppError, notFound } from '../../core/http/errors';
 import { assertCanAccess } from '../permissions';
 import { privatePhrases } from '../research/service';
 import { costOf, WEB_SEARCH_USD } from './pricing';
-import { WEB_ASSISTANT, WEB_PROMPT_VERSION, webPrompt } from './prompts/web';
+import { WEB_ASSISTANT, WEB_PROMPT_VERSION, rescuePrompt, webPrompt } from './prompts/web';
 import type { WebLookupOutcome } from './provider';
 import {
   assertWithinBudget,
@@ -38,6 +38,15 @@ type LookupRow = typeof aiWebLookups.$inferSelect;
 type Report = LookupRow['report'];
 
 const NO_ANSWER = 'The web assistant gave no answer with a page to back it.';
+/**
+ * A lookup's time is shared between two passes. The first may use this share of it. If it is cut
+ * off before it has written an answer, a shorter second pass gets the rest: it is handed the pages
+ * the first one found, opens one or two and writes at once, so the work is not lost (P123).
+ */
+const FIRST_PASS_SHARE = 2 / 3;
+/** A second pass is not worth starting with less time than this. */
+const RESCUE_MIN_MS = 15_000;
+const RESCUE_LIMITS = { searches: 1, searchesFromNothing: 3, pages: 2, listed: 12 };
 const LIMITS = { answer: 1200, finding: 400, findings: 12, note: 300, notes: 6, title: 200 };
 const SECTIONS: Record<string, keyof Report> = {
   ANSWER: 'answer',
@@ -93,7 +102,10 @@ export function shapeReport(
     notFound: [],
     cautions: [],
   };
-  let current: keyof Report = 'answer';
+  // What it says before its first heading is talk to itself ("Let me open the standard"), not the
+  // report. With no heading at all, the whole of it is taken as the answer.
+  const before: string[] = [];
+  let current: keyof Report | null = null;
   for (const raw of text.split('\n')) {
     const line = raw.trim();
     if (!line) continue;
@@ -103,8 +115,9 @@ export function shapeReport(
       if (heading[2]) sections[current].push(heading[2]);
       continue;
     }
-    sections[current].push(line);
+    (current ? sections[current] : before).push(line);
   }
+  if (!current) sections.answer.push(...before);
 
   const byKey = new Map(found.map((p) => [keyOf(p.url), p]));
   const cited: WebLookupOutcome['pages'] = [];
@@ -171,6 +184,57 @@ export function shapeReport(
       ...cited.map((p) => page(p, tags.get(p.url) as string)),
       ...found.filter((p) => p.read && !tags.has(p.url)).map((p) => page(p, '')),
     ],
+  };
+}
+
+/** What the person and the assistant are told when a lookup broke off. */
+function cutOffMessage(
+  cutOff: WebLookupOutcome['cutOff'],
+  timeoutMs: number,
+  partial: boolean,
+): string {
+  const why =
+    cutOff?.reason === 'timeout'
+      ? `ran out of time (${Math.round(timeoutMs / 1000)} seconds) before it finished`
+      : 'could not finish';
+  if (partial) return `The web assistant ${why}: this report is incomplete.`;
+  return cutOff?.reason === 'timeout'
+    ? `The web assistant ${why}. A narrower question may help.`
+    : `The web assistant ${why}. Try again in a moment.`;
+}
+
+/** The whole lines of words that were cut off: the last line may stop mid-sentence, so it goes. */
+export const wholeLines = (text: string): string => text.slice(0, text.lastIndexOf('\n') + 1);
+
+/** A report says something when a statement of its has a page behind it. */
+const saysSomething = (report: Report) => report.answer !== NO_ANSWER || report.findings.length > 0;
+
+const NOTHING: WebLookupOutcome = {
+  text: '',
+  searches: [],
+  pages: [],
+  usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
+};
+
+/** Two passes of one lookup, as one: every search sent, every page found, everything used. */
+function together(first: WebLookupOutcome, second: WebLookupOutcome): WebLookupOutcome {
+  const pages = new Map(first.pages.map((p) => [p.url, p]));
+  for (const page of second.pages) {
+    const known = pages.get(page.url);
+    pages.set(page.url, known ? { ...known, ...page, read: known.read || page.read } : page);
+  }
+  return {
+    text: second.text,
+    searches: [...first.searches, ...second.searches],
+    pages: [...pages.values()],
+    usage: {
+      calls: first.usage.calls + second.usage.calls,
+      inputTokens: first.usage.inputTokens + second.usage.inputTokens,
+      outputTokens: first.usage.outputTokens + second.usage.outputTokens,
+      cacheReadTokens: (first.usage.cacheReadTokens ?? 0) + (second.usage.cacheReadTokens ?? 0),
+      cacheWriteTokens: (first.usage.cacheWriteTokens ?? 0) + (second.usage.cacheWriteTokens ?? 0),
+    },
+    ...(second.cutOff && { cutOff: second.cutOff }),
   };
 }
 
@@ -281,47 +345,116 @@ export async function lookUpWeb(
   const round = counts.webLookups;
   const model = deps.config.ai.models.web;
   const started = Date.now();
+  const deadline = started + web.timeoutMs;
+  const today = dateOfInstant(deps.now());
   const { followUp: _followUp, ...sent } = brief;
-  const prompt = webPrompt({
-    brief: sent,
-    today: dateOfInstant(deps.now()),
-    earlier: earlier && {
-      searches: earlier.searches,
-      ...earlier.report,
-      pages: earlier.pages.filter((p) => p.tag),
-    },
-  });
   const signal = reply.signal ?? new AbortController().signal;
-  let outcome: WebLookupOutcome = {
-    text: '',
-    searches: [],
-    pages: [],
-    usage: { calls: 0, inputTokens: 0, outputTokens: 0 },
+  /** One pass of the web assistant. A provider that throws is a pass that broke off with nothing. */
+  const pass = async (
+    prompt: string,
+    limits: { searches: number; pages: number },
+    timeoutMs: number,
+  ): Promise<WebLookupOutcome> => {
+    try {
+      return await provider.lookUpWeb!({
+        model,
+        system: WEB_ASSISTANT,
+        prompt,
+        sites: brief.sites,
+        maxSearches: limits.searches,
+        maxPages: limits.pages,
+        signal,
+        timeoutMs,
+        onProgress: (step) =>
+          reply.progress?.(
+            step.kind === 'search'
+              ? `Searching the web: ${cutTo(step.query, 80)}`
+              : step.kind === 'read'
+                ? `Reading a page on ${siteOf(step.url) || 'the web'}`
+                : 'Writing up what it found on the web',
+          ),
+      });
+    } catch (error) {
+      return {
+        ...NOTHING,
+        cutOff: {
+          reason: 'error',
+          message: error instanceof Error ? error.message : 'The web lookup failed.',
+        },
+      };
+    }
   };
-  let failed = false;
-  try {
-    outcome = await provider.lookUpWeb({
-      model,
-      system: WEB_ASSISTANT,
-      prompt,
-      sites: brief.sites,
-      maxSearches: web.maxSearches,
-      maxPages: web.maxPages,
-      signal,
-      timeoutMs: web.timeoutMs,
-      onProgress: (step) =>
-        reply.progress?.(
-          step.kind === 'search'
-            ? `Searching the web: ${cutTo(step.query, 80)}`
-            : `Reading a page on ${siteOf(step.url) || 'the web'}`,
-        ),
-    });
-  } catch {
-    failed = true;
+  const shapedOf = (o: WebLookupOutcome, all = o.pages) =>
+    shapeReport(o.cutOff ? wholeLines(o.text) : o.text, all);
+
+  const first = await pass(
+    webPrompt({
+      brief: sent,
+      today,
+      earlier: earlier && {
+        searches: earlier.searches,
+        ...earlier.report,
+        pages: earlier.pages.filter((p) => p.tag),
+        opened: earlier.pages.filter((p) => !p.tag),
+      },
+    }),
+    { searches: web.maxSearches, pages: web.maxPages },
+    Math.round(web.timeoutMs * FIRST_PASS_SHARE),
+  );
+  let outcome = first;
+  let shaped = shapedOf(first);
+  /** Why the pass whose report is used was cut off, if it was. */
+  let cutOff = first.cutOff;
+  let rescued = false;
+  // Cut off before it wrote an answer: a shorter second pass starts from the pages it found.
+  if (
+    first.cutOff &&
+    !signal.aborted &&
+    shaped.answer === NO_ANSWER &&
+    deadline - Date.now() >= RESCUE_MIN_MS
+  ) {
+    rescued = true;
+    reply.progress?.('Taking a shorter second look on the web');
+    const second = await pass(
+      rescuePrompt({
+        brief: sent,
+        today,
+        searches: first.searches,
+        // The pages it had opened first: they looked the most useful to it.
+        pages: [...first.pages]
+          .sort((a, b) => Number(b.read) - Number(a.read))
+          .slice(0, RESCUE_LIMITS.listed),
+      }),
+      {
+        // With pages in hand it opens them; with none (the first pass failed at once) it must search.
+        searches:
+          first.pages.length > 0 ? RESCUE_LIMITS.searches : RESCUE_LIMITS.searchesFromNothing,
+        pages: RESCUE_LIMITS.pages,
+      },
+      deadline - Date.now(),
+    );
+    outcome = together(first, second);
+    const again = shapedOf(second, outcome.pages);
+    // What the second pass wrote, unless it wrote nothing and the first had found something.
+    if (saysSomething(again) || !saysSomething(shaped)) {
+      shaped = again;
+      cutOff = second.cutOff;
+    } else {
+      shaped = shapedOf(first, outcome.pages);
+    }
   }
   const stopped = signal.aborted;
-  const status = stopped ? 'stopped' : failed ? 'failed' : 'done';
-  const shaped = shapeReport(outcome.text, outcome.pages);
+  const said = saysSomething(shaped);
+  // A report from a pass that was cut off is `partial` when it says something, `failed` when not.
+  const failed = !!cutOff && !stopped && !said;
+  const partial = !!cutOff && !stopped && said;
+  const status = stopped ? 'stopped' : failed ? 'failed' : partial ? 'partial' : 'done';
+  if (rescued && status === 'done') {
+    shaped.cautions = [
+      'A first pass was cut off; this report is from a shorter second pass, so it may be thinner than usual.',
+      ...shaped.cautions,
+    ].slice(0, LIMITS.notes);
+  }
   const searches = outcome.searches.slice(0, 20).map((q) => cutTo(q, 200));
 
   const calls: ToolCallLog[] = [
@@ -357,10 +490,10 @@ export async function lookUpWeb(
         inputTokens: outcome.usage.inputTokens,
         outputTokens: outcome.usage.outputTokens,
         costUsd:
-          costOf(model, outcome.usage.inputTokens, outcome.usage.outputTokens) +
+          costOf(model, outcome.usage.inputTokens, outcome.usage.outputTokens, outcome.usage) +
           outcome.searches.length * WEB_SEARCH_USD,
         outcome: stopped ? 'stopped' : failed ? 'error' : 'completed',
-        errorCode: failed && !stopped ? 'AI_FAILED' : null,
+        errorCode: failed ? 'AI_FAILED' : null,
         durationMs: Date.now() - started,
       },
       calls,
@@ -385,8 +518,7 @@ export async function lookUpWeb(
           cautions: shaped.cautions,
         },
         status,
-        error:
-          failed && !stopped ? 'The web assistant could not finish. Try again in a moment.' : null,
+        error: failed || partial ? cutOffMessage(cutOff, web.timeoutMs, partial) : null,
       })
       .returning();
     // The brief has left COAL: from now on the chat only prepares cards.
@@ -401,6 +533,17 @@ export async function lookUpWeb(
         status,
         searches: searches.length,
         pages: shaped.pages.length,
+        // Why it broke off, as the provider said it, for whoever looks into it later.
+        ...((failed || partial) &&
+          cutOff && { cutOff: { ...cutOff, message: cutTo(cutOff.message, 300) } }),
+        // The first pass was cut off, and a shorter second pass ran.
+        ...(rescued && {
+          secondPass: true,
+          firstCutOff: first.cutOff && {
+            ...first.cutOff,
+            message: cutTo(first.cutOff.message, 300),
+          },
+        }),
       },
     });
     return inserted as LookupRow;

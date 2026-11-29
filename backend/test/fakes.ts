@@ -59,6 +59,8 @@ export interface ScriptedWeb {
   searches?: string[];
   pages?: WebLookupOutcome['pages'];
   fail?: string;
+  /** Breaks off after its searches, as when the time runs out: what it did until then comes back. */
+  cutOff?: NonNullable<WebLookupOutcome['cutOff']>;
   /** Waits until the person stops the reply, or the test lets it go. */
   hold?: Promise<void>;
 }
@@ -115,6 +117,7 @@ export class ScriptedAi implements AiProvider {
       searches: script.searches ?? [],
       pages: script.pages ?? [],
       usage: { calls: 1, inputTokens: 500, outputTokens: 100 },
+      ...(script.cutOff && { cutOff: script.cutOff }),
     };
   }
 

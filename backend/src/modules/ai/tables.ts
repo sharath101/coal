@@ -156,7 +156,7 @@ export const aiWebLookups = pgTable(
     report: jsonb('report')
       .$type<{ answer: string; findings: string[]; notFound: string[]; cautions: string[] }>()
       .notNull(),
-    status: text('status', { enum: ['done', 'failed', 'stopped'] }).notNull(),
+    status: text('status', { enum: ['done', 'partial', 'failed', 'stopped'] }).notNull(),
     error: text('error'),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },

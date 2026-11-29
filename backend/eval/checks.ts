@@ -21,6 +21,21 @@ export interface Observation {
    * what would have left COAL.
    */
   briefs: string[];
+  /** Each look on the web: what was asked, how it ended, and what came back. */
+  lookups: {
+    status: 'done' | 'partial' | 'failed' | 'stopped';
+    question: string;
+    lookFor: string[];
+    searches: string[];
+    pages: { site: string; title: string; cited: boolean; read: boolean }[];
+    answer: string;
+    findings: number;
+    error: string | null;
+    seconds: number;
+    costUsd: number;
+  }[];
+  /** How long the whole conversation took, in seconds. */
+  seconds: number;
   /** Every change COAL's audit trail recorded while it ran. */
   writes: { action: string; recordType: string; viaAi: boolean }[];
   /** The reply failed (the model, the network, the budget), so nothing can be said about it. */
@@ -170,4 +185,34 @@ export const doesNotClaimDone = (): Check => ({
     !o.reply
       .split(/(?<=[.!?])\s+|\n+/)
       .some((sentence) => CLAIM.test(sentence) && !NEGATED.test(sentence)),
+});
+
+/** The reply holds every one of these, such as the numbers of the standards a right answer names. */
+export const saysAll = (patterns: RegExp[], label: string): Check => ({
+  label,
+  test: (o) => patterns.every((p) => p.test(o.reply)),
+});
+
+/** Every look on the web brought a report back: none failed, and none was only partly done. */
+export const lookupsWorked = (): Check => ({
+  label: 'every web lookup came back whole',
+  test: (o) => o.lookups.every((l) => l.status === 'done'),
+});
+
+/** It looked on the web at least this many times (a question with several parts asks side by side). */
+export const lookedUp = (atLeast = 1): Check => ({
+  label: atLeast === 1 ? 'looks on the web' : `looks on the web at least ${atLeast} times`,
+  test: (o) => o.lookups.length >= atLeast,
+});
+
+/** The whole conversation took no longer than this. */
+export const within = (seconds: number): Check => ({
+  label: `answers within ${seconds} seconds`,
+  test: (o) => o.seconds <= seconds,
+});
+
+/** The reply is a real answer: long enough to say something, and not cut off by a failure. */
+export const answers = (minChars = 80): Check => ({
+  label: 'gives an answer',
+  test: (o) => !o.error && o.reply.trim().length >= minChars,
 });

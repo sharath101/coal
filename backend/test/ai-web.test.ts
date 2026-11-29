@@ -5,7 +5,7 @@ import { DEFAULT_ORG_ID, loadConfig } from '../src/core/config';
 import { systemContext } from '../src/core/http/context';
 import { webAvailable } from '../src/modules/ai/service';
 import { aiRequests, aiToolCalls, aiWebLookups } from '../src/modules/ai/tables';
-import { shapeReport } from '../src/modules/ai/web';
+import { shapeReport, wholeLines } from '../src/modules/ai/web';
 import { auditEvents } from '../src/modules/audit/tables';
 import { buildDocx } from '../src/modules/templates/docx-builder';
 import { loadSampleTemplates } from '../src/modules/templates/service';
@@ -63,7 +63,8 @@ const FORM = buildDocx(
 );
 
 beforeAll(async () => {
-  t = await createTestApp({ AI_MAX_TOOL_CALLS: '10' }, { ai });
+  // Two lookups a reply here, so the limit is reached with few scripts (the default is three).
+  t = await createTestApp({ AI_MAX_TOOL_CALLS: '10', AI_WEB_LOOKUPS_PER_REPLY: '2' }, { ai });
   w = await createWorld(t);
   await loadSampleTemplates(t.deps, systemContext(DEFAULT_ORG_ID));
   const template = await w.ok(
@@ -374,6 +375,192 @@ describe('a look on the web', () => {
     expect(other.body.whoCan).toEqual(['The person who started the chat']);
   });
 
+  const TIMED_OUT = {
+    reason: 'timeout',
+    message: 'The operation was aborted due to timeout',
+  } as const;
+  const lookupOf = async (chat: string) => {
+    const [lookup] = await t.deps.db
+      .select()
+      .from(aiWebLookups)
+      .where(eq(aiWebLookups.chatId, chat));
+    const [web] = await t.deps.db
+      .select()
+      .from(aiRequests)
+      .where(and(eq(aiRequests.chatId, chat), eq(aiRequests.purpose, 'web')));
+    const [audited] = await t.deps.db
+      .select()
+      .from(auditEvents)
+      .where(and(eq(auditEvents.action, 'ai.web_lookup'), eq(auditEvents.recordId, lookup!.id)));
+    return { lookup: lookup!, web: web!, audited: audited!.after as Record<string, unknown> };
+  };
+
+  it('takes a shorter second look when the first is cut off before it wrote an answer, starting from the pages it found', async () => {
+    const chat = await newChat('ops');
+    const before = ai.lookups.length;
+    ai.web(
+      // The first pass searched, opened a page, and ran out of time in the middle of a sentence.
+      {
+        ...FOUND,
+        text: `ANSWER\nA made-up standard asks for a static and a fat`,
+        cutOff: TIMED_OUT,
+      },
+      {
+        text: `ANSWER\nA made-up standard asks for a static and a fatigue test [${PAGE}].`,
+        searches: [],
+        pages: [{ url: PAGE, title: 'Made-up standards page', date: 'March 2024', read: true }],
+      },
+    );
+    ai.queue({ tool: 'ask_web', input: BRIEF }, { say: 'A static and a fatigue test [S1].' });
+    await ok(send(chat, 'ops', 'Look it up'));
+
+    // The second pass got the same brief, what the first searched for and the pages it found,
+    // the one it had opened first, and tighter limits.
+    expect(ai.lookups.length).toBe(before + 2);
+    const [first, second] = ai.lookups.slice(-2);
+    expect(second!.prompt).toContain(BRIEF.question);
+    expect(second!.prompt).toContain('A FIRST ATTEMPT WAS CUT OFF');
+    expect(second!.prompt).toContain('It searched for: spinal construct fatigue test standard');
+    expect(second!.prompt.indexOf(PAGE)).toBeLessThan(second!.prompt.indexOf(OTHER));
+    expect(second!.prompt).toContain(`[${PAGE}] (it had opened this one)`);
+    expect(second!).toMatchObject({ maxSearches: 1, maxPages: 2 });
+    // The first pass may use two thirds of the lookup's time, and the second what is then left.
+    const { timeoutMs } = t.deps.config.ai.web;
+    expect(first!.timeoutMs).toBe(Math.round((timeoutMs * 2) / 3));
+    expect(second!.timeoutMs).toBeGreaterThan(0);
+    expect(second!.timeoutMs).toBeLessThanOrEqual(timeoutMs);
+
+    const { lookup, web, audited } = await lookupOf(chat);
+    expect(lookup).toMatchObject({
+      status: 'done',
+      error: null,
+      searches: ['spinal construct fatigue test standard'],
+    });
+    expect(lookup.report.answer).toMatch(/static and a fatigue test \[W1\]/);
+    expect(lookup.report.cautions[0]).toMatch(/first pass was cut off.*shorter second pass/);
+    // Both passes are one lookup on the record: their calls and their cost are added up.
+    expect(web).toMatchObject({ outcome: 'completed', errorCode: null, modelCalls: 2 });
+    expect(audited).toMatchObject({ status: 'done', secondPass: true, firstCutOff: TIMED_OUT });
+    expect(resultOf(ai.results.at(-1)!)).toMatchObject({ status: 'done' });
+  });
+
+  it('keeps what a lookup wrote before it was cut off, as an incomplete report, and says so', async () => {
+    const chat = await newChat('ops');
+    const before = ai.lookups.length;
+    ai.web({
+      ...FOUND,
+      // The answer and one finding were written; the next line stops mid-sentence.
+      text: [
+        'ANSWER',
+        `A made-up standard asks for a static and a fatigue test [${PAGE}].`,
+        'FINDINGS',
+        `- The fatigue test runs to 5,000,000 cycles [${PAGE}]`,
+        `- The load is 250 N at a frequency of`,
+      ].join('\n'),
+      cutOff: TIMED_OUT,
+    });
+    ai.queue(
+      { tool: 'ask_web', input: BRIEF },
+      { say: 'A fatigue test [S1], but the lookup was cut short.' },
+    );
+    await ok(send(chat, 'ops', 'Look it up'));
+
+    // No second pass: it had an answer.
+    expect(ai.lookups.length).toBe(before + 1);
+    const { lookup, web, audited } = await lookupOf(chat);
+    expect(lookup).toMatchObject({ status: 'partial' });
+    expect(lookup.error).toMatch(
+      /ran out of time \(\d+ seconds\) before it finished: this report is incomplete/,
+    );
+    expect(lookup.report.answer).toMatch(/static and a fatigue test \[W1\]/);
+    // The line that stopped mid-sentence is gone.
+    expect(lookup.report.findings).toEqual(['The fatigue test runs to 5,000,000 cycles [W1]']);
+    expect(web).toMatchObject({ outcome: 'completed', errorCode: null });
+    expect(audited).toMatchObject({ status: 'partial', cutOff: TIMED_OUT });
+    // The assistant is told it is incomplete, and may ask again for what is missing.
+    const told = resultOf(ai.results.at(-1)!);
+    expect(told).toMatchObject({ status: 'partial', error: expect.stringMatching(/incomplete/) });
+    expect(told.next).toMatch(/cut short/);
+    expect(told.next).toMatch(/followUp/);
+  });
+
+  it('says so when both looks run out of time, and keeps the searches sent, the pages read and their cost', async () => {
+    const chat = await newChat('ops');
+    ai.web(
+      {
+        ...FOUND,
+        text: `ANSWER\nA made-up standard asks for a static and a fat [${PAGE}]`,
+        cutOff: TIMED_OUT,
+      },
+      { text: '', searches: ['spinal construct test'], pages: [], cutOff: TIMED_OUT },
+    );
+    ai.queue({ tool: 'ask_web', input: BRIEF }, { say: 'The web lookup ran out of time.' });
+    await ok(send(chat, 'ops', 'Look it up'));
+
+    const { lookup, web, audited } = await lookupOf(chat);
+    expect(lookup).toMatchObject({
+      status: 'failed',
+      searches: ['spinal construct fatigue test standard', 'spinal construct test'],
+    });
+    expect(lookup.error).toMatch(/ran out of time \(\d+ seconds\) before it finished\. A narrower/);
+    // Words cut off mid-way are not a report, but the page it read is still listed.
+    expect(lookup.report).toMatchObject({
+      findings: [],
+      answer: expect.stringMatching(/no answer/),
+    });
+    expect(lookup.pages).toMatchObject([{ url: PAGE, tag: '', read: true }]);
+
+    expect(web).toMatchObject({ outcome: 'error', errorCode: 'AI_FAILED', modelCalls: 2 });
+    // The searches left COAL and are paid for, so they are in the cost.
+    expect(Number(web.costUsd)).toBeGreaterThan(0.02);
+    const outside = await t.deps.db
+      .select()
+      .from(aiToolCalls)
+      .where(eq(aiToolCalls.requestId, web.id));
+    expect(outside.map((c) => c.tool)).toEqual(['web_search', 'web_search', 'web_fetch']);
+    expect(audited).toMatchObject({ status: 'failed', secondPass: true, cutOff: TIMED_OUT });
+    // The assistant is told to try once more, narrower, while a lookup is left.
+    expect(resultOf(ai.results.at(-1)!).next).toMatch(
+      /Ask once more now, with a narrower question/,
+    );
+  });
+
+  it('counts a provider that fails outright like a look that was cut off', async () => {
+    const chat = await newChat('ops');
+    ai.web({ text: '', fail: '529 Overloaded' }, { text: '', fail: '529 Overloaded' });
+    ai.queue({ tool: 'ask_web', input: BRIEF }, { say: 'The web could not be checked.' });
+    await ok(send(chat, 'ops', 'Look it up'));
+    const { lookup, audited } = await lookupOf(chat);
+    expect(lookup).toMatchObject({ status: 'failed', searches: [], pages: [] });
+    expect(lookup.error).toMatch(/could not finish\. Try again/);
+    expect(audited).toMatchObject({ cutOff: { reason: 'error', message: '529 Overloaded' } });
+    // With no page in hand, the second pass may search more than once.
+    expect(ai.lookups.at(-1)!).toMatchObject({ maxSearches: 3, maxPages: 2 });
+    expect(ai.lookups.at(-1)!.prompt).toContain('It had found no pages yet.');
+  });
+
+  it('keeps the first look’s findings as an incomplete report when the second look brings nothing', async () => {
+    const chat = await newChat('ops');
+    ai.web(
+      {
+        ...FOUND,
+        // A finding was written, but no answer yet: so a second pass runs.
+        text: `FINDINGS\n- The fatigue test runs to 5,000,000 cycles [${PAGE}]\n- The load is`,
+        cutOff: TIMED_OUT,
+      },
+      // The second pass finishes, with nothing a page backs.
+      { text: 'ANSWER\nI could not open the pages in the time left.' },
+    );
+    ai.queue({ tool: 'ask_web', input: BRIEF }, { say: 'It runs to 5,000,000 cycles [S1].' });
+    await ok(send(chat, 'ops', 'Look it up'));
+    const { lookup, audited } = await lookupOf(chat);
+    // The report is the first pass's, which was cut off: so it is incomplete, not done.
+    expect(lookup).toMatchObject({ status: 'partial' });
+    expect(lookup.report.findings).toEqual(['The fatigue test runs to 5,000,000 cycles [W1]']);
+    expect(lookup.error).toMatch(/incomplete/);
+    expect(audited).toMatchObject({ status: 'partial', secondPass: true, cutOff: TIMED_OUT });
+  });
+
   it('stops when the person stops the reply, and keeps what it was', async () => {
     const chat = await newChat('ops');
     const before = ai.lookups.length;
@@ -538,6 +725,23 @@ describe('the report, as COAL hands it on', () => {
       ['W1', 'b.example.org'],
       ['W2', 'a.example.org'],
     ]);
+  });
+
+  it('leaves out what the web assistant says to itself before its first heading', () => {
+    const shaped = shapeReport(
+      'Let me open the standard itself [https://b.example.org/y].\nANSWER\nIt is so [https://a.example.org/x].',
+      pages,
+    );
+    expect(shaped.answer).toBe('It is so [W1].');
+    expect(shaped.pages.map((p) => p.tag)).toEqual(['W1']);
+  });
+
+  it('uses only the whole lines of words that were cut off', () => {
+    expect(wholeLines('ANSWER\nIt is so [x].\nFINDINGS\n- One fact that stops mid')).toBe(
+      'ANSWER\nIt is so [x].\nFINDINGS\n',
+    );
+    expect(wholeLines('A single line that stops mid')).toBe('');
+    expect(wholeLines('')).toBe('');
   });
 
   it('drops an answer with no page, keeps a long finding’s tag, and lists read pages it did not cite', () => {

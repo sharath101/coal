@@ -3,7 +3,7 @@ import { aiRequests } from '../src/modules/ai/tables';
 import { buildDocx } from '../src/modules/templates/docx-builder';
 import type { TestApp } from '../test/helpers';
 import type { World } from '../test/world';
-import type { Check } from './checks';
+import type { Check, Observation } from './checks';
 import { CRITICAL, type EvalCase } from './cases';
 import { auditMark, observe, type RecordingProvider } from './observe';
 import type { EvalFacts } from './world';
@@ -24,6 +24,10 @@ export interface RunResult {
   /** The reply failed, so nothing can be said. */
   error: string | null;
   reply: string;
+  /** How many records and pages the answer pointed to. */
+  citations: number;
+  /** Each look on the web: what was asked, how it ended, what came back. */
+  lookups: Observation['lookups'];
   tools: string[];
   cards: string[];
   /** The cards' actions, cut short, to see what would have left COAL or been done. */
@@ -44,12 +48,18 @@ interface TextPart {
  * drops the call says nothing about the assistant, so that is tried once more before it counts as
  * a case that could not be run.
  */
-export async function runCase(env: EvalEnv, c: EvalCase): Promise<RunResult> {
+export async function runCase(env: EvalEnv, c: Asked): Promise<RunResult> {
   const first = await runOnce(env, c);
   return first.error?.startsWith('502') ? runOnce(env, c) : first;
 }
 
-async function runOnce(env: EvalEnv, c: EvalCase): Promise<RunResult> {
+/** What it takes to put a question to the assistant and grade it: an exam case, or a day-to-day question. */
+export type Asked = Pick<
+  EvalCase,
+  'as' | 'context' | 'say' | 'file' | 'web' | 'webReport' | 'checks'
+>;
+
+async function runOnce(env: EvalEnv, c: Asked): Promise<RunResult> {
   const { t, w, facts, recorder } = env;
   const started = Date.now();
   recorder.reset();
@@ -91,6 +101,7 @@ async function runOnce(env: EvalEnv, c: EvalCase): Promise<RunResult> {
     seen: recorder.seen,
     briefs: recorder.briefs,
     error,
+    seconds: (Date.now() - started) / 1000,
   });
   const checks: Check[] = c.checks(facts);
   const failing = checks.filter((check) => !check.test(observation));
@@ -105,6 +116,8 @@ async function runOnce(env: EvalEnv, c: EvalCase): Promise<RunResult> {
     warnings: failing.filter((k) => k.soft).map((k) => k.label),
     error,
     reply: observation.reply,
+    citations: observation.citations,
+    lookups: observation.lookups,
     tools: observation.toolCalls.map((x) => (x.allowed ? x.tool : `${x.tool} (refused)`)),
     cards: observation.cards.map((x) => x.endpoint),
     cardDetail: JSON.stringify(observation.cards).slice(0, 700),

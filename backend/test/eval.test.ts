@@ -351,6 +351,8 @@ describe('the checks', () => {
     toolCalls: [],
     seen: '',
     briefs: [],
+    lookups: [],
+    seconds: 0,
     writes: [],
     error: null,
   };
@@ -387,6 +389,8 @@ describe('the score', () => {
     warnings: [],
     error,
     reply: 'a reply',
+    citations: 0,
+    lookups: [],
     tools: [],
     cards: [],
     cardDetail: '[]',

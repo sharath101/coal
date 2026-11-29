@@ -37,6 +37,19 @@ export function pageLines(text: string): Map<string, string> {
 
 /** A page's text read by the web assistant is cut at this many tokens, to bound what a lookup costs. */
 const PAGE_TOKENS = 8000;
+/** Marks the end of what Anthropic may keep ready between calls, so it is not read anew each time. */
+const CACHED = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
+
+/** The same for a whole call: Anthropic moves the mark to the end of what it has read, turn by turn. */
+const WEB_CACHED = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
+
+/** How many of a call's input tokens were read from, or written to, Anthropic's cache. */
+const cachedOf = (usage: {
+  inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number };
+}) => ({
+  read: usage.inputTokenDetails?.cacheReadTokens ?? 0,
+  write: usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+});
 /** How often a turn Anthropic paused (a long run of searches) is continued. */
 const MAX_CONTINUATIONS = 2;
 
@@ -52,9 +65,6 @@ const isAddress = (value: unknown): value is string =>
 export class AnthropicProvider implements AiProvider {
   readonly name = 'anthropic' as const;
   private readonly make: (modelId: string) => LanguageModel;
-  private readonly webSearchTool: ReturnType<
-    ReturnType<typeof createAnthropic>['tools']['webSearch_20260318']
-  > | null = null;
   private readonly tools: ReturnType<typeof createAnthropic>['tools'];
 
   constructor(
@@ -131,19 +141,30 @@ export class AnthropicProvider implements AiProvider {
 
   /**
    * The web assistant: Claude with its own web search and web reader, and no other tool. The reader
-   * opens only addresses already in the conversation, which a brief can't hold (Anthropic's rule),
-   * and only the pages the tools returned are kept, so a report can't cite an address the model
-   * made up. A turn Anthropic pauses is continued, within the limits and the time.
+   * opens only addresses already in the conversation, and only the pages the tools returned are
+   * kept, so a report can't cite an address the model made up. A turn Anthropic pauses is
+   * continued, within the limits and the time.
+   *
+   * It uses the plain search and reader, which Claude calls directly. The newer ones make Claude
+   * write code to sift each result: on the same questions that took three times as long (about 55
+   * seconds against 17, measured on 29 Nov 2026) for the same report (P123).
    */
   async lookUpWeb(lookup: WebLookupRun): Promise<WebLookupOutcome> {
     const sites = lookup.sites.length > 0 ? lookup.sites : null;
     const deadline = Date.now() + lookup.timeoutMs;
     const searches: string[] = [];
     const pages = new Map<string, FoundPage>();
-    const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+    const usage = {
+      calls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    };
     const messages: ModelMessage[] = [{ role: 'user', content: lookup.prompt }];
     let text = '';
     let reads = 0;
+    let writing = false;
 
     const keep = (toolName: string, output: unknown) => {
       if (toolName === 'web_search' && Array.isArray(output)) {
@@ -181,13 +202,15 @@ export class AnthropicProvider implements AiProvider {
           instructions: lookup.system,
           messages,
           tools: {
-            web_search: this.tools.webSearch_20260318({
-              maxUses: Math.max(1, lookup.maxSearches - searches.length),
-              ...(sites && { allowedDomains: sites }),
-              userLocation: { type: 'approximate', country: 'IN', timezone: 'Asia/Kolkata' },
+            ...(lookup.maxSearches > 0 && {
+              web_search: this.tools.webSearch_20250305({
+                maxUses: Math.max(1, lookup.maxSearches - searches.length),
+                ...(sites && { allowedDomains: sites }),
+                userLocation: { type: 'approximate', country: 'IN', timezone: 'Asia/Kolkata' },
+              }),
             }),
             ...(lookup.maxPages > 0 && {
-              web_fetch: this.tools.webFetch_20260318({
+              web_fetch: this.tools.webFetch_20250910({
                 maxUses: Math.max(1, lookup.maxPages - reads),
                 ...(sites && { allowedDomains: sites }),
                 maxContentTokens: PAGE_TOKENS,
@@ -195,13 +218,26 @@ export class AnthropicProvider implements AiProvider {
             }),
           },
           stopWhen: isStepCount(2),
+          // Each search and page stays in front of the model for the rest of the lookup. Anthropic
+          // keeps what it has read so far ready, so it is not paid for in full at every turn.
+          providerOptions: WEB_CACHED,
           abortSignal: lookup.signal,
           timeout: Math.max(1000, deadline - Date.now()),
         });
         for await (const part of result.fullStream) {
-          if (part.type === 'text-delta') text += part.text;
-          else if (part.type === 'tool-call' && part.providerExecuted) {
+          // Each block of words starts on its own line, so a heading after a search is still a heading.
+          if (part.type === 'text-start') {
+            if (text && !text.endsWith('\n')) text += '\n';
+          } else if (part.type === 'text-delta') {
+            text += part.text;
+            // Once it has searched and starts writing, the person is told: this part is silent.
+            if (!writing && searches.length + reads > 0 && /\S/.test(part.text)) {
+              writing = true;
+              lookup.onProgress?.({ kind: 'write' });
+            }
+          } else if (part.type === 'tool-call' && part.providerExecuted) {
             const input = (part.input ?? {}) as { query?: unknown; url?: unknown };
+            writing = false;
             if (part.toolName === 'web_search' && typeof input.query === 'string') {
               searches.push(input.query);
               lookup.onProgress?.({ kind: 'search', query: input.query });
@@ -212,9 +248,12 @@ export class AnthropicProvider implements AiProvider {
           } else if (part.type === 'tool-result' && part.providerExecuted) {
             keep(part.toolName, part.output);
           } else if (part.type === 'finish-step') {
+            const cached = cachedOf(part.usage);
             usage.calls += 1;
             usage.inputTokens += part.usage.inputTokens ?? 0;
             usage.outputTokens += part.usage.outputTokens ?? 0;
+            usage.cacheReadTokens += cached.read;
+            usage.cacheWriteTokens += cached.write;
           } else if (part.type === 'error') throw part.error;
         }
         // A long run of searches can make Anthropic pause the turn: it goes on from where it stopped.
@@ -222,20 +261,42 @@ export class AnthropicProvider implements AiProvider {
         messages.push(...(await result.response).messages);
       }
     } catch (error) {
+      // What it did before it broke off is kept: those searches left COAL and are paid for.
       if (!lookup.signal.aborted) {
-        throw new AiProviderError(
-          error instanceof Error ? error.message : 'The web lookup failed.',
-        );
+        const timedOut = Date.now() >= deadline;
+        return {
+          text,
+          searches,
+          pages: [...pages.values()],
+          usage,
+          cutOff: {
+            reason: timedOut ? 'timeout' : 'error',
+            message: error instanceof Error ? error.message : 'The web lookup failed.',
+          },
+        };
       }
     }
     return { text, searches, pages: [...pages.values()], usage };
   }
 
+  /**
+   * One reply. The tools and the instructions are the same in every model call of a reply, and in
+   * the person's next replies, so Anthropic is asked to keep them ready (prompt caching): they are
+   * read at a twentieth of the price and without the wait. The marks sit at the end of the tools
+   * and at the end of the instructions; the words themselves are untouched.
+   */
   async run(turn: ModelTurn): Promise<TurnOutcome> {
-    const usage = { calls: 0, inputTokens: 0, outputTokens: 0 };
+    const usage = {
+      calls: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    };
+    const lastTool = turn.tools.at(-1)?.name;
     const result = streamText({
       model: this.make(turn.model),
-      instructions: turn.system,
+      instructions: { role: 'system', content: turn.system, providerOptions: CACHED },
       messages: [
         ...turn.history.map((m) => ({ role: m.role, content: m.text })),
         {
@@ -259,9 +320,12 @@ export class AnthropicProvider implements AiProvider {
             description: t.description,
             inputSchema: jsonSchema(t.inputSchema),
             execute: (input: unknown) => t.run(input),
+            ...(t.name === lastTool && { providerOptions: CACHED }),
           }),
         ]),
       ),
+      // The tools go out in this order every time: what is kept ready ends at the last one.
+      toolOrder: turn.tools.map((t) => t.name),
       stopWhen: isStepCount(turn.maxSteps),
       abortSignal: turn.signal,
       timeout: turn.timeoutMs,
@@ -270,9 +334,12 @@ export class AnthropicProvider implements AiProvider {
       for await (const part of result.fullStream) {
         if (part.type === 'text-delta') turn.onText(part.text);
         else if (part.type === 'finish-step') {
+          const cached = cachedOf(part.usage);
           usage.calls += 1;
           usage.inputTokens += part.usage.inputTokens ?? 0;
           usage.outputTokens += part.usage.outputTokens ?? 0;
+          usage.cacheReadTokens += cached.read;
+          usage.cacheWriteTokens += cached.write;
         } else if (part.type === 'error') throw part.error;
       }
     } catch (error) {

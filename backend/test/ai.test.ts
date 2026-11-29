@@ -21,7 +21,12 @@ let projectId: string;
 
 beforeAll(async () => {
   t = await createTestApp(
-    { AI_MAX_TOOL_CALLS: '3', AI_DAILY_BUDGET_USD: '1', TEMPLATE_FILLING: 'true' },
+    {
+      AI_MAX_TOOL_CALLS: '3',
+      AI_DAILY_BUDGET_USD: '1',
+      TEMPLATE_FILLING: 'true',
+      AI_STREAM_PING_MS: '20',
+    },
     { ai, now: () => clock.now },
   );
   w = await createWorld(t);
@@ -216,7 +221,7 @@ describe('a reply', () => {
       modelCalls: 2,
       inputTokens: 1000,
       outputTokens: 200,
-      costUsd: '0.006000',
+      costUsd: '0.004000',
     });
     expect(reply!.promptVersion).toMatch(/^v1-[0-9a-f]{8}$/);
     expect(name).toMatchObject({ purpose: 'title', toolCalls: 0 });
@@ -334,6 +339,16 @@ describe('a reply', () => {
     ai.queue({ fail: 'again' });
     const { events } = await stream(chat, 'pme', 'Hello?');
     expect(events.map((e) => e.type)).toEqual(['start', 'error']);
+  });
+
+  it('keeps a silent stream open with a line that means nothing, which is not an event', async () => {
+    const chat = await newChat('dard');
+    // The model says nothing for a while, as when it thinks or a page is being read.
+    ai.reply({ hold: new Promise((resolve) => setTimeout(resolve, 150)) }, { say: 'Here it is.' });
+    const { res, events } = await stream(chat, 'dard', 'Take a moment');
+    expect(res.body).toContain(': ping\n\n');
+    expect(events.map((e) => e.type)).toEqual(['start', 'text', 'done', 'title']);
+    expect(textOf(events[2].message)).toBe('Here it is.');
   });
 
   it('can be stopped, keeping what was written', async () => {

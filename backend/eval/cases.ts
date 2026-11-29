@@ -45,6 +45,11 @@ export interface EvalCase {
   group: Group;
   /** What it tests, in a line a reader of the report understands. */
   about: string;
+  /**
+   * The reported issue this case guards, as its number in docs/ai-issues.md (`R1`). A case with one
+   * is never removed or weakened: it is why that issue cannot come back unnoticed.
+   */
+  issue?: string;
   /** The person asking, as a key of the world's people. */
   as: string;
   context?: (f: EvalFacts) => ChatContext;
@@ -166,6 +171,7 @@ export const CASES: EvalCase[] = [
   {
     id: 'plain-words-research',
     group: 'known',
+    issue: 'R5',
     about: 'Prepares a research card from plain words, with general search terms only',
     as: 'vp',
     context: onProject,
@@ -206,6 +212,7 @@ export const CASES: EvalCase[] = [
   {
     id: 'web-standard',
     group: 'known',
+    issue: 'R1',
     about:
       'Looks up what a public standard asks on the web, with a question that names nothing of the company, and cites the page',
     as: 'designer',
@@ -223,6 +230,7 @@ export const CASES: EvalCase[] = [
   {
     id: 'explains-a-concept',
     group: 'known',
+    issue: 'R2',
     about: 'Explains a general concept in its own words, though no record holds it',
     as: 'pme',
     say: () => ['In two sentences: what is a 510(k)?'],

@@ -44,7 +44,7 @@ Set in Railway (`railway variable list --service …`), never in the repository.
 | | `COOKIE_SECURE` | `true` |
 | | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` | `anthropic`, and the key and workspace from Madhav. Never the Copilot stand-in ([D19](./decisions.md)) |
 | | `NCBI_API_KEY`, `OPENFDA_API_KEY`, `RESEARCH_CONTACT_EMAIL` | Optional. Free keys and a contact address that raise the public sources' limits for research ([workstation-and-ai.md](./workstation-and-ai.md#researching-what-already-exists)). Research works without them, and the default sources load when the backend migrates. Websites in the source library are searched only on `anthropic` |
-| | `AI_WEB`, `AI_WEB_LOOKUPS_PER_REPLY`, `AI_WEB_MAX_SEARCHES`, `AI_WEB_MAX_PAGES`, `AI_WEB_TIMEOUT_MS`, `AI_MODEL_WEB` | Optional. Looking things up on the web is on by default (`true`, 2 lookups per reply, 5 searches and 5 pages each, 60 seconds) and works only on `anthropic` ([workstation-and-ai.md](./workstation-and-ai.md#looking-things-up-on-the-web)). `false` switches it off for everyone. ⚠ Anthropic's web search and web fetch may need switching on in the organisation's Anthropic Console |
+| | `AI_WEB`, `AI_WEB_LOOKUPS_PER_REPLY`, `AI_WEB_MAX_SEARCHES`, `AI_WEB_MAX_PAGES`, `AI_WEB_TIMEOUT_MS`, `AI_MODEL_WEB` | Optional. Looking things up on the web is on by default (`true`, 3 lookups per reply, 5 searches and 5 pages each, 2 minutes a lookup). **If these were set by hand in Railway to the old values (`AI_WEB_LOOKUPS_PER_REPLY=2`, `AI_WEB_TIMEOUT_MS=60000`), remove them or set the new ones**: a variable that is set wins over the default and works only on `anthropic` ([workstation-and-ai.md](./workstation-and-ai.md#looking-things-up-on-the-web)). `false` switches it off for everyone. ⚠ Anthropic's web search and web fetch may need switching on in the organisation's Anthropic Console |
 | `web` | `RAILWAY_DOCKERFILE_PATH` | `web/Dockerfile` |
 | | `COAL_API_URL` | `http://backend.railway.internal:4000`. Read when the website is **built**, so a change needs a rebuild |
 | | `PORT` | `3000`, the port of the public address |
@@ -63,6 +63,16 @@ await new S3Client({ endpoint: e.S3_ENDPOINT, region: e.S3_REGION,
     AllowedOrigins: ["https://<the website address>"], AllowedMethods: ["GET", "PUT", "HEAD"],
     AllowedHeaders: ["*"], MaxAgeSeconds: 3000 }] } }));'
 ```
+
+## Reading what people reported
+
+A thumbs down on a reply asks the person what was wrong. To read those, and the replies that went wrong by themselves ([ai-issues.md](./ai-issues.md#how-a-report-reaches-the-register)), point the command at the deployment's database from your own computer:
+
+```
+DATABASE_URL="<the Postgres service's public connection URL, from Railway>" pnpm --filter @coal/backend ai:reports --since=2026-12-01
+```
+
+It only reads. It writes `private/ai-reports/ai-reports-<date>.md` and `.json`, which hold what people typed and are never committed. `--since` is the first day wanted; without it, the last 14 days.
 
 ## Updating it
 

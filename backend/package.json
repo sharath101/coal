@@ -9,12 +9,14 @@
     "worker": "tsx src/worker.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "eval:ai": "vitest run --config vitest.eval.config.ts",
+    "eval:ai": "vitest run --config vitest.eval.config.ts eval/ai.eval.ts",
+    "eval:questions": "vitest run --config vitest.eval.config.ts eval/questions.eval.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "openapi": "tsx src/scripts/openapi.ts",
     "templates:import": "tsx src/scripts/import-templates.ts",
-    "seed:demo": "tsx src/scripts/seed-demo.ts"
+    "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "ai:reports": "tsx src/scripts/ai-reports.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.106",

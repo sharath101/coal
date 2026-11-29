@@ -100,6 +100,12 @@ const Env = z.object({
   /** The most tools one reply may use. */
   AI_MAX_TOOL_CALLS: z.coerce.number().int().positive().default(20),
   AI_TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  /**
+   * How often a reply's event stream sends a line that means nothing, so a proxy in between does
+   * not drop it while the assistant is silent. Keep it well under the shortest idle limit on the
+   * way: the website's own proxy drops a connection after 30 seconds of silence.
+   */
+  AI_STREAM_PING_MS: z.coerce.number().int().positive().default(10_000),
   /** How many earlier messages of a chat the AI is shown. */
   AI_HISTORY_MESSAGES: z.coerce.number().int().min(0).default(20),
   /**
@@ -120,12 +126,19 @@ const Env = z.object({
    * Off, nobody can; on, each chat has a switch, on unless the person turns it off.
    */
   AI_WEB: flag.default(true),
-  /** Lookups one reply may make: a first, and a sharper second if the first doesn't answer. */
-  AI_WEB_LOOKUPS_PER_REPLY: z.coerce.number().int().min(1).max(3).default(2),
+  /**
+   * Lookups one reply may make. A question with separate parts sends a brief for each, side by
+   * side; what is left is for a sharper second try.
+   */
+  AI_WEB_LOOKUPS_PER_REPLY: z.coerce.number().int().min(1).max(4).default(3),
   /** Searches, and pages read in full, in one lookup. */
   AI_WEB_MAX_SEARCHES: z.coerce.number().int().min(1).max(10).default(5),
   AI_WEB_MAX_PAGES: z.coerce.number().int().min(0).max(10).default(5),
-  AI_WEB_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  /**
+   * The longest one lookup may take, in all. A lookup usually takes 15 to 30 seconds; its first
+   * pass may use two thirds of this, and a shorter second pass the rest if the first is cut off.
+   */
+  AI_WEB_TIMEOUT_MS: z.coerce.number().int().min(30_000).default(120_000),
   /**
    * Research (docs/workstation-and-ai.md#researching-what-already-exists). The keys are free and
    * optional: they raise the sources' limits. NCBI and Crossref ask for a contact address.
@@ -197,6 +210,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       dailyBudgetUsd: e.AI_DAILY_BUDGET_USD,
       maxToolCalls: e.AI_MAX_TOOL_CALLS,
       turnTimeoutMs: e.AI_TURN_TIMEOUT_MS,
+      streamPingMs: e.AI_STREAM_PING_MS,
       historyMessages: e.AI_HISTORY_MESSAGES,
       uploadMaxBytes: Math.round(e.AI_UPLOAD_MAX_MB * 1024 * 1024),
       models: Object.fromEntries(

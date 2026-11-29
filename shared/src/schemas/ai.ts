@@ -91,7 +91,11 @@ export const WebPage = z.object({
 });
 export type WebPage = z.infer<typeof WebPage>;
 
-export const WEB_LOOKUP_STATUSES = ['done', 'failed', 'stopped'] as const;
+/**
+ * How a look on the web ended: `done`; `partial`, cut off (by time, or the provider failing) with
+ * part of a report; `failed`, cut off with nothing; or `stopped` by the person.
+ */
+export const WEB_LOOKUP_STATUSES = ['done', 'partial', 'failed', 'stopped'] as const;
 
 /** A look on the web made in a reply: exactly what left COAL, what was searched and the pages used. */
 export const WebRef = z.object({

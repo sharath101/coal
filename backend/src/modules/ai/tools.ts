@@ -43,6 +43,7 @@ import {
   type IdeaRef,
   type SignOffWait,
   type WebRef,
+  type WebLookup,
 } from '@coal/shared';
 import { z } from 'zod';
 import type { EndpointCall } from '../../core/http/call';
@@ -313,7 +314,7 @@ const TOOLS: AiToolDef[] = [
     name: 'get_route',
     endpoint: getProjectRoute,
     description:
-      "A project's steps: each one's state, who does it, who signs it, what it waits for and its dates, and the prerequisites some steps wait for (facts a person records, such as material received). Use it to say where a project is and what comes next.",
+      "A project's steps: each one's state, who does it, who signs it, what it produces (the documents and things the step hands over), what it waits for and its dates, and the prerequisites some steps wait for (facts a person records, such as material received). Use it to say where a project is, what comes next and what a step must produce.",
     input: z.object({ projectId: id('project') }),
     call: ({ projectId }) => ({ params: { id: projectId } }),
     label: () => 'Looked at a project’s route',
@@ -330,6 +331,7 @@ const TOOLS: AiToolDef[] = [
           iteration: s.iteration,
           doers: names(s.doers),
           signer: s.signer?.name ?? null,
+          produces: s.outputs,
           plannedEnd: s.plannedEnd,
           forecastEnd: s.forecastEnd,
           health: s.health,
@@ -774,10 +776,7 @@ const TOOLS: AiToolDef[] = [
             date: p.date,
           })),
           lookupsLeft: o.lookupsLeft,
-          next:
-            o.status !== 'done'
-              ? 'Tell the person the web could not be checked just now, and answer with what COAL holds.'
-              : `Check this against the question, use only what answers it, cite each web fact and say it is from the public web.${o.lookupsLeft > 0 ? ' If something essential is still missing, you may ask once more with followUp set to lookupId.' : ''}`,
+          next: webNext(o.status, o.lookupsLeft),
         },
         sources: cited.map((p) => ({
           type: 'web',
@@ -1269,6 +1268,21 @@ export function proposableCatalogue(): string {
 const FILLING_TOOLS = ['start_draft', 'save_draft', 'read_sample', 'prepare_template'];
 
 /** The tools, with the action catalogue written into `propose`. `web`: the person's Web switch is on, and the web can be reached here. */
+/** What the assistant is told to do with a web lookup, by how it ended. */
+function webNext(status: WebLookup['status'], lookupsLeft: number): string {
+  const again = lookupsLeft > 0;
+  if (status === 'done') {
+    return `Check this against the question, use only what answers it, cite each web fact and say it is from the public web.${again ? ' If something essential is still missing, you may ask once more with followUp set to lookupId.' : ''}`;
+  }
+  if (status === 'partial') {
+    return `The web assistant ran out of time, so this report is incomplete, but each statement in it has a page behind it. Use what answers the question, cite it, and tell the person the lookup was cut short and what is still missing.${again ? ' If the missing part is essential, ask once more for that part only, with followUp set to lookupId.' : ''}`;
+  }
+  if (status === 'stopped') return 'The person stopped the reply.';
+  return again
+    ? 'Nothing came back. Ask once more now, with a narrower question and followUp set to lookupId (the pages it had opened are passed on). If that fails too, tell the person the web could not be checked just now and what you tried, and answer with what COAL holds. Never fill the gap from memory.'
+    : 'Nothing came back, and this reply has no lookup left. Tell the person the web could not be checked just now and what you tried, and answer with what COAL holds. Never fill the gap from memory.';
+}
+
 export function aiToolDefs({
   filling = true,
   web = true,

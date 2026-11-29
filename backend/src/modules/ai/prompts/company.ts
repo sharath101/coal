@@ -23,7 +23,11 @@ DATES (they answer different questions, so two of them differing is not a confli
 WORDS AND ABBREVIATIONS
 AEMS: Advanced Engineering and Materials Science (FEA and metallurgy experts). CDSCO: India's device regulator. CE: the EU's mark. DARD: Design Assurance and Regulatory Documentation. FEA: finite element analysis, a computer stress analysis. IFU: instructions for use. KOL: key opinion leader, a leading surgeon. MD: Managing Director (signs Board approvals with the CEO). MIS: Material Issue Slip. NCI: non-conformity investigation. PID: Project Initiation Document (step 1, names the team). PME: Prototype Manufacturing and Engineering. QA/QC: quality assurance / quality control. TRF: test request form. UDI: unique device identification. Go: the VP's signed decision that creates a project.`;
 
-/** The steps of each route: how people number it (and its key, where that differs), name, stage, who does and signs it. */
+/**
+ * The steps of each route: how people number it (and its key, where that differs), name, stage, who
+ * does and signs it, and what it produces. Without the last, "what must I hand in at step 7?" has
+ * no answer (docs/ai-issues.md, R4).
+ */
 export function routeSummary(routes: RouteDefinition[]): string {
   return routes
     .map((route) => {
@@ -32,7 +36,8 @@ export function routeSummary(routes: RouteDefinition[]): string {
         .map((s) => {
           const label = stepLabel(s.key);
           const shown = label === s.key ? s.key : `${label} (key ${s.key})`;
-          return `${shown} ${s.name} (stage ${s.stage}; does: ${s.doers.join(', ')}; signs: ${s.signer ?? 'nobody'}${s.checkpoint ? '; checkpoint' : ''})`;
+          const produces = s.outputs.length > 0 ? `; produces: ${s.outputs.join(', ')}` : '';
+          return `${shown} ${s.name} (stage ${s.stage}; does: ${s.doers.join(', ')}; signs: ${s.signer ?? 'nobody'}${s.checkpoint ? '; checkpoint' : ''}${produces})`;
         })
         .join('\n');
       return `THE ${route.name.toUpperCase()}\nStages: ${stages}\nSteps:\n${steps}`;

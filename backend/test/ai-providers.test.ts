@@ -5,7 +5,12 @@ import { AnthropicProvider } from '../src/modules/ai/anthropic';
 import { createProvider } from '../src/modules/ai/gateway';
 import { CopilotProvider } from '../src/modules/ai/copilot';
 import { costOf } from '../src/modules/ai/pricing';
-import { transcriptPrompt, type AiTool, type ModelTurn } from '../src/modules/ai/provider';
+import {
+  transcriptPrompt,
+  type AiTool,
+  type ModelTurn,
+  type WebLookupRun,
+} from '../src/modules/ai/provider';
 
 const usage = (input: number, output: number) => ({
   inputTokens: { total: input, noCache: input, cacheRead: 0, cacheWrite: 0 },
@@ -19,6 +24,15 @@ const streamOf = (parts: Part[]) => ({
       controller.enqueue({ type: 'stream-start', warnings: [] });
       for (const part of parts) controller.enqueue(part);
       controller.close();
+    },
+  }),
+});
+/** A stream that sends these parts and then never ends, as a provider that stops answering. */
+const hangingStreamOf = (parts: Part[]) => ({
+  stream: new ReadableStream({
+    start(controller) {
+      controller.enqueue({ type: 'stream-start', warnings: [] });
+      for (const part of parts) controller.enqueue(part);
     },
   }),
 });
@@ -41,6 +55,18 @@ const lookup = (seen: unknown[]): AiTool => ({
     seen.push(input);
     return 'the answer is 42';
   },
+});
+
+const webRun = (over: Partial<WebLookupRun>): WebLookupRun => ({
+  model: 'claude-test',
+  system: 'Search the web.',
+  prompt: 'THE QUESTION\nWhat must a cervical plate pass?',
+  sites: [],
+  maxSearches: 5,
+  maxPages: 5,
+  signal: new AbortController().signal,
+  timeoutMs: 10_000,
+  ...over,
 });
 
 const turnOf = (over: Partial<ModelTurn>): ModelTurn => ({
@@ -143,7 +169,13 @@ describe('the Anthropic provider', () => {
     expect(seen).toEqual([{ q: 'answer' }]);
     expect(outcome).toEqual({
       model: 'claude-test',
-      usage: { calls: 2, inputTokens: 250, outputTokens: 30 },
+      usage: {
+        calls: 2,
+        inputTokens: 250,
+        outputTokens: 30,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      },
     });
 
     // The model was shown the instructions, the earlier conversation and the tool.
@@ -154,6 +186,53 @@ describe('the Anthropic provider', () => {
     expect(first.tools).toMatchObject([{ type: 'function', name: 'lookup' }]);
     // The second call saw the tool's answer.
     expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain('the answer is 42');
+  });
+
+  it('asks Anthropic to keep the tools and the instructions ready, and counts what was read from there', async () => {
+    const cached = (read: number, write: number): Part => ({
+      type: 'finish',
+      finishReason: { unified: 'stop', raw: 'stop' },
+      usage: {
+        inputTokens: {
+          total: 1000,
+          noCache: 1000 - read - write,
+          cacheRead: read,
+          cacheWrite: write,
+        },
+        outputTokens: { total: 10, text: 10, reasoning: 0 },
+      },
+    });
+    const calls: Part[][] = [
+      [
+        { type: 'tool-call', toolCallId: 'c1', toolName: 'second', input: '{"q":"x"}' },
+        { ...cached(0, 900), finishReason: { unified: 'tool-calls', raw: 'tool-calls' } },
+      ],
+      [...text('a', ['Done.']), cached(900, 0)],
+    ];
+    const model = new MockLanguageModelV4({ doStream: async () => streamOf(calls.shift()!) });
+    const second: AiTool = { ...lookup([]), name: 'second' };
+    const outcome = await new AnthropicProvider({ model: () => model }).run(
+      turnOf({ tools: [lookup([]), second] }),
+    );
+    // The same 1,000 tokens twice: written to the cache on the first call, read from it on the next.
+    expect(outcome.usage).toEqual({
+      calls: 2,
+      inputTokens: 2000,
+      outputTokens: 20,
+      cacheReadTokens: 900,
+      cacheWriteTokens: 900,
+    });
+    const first = model.doStreamCalls[0]!;
+    // The marks: at the end of the instructions, and on the last tool, which go out in a fixed order.
+    expect(first.prompt[0]).toMatchObject({
+      role: 'system',
+      providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } },
+    });
+    expect(first.tools!.map((t) => t.name)).toEqual(['lookup', 'second']);
+    expect(first.tools![0]).not.toHaveProperty('providerOptions.anthropic.cacheControl');
+    expect(first.tools![1]).toMatchObject({
+      providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } },
+    });
   });
 
   it('stops at the step limit', async () => {
@@ -274,21 +353,30 @@ describe('the Anthropic provider', () => {
       { url: page, title: 'Plates, made up', date: 'March 2024', read: true },
     ]);
     expect(outcome.text).toContain('A fatigue test is needed');
-    expect(outcome.usage).toEqual({ calls: 2, inputTokens: 1200, outputTokens: 100 });
+    expect(outcome.usage).toEqual({
+      calls: 2,
+      inputTokens: 1200,
+      outputTokens: 100,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    });
+    // Each search and page as it happens, then once when it starts to write.
     expect(progress).toEqual([
       { kind: 'search', query: 'cervical plate fatigue test standard' },
       { kind: 'read', url: page },
+      { kind: 'write' },
     ]);
-    // The provider's own web tools and nothing else, kept to the websites asked for.
+    // The provider's own web tools and nothing else, kept to the websites asked for: the plain
+    // search and reader, which Claude calls directly.
     expect(model.doStreamCalls[0]!.tools).toMatchObject([
       {
         type: 'provider',
-        id: 'anthropic.web_search_20260318',
+        id: 'anthropic.web_search_20250305',
         args: { allowedDomains: ['standards.example.org'], maxUses: 5 },
       },
       {
         type: 'provider',
-        id: 'anthropic.web_fetch_20260318',
+        id: 'anthropic.web_fetch_20250910',
         args: { allowedDomains: ['standards.example.org'], maxUses: 5 },
       },
     ]);
@@ -301,6 +389,78 @@ describe('the Anthropic provider', () => {
       { args: { maxUses: 4 } },
       { args: { maxUses: 5 } },
     ]);
+  });
+
+  it('starts each block of the web assistant’s words on its own line, so a heading after a search is still a heading', async () => {
+    const model = new MockLanguageModelV4({
+      doStream: async () =>
+        streamOf([
+          ...text('a', ['Results are strings; parse.']),
+          {
+            type: 'tool-call',
+            toolCallId: 's1',
+            toolName: 'web_search',
+            input: '{"query":"plate standard"}',
+            providerExecuted: true,
+          },
+          { type: 'tool-result', toolCallId: 's1', toolName: 'web_search', result: [] },
+          ...text('b', ['ANSWER\nIt is so.']),
+          finish('stop', 100, 10),
+        ]),
+    });
+    const outcome = await new AnthropicProvider({ model: () => model }).lookUpWeb(webRun({}));
+    expect(outcome.text).toBe('Results are strings; parse.\nANSWER\nIt is so.');
+    expect(outcome.cutOff).toBeUndefined();
+  });
+
+  it('keeps what the web assistant did when its time runs out or the provider fails', async () => {
+    const page = 'https://standards.example.org/plates';
+    const searched: Part[] = [
+      {
+        type: 'tool-call',
+        toolCallId: 's1',
+        toolName: 'web_search',
+        input: '{"query":"plate standard"}',
+        providerExecuted: true,
+      },
+      {
+        type: 'tool-result',
+        toolCallId: 's1',
+        toolName: 'web_search',
+        result: [{ type: 'web_search_result', url: page, title: 'Made up', encryptedContent: 'x' }],
+      },
+    ];
+    // The search comes back, then the provider never finishes: the time runs out.
+    const hanging = new MockLanguageModelV4({
+      doStream: async () => hangingStreamOf(searched),
+    });
+    const late = await new AnthropicProvider({ model: () => hanging }).lookUpWeb(
+      webRun({ timeoutMs: 200 }),
+    );
+    expect(late).toMatchObject({
+      searches: ['plate standard'],
+      pages: [{ url: page, read: false }],
+      cutOff: { reason: 'timeout' },
+    });
+
+    // The search comes back, then the provider fails.
+    const failing = new MockLanguageModelV4({
+      doStream: async () =>
+        streamOf([...searched, { type: 'error', error: new Error('529 Overloaded') }]),
+    });
+    const broken = await new AnthropicProvider({ model: () => failing }).lookUpWeb(webRun({}));
+    expect(broken).toMatchObject({
+      searches: ['plate standard'],
+      cutOff: { reason: 'error', message: expect.stringMatching(/Overloaded/) },
+    });
+
+    // A stop by the person is not a failure.
+    const controller = new AbortController();
+    controller.abort();
+    const stopped = await new AnthropicProvider({ model: () => failing }).lookUpWeb(
+      webRun({ signal: controller.signal }),
+    );
+    expect(stopped.cutOff).toBeUndefined();
   });
 
   it('names the key and the workspace it bills to on every call', async () => {
@@ -408,10 +568,40 @@ describe('settings', () => {
 });
 
 describe('cost', () => {
-  it('is worked out from the tokens, by the model family', () => {
-    expect(costOf('claude-sonnet-5.5', 1_000_000, 1_000_000)).toBe(18);
-    expect(costOf('claude-haiku-5-5', 1_000_000, 1_000_000)).toBe(6);
-    expect(costOf('claude-opus-5.5', 1_000_000, 0)).toBe(5);
+  it('is worked out from the tokens, by the model', () => {
+    // However the provider writes the name: Anthropic with hyphens, Copilot with a dot.
+    expect(costOf('claude-sonnet-5.5', 1_000_000, 1_000_000)).toBe(12);
+    expect(costOf('claude-sonnet-5-5', 1_000_000, 1_000_000)).toBe(12);
+    expect(costOf('claude-haiku-5-5', 1_000_000, 1_000_000, { calls: 20 })).toBeCloseTo(0.6);
+    expect(costOf('claude-opus-5.5', 1_000_000, 0)).toBe(4);
+    // An older model of a family, or one not known, is priced as before: the budget errs on the safe side.
+    expect(costOf('claude-sonnet-4-6', 1_000_000, 1_000_000)).toBe(18);
+    expect(costOf('claude-haiku-4-5', 1_000_000, 1_000_000)).toBe(6);
+    expect(costOf('claude-opus-4-8', 1_000_000, 0)).toBe(5);
     expect(costOf('something-new', 1000, 200)).toBe(0.006);
+  });
+
+  it('counts tokens read from the cache at a fraction, and tokens written to it a little dearer', () => {
+    const million = 1_000_000;
+    // Sonnet 5.5: reading from the cache costs a twentieth, writing to it a quarter more.
+    expect(costOf('claude-sonnet-5-5', million, 0, { cacheReadTokens: million })).toBeCloseTo(0.1);
+    expect(costOf('claude-sonnet-5-5', million, 0, { cacheWriteTokens: million })).toBeCloseTo(2.5);
+    expect(
+      costOf('claude-sonnet-5-5', million, 0, {
+        cacheReadTokens: 400_000,
+        cacheWriteTokens: 100_000,
+      }),
+    ).toBeCloseTo(0.5 * 2 + 0.4 * 0.1 + 0.1 * 2.5);
+    // Other models read at a tenth.
+    expect(costOf('claude-sonnet-4-6', million, 0, { cacheReadTokens: million })).toBeCloseTo(0.3);
+    // A provider that reports more cached tokens than it read is not believed.
+    expect(costOf('claude-sonnet-5-5', 1000, 0, { cacheReadTokens: 5000 })).toBeCloseTo(0.0001);
+  });
+
+  it('prices a long prompt on Haiku 5.5 at its higher rate', () => {
+    expect(costOf('claude-haiku-5-5', 90_000, 0, { calls: 1 })).toBeCloseTo(0.009);
+    expect(costOf('claude-haiku-5-5', 200_000, 0, { calls: 1 })).toBeCloseTo(0.1);
+    // Two calls of 90,000 tokens each are two short prompts.
+    expect(costOf('claude-haiku-5-5', 180_000, 0, { calls: 2 })).toBeCloseTo(0.018);
   });
 });

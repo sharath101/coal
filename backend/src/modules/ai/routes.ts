@@ -147,6 +147,12 @@ export const aiRoutes = [
       raw.on('close', () => {
         if (!raw.writableFinished) controller.abort();
       });
+      // A reply can be silent for a while (the model thinking, a page being read). A proxy in
+      // between drops a connection that says nothing: the website's own does after 30 seconds, and
+      // that would stop the reply. A comment line now and then keeps it open, and clients skip it.
+      const ping = setInterval(() => {
+        if (!raw.writableEnded) raw.write(': ping\n\n');
+      }, deps.config.ai.streamPingMs);
       try {
         await answerMessage({ ...args, emit });
       } catch (error) {
@@ -159,6 +165,7 @@ export const aiRoutes = [
           }
         }
       } finally {
+        clearInterval(ping);
         raw.end();
       }
       return undefined as never;

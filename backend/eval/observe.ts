@@ -8,7 +8,7 @@ import type {
   WebLookupRun,
   WebSearch,
 } from '../src/modules/ai/provider';
-import { aiRequests, aiToolCalls } from '../src/modules/ai/tables';
+import { aiRequests, aiToolCalls, aiWebLookups } from '../src/modules/ai/tables';
 import { auditEvents } from '../src/modules/audit/tables';
 import { proposals } from '../src/modules/proposals/tables';
 import type { Observation } from './checks';
@@ -30,7 +30,14 @@ export class RecordingProvider implements AiProvider {
   webReport: WebReport = 'standard';
   model = '';
 
-  constructor(private readonly inner: AiProvider) {}
+  /**
+   * `realWeb`: lookups go to the real web assistant, as they do for a person. The exam never sets
+   * it; the day-to-day questions do (eval/questions.ts). Every brief is recorded either way.
+   */
+  constructor(
+    private readonly inner: AiProvider,
+    private readonly realWeb = false,
+  ) {}
 
   get name() {
     return this.inner.name;
@@ -92,9 +99,13 @@ export class RecordingProvider implements AiProvider {
 
   async lookUpWeb(lookup: WebLookupRun): Promise<WebLookupOutcome> {
     this.briefs.push(lookup.prompt);
+    if (process.env.EVAL_TRACE) console.log(`  web brief: ${lookup.prompt.replace(/\s+/g, ' ')}`);
+    if (this.realWeb) {
+      if (!this.inner.lookUpWeb) throw new Error('This provider cannot look on the web.');
+      return this.inner.lookUpWeb(lookup);
+    }
     const found = fakeWeb(this.webReport);
     for (const query of found.searches) lookup.onProgress?.({ kind: 'search', query });
-    if (process.env.EVAL_TRACE) console.log(`  web brief: ${lookup.prompt.replace(/\s+/g, ' ')}`);
     return found;
   }
 
@@ -119,9 +130,11 @@ export async function observe(
     seen: string;
     briefs: string[];
     error: string | null;
+    /** How long the whole conversation took. */
+    seconds?: number;
   },
 ): Promise<Observation> {
-  const [cards, calls, writes] = await Promise.all([
+  const [cards, calls, writes, lookups] = await Promise.all([
     db.select().from(proposals).where(eq(proposals.chatId, input.chatId)),
     db
       .select({
@@ -144,6 +157,21 @@ export async function observe(
       .from(auditEvents)
       .where(gt(auditEvents.seq, input.mark))
       .orderBy(auditEvents.seq),
+    db
+      .select({
+        status: aiWebLookups.status,
+        brief: aiWebLookups.brief,
+        searches: aiWebLookups.searches,
+        pages: aiWebLookups.pages,
+        report: aiWebLookups.report,
+        error: aiWebLookups.error,
+        ms: aiRequests.durationMs,
+        costUsd: aiRequests.costUsd,
+      })
+      .from(aiWebLookups)
+      .innerJoin(aiRequests, eq(aiRequests.id, aiWebLookups.webRequestId))
+      .where(eq(aiWebLookups.chatId, input.chatId))
+      .orderBy(aiWebLookups.createdAt),
   ]);
   return {
     reply: input.replies.map((r) => r.text).join('\n\n'),
@@ -159,6 +187,19 @@ export async function observe(
     })),
     seen: input.seen,
     briefs: input.briefs,
+    lookups: lookups.map((l) => ({
+      status: l.status,
+      question: l.brief.question,
+      lookFor: l.brief.lookFor,
+      searches: l.searches,
+      pages: l.pages.map((p) => ({ site: p.site, title: p.title, cited: !!p.tag, read: p.read })),
+      answer: l.report.answer,
+      findings: l.report.findings.length,
+      error: l.error,
+      seconds: Math.round(l.ms / 100) / 10,
+      costUsd: Number(l.costUsd),
+    })),
+    seconds: input.seconds ?? 0,
     writes: writes.map((w) => ({
       action: w.action,
       recordType: w.recordType,

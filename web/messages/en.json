@@ -187,6 +187,12 @@
       "stopped": "Stopped",
       "helped": "This helped",
       "didntHelp": "This didn't help",
+      "whatWasWrong": "What was wrong with this answer?",
+      "whatWasWrongNote": "A line is enough: what you expected, or what was wrong or missing. It goes to the people who look after the assistant, with your question and this answer.",
+      "whatWasWrongPlaceholder": "For example: it said it could not check, or the figure is out of date",
+      "sendReport": "Send",
+      "skip": "Skip",
+      "reportSent": "Thank you. Reported.",
       "sources": "{count, plural, one {# source} other {# sources}}"
     },
     "activity": {
@@ -196,6 +202,7 @@
       "looked": "Looked on the web: {question}",
       "status": {
         "done": "Done",
+        "partial": "Cut short: incomplete",
         "failed": "Could not finish",
         "stopped": "Stopped"
       },

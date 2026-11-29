@@ -26,6 +26,8 @@ import { WebLookupView } from '@/components/chat/web-lookup';
 import { DraftCard, IdeaCard } from '@/components/chat/writing-cards';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
+import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { streamReply } from '@/lib/chat-stream';
 import { uploadFile } from '@/lib/upload';
@@ -107,33 +109,83 @@ function ActivityLines({ items }: { items: { label: string; ok: boolean }[] }) {
   );
 }
 
+/**
+ * Thumbs up or down on a reply. A thumbs down opens a small box that asks what was wrong: those
+ * words are how a poor answer reaches the people who look after the assistant
+ * (docs/ai-issues.md#how-a-report-reaches-the-register). Saying nothing still counts the thumbs down.
+ */
 function Feedback({ message, chatId }: { message: ChatMessage; chatId: string }) {
   const t = useTranslations('workstation.message');
   const queryClient = useQueryClient();
+  const [asking, setAsking] = useState(false);
+  const [comment, setComment] = useState('');
+  const [told, setTold] = useState(false);
   const rate = useMutation({
-    mutationFn: (rating: 'up' | 'down') =>
-      api(sendFeedback, { body: { messageId: message.id, rating } }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.chat(chatId) }),
+    mutationFn: (input: { rating: 'up' | 'down'; comment?: string }) =>
+      api(sendFeedback, { body: { messageId: message.id, ...input } }),
+    onSuccess: (_message, input) => {
+      if (input.comment) {
+        setTold(true);
+        setAsking(false);
+        setComment('');
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chat(chatId) });
+    },
   });
+  const button = (rating: 'up' | 'down') => {
+    const Icon = rating === 'up' ? ThumbsUp : ThumbsDown;
+    return (
+      <Button
+        key={rating}
+        size="icon-xs"
+        variant="ghost"
+        aria-pressed={message.feedback === rating}
+        aria-label={t(rating === 'up' ? 'helped' : 'didntHelp')}
+        title={t(rating === 'up' ? 'helped' : 'didntHelp')}
+        className={cn(message.feedback === rating && 'bg-accent text-foreground')}
+        onClick={() => {
+          rate.mutate({ rating });
+          setTold(false);
+          setAsking(rating === 'down');
+        }}
+      >
+        <Icon aria-hidden />
+      </Button>
+    );
+  };
   return (
     <span className="flex items-center gap-0.5">
-      {(['up', 'down'] as const).map((rating) => {
-        const Icon = rating === 'up' ? ThumbsUp : ThumbsDown;
-        return (
-          <Button
-            key={rating}
-            size="icon-xs"
-            variant="ghost"
-            aria-pressed={message.feedback === rating}
-            aria-label={t(rating === 'up' ? 'helped' : 'didntHelp')}
-            title={t(rating === 'up' ? 'helped' : 'didntHelp')}
-            className={cn(message.feedback === rating && 'bg-accent text-foreground')}
-            onClick={() => rate.mutate(rating)}
-          >
-            <Icon aria-hidden />
-          </Button>
-        );
-      })}
+      {button('up')}
+      <Popover open={asking} onOpenChange={setAsking}>
+        <PopoverAnchor asChild>{button('down')}</PopoverAnchor>
+        <PopoverContent align="start" className="grid gap-2 p-3">
+          <label htmlFor={`wrong-${message.id}`} className="text-sm font-medium text-foreground">
+            {t('whatWasWrong')}
+          </label>
+          <p className="text-xs text-muted-foreground">{t('whatWasWrongNote')}</p>
+          <Textarea
+            id={`wrong-${message.id}`}
+            value={comment}
+            maxLength={1000}
+            autoFocus
+            placeholder={t('whatWasWrongPlaceholder')}
+            onChange={(event) => setComment(event.target.value)}
+          />
+          <span className="flex justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => setAsking(false)}>
+              {t('skip')}
+            </Button>
+            <Button
+              size="sm"
+              disabled={!comment.trim() || rate.isPending}
+              onClick={() => rate.mutate({ rating: 'down', comment: comment.trim() })}
+            >
+              {t('sendReport')}
+            </Button>
+          </span>
+        </PopoverContent>
+      </Popover>
+      {told && <span className="ml-1">{t('reportSent')}</span>}
     </span>
   );
 }

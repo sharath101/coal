@@ -83,7 +83,8 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [roles-and-access.md](./roles-and-access.md) | Roles, accounts, project teams, who sees what, who can do what, assigning work, task routing, enforcement |
 | [dashboard.md](./dashboard.md) | Widgets, layouts, the project page, measures, health, deadlines and deviations, a project's milestones, notifications |
 | [workstation-and-ai.md](./workstation-and-ai.md) | The Workstation, the AI's features, tiers and action cards, the main flows, channels (website, WhatsApp, app), AI providers, safety basics, AI tests |
-| [ai-safety.md](./ai-safety.md) | How the AI is kept safe, for the company and for reuse: the threats, every measure and where it lives, the exam that tests it, what isn't covered, and a checklist for the next AI project |
+| [ai-safety.md](./ai-safety.md) | How the AI is kept safe, for the company and for reuse: the threats, every measure and where it lives, the exam that tests it, the day-to-day questions that show it is useful, what isn't covered, and a checklist for the next AI project |
+| [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
 | [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, process engine, events, AI module, sign-in, jobs, security, hosting |
 | [demo-hosting.md](./demo-hosting.md) | The test deployment on Railway: its pieces and settings, updating, filling and resetting it |
@@ -109,6 +110,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | The Workstation, the AI, a tool, a prompt or a chat channel | [workstation-and-ai.md](./workstation-and-ai.md) |
 | How a request is processed, step by step, and where it can stop | [workstation-and-ai.md § How a reply is made](./workstation-and-ai.md#how-a-reply-is-made) |
 | AI safety: presenting it, a new AI feature, a change to instructions, tools, tiers or the model, or running the exam | [ai-safety.md](./ai-safety.md) |
+| Someone reports that the assistant answered badly, or a change to the assistant that could bring an old problem back | [ai-issues.md](./ai-issues.md), then [ai-safety.md § The day-to-day questions](./ai-safety.md#the-day-to-day-questions) |
 | Research, the source library or a connector to a public source | [workstation-and-ai.md § Researching what already exists](./workstation-and-ai.md#researching-what-already-exists) |
 | The assistant's looks on the web: the brief, its checks, the web assistant | [workstation-and-ai.md § Looking things up on the web](./workstation-and-ai.md#looking-things-up-on-the-web), then [ai-safety.md](./ai-safety.md#7-nothing-leaves-coal-but-general-questions) |
 | A template or the template library | [documents-and-signing.md § The template library](./documents-and-signing.md#the-template-library) |
@@ -155,6 +157,7 @@ The docs are the plan. Keep them true:
    | New table | [data-model.md](./data-model.md) |
    | New widget | [dashboard.md](./dashboard.md) |
    | New AI feature, tool or tier | [workstation-and-ai.md](./workstation-and-ai.md) |
+   | A reported problem with the assistant, and its fix | [ai-issues.md](./ai-issues.md), with a guard |
    | New role or access rule | [roles-and-access.md](./roles-and-access.md) |
    | New department or process | [architecture.md](./architecture.md#growing-to-all-of-jayon), [data-model.md](./data-model.md), [roles-and-access.md](./roles-and-access.md) |
    | Moving something from "later" into scope | [roadmap.md](./roadmap.md), plus the area doc |
