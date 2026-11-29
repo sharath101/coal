@@ -403,6 +403,22 @@ describe('a whole project, from Go to launch', () => {
     expect((await stepOf(id, '4')).status).toBe('approved');
   });
 
+  it('has the VP sign off step 2a, the regulatory plan, on a new project (route v3, P132)', async () => {
+    const id = await go('Regulatory sign-off');
+    const before = await stepOf(id, '2a', 'lead');
+    expect(before.signer).toMatchObject({ key: 'vp' });
+    await attach(id, '2a');
+    await ok(call('POST', `/projects/${id}/steps/2a/submit`, 'lead'));
+    expect((await stepOf(id, '2a')).status).toBe('in_review');
+    expect(
+      (await myTasks('vp')).filter((x: any) => x.kind === 'sign' && x.stepKey === '2a'),
+    ).toHaveLength(1);
+    const wrong = await call('POST', `/projects/${id}/steps/2a/approve`, 'head');
+    expect(wrong.body).toMatchObject({ code: 'NOT_ALLOWED', whoCan: ['VP'] });
+    await ok(call('POST', `/projects/${id}/steps/2a/approve`, 'vp'));
+    expect((await stepOf(id, '2a')).status).toBe('approved');
+  });
+
   it('refuses a step that is not open, with its code', async () => {
     const id = await go('Not ready');
     const res = await call('POST', `/projects/${id}/steps/7/submit`, 'designer');
@@ -933,7 +949,7 @@ describe('processes', () => {
   it('lists the R&D route and serves its definition', async () => {
     const list = await ok(call('GET', '/processes', 'pme'));
     expect(list.items).toEqual([
-      { key: 'rnd-route', version: 2, name: 'R&D route', departmentCode: 'RND', stepCount: 28 },
+      { key: 'rnd-route', version: 3, name: 'R&D route', departmentCode: 'RND', stepCount: 28 },
     ]);
     const definition = await ok(call('GET', '/processes/rnd-route', 'pme'));
     expect(definition.steps).toHaveLength(28);

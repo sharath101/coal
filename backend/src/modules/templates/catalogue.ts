@@ -51,8 +51,9 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     kind: 'template',
     steps: ['2a'],
     numbering: '{project_code}-REG-{nn}',
-    // Step 2a has no sign-off yet, so only the author signs.
-    plan: { rows: ['prepared'], reviewedBy: [], approvedBy: [] },
+    // Approved by the step's signer: the VP from route v3 (P132). On a project still on route v2,
+    // step 2a has no signer, so there is no Approved row and the author's signature is the last.
+    plan: prepared,
   },
   {
     code: 'PROJECT_PLANNING',

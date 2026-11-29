@@ -25,7 +25,7 @@ Types are data (`backend/src/modules/templates/catalogue.ts`), loaded on deploy.
 |---|---|---|---|---|---|
 | Project Initiation Document | `PID` | 1 | template | `…-PID-nn` | Reviewed: DARD ⚠; Approved: the step's signer (VP) |
 | Market Research Survey | `MRS` | 2 | template | `…-MRS-nn` | Reviewed: R&D Lead ⚠; Approved: VP |
-| Regulatory plan | `REG_PLAN` | 2a | template | `…-REG-nn` | Nobody: step 2a has no sign-off yet ⚠, so the author's signature is the last |
+| Regulatory plan | `REG_PLAN` | 2a | template | `…-REG-nn` | Approved: VP (on a project still on route version 2, nobody: the author's signature is the last) |
 | Project Planning | `PROJECT_PLANNING` | 3 | template | `…-PLN-nn` | Approved: VP |
 | Project Approval Form | `APPROVAL_FORM` | 3 | template | `…-PAF-nn` | Approved: VP |
 | Action Plan | `ACTION_PLAN` | 5 | template | `…-ACT-nn` | Reviewed: DARD ⚠; Approved: VP |
@@ -184,7 +184,7 @@ A document's signature rows come from its kind of document (`backend/src/modules
 | C | Product concept | — | — (the VP's Go is a signed decision) |
 | 1 | Project Initiation Document | DARD | VP |
 | 2 | Market Research Survey | R&D Lead | VP |
-| 2a | Regulatory plan | — | — (step 2a has no sign-off yet) |
+| 2a | Regulatory plan | — | VP |
 | 3 | Project Planning; Project Approval Form | — | VP |
 | 5 | Action Plan | DARD | VP |
 | 5 | Budget annex (separate document, so others can review the plan without the budget) | — | VP |
@@ -209,7 +209,7 @@ A document is signed in up to three rows, in order: **Prepared**, then **Reviewe
 - **Prepared:** the person who submits it, by submitting it. They must be someone who does the step.
 - **Reviewed:** anyone holding one of the template's `reviewed_by` roles, within the project's scope ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). Not every document has a reviewer.
 - **Approved:** the step's signer ([workflow.md](./workflow.md#the-steps)), or the roles the template names. At a step the whole Board must sign (4 and 23), every Board member signs.
-- **A row nobody can sign** (Approved on a step with no sign-off, such as 2a) isn't used: the author's signature is the last, and the version is approved when it is submitted.
+- **A row nobody can sign** (Approved on a step with no sign-off, such as 24a, or 2a on a project still on route version 2) isn't used: the author's signature is the last, and the version is approved when it is submitted.
 - **Order.** A row opens when the one before it is signed. A signer sees what waits for them under "Waiting for my signature" on the My tasks page.
 - **Returning.** At any row, the signer can return the document to its authors with comments instead of signing. The other rows are cancelled, and the authors save a new version.
 - **Separation of duties.** The same person can't sign both Prepared and Approved on the same version of a document. A step's sign-off record follows the route instead: where the route lets one person both do and sign a step (the Lead at step 14), they can sign both rows ⚠ ([W21](./open-questions.md#workflow)).

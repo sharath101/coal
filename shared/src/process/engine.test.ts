@@ -21,7 +21,9 @@ import {
 } from './engine';
 import { loadRoute, loadRouteFiles } from './files';
 
-const route = loadRoute('rnd-route', 2);
+const route = loadRoute('rnd-route', 3);
+/** The version before: projects started on it stay on it (P34). */
+const v2 = loadRoute('rnd-route', 2);
 const BOARD = ['board-md', 'board-ceo'];
 
 /** A run being walked through the route, step by step. */
@@ -96,8 +98,8 @@ const expectError = (fn: () => unknown, code: string) =>
   expect(fn).toThrow(expect.objectContaining({ name: 'EngineError', code }));
 
 describe('the route file', () => {
-  it('is valid, has 28 steps in 6 stages, and is the only version so far', () => {
-    expect(loadRouteFiles().map((f) => f.file)).toEqual(['rnd-route.v2.yaml']);
+  it('is valid, has 28 steps in 6 stages, and version 3 is the latest', () => {
+    expect(loadRouteFiles().map((f) => f.file)).toEqual(['rnd-route.v2.yaml', 'rnd-route.v3.yaml']);
     expect(route.steps).toHaveLength(28);
     expect(route.steps.map((s) => s.key)).toEqual([
       'C',
@@ -140,12 +142,29 @@ describe('the route file', () => {
       '23',
     ]);
     const signers = route.steps.flatMap((s) => (s.signer ? [s.signer] : []));
-    expect(signers).toHaveLength(25);
+    expect(signers).toHaveLength(26);
     const count = (role: string) => signers.filter((s) => s === role).length;
     expect([count('rd_head'), count('rd_lead'), count('vp'), count('board')]).toEqual([
-      10, 7, 6, 2,
+      10, 7, 7, 2,
     ]);
-    expect(route.steps.filter((s) => !s.signer).map((s) => s.key)).toEqual(['C', '2a', '24a']);
+    expect(route.steps.filter((s) => !s.signer).map((s) => s.key)).toEqual(['C', '24a']);
+  });
+
+  it('differs from version 2 only in the VP signing step 2a, which step 22 waits for (P132)', () => {
+    expect(v2.steps.find((s) => s.key === '2a')!.signer).toBeNull();
+    expect(route.steps.find((s) => s.key === '2a')!.signer).toBe('vp');
+    expect(route.steps.find((s) => s.key === '22')!.starts_when).toEqual([
+      { step_approved: '21' },
+      { step_approved: '2a' },
+    ]);
+    const asV3 = structuredClone(v2);
+    asV3.version = 3;
+    asV3.steps.find((s) => s.key === '2a')!.signer = 'vp';
+    asV3.steps.find((s) => s.key === '22')!.starts_when = [
+      { step_approved: '21' },
+      { step_approved: '2a' },
+    ];
+    expect(route).toEqual(asV3);
   });
 
   it('only cites open questions that exist in docs/open-questions.md', () => {
@@ -198,10 +217,13 @@ describe('route validation', () => {
     expect(validateRoute(wrong)).toEqual(["Step 10 send_back: step 10 doesn't depend on 8"]);
   });
 
-  it('refuses step_approved on a step without a sign-off', () => {
-    const wrong = base();
+  it('refuses step_approved on a step without a sign-off, and step_done on one with', () => {
+    const wrong = structuredClone(v2);
     wrong.steps.find((s) => s.key === '22')!.starts_when = [{ step_approved: '2a' }];
     expect(() => parseRoute(wrong)).toThrow(/step 2a has no sign-off, so use step_done/);
+    const done = base();
+    done.steps.find((s) => s.key === '22')!.starts_when = [{ step_done: '2a' }];
+    expect(() => parseRoute(done)).toThrow(/step 2a has a sign-off, so use step_approved/);
   });
 });
 
@@ -338,9 +360,17 @@ describe('sign-offs', () => {
   });
 
   it('marks steps without a sign-off done when submitted', () => {
-    const walk = new Walk(route);
+    const walk = new Walk(v2);
     walk.do({ type: 'submit', step: '2a' });
     expect(walk.status('2a')).toBe('done');
+  });
+
+  it('sends step 2a to the VP for sign-off, and it is approved when the VP signs', () => {
+    const walk = new Walk(route);
+    walk.do({ type: 'submit', step: '2a', signers: [] });
+    expect(walk.status('2a')).toBe('in_review');
+    walk.do({ type: 'approve', step: '2a', by: 'vp' });
+    expect(walk.status('2a')).toBe('approved');
   });
 
   it('refuses actions on a step that is not open', () => {

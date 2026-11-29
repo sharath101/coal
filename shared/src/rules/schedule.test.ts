@@ -14,7 +14,7 @@ import {
   type StepFacts,
 } from './schedule';
 
-const route = loadRoute('rnd-route', 2);
+const route = loadRoute('rnd-route', 3);
 const cal = makeCalendar();
 const options = (today: string, startedOn = '2026-11-02') => ({
   today,

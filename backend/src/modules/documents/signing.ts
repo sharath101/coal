@@ -36,7 +36,7 @@ export function planRows(
     rows.push({ meaning: 'reviewed', roleKeys: plan.reviewedBy, assigneeIds: [] });
   }
   if (plan.rows.includes('approved')) {
-    // Approved by the step's signer, unless the template names others. A step with no signer (2a, 24a)
+    // Approved by the step's signer, unless the template names others. A step with no signer (24a; 2a on route v2)
     // has no Approved row: the author's signature is the last.
     const approvers =
       plan.approvedBy.length > 0 ? plan.approvedBy : step.signer ? [step.signer] : [];

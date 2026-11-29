@@ -514,16 +514,25 @@ describe('signing a document', () => {
   it('gives a second approval a new revision letter, and supersedes the first', async () => {
     const id = await w.go('Plate N');
     const draft = await ok(makeDoc(id, 'lead', { stepKey: '2a', documentType: 'REG_PLAN' }));
-    expect(draft.signatureRows.map((r: any) => r.meaning)).toEqual(['prepared']);
+    // The VP signs step 2a (route v3, P132), so the regulatory plan is approved by the VP.
+    expect(
+      draft.signatureRows.map((r: any) => [r.meaning, r.roles.map((x: any) => x.key)]),
+    ).toEqual([
+      ['prepared', ['rd_lead', 'dard']],
+      ['approved', ['vp']],
+    ]);
     await ok(save(draft.id, 'lead', { sections: { bodies: 'A made-up notified body.' } }));
-    // Step 2a has no sign-off, so the author's signature is the last: it is approved on submitting.
-    const first = (await ok(submit(draft.id, 2, 'lead'))).document;
+    const sent = (await ok(submit(draft.id, 2, 'lead'))).document;
+    expect(sent.status).toBe('in_review');
+    const first = (await ok(sign(sent, 'approved', 'vp'))).document;
     expect(first).toMatchObject({ status: 'approved', approvedRev: 'A' });
 
     // Changing an approved document is a new revision that goes through signing again.
     const next = await ok(save(draft.id, 'lead', { sections: { bodies: 'Two made-up bodies.' } }));
     expect(next).toMatchObject({ status: 'draft', approvedRev: 'A' });
-    const second = (await ok(submit(draft.id, 3, 'lead'))).document;
+    const resent = (await ok(submit(draft.id, 3, 'lead'))).document;
+    expect(resent).toMatchObject({ status: 'in_review', approvedRev: 'A' });
+    const second = (await ok(sign(resent, 'approved', 'vp'))).document;
     expect(second).toMatchObject({ status: 'approved', approvedRev: 'B' });
     expect(second.versions.map((v: any) => [v.versionNo, v.status, v.revLabel])).toEqual([
       [3, 'approved', 'B'],

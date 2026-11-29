@@ -132,7 +132,7 @@ const SAMPLES: { spec: unknown; intro: string }[] = [
           instructions: 'For each body, list the documents it will ask for.',
         },
       ],
-      signature_rows: ['prepared'],
+      signature_rows: ['prepared', 'approved'],
     },
   },
   {

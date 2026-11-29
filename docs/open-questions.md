@@ -19,7 +19,7 @@
 
 | ID | Question | Assumption in use | Ask |
 |---|---|---|---|
-| W1 | Step 2a (regulatory planning): where exactly does it sit, who does it, who signs it, and which steps wait for it? | Lead and DARD; starts at Go; no sign-off; only step 22 waits for it | Akhil |
+| W1 | Step 2a (regulatory planning): where exactly does it sit, who does it, and which steps wait for it? (Who signs it is decided: the VP, [P132](./decisions.md)) | Lead and DARD; starts at Go; only step 22 waits for it | Akhil |
 | W2 | Must both the MD and the CEO sign at steps 4 and 23? Are these statutory Board resolutions? If the Board says no, does the work go back (to 3 or 22), go on hold, or close? | Both sign; a no is recorded as a decision and the VP decides what next | VP, company secretary |
 | W3 | The CDSCO test licence: must it be granted before prototypes are made, or only applied for? Do internal bench prototypes need it? Which instruments are exempt? Who records it? | A "test licence recorded" prerequisite, entered by DARD for the company QA team | Company QA |
 | W4 | Step 13: which documents does R&D Ops sign and which does the Lead sign? Who has the final say on a failure? Does an instrument-only failure go back to step 7 or 8? | The Head confirms a failure; instrument-only failures may go to 8 | R&D Head |
