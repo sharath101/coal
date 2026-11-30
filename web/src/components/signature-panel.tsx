@@ -11,6 +11,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { SigningNotice, SigningPreviewPanel } from '@/components/signing-preview';
 import { RequestStatusBadge } from '@/components/status-badge';
@@ -61,9 +62,12 @@ export function SignaturePanel({
     onSuccess: done,
   });
   const busy = previewSign.isPending || sign.isPending || giveBack.isPending;
-  const error = previewSign.error ?? sign.error ?? giveBack.error;
 
   const requests = [...version.requests].sort((a, b) => a.order - b.order);
+  // Once its preview is back, signing a row asks in the confirmation box, which shows its own error.
+  const signing = active?.kind === 'sign' ? requests.find((r) => r.id === active.id) : undefined;
+  const asking = !!signing && !!preview;
+  const error = previewSign.error ?? (asking ? null : sign.error) ?? giveBack.error;
   const canSignHere = requests.some((r) => r.can.sign);
 
   const start = (id: string, kind: 'sign' | 'return') => {
@@ -146,31 +150,14 @@ export function SignaturePanel({
                   </div>
                 )}
 
-                {open?.kind === 'sign' && (
-                  <div className="grid gap-3">
-                    {preview ? (
-                      <>
-                        <p>{t('confirmSignText', { meaning: tMeaning(r.meaning) })}</p>
-                        <SigningPreviewPanel preview={preview} />
-                        <div className="flex gap-2">
-                          <Button size="sm" disabled={busy} onClick={() => sign.mutate(r.id)}>
-                            {t('confirmSign', { meaning: tMeaning(r.meaning) })}
-                          </Button>
-                          <Button size="sm" variant="ghost" onClick={close}>
-                            {t('cancel')}
-                          </Button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="flex items-center gap-3">
-                        <span className="text-muted-foreground">
-                          {previewSign.isPending ? t('checking') : ''}
-                        </span>
-                        <Button size="sm" variant="ghost" onClick={close}>
-                          {t('cancel')}
-                        </Button>
-                      </div>
-                    )}
+                {open?.kind === 'sign' && !preview && (
+                  <div className="flex items-center gap-3">
+                    <span className="text-muted-foreground">
+                      {previewSign.isPending ? t('checking') : ''}
+                    </span>
+                    <Button size="sm" variant="ghost" onClick={close}>
+                      {t('cancel')}
+                    </Button>
                   </div>
                 )}
 
@@ -207,6 +194,19 @@ export function SignaturePanel({
         </ol>
       )}
       <ProblemMessage error={error} />
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={(isOpen) => !isOpen && close()}
+        title={t('confirmSignTitle', { meaning: signing ? tMeaning(signing.meaning) : '' })}
+        text={t('confirmSignText', { meaning: signing ? tMeaning(signing.meaning) : '' })}
+        confirmLabel={t('confirmSign', { meaning: signing ? tMeaning(signing.meaning) : '' })}
+        pending={busy}
+        error={sign.error}
+        onConfirm={() => signing && sign.mutate(signing.id)}
+      >
+        <SigningNotice />
+        {preview && <SigningPreviewPanel preview={preview} />}
+      </ConfirmDialog>
 
       {version.signatures.length > 0 && (
         <div className="grid gap-2">

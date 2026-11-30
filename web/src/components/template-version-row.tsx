@@ -4,6 +4,7 @@ import { activateTemplate, getTemplateLinks, type TemplateSummary } from '@coal/
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { TemplateStatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -74,7 +75,7 @@ export function TemplateVersionRow({ template }: { template: TemplateSummary }) 
           <Button size="sm" variant="outline" disabled={link.pending} onClick={() => open('docx')}>
             {t('wordFile')}
           </Button>
-          {template.status !== 'active' && !confirming && (
+          {template.status !== 'active' && (
             <Button
               size="sm"
               onClick={() => {
@@ -88,20 +89,17 @@ export function TemplateVersionRow({ template }: { template: TemplateSummary }) 
         </div>
       </div>
 
-      {confirming && (
-        <div className="grid gap-2 rounded-md bg-muted/50 p-3">
-          <p>{t('activateExplain', { n: template.version, type: template.documentType.name })}</p>
-          <div className="flex gap-2">
-            <Button size="sm" disabled={activate.isPending} onClick={() => activate.mutate()}>
-              {t('confirmActivate', { n: template.version })}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirming(false)}>
-              {t('cancel')}
-            </Button>
-          </div>
-        </div>
-      )}
-      <ProblemMessage error={activate.error ?? link.error} />
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('activateTitle', { n: template.version, type: template.documentType.name })}
+        text={t('activateText')}
+        confirmLabel={t('confirmActivate', { n: template.version })}
+        pending={activate.isPending}
+        error={activate.error}
+        onConfirm={() => activate.mutate()}
+      />
+      <ProblemMessage error={confirming ? link.error : (activate.error ?? link.error)} />
     </li>
   );
 }

@@ -12,7 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { Button } from '@/components/ui/button';
 import { formatSize } from '@/lib/format';
 import { useSearch } from '@/lib/queries';
@@ -44,6 +51,18 @@ const MENTIONABLE = ['person', 'project', 'document'];
 
 /** What goes into the message for a found record: its code, number or name. */
 const mentionText = (title: string) => title.split(' · ')[0] ?? title;
+
+/**
+ * Grows the box to show all its lines, up to its CSS `max-height`, and scrolls inside after that.
+ * An empty box (after sending) shrinks back to one line.
+ */
+function fitToText(box: HTMLTextAreaElement) {
+  box.style.height = 'auto';
+  const max = Number.parseFloat(getComputedStyle(box).maxHeight) || Number.POSITIVE_INFINITY;
+  const full = box.scrollHeight + box.offsetHeight - box.clientHeight;
+  box.style.height = `${Math.min(full, max)}px`;
+  box.style.overflowY = full > max ? 'auto' : 'hidden';
+}
 
 interface Props {
   value: string;
@@ -83,6 +102,23 @@ export function Composer({
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState('');
   const fileInput = useRef<HTMLInputElement | null>(null);
+
+  // The box fits its text as it changes, and again when its width changes the wrapping.
+  useLayoutEffect(() => {
+    if (inputRef.current) fitToText(inputRef.current);
+  }, [value, inputRef]);
+  useEffect(() => {
+    const box = inputRef.current;
+    if (!box) return;
+    let width = box.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (box.clientWidth === width) return;
+      width = box.clientWidth;
+      fitToText(box);
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [inputRef]);
 
   const slash = value.startsWith('/') && !value.includes(' ') ? value.slice(1).toLowerCase() : null;
   const commands = slash === null ? [] : COMMANDS.filter((c) => c.key.startsWith(slash));
@@ -274,7 +310,7 @@ export function Composer({
           maxLength={4000}
           placeholder={t('composer.placeholder')}
           aria-label={t('composer.label')}
-          className="max-h-40 min-h-9 flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="max-h-[min(18rem,40vh)] min-h-9 flex-1 resize-none overflow-y-hidden rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
           onChange={(e) => {
             onChange(e.target.value);
             setCaret(e.target.selectionStart);

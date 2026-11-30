@@ -484,6 +484,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
               preview={asked.result.preview}
               signs={asked.what.kind === 'approve' || asked.what.kind === 'decide'}
               busy={busy}
+              error={confirmAsk.error}
               onConfirm={() => confirmAsk.mutate(asked.what)}
               onCancel={() => setAsked(null)}
             >

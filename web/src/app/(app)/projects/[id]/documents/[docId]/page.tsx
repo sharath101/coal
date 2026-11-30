@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { AskAiLink } from '@/components/ask-ai';
 import { AttachmentsAndSources } from '@/components/attachments-sources';
 import { ComparePanel } from '@/components/compare-panel';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DocumentForm } from '@/components/document-form';
 import { RecordView } from '@/components/document-content';
 import { ProblemMessage } from '@/components/problem-message';
@@ -37,6 +38,8 @@ export default function DocumentPage() {
   const [selected, setSelected] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  /** The version asked for while the form has changes that aren't saved: it asks first. */
+  const [leavingFor, setLeavingFor] = useState<number | null>(null);
   const document = useDocument(docId, selected);
   const route = useProjectRoute(projectId);
   const afterChange = useAfterDocumentChange(projectId);
@@ -71,11 +74,12 @@ export default function DocumentPage() {
     setSelected(version ?? null);
     void afterChange(updated);
   };
-  const select = (versionNo: number) => {
-    if (dirty && !window.confirm(t('discardChanges'))) return;
+  const show = (versionNo: number) => {
+    setLeavingFor(null);
     setNotice(null);
     setSelected(versionNo);
   };
+  const select = (versionNo: number) => (dirty ? setLeavingFor(versionNo) : show(versionNo));
   const open = (which: 'pdf' | 'file') =>
     current &&
     link.open(
@@ -250,6 +254,15 @@ export default function DocumentPage() {
           </aside>
         </div>
       )}
+      <ConfirmDialog
+        open={leavingFor !== null}
+        onOpenChange={(open) => !open && setLeavingFor(null)}
+        title={t('discardTitle')}
+        text={t('discardChanges')}
+        confirmLabel={t('discardYes')}
+        destructive
+        onConfirm={() => leavingFor !== null && show(leavingFor)}
+      />
     </div>
   );
 }

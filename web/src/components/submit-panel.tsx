@@ -4,6 +4,7 @@ import { submitVersion, type DocumentDetail, type SigningPreview } from '@coal/s
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { SigningNotice, SigningPreviewPanel } from '@/components/signing-preview';
 import { Button } from '@/components/ui/button';
@@ -48,27 +49,25 @@ export function SubmitPanel({
       {dirty && (
         <p className="rounded-md bg-warning p-3 text-warning-foreground">{t('saveFirst')}</p>
       )}
-      {preview ? (
-        <>
-          <SigningNotice />
-          <SigningPreviewPanel preview={preview} />
-          <div className="flex gap-2">
-            <Button size="sm" disabled={busy} onClick={() => submit.mutate()}>
-              {t('confirmSubmit')}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => setPreview(null)}>
-              {t('cancel')}
-            </Button>
-          </div>
-        </>
-      ) : (
-        <div>
-          <Button size="sm" disabled={busy || dirty} onClick={() => previewSubmit.mutate()}>
-            {t('submit')}
-          </Button>
-        </div>
-      )}
-      <ProblemMessage error={previewSubmit.error ?? submit.error} />
+      <div>
+        <Button size="sm" disabled={busy || dirty} onClick={() => previewSubmit.mutate()}>
+          {t('submit')}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={preview !== null}
+        onOpenChange={(open) => !open && setPreview(null)}
+        title={t('submitTitle', { n: versionNo })}
+        text={t('submitExplain', { n: versionNo })}
+        confirmLabel={t('confirmSubmit')}
+        pending={busy}
+        error={submit.error}
+        onConfirm={() => submit.mutate()}
+      >
+        <SigningNotice />
+        {preview && <SigningPreviewPanel preview={preview} />}
+      </ConfirmDialog>
+      <ProblemMessage error={previewSubmit.error ?? (preview ? null : submit.error)} />
     </section>
   );
 }

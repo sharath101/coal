@@ -116,6 +116,7 @@ function PrerequisiteRow({
           confirmLabel={tConfirm('yes')}
           preview={asked.preview}
           busy={mutation.isPending}
+          error={mutation.error}
           onConfirm={() => mutation.mutate()}
           onCancel={() => setAsked(null)}
         />
