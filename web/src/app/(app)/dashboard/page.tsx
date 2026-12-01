@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { DashboardWidgets } from '@/components/widgets/dashboard-widgets';
 import { useMe } from '@/lib/queries';
-import { canManageTemplates } from '@/lib/roles';
+import { canManageDocuments } from '@/lib/roles';
 
 /**
  * The Dashboard answers three questions, in this order (docs/dashboard.md): the widgets of my
@@ -29,15 +29,15 @@ export default function DashboardPage() {
             : t('role', { role: me.role.name })}
         </p>
       </div>
-      {canManageTemplates(me.role.key) && (
+      {canManageDocuments(me.role.key) && (
         <Link
-          href="/templates"
+          href="/documents"
           className="flex items-start gap-3 rounded-xl border p-4 transition-colors hover:bg-accent"
         >
           <FileText className="mt-0.5 size-5 shrink-0" aria-hidden />
           <span className="grid gap-0.5">
-            <span className="font-medium">{t('templatesTitle')}</span>
-            <span className="text-sm text-muted-foreground">{t('templatesText')}</span>
+            <span className="font-medium">{t('documentsTitle')}</span>
+            <span className="text-sm text-muted-foreground">{t('documentsText')}</span>
           </span>
         </Link>
       )}

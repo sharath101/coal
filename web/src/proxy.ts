@@ -20,5 +20,6 @@ export const config = {
     '/projects/:path*',
     '/tasks/:path*',
     '/templates/:path*',
+    '/documents/:path*',
   ],
 };

@@ -87,8 +87,8 @@
     "coming": "What's coming?",
     "howWeAreDoing": "How are we doing?",
     "empty": "There are no widgets for your role yet.",
-    "templatesTitle": "Templates",
-    "templatesText": "The Word templates every document is made from. Add a new version, check it and make it active."
+    "documentsTitle": "Documents",
+    "documentsText": "Every document a project makes, step by step: whether it is needed, its form, and who prepares, reviews and signs it."
   },
   "workstation": {
     "title": "Workstation",
@@ -465,6 +465,17 @@
       "stopTitle": "Stop this research?",
       "stopText": "The run stops where it is. You can start a new one later.",
       "stopYes": "Yes, stop it"
+    },
+    "documentType": {
+      "saveTitle": "Save {name}?",
+      "saveText": "Every project follows it from now on, for steps not yet submitted. A version already with its signers keeps them.",
+      "saveYes": "Yes, save",
+      "removeTitle": "Take {name} off the list?",
+      "removeText": "No project is asked for it or offered it any more. Documents already made stay as they are. You can put it back.",
+      "removeYes": "Yes, take it off",
+      "putBackTitle": "Put {name} back on the list?",
+      "putBackText": "Every project is offered it again, and asked for it where it is required.",
+      "putBackYes": "Yes, put it back"
     }
   },
   "status": {
@@ -498,7 +509,7 @@
     "milestoneBy": "{title}, by {date}",
     "by": "Started by {name}",
     "more": "Show more",
-    "templates": "Document templates"
+    "documents": "Documents"
   },
   "newProject": {
     "title": "Go: start a project",
@@ -801,11 +812,6 @@
     "decision": "Decision"
   },
   "templates": {
-    "title": "Templates",
-    "intro": "A template is Jayon's own Word form, as it is. Upload a new version, check it, and approve it: it replaces the one in use. People download the approved blank form, fill it in, and upload it, or fill it in with the assistant.",
-    "onlyManagers": "Only the VP and the R&D Head manage templates.",
-    "loading": "Loading…",
-    "none": "There are no templates yet.",
     "checksTitle": "What COAL checks when you upload a new version",
     "checkWord": "It is a valid Word (.docx) file.",
     "checkVirus": "It passes the virus scan.",
@@ -813,9 +819,7 @@
     "checkSample": "A PDF of the blank form can be made from it.",
     "reuseSpec": "How COAL fills templates in itself (fields from its records) is parked until it is agreed with Jayon.",
     "keepsVersion": "A new version is saved as a draft. Approving it makes it the one in use and retires the current one, which is kept. Documents already made keep the form they were made from.",
-    "anyStep": "Any step",
     "stepsOf": "{count, plural, one {Step {steps}} other {Steps {steps}}}",
-    "budget": "Need-to-know",
     "noVersions": "There is no form for this kind of document yet. Upload Jayon's Word form below.",
     "version": "Version {n}",
     "addedBy": "Added by {name} on {when}",
@@ -834,11 +838,7 @@
     "uploadAndCheck": "Upload and check",
     "checking": "Uploading and checking…",
     "checksFailed": "COAL can't use this file. Fix what is listed, then upload it again.",
-    "savedAsDraft": "Version {n} is saved as a draft, with a PDF of the form. It isn't used yet: approve it when it is ready. The VP or the R&D Head can do that, including whoever uploaded it.",
-    "othersTitle": "Other documents",
-    "othersNote": "These have no Word template, so there is nothing to upload here.",
-    "kindUpload": "the file is uploaded by the author",
-    "kindRecord": "made by COAL"
+    "savedAsDraft": "Version {n} is saved as a draft, with a PDF of the form. It isn't used yet: approve it when it is ready. The VP or the R&D Head can do that, including whoever uploaded it."
   },
   "files": {
     "open": "Open the file in a new tab"
@@ -1540,6 +1540,67 @@
     "urlHelp": "An https address. '{q}' in it becomes the search words.",
     "fieldNote": "When to use it",
     "noteHelp": "The research assistant reads this to choose where to look.",
+    "save": "Save",
+    "cancel": "Cancel"
+  },
+  "documentsPage": {
+    "title": "Documents",
+    "intro": "Every document an R&D project makes, step by step: whether the step needs it, whether it is made from a Jayon form, and who prepares, reviews and signs it. Every project follows this list.",
+    "manageNote": "The VP and the R&D Head keep this list. A change holds for every project at once, for steps not yet submitted. A version already with its signers keeps them.",
+    "add": "Add a document",
+    "loading": "Loading…",
+    "stage": "Stage {no} · {name}",
+    "step": "Step {step} · {name}",
+    "stepPeople": "Done by {doers}. Signed off by {signer}.",
+    "stepPeopleNoSigner": "Done by {doers}. Nobody signs this step off.",
+    "noDocuments": "No documents are set for this step.",
+    "required": "Required",
+    "optional": "Optional",
+    "anyFile": "Any file",
+    "formApproved": "Jayon form · version {n} approved",
+    "formWaiting": "Jayon form · waiting for approval",
+    "formMissing": "Jayon form · none added yet",
+    "needToKnow": "Need-to-know",
+    "prepares": "Prepares",
+    "reviews": "Reviews",
+    "signsOff": "Signs off",
+    "nobody": "Nobody",
+    "nobodySigns": "Nobody: the author's signature is the last",
+    "alsoAt": "{count, plural, one {Also at step {steps}} other {Also at steps {steps}}}",
+    "projectTeam": "Project team",
+    "edit": "Edit",
+    "remove": "Take off the list",
+    "putBack": "Put back",
+    "form": "The form",
+    "formHint": "Add Jayon's Word form here and approve it. People then start from the approved form.",
+    "openForm": "Open the form",
+    "removedTitle": "Taken off the list",
+    "removedNote": "Documents already made stay as they are. These are no longer offered or asked for.",
+    "fixedTitle": "Always there",
+    "fixedNote": "These are part of COAL and are not changed here.",
+    "fixedUpload": "{name}: any other file, at any step, signed off by the step's signer.",
+    "fixedRecord": "{name}: made by COAL when a step is submitted for sign-off.",
+    "addTitle": "Add a document",
+    "editTitle": "Edit {name}",
+    "dialogIntro": "What you set here is what every project follows.",
+    "fieldName": "Name",
+    "fieldCode": "Short code",
+    "codeHelp": "Capital letters and digits, such as FEA. It goes in the document's number (SPN-26-004-FEA-01) and can't be changed later.",
+    "fieldSteps": "Needed at",
+    "fieldRequired": "The step can't be submitted without it",
+    "fieldUsesForm": "It is made from a Jayon form",
+    "usesFormHelp": "Add and approve the form in the document's row after saving. Left unticked, any file can be uploaded.",
+    "fieldPrepares": "Who prepares it",
+    "preparesAnyone": "Whoever does the step",
+    "preparesSome": "Only these, among the people who do the step",
+    "preparesHelp": "Who does a step is set in the route, so only they can be chosen here.",
+    "preparesPickSteps": "Choose the steps first.",
+    "fieldReviews": "Who reviews it",
+    "reviewsNobody": "Nobody",
+    "reviewsSome": "Anyone holding one of these roles",
+    "fieldSigns": "Who signs it off",
+    "signsStep": "The step's signer",
+    "signsSome": "Anyone holding one of these roles",
     "save": "Save",
     "cancel": "Cancel"
   }

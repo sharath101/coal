@@ -14,7 +14,6 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/format';
 import { flatten, useMe, useProjects } from '@/lib/queries';
-import { canManageTemplates } from '@/lib/roles';
 
 /** Every project's status is open to everyone signed in (docs/roles-and-access.md#what-people-can-see). */
 export default function ProjectsPage() {
@@ -35,12 +34,10 @@ export default function ProjectsPage() {
           <p className="text-sm text-muted-foreground">{t('intro')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {/* The library is rarely changed, so it lives here and not in the top bar. */}
-          {me && canManageTemplates(me.role.key) && (
-            <Button asChild variant="outline">
-              <Link href="/templates">{t('templates')}</Link>
-            </Button>
-          )}
+          {/* What every project must produce, for everyone to read. Rarely changed, so it is here and not in the top bar. */}
+          <Button asChild variant="outline">
+            <Link href="/documents">{t('documents')}</Link>
+          </Button>
           {isVp && (
             <Button asChild>
               <Link href="/projects/new">{t('start')}</Link>
