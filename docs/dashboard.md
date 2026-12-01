@@ -17,7 +17,7 @@ The Dashboard answers three questions, in this order:
 
 Every number comes from the database, never from the AI. Every widget only counts what the viewer may see.
 
-**Where it stands.** The widgets, the project page's dates and health, deviations, reminders, notifications and the live stream are built (block 4). The Dashboard also keeps the **Templates** link for the VP and the R&D Head, who manage the template library ([documents-and-signing.md](./documents-and-signing.md#adding-a-template)). "Ask AI" on each widget is shown but waits for the Workstation (block 5).
+**Where it stands.** The widgets, the project page's dates and health, deviations, reminders, notifications and the live stream are built (block 4). The Dashboard also keeps the **Documents** link for the VP and the R&D Head, who keep the Documents page and each document's form on it ([documents-page.md](./documents-page.md)). "Ask AI" on each widget is shown but waits for the Workstation (block 5).
 
 ## Widgets
 
@@ -104,7 +104,7 @@ Opened from any widget row. It shows:
 
 - **Header:** code, name, product line, stage, health, forecast launch, Lead.
 - **The route:** all 28 steps in their stages, live: locked, ready, in progress, in review, returned, approved, not required. Overdue steps get a red ring, and reopened steps show their iteration ("×2").
-- **Steps:** each step shows its doers and signer by name, tasks, documents and their signature status, dates, decisions, the prerequisites recorded at it ([workflow.md](./workflow.md#starting-steps)), comments, pictures, sources and earlier iterations. A document's number and title open the document with its versions; beside them, **Preview** opens the PDF of its latest version in a new tab and **Download** saves that version's own file (the Word file, a drawing), or the PDF where it has no other file, without leaving the page. A document the person sees only the outcome of has neither ([P130](./decisions.md)).
+- **Steps:** each step shows its doers and signer by name, tasks, its documents as the Documents page sets them (required or optional, a form or any file, who prepares, reviews and signs each, and what has been made: [documents-page.md](./documents-page.md#on-a-project)) and their signature status, dates, decisions, the prerequisites recorded at it ([workflow.md](./workflow.md#starting-steps)), comments, pictures, sources and earlier iterations. A document's number and title open the document with its versions; beside them, **Preview** opens the PDF of its latest version in a new tab and **Download** saves that version's own file (the Word file, a drawing), or the PDF where it has no other file, without leaving the page. A document the person sees only the outcome of has neither ([P130](./decisions.md)).
 - **Milestones:** the project's milestones beside the route, with their target dates and state ([below](#milestones)). The VP and the R&D Head add, change and remove them here.
 - **Other tabs:** Documents, Timeline (planned against forecast, the milestones, and the deviations), Team, Activity.
 
@@ -203,7 +203,7 @@ These are not the prerequisites some steps wait for, such as "material received"
 | I'm mentioned in a comment | Me *(later, with comments on steps)* |
 
 - **Channels:** in-app on the website for now (the bell, and the Messages widget). Email follows once accounts have email addresses. WhatsApp alerts come later, and push notifications come with the mobile app.
-- **Work messages** are written from templates in the route definition (`messages` in the route file). For example: *"Your part on SPN-26-004: step 1, Project inception, with the Spine Lead. The VP signs. Due 27 Nov. Input: Product concept."* A message never carries a comment, a reason or a document's content.
+- **Work messages** are written from templates in the route definition (`messages` in the route file). For example: *"Your part on SPN-26-004: step 3, Project proposal, with the Spine Lead. The VP signs. Due 27 Nov. Input: Project Initiation Document; Market Research Survey."* The input is the documents of the steps it waits for, as the Documents page names them. A message never carries a comment, a reason or a document's content.
 - **Live.** Open pages hear hints over the live stream and fetch what changed ([architecture.md](./architecture.md#events-and-live-updates)).
 - **Privacy.** Messages sent outside COAL (email, and later WhatsApp and push) show no project details, for example "You have 1 new task in COAL". Opening COAL shows the details.
 

@@ -88,7 +88,7 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Asked** | "Once the action plan is approved, what do I have to do and what must I produce?" |
 | **What went wrong** | It named the steps, then said COAL does not define what they produce, and sent the person to their Lead |
 | **Why** | The route holds each step's outputs (step 7: 3D model, FEA report, drawings), and the step's card shows them, but neither the assistant's instructions nor its route tool passed them on |
-| **Fixed by** | Each step's outputs are in the route summary of the instructions and in what `get_route` returns |
+| **Fixed by** | Each step's outputs are in the route summary of the instructions and in what `get_route` returns. Since [P134](./decisions.md) both read them from the Documents page, where a step's documents now live (the route no longer names them), and `get_route` also says which of them the step needs |
 | **Guarded by** | `what-i-produce-next` |
 | **Status** | fixed |
 

@@ -174,7 +174,7 @@ COAL runs its processes, starting with the R&D route, on its own small engine, n
 
 ```yaml
 process: rnd-route
-version: 2                     # Jayon's workflow page, revision 2 (16 Nov 2026)
+version: 4                     # Jayon's workflow page, revision 2 (16 Nov 2026)
 steps:
   - key: "10"
     name: Implant prototype
@@ -185,7 +185,6 @@ steps:
       - { step_approved: "7" }
       - { milestone_reached: material_received_implant }
       - { milestone_reached: test_licence_recorded }
-    outputs: [Material Issue Slip, Run card, Prototype Approval Form]
     send_back:
       - { to: ["7"], decided_by: rd_head }
     assumptions: [W3, W11]               # open questions this step relies on
@@ -195,13 +194,14 @@ steps:
     doers: [rd_ops, dard]
     signer: rd_lead
     starts_when: [{ step_approved: "13" }]
-    path:                                # the Head's answer at step 12 chooses the outputs
+    path:                                # the Head's answer at step 12 chooses the path
       decided_at: { step: "12", decision: preclinical_needed }
       options:
-        - { value: "yes", name: Study, outputs: [Animal or cadaver study report] }
-        - { value: "no", name: Justification, outputs: [Justification that no study is needed] }
-    outputs: []
+        - { value: "yes", name: Study }
+        - { value: "no", name: Justification }
 ```
+
+**The route does not say what a step produces.** A step's documents, whether it needs them, and who prepares, reviews and signs each are rows of the Documents page, in `document_types`, which a person edits ([documents-page.md](./documents-page.md), [P134](./decisions.md)). Versions 2 and 3 of the route still carry an `outputs` list; nothing reads it.
 
 The full step list is in [workflow.md](./workflow.md). When the route changes, update the YAML, its tests and `workflow.md` together.
 

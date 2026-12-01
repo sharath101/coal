@@ -68,7 +68,8 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Parts:** a separate backend, website and mobile app, with shared code (D1). Web first; the app comes in a later phase (D12).
 - **Hosting:** local first; a test deployment on Railway for demos (D13, D20); the domain and production hosting are decided at the end (D13).
 - **AI:** Claude (Anthropic) behind one gateway (D17, replacing D2), with a budget of US$5 per person per day (D18); the Copilot SDK stands in on one development laptop for now (D19). Basic AI in the first release, only when asked (D3). The chat also comes to WhatsApp (D14).
-- **Templates:** a template for each step's documents is Jayon's Word form as it is, kept in COAL's template library; the AI uses the approved one every time (D15, P109).
+- **Documents:** one page, kept by the VP and the R&D Head, says which documents each step has and needs, and who prepares, reviews and signs each. Nothing else decides it, and a change holds for every project at once ([P134](./decisions.md)).
+- **Templates:** a template for a document is Jayon's Word form as it is, kept in COAL's template library and added in the document's row; the AI uses the approved one every time (D15, P109).
 - **Signing:** Face ID or fingerprint passkeys, with the device PIN as fallback (D4), built last (D16). A confirmed click until then.
 - **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now; a temporary demo admin who moves between people (D5, [P113](./decisions.md)).
 - **Visibility:** project status visible to everyone (D6).
@@ -85,6 +86,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [workstation-and-ai.md](./workstation-and-ai.md) | The Workstation, the AI's features, tiers and action cards, the main flows, channels (website, WhatsApp, app), AI providers, safety basics, AI tests |
 | [ai-safety.md](./ai-safety.md) | How the AI is kept safe, for the company and for reuse: the threats, every measure and where it lives, the exam that tests it, the day-to-day questions that show it is useful, what isn't covered, and a checklist for the next AI project |
 | [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |
+| [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
 | [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, process engine, events, AI module, sign-in, jobs, security, hosting |
 | [demo-hosting.md](./demo-hosting.md) | The test deployment on Railway: its pieces and settings, updating, filling and resetting it |
@@ -113,6 +115,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | Someone reports that the assistant answered badly, or a change to the assistant that could bring an old problem back | [ai-issues.md](./ai-issues.md), then [ai-safety.md § The day-to-day questions](./ai-safety.md#the-day-to-day-questions) |
 | Research, the source library or a connector to a public source | [workstation-and-ai.md § Researching what already exists](./workstation-and-ai.md#researching-what-already-exists) |
 | The assistant's looks on the web: the brief, its checks, the web assistant | [workstation-and-ai.md § Looking things up on the web](./workstation-and-ai.md#looking-things-up-on-the-web), then [ai-safety.md](./ai-safety.md#7-nothing-leaves-coal-but-general-questions) |
+| Which documents a step has or needs, who prepares, reviews or signs a document, or the Documents page | [documents-page.md](./documents-page.md) |
 | A template or the template library | [documents-and-signing.md § The template library](./documents-and-signing.md#the-template-library) |
 | Documents, versions or signing | [documents-and-signing.md](./documents-and-signing.md) |
 | The repo setup, the stack, hosting or security | [architecture.md](./architecture.md) |

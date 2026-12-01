@@ -27,7 +27,8 @@
 | **Corrective action** | A fix listed in the prototype case study (step 16). Each is a task, and step 18 can't be submitted while any is open |
 | **Deviation** | A record explaining late work: the reason, the cause and the new date. A late step can't be submitted, nor a late task closed, until one is recorded; the next role up confirms or corrects it |
 | **Doer** | A role or person who does the work of a step (as opposed to its signer) |
-| **Document type** | A kind of document (PID, Action Plan, Budget annex…) with its numbering, signature rows and sensitivity ([documents-and-signing.md](./documents-and-signing.md#document-types)) |
+| **Document type** | A kind of document (PID, Action Plan, Budget annex…): one row of the Documents page, with the steps it belongs to, whether a step needs it, whether it is made from a form, and who prepares, reviews and signs it ([documents-page.md](./documents-page.md#a-row)) |
+| **Documents page** | The one list of what every R&D project makes, step by step, kept by the VP and the R&D Head and read by everyone. Nothing else says which documents a step has or needs, or who prepares, reviews and signs them ([documents-page.md](./documents-page.md)) |
 | **Draft, version, revision** | Each save makes a new numbered draft version, and nothing is overwritten. A revision letter (A, B, C) is given when a version is approved |
 | **Fields and written sections** | The two kinds of part in a template. Fields are filled by code, from records or from the person's answers; written sections are written by a person or the AI *Parked*. |
 | **Carried forward** | A document version copied unchanged into a step's new iteration when work is sent back, so people revise rather than start again |
@@ -64,7 +65,7 @@
 | **Specification** | The part of a template that says which sections are fields and which are written, where each field comes from, and the signature rows. **Parked** with filling templates in COAL: today a template is a plain Word form with none ([P109](./decisions.md)) |
 | **Step sign-off record** | A record COAL generates when a step is submitted, listing its outputs and their hashes. The signer signs it by approving the step |
 | **Task** | One person's piece of work. Kinds: work, review, sign, decision, corrective action, request, own |
-| **Template library** | Where COAL keeps Jayon's Word form for each document type, with its versions (draft, approved, retired). One version per type is approved ("active" in the code), and it replaces the one before it |
+| **Template library** | Where COAL keeps Jayon's Word form for each document type, with its versions (draft, approved, retired). A form is added and approved in its document's row on the Documents page. One version per type is approved ("active" in the code), and it replaces the one before it |
 | **Via AI** | The mark on every request the AI makes on a user's behalf. The backend uses it to apply the AI tiers |
 | **Web assistant** | A separate model turn that searches and reads public pages for COAL's assistant. It sees only one **web brief**, never COAL's records, and reports back with the page for each statement |
 | **Web brief** | What COAL's assistant asks the web assistant: one question in general words and the facts that would answer it. The only thing that leaves COAL in a web lookup, checked by code first |

@@ -143,7 +143,9 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Action | Who |
 |---|---|
 | Create a project (Go), and see what Go would do for a concept (`POST /projects/preview`, which the assistant may use) | VP ⚠. Go itself is never the assistant's |
-| Make or change a step's documents (save versions, submit them for signing) | That step's doers, while the step is open and the project is running |
+| Make or change a step's documents (save versions, submit them for signing) | The document's preparers, while the step is open and the project is running: the roles its row on the Documents page names among the step's doers, or whoever does the step when it names none ([documents-page.md](./documents-page.md#who-prepares-reviews-and-signs)) |
+| Read the Documents page (each step's documents, whether it needs them, who prepares, reviews and signs them) | Everyone |
+| Add, change or take off a row of the Documents page | VP or R&D Head ⚠ (S6). It holds for every project at once ([documents-page.md](./documents-page.md#changing-a-row)). The assistant can't: it reads the list and points to the page |
 | Start or submit a step | Any doer of the step, and the project team where the route names it |
 | Remind the signers of a handed-in step | Any doer of the step (once a day per step) |
 | Sign a document row (Prepared, Reviewed, Approved) | The person the row names, or anyone holding its role within the project's scope; never Approved by the person who prepared the version ([documents-and-signing.md](./documents-and-signing.md#signature-rows)) |
@@ -165,8 +167,8 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Change dates after the Action Plan is signed | The Head, with a reason. Only the VP changes the launch step (25). The Lead proposes by recording a deviation with a new date ⚠ ([W13](./open-questions.md#workflow)) |
 | Add pictures, files and sources | The people who do or sign the step, and the project team |
 | Add comments | Anyone who can see the record |
-| Change the R&D route | Not in COAL yet. Developers change it in the repository, with review |
-| Add a template; make a template version active | VP or R&D Head, including their own upload ⚠ ([documents-and-signing.md](./documents-and-signing.md#adding-a-template)). The assistant may prepare a template on their behalf, on an action card; activating stays their own act |
+| Change the R&D route (the steps, who does and signs each, what each waits for) | Not in COAL yet. Developers change it in the repository, with review. A step's documents are not part of the route: they are set on the Documents page |
+| Add a template; make a template version active | VP or R&D Head, in the document's row on the Documents page, including their own upload ⚠ ([documents-and-signing.md](./documents-and-signing.md#adding-a-template)). The assistant may prepare a template on their behalf, on an action card; activating stays their own act |
 | Read a template | Everyone reads the active ones; the VP and the Head also read drafts and retired versions |
 | Add, change or switch off a place in the source library | VP, R&D Head, R&D Leads ⚠ ([A11](./open-questions.md#people-and-access)). Everyone reads the library |
 | Research in public sources | VP, R&D Head, R&D Leads, R&D Ops: the people of steps 0, 1 and 2 ⚠ ([A11](./open-questions.md#people-and-access)). The assistant prepares the card; the person confirms the search words |
