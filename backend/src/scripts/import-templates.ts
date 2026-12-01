@@ -13,7 +13,7 @@ import { loadSampleTemplates } from '../modules/templates/service';
  *   pnpm --filter @coal/backend templates:import --samples  COAL's made-up sample templates
  *
  * A form is two files with the same name: `PID.docx` and `PID.spec.yaml`. Each is checked like an
- * upload, and saved as a draft: the VP or the R&D Head makes it active on the Templates page.
+ * upload, and saved as a draft: the VP or the R&D Head approves it in its row on the Documents page.
  */
 const REPO_ROOT = resolve(fileURLToPath(new URL('../../..', import.meta.url)));
 

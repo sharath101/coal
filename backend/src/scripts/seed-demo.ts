@@ -153,18 +153,16 @@ async function submit(id: string, key: string, line: 'SPN' | 'TRM') {
   return step;
 }
 
-// The documents each of these steps needs before it can be submitted (docs/documents-and-signing.md).
-const DOCUMENTS_OF_STEP: Record<string, string[]> = {
-  '1': ['PID'],
-  '2': ['MRS'],
-  '2a': ['REG_PLAN'],
-  '3': ['PROJECT_PLANNING', 'APPROVAL_FORM'],
-  '5': ['ACTION_PLAN'],
-};
-
-/** Uploads a made-up PDF as each document the step needs, as the person who submits it. */
+/**
+ * Uploads a made-up PDF as each document the Documents page marks as required for the step
+ * (docs/documents-page.md), as the person who submits it.
+ */
 async function attach(id: string, key: string, as: Key) {
-  for (const code of DOCUMENTS_OF_STEP[key] ?? []) {
+  const step = await stepOf(id, key);
+  const required: string[] = (step.documents as { code: string; required: boolean }[])
+    .filter((d) => d.required)
+    .map((d) => d.code);
+  for (const code of required) {
     const bytes = new TextEncoder().encode(`%PDF-1.4 made-up ${code} for step ${key}`);
     const { file, upload } = (
       await call('POST', '/files/upload-url', as, {

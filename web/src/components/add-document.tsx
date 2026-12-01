@@ -36,10 +36,12 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
 
-  // COAL makes the records itself; the other types are for this step or for any step.
+  // COAL makes the records itself; the other kinds on the Documents page are for this step or for any step.
   const options = (types.data ?? []).filter(
     (type) =>
-      type.kind !== 'record' && (type.stepKeys.length === 0 || type.stepKeys.includes(stepKey)),
+      type.kind !== 'record' &&
+      !type.retired &&
+      (type.stepKeys.length === 0 || type.stepKeys.includes(stepKey)),
   );
   const type = options.find((o) => o.code === code);
   const active = type?.kind === 'template' ? type.activeTemplate : null;

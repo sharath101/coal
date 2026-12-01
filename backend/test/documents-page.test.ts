@@ -2,8 +2,10 @@ import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_ORG_ID } from '../src/core/config';
 import { auditEvents } from '../src/modules/audit/tables';
+import { aiToolDefs, proposableCatalogue } from '../src/modules/ai/tools';
 import { loadDocumentTypes } from '../src/modules/templates/service';
 import { documentTypes } from '../src/modules/templates/tables';
+import { ScriptedAi } from './fakes';
 import { createTestApp, type TestApp } from './helpers';
 import { PEOPLE, createWorld, type World } from './world';
 
@@ -14,9 +16,10 @@ import { PEOPLE, createWorld, type World } from './world';
  */
 let t: TestApp;
 let w: World;
+const ai = new ScriptedAi();
 
 beforeAll(async () => {
-  t = await createTestApp();
+  t = await createTestApp({}, { ai });
   w = await createWorld(t);
 });
 afterAll(async () => {
@@ -332,5 +335,65 @@ describe('what the Documents page says, on a project', () => {
     } finally {
       await ok(change('PID', { reviewedBy: ['dard'], approvedBy: [] }));
     }
+  });
+});
+
+describe('the assistant and the Documents page', () => {
+  const ask = async (as: string, projectId: string, text: string) => {
+    const chat = (await ok(call('POST', '/ai/chats', as, { context: { projectId } }))).id;
+    return ok(call('POST', `/ai/chats/${chat}/messages`, as, { text }));
+  };
+
+  it('is told what each step produces and needs from the page, in its instructions and from get_route (R4)', async () => {
+    const projectId = await w.go('Plate DP8');
+    ai.reply({ tool: 'get_route', input: { projectId } }, { say: 'Looked.' });
+    await ask('designer', projectId, 'What must I produce at step 7?');
+    const turn = ai.turns.find((x) => x.system.includes('THE R&D ROUTE'))!;
+    // The route summary names each step's documents as the Documents page lists them (the tests
+    // above added made-up ones to step 7 too).
+    expect(turn.system).toContain(
+      '7 Implant design (stage 2; does: design_engineer, aems; signs: rd_lead; produces: 3D model, Drawings with critical dimensions marked for QC, FEA report',
+    );
+    expect(turn.system).toMatch(/\n1 Project inception .*produces: Project Initiation Document\)/);
+    const route = JSON.parse(ai.results.at(-1)!).result;
+    const step = (key: string) => route.steps.find((s: any) => s.step === key);
+    expect(step('7').produces).toEqual(
+      expect.arrayContaining([
+        '3D model',
+        'Drawings with critical dimensions marked for QC',
+        'FEA report',
+      ]),
+    );
+    expect(step('18')).toMatchObject({ produces: ['Prototype Approval Form'], needs: [] });
+    expect(step('5')).toMatchObject({
+      produces: ['Action Plan', 'Budget annex'],
+      needs: ['Action Plan'],
+    });
+  });
+
+  it('reads who prepares, reviews and signs each document, and cannot change it', async () => {
+    const projectId = await w.go('Plate DP9');
+    ai.reply({ tool: 'list_document_types' }, { say: 'Looked.' });
+    await ask('designer', projectId, 'Who reviews the PID?');
+    const list = JSON.parse(ai.results.at(-1)!).result;
+    expect(list.find((x: any) => x.code === 'PID')).toMatchObject({
+      name: 'Project Initiation Document',
+      steps: ['1'],
+      required: true,
+      prepares: 'whoever does the step',
+      reviews: 'DARD',
+      signsOff: "the step's signer",
+    });
+    expect(list.find((x: any) => x.code === 'FEA')).toMatchObject({
+      steps: ['7', '8'],
+      required: false,
+      madeFrom: 'any file',
+      reviews: 'nobody',
+    });
+    // A row taken off the list is not shown to it.
+    expect(list.some((x: any) => x.code === 'RMT_X')).toBe(false);
+    // Changing the list is for a person, on the page: no tool does it, and no card can carry it.
+    expect(aiToolDefs().some((x) => x.endpoint.id === 'documentTypes.update')).toBe(false);
+    expect(proposableCatalogue()).not.toContain('documentTypes.update');
   });
 });

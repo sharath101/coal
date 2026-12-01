@@ -1,16 +1,17 @@
 'use client';
 
-import { getVersionLinks, type DocumentSummary } from '@coal/shared';
+import { getVersionLinks, type DocumentSummary, type StepDocument } from '@coal/shared';
 import { Download, Eye } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AddDocument } from '@/components/add-document';
 import { AttachmentsAndSources } from '@/components/attachments-sources';
 import { ProblemMessage } from '@/components/problem-message';
-import { DocumentStatusBadge } from '@/components/status-badge';
+import { DocumentStatusBadge, Pill } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { useOpenLink } from '@/lib/open-link';
+import { cn } from '@/lib/utils';
 
 /**
  * One document in a list: its number and title as the link to the document's page (its versions),
@@ -87,32 +88,105 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
   );
 }
 
-/** A step's documents, a way to add one while the step is open, and its attachments and sources. */
+/**
+ * A step's documents: what the Documents page lists for the step, each with who prepares, reviews
+ * and signs it and the documents made of it so far, then any other documents, a way to add one
+ * while the step is open, and the step's attachments and sources.
+ */
 export function StepDocuments({
   projectId,
   stepKey,
   documents,
+  plan,
+  finished,
   canAdd,
 }: {
   projectId: string;
   stepKey: string;
   documents: DocumentSummary[];
+  /** The step's documents, from the Documents page. */
+  plan: StepDocument[];
+  /** The step is over: a document that was never made is no longer asked for. */
+  finished: boolean;
   canAdd: boolean;
 }) {
   const t = useTranslations('documents');
+  const planned = new Set(plan.map((item) => item.code));
+  const others = documents.filter((d) => !planned.has(d.type.code));
+  const names = (roles: { name: string }[]) => roles.map((r) => r.name).join(', ');
   return (
     <div className="grid gap-2">
-      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {t('heading')}
-      </h4>
-      {documents.length === 0 ? (
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          {t('heading')}
+        </h4>
+        <Link
+          href="/documents"
+          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+        >
+          {t('seeList')}
+        </Link>
+      </div>
+      {plan.length === 0 && documents.length === 0 && (
         <p className="text-muted-foreground">{t('none')}</p>
-      ) : (
+      )}
+      {plan.length > 0 && (
         <ul className="grid gap-1.5">
-          {documents.map((doc) => (
-            <DocumentListItem key={doc.id} doc={doc} />
-          ))}
+          {plan.map((item) => {
+            const made = documents.filter((d) => d.type.code === item.code);
+            return (
+              <li key={item.code} className="grid gap-1.5 rounded-md border p-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{item.name}</span>
+                  <Pill tone={item.required ? 'active' : 'neutral'}>
+                    {t(item.required ? 'required' : 'optional')}
+                  </Pill>
+                  <span className="text-xs text-muted-foreground">
+                    {t(item.usesForm ? 'usesForm' : 'anyFile')}
+                  </span>
+                  {made.length === 0 && !finished && (
+                    <span
+                      className={cn(
+                        'ml-auto text-xs',
+                        item.required && !item.restricted
+                          ? 'font-medium text-amber-700'
+                          : 'text-muted-foreground',
+                      )}
+                    >
+                      {t(item.restricted ? 'needToKnowState' : 'notMadeYet')}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {t('planPeople', {
+                    prepares: names(item.preparedBy),
+                    reviews: item.reviewedBy.length > 0 ? names(item.reviewedBy) : t('nobody'),
+                    signs: item.approvedBy.length > 0 ? names(item.approvedBy) : t('nobodySigns'),
+                  })}
+                </p>
+                {made.length > 0 && (
+                  <ul className="grid gap-1.5">
+                    {made.map((doc) => (
+                      <DocumentListItem key={doc.id} doc={doc} />
+                    ))}
+                  </ul>
+                )}
+              </li>
+            );
+          })}
         </ul>
+      )}
+      {others.length > 0 && (
+        <>
+          {plan.length > 0 && (
+            <h5 className="text-xs font-medium text-muted-foreground">{t('otherDocuments')}</h5>
+          )}
+          <ul className="grid gap-1.5">
+            {others.map((doc) => (
+              <DocumentListItem key={doc.id} doc={doc} />
+            ))}
+          </ul>
+        </>
       )}
       {documents.some((d) => d.type.kind === 'record') && (
         <p className="text-xs text-muted-foreground">{t('signoffNote')}</p>

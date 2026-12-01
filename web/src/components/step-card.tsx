@@ -41,6 +41,8 @@ import { cn } from '@/lib/utils';
 
 const OPEN = ['ready', 'in_progress', 'in_review', 'returned'];
 const OPEN_TASK = ['open', 'in_progress', 'waiting'];
+/** A step that is over: what it made is shown as it is, and nothing is asked of it any more. */
+const FINISHED = ['approved', 'done', 'cancelled'];
 
 type Panel = 'return' | 'sendBack' | 'corrective' | null;
 
@@ -282,12 +284,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
                 <dd>{step.outside.join(', ')}</dd>
               </>
             )}
-            {step.documents.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">{t('produces')}</dt>
-                <dd>{step.documents.map((d) => d.name).join(' · ')}</dd>
-              </>
-            )}
             {step.approvedBy.length > 0 && (
               <>
                 <dt className="text-muted-foreground">{t('approvedByLabel')}</dt>
@@ -410,6 +406,8 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
             projectId={projectId}
             stepKey={step.key}
             documents={documents}
+            plan={step.documents}
+            finished={FINISHED.includes(step.status)}
             canAdd={isOpen && step.status !== 'in_review'}
           />
 

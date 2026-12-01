@@ -84,7 +84,7 @@ export async function importTemplateFolder(
         name,
         ok: true,
         lines: [
-          `${parsed.data.document_type} version ${template.version} saved as a draft. Make it active on the Templates page.`,
+          `${parsed.data.document_type} version ${template.version} saved as a draft. Approve it in its row on the Documents page.`,
         ],
       });
     } catch (error) {

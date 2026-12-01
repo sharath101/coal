@@ -48,6 +48,7 @@ import {
 import { z } from 'zod';
 import type { EndpointCall } from '../../core/http/call';
 import { proposableImplementations } from '../../core/http/endpoint';
+import { roleNameOf } from '../documents/signing';
 
 /** A record a tool returned, which an answer can cite (`Citation` in shared/). */
 export interface ToolSource {
@@ -125,6 +126,8 @@ function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
 
 const id = (what: string) => z.uuid().describe(`The id of the ${what}`);
 const names = (people: { name: string }[]) => people.map((p) => p.name).join(', ');
+const roleNames = (keys: string[]) =>
+  keys.map((key) => (key === 'team' ? 'Project team' : roleNameOf(key))).join(', ');
 
 /** Who a handed-in step waits on, as the model sees it. */
 const signOffWaitData = (w: SignOffWait) => ({
@@ -314,7 +317,7 @@ const TOOLS: AiToolDef[] = [
     name: 'get_route',
     endpoint: getProjectRoute,
     description:
-      "A project's steps: each one's state, who does it, who signs it, what it produces (the documents and things the step hands over), what it waits for and its dates, and the prerequisites some steps wait for (facts a person records, such as material received). Use it to say where a project is, what comes next and what a step must produce.",
+      "A project's steps: each one's state, who does it, who signs it, what it produces (its documents, as the Documents page lists them; `needs` names the ones the step can't be submitted without), what it waits for and its dates, and the prerequisites some steps wait for (facts a person records, such as material received). Use it to say where a project is, what comes next and what a step must produce. For who prepares, reviews and signs a document, use list_document_types.",
     input: z.object({ projectId: id('project') }),
     call: ({ projectId }) => ({ params: { id: projectId } }),
     label: () => 'Looked at a project’s route',
@@ -332,6 +335,7 @@ const TOOLS: AiToolDef[] = [
           doers: names(s.doers),
           signer: s.signer?.name ?? null,
           produces: s.documents.map((d) => d.name),
+          needs: s.documents.filter((d) => d.required).map((d) => d.name),
           plannedEnd: s.plannedEnd,
           forecastEnd: s.forecastEnd,
           health: s.health,
@@ -694,19 +698,30 @@ const TOOLS: AiToolDef[] = [
     name: 'list_document_types',
     endpoint: listDocumentTypes,
     description:
-      'The kinds of document COAL knows: code, name, the steps they belong to, who signs, and whether a template is in use. Use it to see whether a kind of document already exists.',
+      "The Documents page: every kind of document a project makes, with its code, the steps it belongs to, whether the step needs it (required), whether it is made from Jayon's form and which version is approved, and who prepares, reviews and signs it off. The VP and the R&D Head keep this list on the Documents page; you cannot change it. Use it to say which documents a step needs and who signs them, and to see whether a kind of document already exists.",
     input: z.object({}),
     call: () => ({}),
-    label: () => 'Looked at the kinds of document',
+    label: () => 'Looked at the list of documents',
     shape: (out) => ({
-      data: out.items.map((t) => ({
-        code: t.code,
-        name: t.name,
-        kind: t.kind,
-        steps: t.stepKeys,
-        signatureRows: t.signatureRows,
-        activeTemplate: t.activeTemplate && `${t.activeTemplate.name} v${t.activeTemplate.version}`,
-      })),
+      data: out.items
+        .filter((t) => !t.retired)
+        .map((t) => ({
+          code: t.code,
+          name: t.name,
+          steps: t.stepKeys.length > 0 ? t.stepKeys : 'any step',
+          required: t.required,
+          madeFrom:
+            t.kind === 'record'
+              ? 'made by COAL'
+              : t.kind === 'template'
+                ? t.activeTemplate
+                  ? `Jayon's form: ${t.activeTemplate.name} v${t.activeTemplate.version}`
+                  : "Jayon's form, none approved yet"
+                : 'any file',
+          prepares: t.preparedBy.length > 0 ? roleNames(t.preparedBy) : 'whoever does the step',
+          reviews: t.reviewedBy.length > 0 ? roleNames(t.reviewedBy) : 'nobody',
+          signsOff: t.approvedBy.length > 0 ? roleNames(t.approvedBy) : "the step's signer",
+        })),
       sources: [],
     }),
   }),
