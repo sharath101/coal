@@ -237,7 +237,7 @@ export async function presentRoute(
         restricted: type.sensitivity !== 'normal',
         preparedBy: documentPreparers(type.preparedBy, step.doers).map(roleRef),
         reviewedBy: type.reviewedBy.map(roleRef),
-        approvedBy: documentApprovers(type, step.signer).map(roleRef),
+        approvedBy: documentApprovers(step.signer).map(roleRef),
       })),
       waitsFor: s.status === 'locked' && !step.done_at_go ? waitsFor(route, state, step.key) : [],
       submitNeeds: a.submitNeeds,

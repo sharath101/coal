@@ -171,11 +171,10 @@ describe('who prepares, reviews and signs a document', () => {
     expect(documentPreparers(['pme'], [])).toEqual([]);
   });
 
-  it('has the step’s signer sign it off unless the page names others', () => {
-    expect(documentApprovers({ approvedBy: [] }, 'vp')).toEqual(['vp']);
-    expect(documentApprovers({ approvedBy: ['rd_head'] }, 'vp')).toEqual(['rd_head']);
+  it('always has the step’s signer sign it off', () => {
+    expect(documentApprovers('vp')).toEqual(['vp']);
     // A step with no sign-off: nobody, so the author's signature is the last.
-    expect(documentApprovers({ approvedBy: [] }, null)).toEqual([]);
+    expect(documentApprovers(null)).toEqual([]);
   });
 
   it('gives a document a Reviewed row only when someone reviews it', () => {

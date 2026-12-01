@@ -238,7 +238,7 @@ function DocumentRow({
 }) {
   const t = useTranslations('documentsPage');
   const names = (keys: string[]) => keys.map(roleName).join(', ');
-  const approvers = documentApprovers(type, step.signer);
+  const approvers = documentApprovers(step.signer);
   const otherSteps = type.stepKeys.filter((key) => key !== step.key).map(stepLabel);
 
   return (

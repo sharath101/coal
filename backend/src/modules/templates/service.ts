@@ -206,7 +206,6 @@ const presentType = (t: TypeRow, template: TemplateRow | undefined): DocumentTyp
   required: t.required,
   preparedBy: t.preparedBy,
   reviewedBy: reviewersOf(t),
-  approvedBy: t.signaturePlan.approvedBy,
   signatureRows: t.signaturePlan.rows,
   fixed: FIXED_TYPE_CODES.has(t.code),
   retired: !!t.retiredAt,
@@ -854,7 +853,6 @@ interface TypeInput {
   numbering: string;
   preparedBy: string[];
   reviewedBy: string[];
-  approvedBy: string[];
 }
 
 /**
@@ -877,12 +875,9 @@ async function typeProblems(
     }
   }
   const roles = new Map((await listRoles(ex, orgId)).map((r) => [r.key, r.name]));
-  for (const [path, keys] of [
-    ['reviewedBy', input.reviewedBy],
-    ['approvedBy', input.approvedBy],
-  ] as const) {
-    for (const role of keys) {
-      if (!roles.has(role)) problems.push({ path, message: `"${role}" is not a role in COAL.` });
+  for (const role of input.reviewedBy) {
+    if (!roles.has(role)) {
+      problems.push({ path: 'reviewedBy', message: `"${role}" is not a role in COAL.` });
     }
   }
   const doers = new Set(
@@ -980,7 +975,8 @@ export async function createDocumentType(
         signaturePlan: {
           rows: signatureRows,
           reviewedBy: input.reviewedBy,
-          approvedBy: input.approvedBy,
+          // The step's signer signs it off (P137).
+          approvedBy: [],
         },
       })
       .returning();
@@ -1006,7 +1002,6 @@ const typeFacts = (t: TypeRow) => ({
   required: t.required,
   preparedBy: t.preparedBy,
   reviewedBy: reviewersOf(t),
-  approvedBy: t.signaturePlan.approvedBy,
   retired: !!t.retiredAt,
 });
 
@@ -1034,10 +1029,9 @@ export async function updateDocumentType(
       throw validationFailed(`${before.name} is part of COAL, so it isn't changed here.`);
     }
     const reviewedBy = body.reviewedBy ?? reviewersOf(before);
-    const approvedBy = body.approvedBy ?? before.signaturePlan.approvedBy;
-    // A document signed by its author alone stays so until someone is named to review or approve it.
+    // A document signed by its author alone stays so until someone is named to review it.
     const rows: SignatureMeaning[] =
-      reviewedBy.length > 0 || approvedBy.length > 0 || before.signaturePlan.rows.length > 1
+      reviewedBy.length > 0 || before.signaturePlan.rows.length > 1
         ? signatureRowsFor(reviewedBy)
         : ['prepared'];
     const next = {
@@ -1051,7 +1045,7 @@ export async function updateDocumentType(
             : ('upload' as const),
       required: body.required ?? before.required,
       preparedBy: body.preparedBy ?? before.preparedBy,
-      signaturePlan: { rows, reviewedBy, approvedBy },
+      signaturePlan: { rows, reviewedBy, approvedBy: [] },
       retiredAt:
         body.retired === undefined
           ? before.retiredAt
@@ -1071,7 +1065,6 @@ export async function updateDocumentType(
           numbering: before.numberingPattern,
           preparedBy: next.preparedBy,
           reviewedBy,
-          approvedBy,
         },
         before,
       );

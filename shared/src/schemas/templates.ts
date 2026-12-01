@@ -24,7 +24,7 @@ const TypeRef = z.object({ code: z.string(), name: z.string() });
 
 /**
  * One row of the Documents page: a kind of document, the steps it belongs to, whether a step
- * needs it, and who prepares, reviews and signs it (docs/documents-page.md).
+ * needs it, and who prepares and reviews it; its step's signer signs it off (docs/documents-page.md).
  */
 export const DocumentTypeView = TypeRef.extend({
   id: Id,
@@ -39,8 +39,6 @@ export const DocumentTypeView = TypeRef.extend({
   preparedBy: z.array(z.string()),
   /** Role keys that review it. Empty: nobody reviews it. */
   reviewedBy: z.array(z.string()),
-  /** Role keys that sign it off. Empty: the step's signer. */
-  approvedBy: z.array(z.string()),
   signatureRows: z.array(z.string()),
   /** Part of COAL itself (other documents, step sign-off records): not changed on the Documents page. */
   fixed: z.boolean(),
@@ -64,7 +62,7 @@ export const listDocumentTypes = defineEndpoint({
   method: 'GET',
   path: '/document-types',
   summary:
-    'The Documents page: each kind of document, the steps it belongs to, whether a step needs it, who prepares, reviews and signs it, and its approved form if it has one. A kind taken off the list is marked retired',
+    'The Documents page: each kind of document, the steps it belongs to, whether a step needs it, who prepares and reviews it, and its approved form if it has one. A kind taken off the list is marked retired',
   auth: 'session',
   permission: 'documentTypes.read',
   aiTier: 'read',
@@ -219,7 +217,6 @@ export const CreateDocumentTypeBody = z.object({
   /** Left out: a Reviewed row only when someone reviews it. */
   signatureRows: z.array(z.enum(SIGNATURE_MEANINGS)).optional(),
   reviewedBy: RoleKeys.default([]),
-  approvedBy: RoleKeys.default([]),
 });
 export type CreateDocumentTypeBody = z.infer<typeof CreateDocumentTypeBody>;
 
@@ -228,7 +225,7 @@ export const createDocumentType = defineEndpoint({
   method: 'POST',
   path: '/document-types',
   summary:
-    'Add a kind of document to the Documents page: the steps it belongs to, whether a step needs it, whether it is made from a form, and who prepares, reviews and signs it',
+    "Add a kind of document to the Documents page: the steps it belongs to, whether a step needs it, whether it is made from a form, and who prepares and reviews it (the step's signer always signs it off)",
   auth: 'session',
   permission: 'documentTypes.write',
   aiTier: 'confirm',
@@ -246,8 +243,6 @@ export const UpdateDocumentTypeBody = z.object({
   preparedBy: RoleKeys.optional(),
   /** Empty: nobody reviews it. */
   reviewedBy: RoleKeys.optional(),
-  /** Empty: the step's signer. */
-  approvedBy: RoleKeys.optional(),
   /** `true` takes it off the list (documents already made stay); `false` puts it back. */
   retired: z.boolean().optional(),
 });

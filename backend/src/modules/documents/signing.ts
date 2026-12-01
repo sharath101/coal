@@ -41,9 +41,9 @@ export function planRows(
     rows.push({ meaning: 'reviewed', roleKeys: plan.reviewedBy, assigneeIds: [] });
   }
   if (plan.rows.includes('approved')) {
-    // Approved by the step's signer, unless the Documents page names others. A step with no signer (24a; 2a on route v2)
+    // Approved by the step's signer, always (P137). A step with no signer (24a; 2a on route v2)
     // has no Approved row: the author's signature is the last.
-    const approvers = documentApprovers(plan, step.signer);
+    const approvers = documentApprovers(step.signer);
     if (approvers.length > 0) {
       const everyone =
         step.boardSigners.length > 0 && approvers.length === 1 && approvers[0] === step.signer;

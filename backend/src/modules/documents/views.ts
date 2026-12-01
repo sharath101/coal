@@ -212,7 +212,7 @@ export async function presentDocument(
   // Who signs is what the Documents page says now. A version already with its signers shows its
   // own requests instead, which were made when it was submitted.
   const plan = type.signaturePlan;
-  const approvers = documentApprovers(plan, step?.signer ?? null);
+  const approvers = documentApprovers(step?.signer ?? null);
   return {
     ...summary,
     template: template ? { id: template.id, name: template.name, version: template.version } : null,

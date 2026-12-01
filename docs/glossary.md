@@ -27,7 +27,7 @@
 | **Corrective action** | A fix listed in the prototype case study (step 16). Each is a task, and step 18 can't be submitted while any is open |
 | **Deviation** | A record explaining late work: the reason, the cause and the new date. A late step can't be submitted, nor a late task closed, until one is recorded; the next role up confirms or corrects it |
 | **Doer** | A role or person who does the work of a step (as opposed to its signer) |
-| **Document type** | A kind of document (PID, Action Plan, Budget annex…): one row of the Documents page, with the steps it belongs to, whether a step needs it, whether it is made from a form, and who prepares, reviews and signs it ([documents-page.md](./documents-page.md#a-row)) |
+| **Document type** | A kind of document (PID, Action Plan, Budget annex…): one row of the Documents page, with the steps it belongs to, whether a step needs it, whether it needs a template, and who prepares and reviews it; its step's signer signs it off ([documents-page.md](./documents-page.md#a-row)) |
 | **Documents page** | The one list of what every R&D project makes, step by step, kept by the VP and the R&D Head and read by everyone. Nothing else says which documents a step has or needs, or who prepares, reviews and signs them ([documents-page.md](./documents-page.md)) |
 | **Draft, version, revision** | Each save makes a new numbered draft version, and nothing is overwritten. A revision letter (A, B, C) is given when a version is approved |
 | **Fields and written sections** | The two kinds of part in a template. Fields are filled by code, from records or from the person's answers; written sections are written by a person or the AI *Parked*. |

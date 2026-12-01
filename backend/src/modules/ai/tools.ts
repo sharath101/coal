@@ -698,7 +698,7 @@ const TOOLS: AiToolDef[] = [
     name: 'list_document_types',
     endpoint: listDocumentTypes,
     description:
-      "The Documents page: every kind of document a project makes, with its code, the steps it belongs to, whether the step needs it (required), whether it is made from Jayon's form and which version is approved, and who prepares, reviews and signs it off. The VP and the R&D Head keep this list on the Documents page; you cannot change it. Use it to say which documents a step needs and who signs them, and to see whether a kind of document already exists.",
+      "The Documents page: every kind of document a project makes, with its code, the steps it belongs to, whether the step needs it (`required`), and its template (`template`: Jayon's form to start from, or 'needed, none approved yet'; left out when any file will do). `prepares` and `reviews` are given only where the page names roles: left out, whoever does the step prepares it and nobody reviews it. The step's signer always signs a document off (get_route names each step's signer). The VP and the R&D Head keep this list on the Documents page; you cannot change it. Use it to say which documents a step needs and who prepares and reviews them, and to see whether a kind of document already exists.",
     input: z.object({}),
     call: () => ({}),
     label: () => 'Looked at the list of documents',
@@ -708,19 +708,16 @@ const TOOLS: AiToolDef[] = [
         .map((t) => ({
           code: t.code,
           name: t.name,
-          steps: t.stepKeys.length > 0 ? t.stepKeys : 'any step',
+          steps: t.stepKeys.length > 0 ? t.stepKeys : 'any',
           required: t.required,
-          madeFrom:
-            t.kind === 'record'
-              ? 'made by COAL'
-              : t.kind === 'template'
-                ? t.activeTemplate
-                  ? `Jayon's form: ${t.activeTemplate.name} v${t.activeTemplate.version}`
-                  : "Jayon's form, none approved yet"
-                : 'any file',
-          prepares: t.preparedBy.length > 0 ? roleNames(t.preparedBy) : 'whoever does the step',
-          reviews: t.reviewedBy.length > 0 ? roleNames(t.reviewedBy) : 'nobody',
-          signsOff: t.approvedBy.length > 0 ? roleNames(t.approvedBy) : "the step's signer",
+          ...(t.kind === 'record' && { template: 'made by COAL' }),
+          ...(t.kind === 'template' && {
+            template: t.activeTemplate
+              ? `${t.activeTemplate.name} v${t.activeTemplate.version}`
+              : 'needed, none approved yet',
+          }),
+          ...(t.preparedBy.length > 0 && { prepares: roleNames(t.preparedBy) }),
+          ...(t.reviewedBy.length > 0 && { reviews: roleNames(t.reviewedBy) }),
         })),
       sources: [],
     }),

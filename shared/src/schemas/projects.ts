@@ -302,7 +302,7 @@ export const StepDocument = z.object({
   preparedBy: z.array(RoleRef),
   /** Empty: nobody reviews it. */
   reviewedBy: z.array(RoleRef),
-  /** Who signs it off. Empty: nobody, so its author's signature is the last. */
+  /** Who signs it off: the step's signer. Empty on a step with none, where its author's signature is the last. */
   approvedBy: z.array(RoleRef),
 });
 export type StepDocument = z.infer<typeof StepDocument>;

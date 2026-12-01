@@ -174,7 +174,7 @@ pnpm --filter @coal/backend templates:import path/to/forms
 
 ### Reviewers and approvers
 
-Who reviews and who signs off each document is set in its row on the Documents page: [who prepares, reviews and signs](./documents-page.md#who-prepares-reviews-and-signs). The reviewers the list started with are assumptions ⚠ ([S1](./open-questions.md#documents-and-signing)).
+Who reviews each document is set in its row on the Documents page, and the step's signer signs it off: [who prepares, reviews and signs](./documents-page.md#who-prepares-reviews-and-signs). The reviewers the list started with are assumptions ⚠ ([S1](./open-questions.md#documents-and-signing)).
 
 ## Versions and revisions
 
@@ -194,7 +194,7 @@ A document is signed in up to three rows, in order: **Prepared**, then **Reviewe
 - **Who signs each row** is set in the document's row on the Documents page ([who prepares, reviews and signs](./documents-page.md#who-prepares-reviews-and-signs)), and read when a version is submitted.
 - **Prepared:** the person who submits it, by submitting it. They must be one of the document's preparers: the roles the page names among those that do the step, or whoever does the step.
 - **Reviewed:** anyone holding one of the roles the page names, within the project's scope ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). Not every document has a reviewer.
-- **Approved:** anyone holding one of the roles the page names, or, when it names none, the step's signer ([workflow.md](./workflow.md#the-steps)). At a step the whole Board must sign (4 and 23), every Board member signs.
+- **Approved:** the step's signer, always ([workflow.md](./workflow.md#the-steps), [P137](./decisions.md)). At a step the whole Board must sign (4 and 23), every Board member signs.
 - **A row nobody can sign** (Approved on a step with no sign-off, such as 24a, or 2a on a project still on route version 2) isn't used: the author's signature is the last, and the version is approved when it is submitted.
 - **Order.** A row opens when the one before it is signed. A signer sees what waits for them under "Waiting for my signature" on the My tasks page.
 - **Returning.** At any row, the signer can return the document to its authors with comments instead of signing. The other rows are cancelled, and the authors save a new version.

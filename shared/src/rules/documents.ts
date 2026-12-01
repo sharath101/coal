@@ -3,7 +3,6 @@ import {
   fieldLabel,
   specTitle,
   type SignatureMeaning,
-  type SignaturePlan,
   type TemplateSpec,
 } from './templates';
 
@@ -21,12 +20,12 @@ export function documentPreparers(
   return named.length > 0 ? named : [...doers];
 }
 
-/** Who signs a document off: the roles its kind of document names, or the step's signer. Empty: nobody. */
-export function documentApprovers(
-  plan: Pick<SignaturePlan, 'approvedBy'>,
-  signer: string | null,
-): string[] {
-  return plan.approvedBy.length > 0 ? [...plan.approvedBy] : signer ? [signer] : [];
+/**
+ * Who signs a document off: always the signer of its step, as the route names it (P137). Empty on
+ * a step with no signer: nobody, so the author's signature is the last.
+ */
+export function documentApprovers(signer: string | null): string[] {
+  return signer ? [signer] : [];
 }
 
 /** The rows a kind of document is signed in: a Reviewed row only when someone reviews it. */

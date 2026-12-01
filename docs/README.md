@@ -68,7 +68,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Parts:** a separate backend, website and mobile app, with shared code (D1). Web first; the app comes in a later phase (D12).
 - **Hosting:** local first; a test deployment on Railway for demos (D13, D20); the domain and production hosting are decided at the end (D13).
 - **AI:** Claude (Anthropic) behind one gateway (D17, replacing D2), with a budget of US$5 per person per day (D18); the Copilot SDK stands in on one development laptop for now (D19). Basic AI in the first release, only when asked (D3). The chat also comes to WhatsApp (D14).
-- **Documents:** one page, kept by the VP and the R&D Head, says which documents each step has and needs, and who prepares, reviews and signs each. Nothing else decides it, and a change holds for every project at once ([P134](./decisions.md)).
+- **Documents:** one page, kept by the VP and the R&D Head, says which documents each step has and needs, and who prepares and reviews each; the step's signer signs them off. Nothing else decides it, and a change holds for every project at once ([P134](./decisions.md), [P137](./decisions.md)).
 - **Templates:** a template for a document is Jayon's Word form as it is, kept in COAL's template library and added in the document's row; the AI uses the approved one every time (D15, P109).
 - **Signing:** Face ID or fingerprint passkeys, with the device PIN as fallback (D4), built last (D16). A confirmed click until then.
 - **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now; a temporary demo admin who moves between people (D5, [P113](./decisions.md)).

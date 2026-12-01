@@ -30,9 +30,6 @@ interface Draft {
   /** Empty: nobody reviews it. */
   reviewedBy: string[];
   reviewed: boolean;
-  /** Empty: the step's signer. */
-  approvedBy: string[];
-  namesSigners: boolean;
 }
 
 const draftOf = (type: DocumentTypeView | null): Draft => ({
@@ -45,8 +42,6 @@ const draftOf = (type: DocumentTypeView | null): Draft => ({
   namesPreparers: (type?.preparedBy.length ?? 0) > 0,
   reviewedBy: type?.reviewedBy ?? [],
   reviewed: (type?.reviewedBy.length ?? 0) > 0,
-  approvedBy: type?.approvedBy ?? [],
-  namesSigners: (type?.approvedBy.length ?? 0) > 0,
 });
 
 const toggled = (list: string[], key: string) =>
@@ -54,7 +49,7 @@ const toggled = (list: string[], key: string) =>
 
 /**
  * Adds or changes a row of the Documents page (docs/documents-page.md): its steps, whether a step
- * needs it, whether it is made from a form, and who prepares, reviews and signs it. Saving asks
+ * needs it, whether it needs a template, and who prepares and reviews it. Saving asks
  * first, because every project follows the row from then on.
  */
 export function DocumentTypeDialog({
@@ -92,7 +87,6 @@ export function DocumentTypeDialog({
     usesForm: d.usesForm,
     preparedBy,
     reviewedBy: d.reviewed ? d.reviewedBy : [],
-    approvedBy: d.namesSigners ? d.approvedBy : [],
   };
 
   const save = useMutation({
@@ -261,7 +255,6 @@ export function DocumentTypeDialog({
               ) : (
                 <p className="pl-6 text-sm text-muted-foreground">{t('preparesPickSteps')}</p>
               ))}
-            <p className="text-xs text-muted-foreground">{t('preparesHelp')}</p>
           </fieldset>
 
           <fieldset className="grid gap-2">
@@ -279,29 +272,6 @@ export function DocumentTypeDialog({
                 d.reviewedBy,
                 (key) => set({ reviewedBy: toggled(d.reviewedBy, key) }),
                 'reviewedBy',
-              )}
-          </fieldset>
-
-          <fieldset className="grid gap-2">
-            <legend className="mb-2 text-sm font-medium">{t('fieldSigns')}</legend>
-            {choice(
-              `${id}-signs`,
-              !d.namesSigners,
-              () => set({ namesSigners: false }),
-              t('signsStep'),
-            )}
-            {choice(
-              `${id}-signs`,
-              d.namesSigners,
-              () => set({ namesSigners: true }),
-              t('signsSome'),
-            )}
-            {d.namesSigners &&
-              roleBoxes(
-                roles,
-                d.approvedBy,
-                (key) => set({ approvedBy: toggled(d.approvedBy, key) }),
-                'approvedBy',
               )}
           </fieldset>
 

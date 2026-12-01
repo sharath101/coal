@@ -35,7 +35,7 @@ export const documentTypes = pgTable(
     /** Role keys that prepare it. Empty: whoever does the step. */
     preparedBy: jsonb('prepared_by').$type<string[]>().notNull().default([]),
     numberingPattern: text('numbering_pattern').notNull(),
-    /** Who reviews it and who signs it off (`approvedBy` empty: the step's signer). */
+    /** The rows it is signed in and who reviews it. The step's signer signs it off, so `approvedBy` stays empty. */
     signaturePlan: jsonb('signature_plan').$type<SignaturePlan>().notNull(),
     /**
      * Set for a row COAL started with (its first code). It is put in once: a row that was changed

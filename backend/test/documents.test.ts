@@ -474,28 +474,26 @@ describe('signing a document', () => {
   });
 
   it('keeps the same person from preparing and approving the same version', async () => {
-    // The Documents page names the Head as the approver, so a Head who prepares it can't also approve it.
-    await setType('PID', { reviewedBy: [], approvedBy: ['rd_head'] });
-    try {
-      const id = await w.go('Plate M');
-      const doc = await makePid(id);
-      await ok(save(doc.id, 'head', { fields: FIELDS, sections: SECTIONS }));
-      const sent = (await ok(submit(doc.id, 2, 'head'))).document;
-      expect(sent.current.requests.map((r: any) => [r.meaning, r.status])).toEqual([
-        ['prepared', 'signed'],
-        ['approved', 'pending'],
-      ]);
-      const asPreparer = await sign(sent, 'approved', 'head');
-      expect(asPreparer.status).toBe(403);
-      expect(asPreparer.body.code).toBe('SEPARATION_OF_DUTIES');
-      expect((await ok(open(doc.id, 'head'))).current.requests[1].can.sign).toBe(false);
-      expect(await ok(call('GET', '/signature-requests', 'head'))).toEqual({ items: [] });
-
-      const approved = (await ok(sign(sent, 'approved', 'head2'))).document;
-      expect(approved).toMatchObject({ status: 'approved', approvedRev: 'A' });
-    } finally {
-      await setType('PID', { reviewedBy: ['dard'], approvedBy: [] });
-    }
+    // Step 14 is done and signed off by the R&D Lead, so a Lead who prepares one of its documents
+    // is also the role that approves it, and may not sign their own.
+    const id = await w.go('Plate M');
+    await w.advance(id, '13');
+    const fileId = await w.upload('lead', 'answers.pdf', PDF);
+    const doc = await ok(makeDoc(id, 'lead', { stepKey: '14', documentType: 'DOC', fileId }));
+    const sent = (await ok(submit(doc.id, 1, 'lead'))).document;
+    expect(sent.current.requests.map((r: any) => [r.meaning, r.status])).toEqual([
+      ['prepared', 'signed'],
+      ['approved', 'pending'],
+    ]);
+    const asPreparer = await sign(sent, 'approved', 'lead');
+    expect(asPreparer.status).toBe(403);
+    expect(asPreparer.body.code).toBe('SEPARATION_OF_DUTIES');
+    expect((await ok(open(doc.id, 'lead'))).current.requests[1].can.sign).toBe(false);
+    expect(
+      (await ok(call('GET', '/signature-requests', 'lead'))).items.some(
+        (x: any) => x.number === doc.number,
+      ),
+    ).toBe(false);
   });
 
   it('gives a second approval a new revision letter, and supersedes the first', async () => {

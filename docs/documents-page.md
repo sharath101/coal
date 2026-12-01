@@ -13,13 +13,13 @@ The **Documents page** (`/documents` on the website) is the one list of what eve
 
 - which documents a step has, and which of them it **needs**;
 - whether a document is made from one of **Jayon's forms**, and which version of the form is in use;
-- who **prepares**, **reviews** and **signs off** each document.
+- who **prepares** and who **reviews** each document. Its step's signer always **signs it off** ([P137](./decisions.md)).
 
 Nothing else decides these: not the route file, not the code, not a template ([P134](./decisions.md)). The step cards on a project page, the list of what a step still lacks, the document picker, the signing rows, the work messages and the assistant all read this list.
 
 **Who keeps it.** Everyone can read the page. Only the **VP** and the **R&D Head** add, change and take off rows ⚠ (S6).
 
-**What the route still says.** The order of the steps, who **does** each step and who **signs the step off** stay in the route ([workflow.md](./workflow.md#the-steps)). The page sets people for documents, never for steps.
+**What the route still says.** The order of the steps, who **does** each step and who **signs the step off** stay in the route ([workflow.md](./workflow.md#the-steps)). The step's signer also signs off every document of the step, so the page has no setting for a signer.
 
 ## A row
 
@@ -30,11 +30,12 @@ Each row is one kind of document (a **document type** in the code and the API).
 | Name | What people call it | `name` |
 | Short code | Goes in the document's number, such as `SPN-26-001-FEA-01` ⚠ (S2). Set when the row is added and never changed after | `code`, `numbering_pattern` |
 | Needed at | The steps it belongs to: one or more | `step_keys` |
-| Required | The step can't be submitted until it is made | `required` |
-| Made from a Jayon form | Yes: people start from the approved form in the row. No: any file | `kind`: `template` or `upload` |
-| Prepares | "Whoever does the step", or some of the roles that do it | `prepared_by` (empty: whoever does the step) |
-| Reviews | Nobody, or anyone holding one of the roles named | `signature_plan.reviewedBy` |
-| Signs off | The step's signer, or anyone holding one of the roles named | `signature_plan.approvedBy` (empty: the step's signer) |
+| Required for the Step | The step can't be submitted until it is made | `required` |
+| Template required | Yes: people start from the approved form in the row. No: any file | `kind`: `template` or `upload` |
+| Select Preparer | "Whoever does the step", or some of the roles that do it | `prepared_by` (empty: whoever does the step) |
+| Select Reviewer | Nobody, or anyone holding one of the roles named | `signature_plan.reviewedBy` |
+
+The row also shows who **signs off**: the step's signer, read from the route. It is shown, not set.
 
 - **The page groups rows by stage and step.** A document that belongs to several steps is shown at each.
 - **The form's file is in the row,** with Preview and Download for everyone. The VP and the Head add a new one in a box that asks for the file and the reason, and approve it; earlier versions are behind one button, not on the page ([adding a template](./documents-and-signing.md#adding-a-template)).
@@ -59,12 +60,12 @@ A step is never submitted with a required document missing. For each row marked 
 |---|---|
 | **Prepared** | The person who submits it. They must be one of the document's preparers |
 | **Reviewed** | Anyone holding one of the roles the page names, within the project's scope. There is no Reviewed row when nobody is named |
-| **Approved** | Anyone holding one of the roles the page names. When none is named: the step's signer (every Board member at steps 4 and 23). On a step with no signer and nobody named, there is no Approved row and the author's signature is the last |
+| **Approved** | The step's signer, always, as the route names it (every Board member at steps 4 and 23). On a step with no signer there is no Approved row, and the author's signature is the last |
 
 - **Preparers are chosen among the roles that do the step.** The route says who works in a step, so the page offers only those roles and COAL refuses any other. Where a document belongs to several steps, a named role prepares it at the steps it does; at a step it doesn't do, whoever does that step prepares it (`documentPreparers` in `shared/src/rules/documents.ts`).
 - **Only preparers** add, change and submit a document of that kind on the step. The step's other doers can read it.
-- **Reviewers and signers can be any role**, inside or outside R&D. A person outside R&D reads what they are asked to sign.
-- **Separation of duties still holds:** the person who prepared a version can't sign it off. If the page names the same role to prepare and to sign off, two people must hold it.
+- **Reviewers can be any role**, inside or outside R&D. A person outside R&D reads what they are asked to sign.
+- **Separation of duties still holds:** the person who prepared a version can't sign it off. Where the route has one role both do and sign a step (the Lead at step 14), two people must hold it.
 
 How the rows are signed, returned and recorded: [documents-and-signing.md](./documents-and-signing.md#signature-rows).
 
@@ -76,7 +77,7 @@ A change holds for **every project at once** ([P134](./decisions.md)):
 |---|---|---|
 | Required, or the steps | Follows the page from that moment | Not asked again |
 | Who prepares | Follows the page from that moment | Nothing to prepare |
-| Who reviews or signs off | A draft or a returned document goes to whoever the page names **when it is submitted** | A version already with its signers keeps them: its requests were made when it was submitted. A signed version never changes |
+| Who reviews | A draft or a returned document goes to whoever the page names **when it is submitted** | A version already with its signers keeps them: its requests were made when it was submitted. A signed version never changes |
 
 - **Saving asks first,** and says this ([P107](./decisions.md)).
 - **Every change is in the audit trail** with the row before and after (`document_type.changed`), and who made it.
@@ -103,7 +104,7 @@ So that Jayon's people can see what COAL understood, and correct it, the list st
 - **The step card** lists the step's rows: required or optional, a form or any file, who prepares, reviews and signs off (as roles, worked out against the project's own route version), and the documents made so far with their status. A document not made yet says so. Other documents and the sign-off record follow.
 - **Add document** offers the step's rows and *Other document*.
 - **Work messages** name a step's input as the documents of the steps it waits for.
-- **The assistant** is told each step's documents in its instructions and by `get_route` (`produces`, and `needs` for the required ones). `list_document_types` tells it who prepares, reviews and signs.
+- **The assistant** is told each step's documents in its instructions and by `get_route` (`produces`, and `needs` for the required ones). `list_document_types` tells it who prepares and reviews.
 - **The API:** `GET /projects/{id}/route` returns each step's `documents`.
 
 ## Where it is in the code

@@ -60,7 +60,6 @@ describe('the Documents page', () => {
       required: true,
       preparedBy: [],
       reviewedBy: ['dard'],
-      approvedBy: [],
       fixed: false,
       retired: false,
     });
@@ -105,7 +104,6 @@ describe('the Documents page', () => {
       kind: 'upload',
       preparedBy: [],
       reviewedBy: [],
-      approvedBy: [],
       signatureRows: ['prepared', 'approved'],
     });
     // No two kinds of document share a name or would share numbers.
@@ -146,7 +144,6 @@ describe('the Documents page', () => {
       required: false,
       preparedBy: ['aems'],
       reviewedBy: ['rd_lead'],
-      approvedBy: [],
       signatureRows: ['prepared', 'reviewed', 'approved'],
       activeTemplate: null,
     });
@@ -207,7 +204,7 @@ describe('the Documents page', () => {
 
   it('is not overwritten, and gets nothing put back, when COAL is deployed again', async () => {
     await ok(
-      change('APPROVAL_FORM', { name: 'Project Approval Form (ours)', approvedBy: ['rd_head'] }),
+      change('APPROVAL_FORM', { name: 'Project Approval Form (ours)', reviewedBy: ['rd_lead'] }),
     );
     await ok(change('X_HEAD2', { retired: true }));
     await t.deps.db
@@ -221,12 +218,12 @@ describe('the Documents page', () => {
     expect((await types()).length).toBe(before);
     expect(await typeOf('APPROVAL_FORM')).toMatchObject({
       name: 'Project Approval Form (ours)',
-      approvedBy: ['rd_head'],
+      reviewedBy: ['rd_lead'],
     });
     expect(await typeOf('X_HEAD2')).toMatchObject({ retired: true });
     // COAL's own kinds are kept as COAL has them.
     expect(await typeOf('DOC')).toMatchObject({ name: 'Other document' });
-    await ok(change('APPROVAL_FORM', { name: 'Project Approval Form', approvedBy: [] }));
+    await ok(change('APPROVAL_FORM', { name: 'Project Approval Form', reviewedBy: [] }));
   });
 });
 
@@ -298,7 +295,7 @@ describe('what the Documents page says, on a project', () => {
     expect(rolesOf(doc, 'prepared')).toEqual(['rd_head', 'rd_lead']);
   });
 
-  it('applies a change of reviewer and signer to a draft at once, and leaves a version with its signers alone', async () => {
+  it('applies a change of reviewer to a draft at once, and leaves a version with its signers alone', async () => {
     const sentId = await w.go('Plate DP5');
     const sent = await ok(makeDoc(sentId, 'head', '1', 'PID'));
     await ok(submit(sent.id, 'head'));
@@ -306,18 +303,15 @@ describe('what the Documents page says, on a project', () => {
     const draft = await ok(makeDoc(draftId, 'head', '1', 'PID'));
     expect([rolesOf(draft, 'reviewed'), rolesOf(draft, 'approved')]).toEqual([['dard'], ['vp']]);
 
-    await ok(change('PID', { reviewedBy: ['rd_ops'], approvedBy: ['rd_lead'] }));
+    await ok(change('PID', { reviewedBy: ['rd_ops'] }));
     try {
       const shown = await ok(open(draft.id, 'head'));
-      expect([rolesOf(shown, 'reviewed'), rolesOf(shown, 'approved')]).toEqual([
-        ['rd_ops'],
-        ['rd_lead'],
-      ]);
+      expect(rolesOf(shown, 'reviewed')).toEqual(['rd_ops']);
       const submitted = (await ok(submit(draft.id, 'head'))).document;
       expect(submitted.current.requests.map((r: any) => [r.meaning, r.role.key])).toEqual([
         ['prepared', 'rd_head'],
         ['reviewed', 'rd_ops'],
-        ['approved', 'rd_lead'],
+        ['approved', 'vp'],
       ]);
       // The version that was already with its signers still waits for DARD, then the VP.
       const waiting = await ok(open(sent.id, 'head'));
@@ -328,13 +322,31 @@ describe('what the Documents page says, on a project', () => {
       ]);
 
       // No reviewer: the Reviewed row goes.
-      await ok(change('PID', { reviewedBy: [], approvedBy: [] }));
+      await ok(change('PID', { reviewedBy: [] }));
       const plain = await ok(makeDoc(await w.go('Plate DP7'), 'head', '1', 'PID'));
       expect(plain.signatureRows.map((r: any) => r.meaning)).toEqual(['prepared', 'approved']);
-      expect(rolesOf(plain, 'approved')).toEqual(['vp']);
     } finally {
-      await ok(change('PID', { reviewedBy: ['dard'], approvedBy: [] }));
+      await ok(change('PID', { reviewedBy: ['dard'] }));
     }
+  });
+
+  it('always has the step’s signer sign a document off: the page cannot name another', async () => {
+    // The page has no such setting, and a signer sent to the API is not taken.
+    const sent = await ok(change('PID', { approvedBy: ['rd_lead'] }));
+    expect(sent.approvedBy).toBeUndefined();
+    const added = await ok(
+      add({ code: 'SGN_X', name: 'Signer note (made up)', steps: ['2'], approvedBy: ['rd_head'] }),
+    );
+    expect(added.approvedBy).toBeUndefined();
+    const id = await w.go('Plate DP10');
+    // Step 1 and step 2 are signed off by the VP, so the VP signs their documents.
+    const pid = await ok(makeDoc(id, 'head', '1', 'PID'));
+    expect(rolesOf(pid, 'approved')).toEqual(['vp']);
+    const note = await ok(makeDoc(id, 'ops', '2', 'SGN_X'));
+    expect(rolesOf(note, 'approved')).toEqual(['vp']);
+    const step = await w.stepOf(id, '1', 'head');
+    expect(step.documents[0].approvedBy).toEqual([{ key: 'vp', name: 'VP' }]);
+    await ok(change('SGN_X', { retired: true }));
   });
 });
 
@@ -376,20 +388,20 @@ describe('the assistant and the Documents page', () => {
     ai.reply({ tool: 'list_document_types' }, { say: 'Looked.' });
     await ask('designer', projectId, 'Who reviews the PID?');
     const list = JSON.parse(ai.results.at(-1)!).result;
-    expect(list.find((x: any) => x.code === 'PID')).toMatchObject({
+    const pid = list.find((x: any) => x.code === 'PID');
+    expect(pid).toMatchObject({
       name: 'Project Initiation Document',
       steps: ['1'],
       required: true,
-      prepares: 'whoever does the step',
       reviews: 'DARD',
-      signsOff: "the step's signer",
     });
-    expect(list.find((x: any) => x.code === 'FEA')).toMatchObject({
-      steps: ['7', '8'],
-      required: false,
-      madeFrom: 'any file',
-      reviews: 'nobody',
-    });
+    // Nobody is named to prepare it, so it is whoever does the step: the tool leaves that out.
+    expect(pid.prepares).toBeUndefined();
+    const fea = list.find((x: any) => x.code === 'FEA');
+    expect(fea).toEqual({ code: 'FEA', name: 'FEA report', steps: ['7', '8'], required: false });
+    // The whole list reaches the model: a tool result is cut at 12,000 characters.
+    expect(list.length).toBeGreaterThan(50);
+    expect(ai.results.at(-1)!.length).toBeLessThan(9000);
     // A row taken off the list is not shown to it.
     expect(list.some((x: any) => x.code === 'RMT_X')).toBe(false);
     // Changing the list is for a person, on the page: no tool does it, and no card can carry it.
