@@ -1,4 +1,9 @@
-import { revisionLabel, type SignatureMeaning, type SignaturePlan } from '@coal/shared';
+import {
+  documentApprovers,
+  revisionLabel,
+  type SignatureMeaning,
+  type SignaturePlan,
+} from '@coal/shared';
 import { and, eq, inArray, ne } from 'drizzle-orm';
 import type { ChangeLog } from '../../core/db/change';
 import type { Tx } from '../../core/db/client';
@@ -36,10 +41,9 @@ export function planRows(
     rows.push({ meaning: 'reviewed', roleKeys: plan.reviewedBy, assigneeIds: [] });
   }
   if (plan.rows.includes('approved')) {
-    // Approved by the step's signer, unless the template names others. A step with no signer (24a; 2a on route v2)
+    // Approved by the step's signer, unless the Documents page names others. A step with no signer (24a; 2a on route v2)
     // has no Approved row: the author's signature is the last.
-    const approvers =
-      plan.approvedBy.length > 0 ? plan.approvedBy : step.signer ? [step.signer] : [];
+    const approvers = documentApprovers(plan, step.signer);
     if (approvers.length > 0) {
       const everyone =
         step.boardSigners.length > 0 && approvers.length === 1 && approvers[0] === step.signer;

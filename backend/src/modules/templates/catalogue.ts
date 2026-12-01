@@ -1,9 +1,10 @@
 import { DEFAULT_NUMBERING, type SignaturePlan } from '@coal/shared';
 
 /**
- * The kinds of document COAL starts with (docs/documents-and-signing.md#kinds-of-documents).
- * They are data: loaded into `document_types` on deploy. A template adds a type's layout and
- * fields; the type says where it belongs, how it is numbered and who signs.
+ * The kinds of document COAL starts with (docs/documents-page.md#the-starting-list). They are put
+ * into `document_types` once. From then on the Documents page is the only source: a row that was
+ * changed or taken off the list there is never overwritten or put back by a deploy. Only COAL's
+ * own two (`fixed`) are kept as they are written here.
  */
 export interface DocumentTypeSeed {
   code: string;
@@ -13,12 +14,16 @@ export interface DocumentTypeSeed {
   sensitivity?: 'normal' | 'budget';
   /** The steps it may be made on. Empty: any step. */
   steps: string[];
+  /** Its step can't be submitted until it is made. */
+  required?: boolean;
   numbering: string;
   plan: SignaturePlan;
+  /** Part of COAL itself: not changed on the Documents page, and reloaded on every deploy. */
+  fixed?: boolean;
 }
 
 const prepared: SignaturePlan = { rows: ['prepared', 'approved'], reviewedBy: [], approvedBy: [] };
-// ⚠ Who reviews each document type is still open (S1): the table in documents-and-signing.md.
+// ⚠ Who reviews each document is still open (S1): these are where the Documents page starts.
 const reviewedBy = (...roles: string[]): SignaturePlan => ({
   rows: ['prepared', 'reviewed', 'approved'],
   reviewedBy: roles,
@@ -32,6 +37,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     department: 'RND',
     kind: 'template',
     steps: ['1'],
+    required: true,
     numbering: DEFAULT_NUMBERING,
     plan: reviewedBy('dard'),
   },
@@ -41,6 +47,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     department: 'RND',
     kind: 'template',
     steps: ['2'],
+    required: true,
     numbering: DEFAULT_NUMBERING,
     plan: reviewedBy('rd_lead'),
   },
@@ -50,6 +57,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     department: 'RND',
     kind: 'template',
     steps: ['2a'],
+    required: true,
     numbering: '{project_code}-REG-{nn}',
     // Approved by the step's signer: the VP from route v3 (P132). On a project still on route v2,
     // step 2a has no signer, so there is no Approved row and the author's signature is the last.
@@ -61,6 +69,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     department: 'RND',
     kind: 'template',
     steps: ['3'],
+    required: true,
     numbering: '{project_code}-PLN-{nn}',
     plan: prepared,
   },
@@ -70,6 +79,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     department: 'RND',
     kind: 'template',
     steps: ['3'],
+    required: true,
     numbering: '{project_code}-PAF-{nn}',
     plan: prepared,
   },
@@ -79,6 +89,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     department: 'RND',
     kind: 'template',
     steps: ['5'],
+    required: true,
     numbering: '{project_code}-ACT-{nn}',
     plan: reviewedBy('dard'),
   },
@@ -101,6 +112,7 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     steps: [],
     numbering: '{project_code}-DOC-{nn}',
     plan: prepared,
+    fixed: true,
   },
   {
     code: 'STEP_SIGNOFF',
@@ -110,5 +122,11 @@ export const DOCUMENT_TYPES: DocumentTypeSeed[] = [
     steps: [],
     numbering: '{project_code}-SO-{nn}',
     plan: prepared,
+    fixed: true,
   },
 ];
+
+/** COAL's own kinds of document, which the Documents page doesn't change. */
+export const FIXED_TYPE_CODES: ReadonlySet<string> = new Set(
+  DOCUMENT_TYPES.filter((t) => t.fixed).map((t) => t.code),
+);

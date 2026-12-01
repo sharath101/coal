@@ -7,7 +7,6 @@ import { SUBSCRIPTIONS } from '../src/modules/events/subscriptions';
 import { systemContext } from '../src/core/http/context';
 import { decisions } from '../src/modules/process/tables';
 import { documentVersions, signatures } from '../src/modules/documents/tables';
-import { SAMPLE_TEMPLATES, sampleDocx } from '../src/modules/templates/samples';
 import { loadSampleTemplates } from '../src/modules/templates/service';
 import { templates } from '../src/modules/templates/tables';
 import { createTestApp, type TestApp } from './helpers';
@@ -61,6 +60,12 @@ async function submittedPid(id: string, as = 'head') {
 }
 
 const projectCode = async (id: string) => (await ok(call('GET', `/projects/${id}`, 'vp'))).code;
+
+/** A row of the Documents page, and a change to it by the VP. */
+const typeOf = async (code: string) =>
+  (await ok(call('GET', '/document-types', 'vp'))).items.find((x: any) => x.code === code);
+const setType = async (code: string, body: Record<string, unknown>) =>
+  ok(call('PATCH', `/document-types/${(await typeOf(code)).id}`, 'vp', body));
 
 describe('making a document', () => {
   it('fills a template from the project’s records, numbers it, and makes the PDF', async () => {
@@ -469,26 +474,8 @@ describe('signing a document', () => {
   });
 
   it('keeps the same person from preparing and approving the same version', async () => {
-    // A template that names the Head as the approver, so a Head who prepares it can't also approve it.
-    const base = structuredClone(
-      SAMPLE_TEMPLATES.find((s) => s.spec.document_type === 'PID')!.spec,
-    );
-    const spec = {
-      ...base,
-      signature_rows: ['prepared', 'approved'] as const,
-      reviewed_by: [],
-      approved_by: ['rd_head'],
-    };
-    const original = (await ok(call('GET', '/templates/active?documentType=PID', 'vp'))).id;
-    const fileId = await w.upload(
-      'vp',
-      'pid.docx',
-      sampleDocx({ spec: spec as never, intro: 'Head approves' }),
-    );
-    const added = await ok(
-      call('POST', '/templates', 'vp', { documentType: 'PID', docxFileId: fileId, spec }),
-    );
-    await ok(call('POST', `/templates/${added.id}/activate`, 'vp'));
+    // The Documents page names the Head as the approver, so a Head who prepares it can't also approve it.
+    await setType('PID', { reviewedBy: [], approvedBy: ['rd_head'] });
     try {
       const id = await w.go('Plate M');
       const doc = await makePid(id);
@@ -507,7 +494,7 @@ describe('signing a document', () => {
       const approved = (await ok(sign(sent, 'approved', 'head2'))).document;
       expect(approved).toMatchObject({ status: 'approved', approvedRev: 'A' });
     } finally {
-      await ok(call('POST', `/templates/${original}/activate`, 'vp'));
+      await setType('PID', { reviewedBy: ['dard'], approvedBy: [] });
     }
   });
 
@@ -1034,16 +1021,7 @@ describe('need-to-know', () => {
   });
 
   it('lets a signer from outside R&D read what they are asked to sign', async () => {
-    const base = structuredClone(
-      SAMPLE_TEMPLATES.find((s) => s.spec.document_type === 'MRS')!.spec,
-    );
-    const spec = { ...base, reviewed_by: ['company_qa'] };
-    const fileId = await w.upload('vp', 'mrs.docx', sampleDocx({ spec, intro: 'QA reviews' }));
-    const original = (await ok(call('GET', '/templates/active?documentType=MRS', 'vp'))).id;
-    const added = await ok(
-      call('POST', '/templates', 'vp', { documentType: 'MRS', docxFileId: fileId, spec }),
-    );
-    await ok(call('POST', `/templates/${added.id}/activate`, 'vp'));
+    await setType('MRS', { reviewedBy: ['company_qa'] });
     try {
       const id = await w.go('Plate Z');
       const doc = await ok(makeDoc(id, 'ops', { stepKey: '2', documentType: 'MRS' }));
@@ -1068,7 +1046,7 @@ describe('need-to-know', () => {
       expect((await open(doc.id, 'outsider')).status).toBe(403);
       expect((await call('GET', `/projects/${id}/documents`, 'qa')).body.items).toHaveLength(1);
     } finally {
-      await ok(call('POST', `/templates/${original}/activate`, 'vp'));
+      await setType('MRS', { reviewedBy: ['rd_lead'] });
     }
   });
 

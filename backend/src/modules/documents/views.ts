@@ -8,7 +8,7 @@ import type {
   VersionDetail,
   VersionSummary,
 } from '@coal/shared';
-import { stepActions } from '@coal/shared';
+import { documentApprovers, documentPreparers, stepActions } from '@coal/shared';
 import type { Executor } from '../../core/db/client';
 import type { Actor } from '../../core/http/context';
 import { notFound } from '../../core/http/errors';
@@ -41,7 +41,9 @@ export interface Viewer {
 }
 
 const stepOpen = (v: Viewer, key: string) => stepActions(v.route, v.state, key).submit;
-const doersOf = (v: Viewer, key: string) => v.route.steps.find((s) => s.key === key)?.doers ?? [];
+/** Who may work on a document of this kind on the step: the roles its kind names, among the step's doers. */
+const preparersOf = (v: Viewer, key: string, type: TypeRow) =>
+  documentPreparers(type.preparedBy, v.route.steps.find((s) => s.key === key)?.doers ?? []);
 
 const person = (people: Map<string, string>, id: string) => ({
   id,
@@ -128,7 +130,7 @@ function summarise(v: Viewer, l: Loaded, doc: DocumentRow): DocumentSummary | nu
   if (seen.length === 0) return null;
   const shown = seen[0] as VersionRow;
   const full = access.level === 'full';
-  const open = stepOpen(v, doc.stepKey) && v.mayWork(doersOf(v, doc.stepKey));
+  const open = stepOpen(v, doc.stepKey) && v.mayWork(preparersOf(v, doc.stepKey, type));
   const editable = full && open && type.kind !== 'record' && latest.status !== 'in_review';
   const approved = all.find((x) => x.status === 'approved');
   return {
@@ -207,9 +209,10 @@ export async function presentDocument(
   const wanted = visible.find((x) => x.versionNo === versionNo) ?? visible[0] ?? null;
   const current = wanted ? await presentVersionDetail(ex, v, l, doc, wanted) : null;
 
-  const plan = doc.signaturePlan;
-  const approvers =
-    plan.approvedBy.length > 0 ? plan.approvedBy : step?.signer ? [step.signer] : [];
+  // Who signs is what the Documents page says now. A version already with its signers shows its
+  // own requests instead, which were made when it was submitted.
+  const plan = type.signaturePlan;
+  const approvers = documentApprovers(plan, step?.signer ?? null);
   return {
     ...summary,
     template: template ? { id: template.id, name: template.name, version: template.version } : null,
@@ -219,7 +222,7 @@ export async function presentDocument(
         meaning,
         roles:
           meaning === 'prepared'
-            ? (step?.doers ?? []).map((key) => ({ key, name: roleNameOf(key) }))
+            ? preparersOf(v, doc.stepKey, type).map((key) => ({ key, name: roleNameOf(key) }))
             : (meaning === 'reviewed' ? plan.reviewedBy : approvers).map((key) => ({
                 key,
                 name: roleNameOf(key),

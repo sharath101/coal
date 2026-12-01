@@ -22,11 +22,30 @@ export type TemplateStatus = z.infer<typeof TemplateStatus>;
 
 const TypeRef = z.object({ code: z.string(), name: z.string() });
 
+/**
+ * One row of the Documents page: a kind of document, the steps it belongs to, whether a step
+ * needs it, and who prepares, reviews and signs it (docs/documents-page.md).
+ */
 export const DocumentTypeView = TypeRef.extend({
+  id: Id,
+  /** `template`: made from Jayon's form; `upload`: any file; `record`: COAL makes it. */
   kind: DocumentKind,
   sensitivity: Sensitivity,
+  /** The steps it belongs to. Empty: any step. */
   stepKeys: z.array(StepKey),
+  /** Its step can't be submitted until it is made. */
+  required: z.boolean(),
+  /** Role keys that prepare it. Empty: whoever does the step. */
+  preparedBy: z.array(z.string()),
+  /** Role keys that review it. Empty: nobody reviews it. */
+  reviewedBy: z.array(z.string()),
+  /** Role keys that sign it off. Empty: the step's signer. */
+  approvedBy: z.array(z.string()),
   signatureRows: z.array(z.string()),
+  /** Part of COAL itself (other documents, step sign-off records): not changed on the Documents page. */
+  fixed: z.boolean(),
+  /** Taken off the list. Documents already made stay; it is no longer offered or asked for. */
+  retired: z.boolean(),
   /** The version people use to make new documents, if the library has one. */
   activeTemplate: z
     .object({
@@ -44,7 +63,8 @@ export const listDocumentTypes = defineEndpoint({
   id: 'documentTypes.list',
   method: 'GET',
   path: '/document-types',
-  summary: 'Each kind of document, with its active template if it has one',
+  summary:
+    'The Documents page: each kind of document, the steps it belongs to, whether a step needs it, who prepares, reviews and signs it, and its approved form if it has one. A kind taken off the list is marked retired',
   auth: 'session',
   permission: 'documentTypes.read',
   aiTier: 'read',
@@ -175,18 +195,30 @@ export const getTemplateLinks = defineEndpoint({
   }),
 });
 
-// Making a template from a sample document (docs/workstation-and-ai.md#making-a-template-from-a-sample-document)
+// The Documents page (docs/documents-page.md)
+
+const TypeName = z.string().trim().min(3).max(120);
+/** The steps a kind of document belongs to. */
+const TypeSteps = z.array(StepKey).min(1).max(12);
+const RoleKeys = z.array(z.string().min(1).max(40)).max(20);
 
 export const CreateDocumentTypeBody = z.object({
+  /** Goes in the document's number, and never changes afterwards. */
   code: z.string().regex(/^[A-Z][A-Z0-9_]{1,23}$/, 'Use capital letters, digits and underscores.'),
-  name: z.string().trim().min(3).max(120),
-  /** The steps whose documents are of this type. */
-  steps: z.array(StepKey).min(1).max(6),
+  name: TypeName,
+  steps: TypeSteps,
   /** Left out: `{project_code}-{type}-{nn}`. */
   numbering: z.string().trim().max(80).optional(),
-  signatureRows: z.array(z.enum(SIGNATURE_MEANINGS)).default(['prepared', 'approved']),
-  reviewedBy: z.array(z.string()).default([]),
-  approvedBy: z.array(z.string()).default([]),
+  /** Made from Jayon's form (the default), or any file. */
+  usesForm: z.boolean().default(true),
+  /** Left out: needed when it is made from a form. */
+  required: z.boolean().optional(),
+  /** Roles that prepare it, from those that do its steps. Empty: whoever does the step. */
+  preparedBy: RoleKeys.default([]),
+  /** Left out: a Reviewed row only when someone reviews it. */
+  signatureRows: z.array(z.enum(SIGNATURE_MEANINGS)).optional(),
+  reviewedBy: RoleKeys.default([]),
+  approvedBy: RoleKeys.default([]),
 });
 export type CreateDocumentTypeBody = z.infer<typeof CreateDocumentTypeBody>;
 
@@ -195,14 +227,47 @@ export const createDocumentType = defineEndpoint({
   method: 'POST',
   path: '/document-types',
   summary:
-    'Add a kind of document that is made from a template, with the steps it belongs to, its numbering and who signs. Needed before its first template',
+    'Add a kind of document to the Documents page: the steps it belongs to, whether a step needs it, whether it is made from a form, and who prepares, reviews and signs it',
   auth: 'session',
-  permission: 'templates.write',
+  permission: 'documentTypes.write',
   aiTier: 'confirm',
   body: CreateDocumentTypeBody,
   response: DocumentTypeView,
   status: 201,
 });
+
+/** Only what is sent changes. */
+export const UpdateDocumentTypeBody = z.object({
+  name: TypeName.optional(),
+  steps: TypeSteps.optional(),
+  usesForm: z.boolean().optional(),
+  required: z.boolean().optional(),
+  preparedBy: RoleKeys.optional(),
+  /** Empty: nobody reviews it. */
+  reviewedBy: RoleKeys.optional(),
+  /** Empty: the step's signer. */
+  approvedBy: RoleKeys.optional(),
+  /** `true` takes it off the list (documents already made stay); `false` puts it back. */
+  retired: z.boolean().optional(),
+});
+export type UpdateDocumentTypeBody = z.infer<typeof UpdateDocumentTypeBody>;
+
+export const updateDocumentType = defineEndpoint({
+  id: 'documentTypes.update',
+  method: 'PATCH',
+  path: '/document-types/{id}',
+  summary:
+    'Change a kind of document on the Documents page, or take it off the list. It applies to every project at once, for steps not yet submitted; a version already with its signers keeps them',
+  auth: 'session',
+  permission: 'documentTypes.write',
+  // Who prepares, reviews and signs is for a person to set, on the page.
+  aiTier: 'never',
+  params: IdParams,
+  body: UpdateDocumentTypeBody,
+  response: DocumentTypeView,
+});
+
+// Making a template from a sample document (docs/workstation-and-ai.md#making-a-template-from-a-sample-document)
 
 /** A numbered part of a sample, which the AI points at when it says what each part is. */
 export const PartId = z.string().regex(/^p\d+$/, 'A part id looks like p12.');

@@ -67,6 +67,7 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'tasks.create': SIGNED_IN,
   'tasks.answer': SIGNED_IN,
   'documentTypes.read': SIGNED_IN,
+  'documentTypes.write': ['vp', 'rd_head'],
   'templates.read': SIGNED_IN,
   // ⚠ The VP or the Head adds and activates templates (S6).
   'templates.write': ['vp', 'rd_head'],

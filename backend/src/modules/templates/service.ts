@@ -3,10 +3,14 @@ import {
   FIELD_SOURCES,
   SIGNATURE_ROW_SETS,
   type CreateDocumentTypeBody,
+  type SignatureMeaning,
   type TemplateSpec,
+  type UpdateDocumentTypeBody,
   checkPlaceholders,
   fieldLabel,
+  formatDocumentNumber,
   readable,
+  signatureRowsFor,
   specPlaceholders,
   type DocumentContent,
   type DocumentTypeView,
@@ -30,7 +34,7 @@ import {
 import { listRoles } from '../org/service';
 import { listLatestVersions } from '../process/service';
 import { findUsersByIds } from '../users/service';
-import { DOCUMENT_TYPES } from './catalogue';
+import { DOCUMENT_TYPES, FIXED_TYPE_CODES, type DocumentTypeSeed } from './catalogue';
 import { DocxError, fillDocx, openZip, readTags } from './docx';
 import { SAMPLE_TEMPLATES, sampleDocx } from './samples';
 import { documentTypes, templates } from './tables';
@@ -72,23 +76,31 @@ export function blankForm(docx: Buffer): Buffer {
 /** Word files are forms, not archives. */
 export const MAX_TEMPLATE_BYTES = 10 * 1024 * 1024;
 
-/** Loads the catalogue of document types. Safe to run on every deploy. */
+const seedRow = (orgId: string, t: DocumentTypeSeed) => ({
+  orgId,
+  code: t.code,
+  name: t.name,
+  departmentCode: t.department,
+  kind: t.kind,
+  sensitivity: t.sensitivity ?? ('normal' as const),
+  stepKeys: t.steps,
+  required: t.required ?? false,
+  numberingPattern: t.numbering,
+  signaturePlan: t.plan,
+  seedKey: t.code,
+});
+
+/**
+ * Loads the kinds of document COAL starts with. Safe to run on every deploy: a starting row is put
+ * in only if it was never there, so what the Documents page holds (a change, or a row taken off the
+ * list) is never overwritten or put back. COAL's own two kinds are kept as the catalogue has them.
+ */
 export async function loadDocumentTypes(ex: Executor, orgId: string): Promise<void> {
+  const fixed = DOCUMENT_TYPES.filter((t) => t.fixed);
+  const starting = DOCUMENT_TYPES.filter((t) => !t.fixed);
   await ex
     .insert(documentTypes)
-    .values(
-      DOCUMENT_TYPES.map((t) => ({
-        orgId,
-        code: t.code,
-        name: t.name,
-        departmentCode: t.department,
-        kind: t.kind,
-        sensitivity: t.sensitivity ?? 'normal',
-        stepKeys: t.steps,
-        numberingPattern: t.numbering,
-        signaturePlan: t.plan,
-      })),
-    )
+    .values(fixed.map((t) => seedRow(orgId, t)))
     .onConflictDoUpdate({
       target: [documentTypes.orgId, documentTypes.code],
       set: {
@@ -99,9 +111,14 @@ export async function loadDocumentTypes(ex: Executor, orgId: string): Promise<vo
         stepKeys: sql`excluded.step_keys`,
         numberingPattern: sql`excluded.numbering_pattern`,
         signaturePlan: sql`excluded.signature_plan`,
+        seedKey: sql`excluded.seed_key`,
         updatedAt: sql`now()`,
       },
     });
+  await ex
+    .insert(documentTypes)
+    .values(starting.map((t) => seedRow(orgId, t)))
+    .onConflictDoNothing();
 }
 
 export async function findTypeByCode(
@@ -175,18 +192,30 @@ export async function activeTemplate(
   return row ?? null;
 }
 
+/** Who reviews a kind of document: nobody when it has no Reviewed row. */
+const reviewersOf = (t: TypeRow) =>
+  t.signaturePlan.rows.includes('reviewed') ? t.signaturePlan.reviewedBy : [];
+
 const presentType = (t: TypeRow, template: TemplateRow | undefined): DocumentTypeView => ({
+  id: t.id,
   code: t.code,
   name: t.name,
   kind: t.kind,
   sensitivity: t.sensitivity,
   stepKeys: t.stepKeys,
+  required: t.required,
+  preparedBy: t.preparedBy,
+  reviewedBy: reviewersOf(t),
+  approvedBy: t.signaturePlan.approvedBy,
   signatureRows: t.signaturePlan.rows,
+  fixed: FIXED_TYPE_CODES.has(t.code),
+  retired: !!t.retiredAt,
   activeTemplate: template
     ? { id: template.id, version: template.version, name: template.name, hasSpec: !!template.spec }
     : null,
 });
 
+/** Every kind of document, the ones taken off the list too (marked `retired`). */
 export async function listDocumentTypes(ex: Executor, orgId: string): Promise<DocumentTypeView[]> {
   const types = await ex
     .select()
@@ -258,7 +287,7 @@ export async function presentTemplates(
       name: row.name,
       version: row.version,
       status: row.status,
-      steps: row.spec?.steps ?? type.stepKeys,
+      steps: type.stepKeys,
       // A template COAL loaded itself has no person behind it.
       addedBy: person(row.addedBy) ?? COAL_PERSON,
       addedAt: row.createdAt.toISOString(),
@@ -321,26 +350,18 @@ const checkFailed = (problems: string[]) =>
 /**
  * Every check a template must pass: the specification against the document type and the roles, the
  * placeholders against the specification (both ways), and a fill with made-up data. Returns the
- * filled sample Word file; a failure lists every problem. `type` is null when the document type is
- * still to be made, so only what does not need it is checked.
+ * filled sample Word file; a failure lists every problem. The steps a document belongs to and who
+ * signs it are the Documents page's to say, not the specification's (docs/documents-page.md).
  */
 export async function checkTemplateFile(
   deps: AppDeps,
   orgId: string,
-  input: { code: string; type: TypeRow | null; spec: TemplateSpec; docx: Buffer },
+  input: { code: string; spec: TemplateSpec; docx: Buffer },
 ): Promise<Buffer> {
-  const { code, type, spec } = input;
+  const { code, spec } = input;
   const problems: string[] = [];
   if (spec.document_type !== code) {
     problems.push(`The specification is for ${spec.document_type}, not ${code}.`);
-  }
-  const wrongSteps = spec.steps.filter(
-    (s) => type && type.stepKeys.length > 0 && !type.stepKeys.includes(s),
-  );
-  if (type && wrongSteps.length > 0) {
-    problems.push(
-      `${type.name} documents belong to step ${type.stepKeys.join(', ')}, not ${wrongSteps.join(', ')}.`,
-    );
   }
   const roleKeys = new Set((await listRoles(deps.db, orgId)).map((r) => r.key));
   for (const role of [...spec.reviewed_by, ...spec.approved_by]) {
@@ -445,7 +466,6 @@ export async function addTemplate(
     }
     previewBytes = await checkTemplateFile(deps, orgId, {
       code: type.code,
-      type,
       spec,
       docx: input.docx,
     });
@@ -745,7 +765,8 @@ export async function loadSampleTemplates(deps: AppDeps, ctx: RequestContext): P
   const added: string[] = [];
   for (const sample of SAMPLE_TEMPLATES) {
     const type = await findTypeByCode(deps.db, ctx.orgId, sample.spec.document_type);
-    if (!type) continue;
+    // A kind of document that was taken off the list, or no longer uses a form, gets no sample.
+    if (!type || type.retiredAt || type.kind !== 'template') continue;
     const [existing] = await deps.db
       .select({ id: templates.id })
       .from(templates)
@@ -790,17 +811,106 @@ async function activateSample(deps: AppDeps, ctx: RequestContext, id: string): P
   });
 }
 
+type Problem = { path: string; message: string };
+
+const invalid = (problems: Problem[]) =>
+  new AppError(400, 'VALIDATION_FAILED', 'Some of the values sent are not valid.', {
+    errors: problems,
+  });
+
+/** What a number of this kind of document looks like, to tell two kinds that would share numbers. */
+const sampleNumber = (code: string, numbering: string) =>
+  formatDocumentNumber(numbering, { projectCode: 'P', type: code, nn: 1 });
+
+interface TypeInput {
+  code: string;
+  name: string;
+  steps: string[];
+  numbering: string;
+  preparedBy: string[];
+  reviewedBy: string[];
+  approvedBy: string[];
+}
+
 /**
- * Adds a kind of document that is made from a template: the steps it belongs to, its numbering and
- * who signs. The first template of the type follows (docs/workstation-and-ai.md#making-a-template-from-a-sample-document).
+ * What is wrong with a kind of document, as the Documents page would save it: its steps and roles
+ * must exist, a named preparer must be one of the roles that do one of its steps (who does a step
+ * is the route's to say), and its name, code and numbers must be its own.
  */
+async function typeProblems(
+  ex: Executor,
+  orgId: string,
+  input: TypeInput,
+  self: TypeRow | null,
+): Promise<Problem[]> {
+  const problems: Problem[] = [];
+  const routeSteps = (await listLatestVersions(ex, orgId)).flatMap((v) => v.route.steps);
+  const known = new Set(routeSteps.map((s) => s.key));
+  for (const step of input.steps) {
+    if (!known.has(step)) {
+      problems.push({ path: 'steps', message: `There is no step ${step} in the route.` });
+    }
+  }
+  const roles = new Map((await listRoles(ex, orgId)).map((r) => [r.key, r.name]));
+  for (const [path, keys] of [
+    ['reviewedBy', input.reviewedBy],
+    ['approvedBy', input.approvedBy],
+  ] as const) {
+    for (const role of keys) {
+      if (!roles.has(role)) problems.push({ path, message: `"${role}" is not a role in COAL.` });
+    }
+  }
+  const doers = new Set(
+    routeSteps.filter((s) => input.steps.includes(s.key)).flatMap((s) => s.doers),
+  );
+  for (const role of input.preparedBy) {
+    if (!doers.has(role)) {
+      problems.push({
+        path: 'preparedBy',
+        message: `${roles.get(role) ?? role} doesn't do step ${input.steps.join(' or ')}, so can't prepare this document. Who does a step is set in the route.`,
+      });
+    }
+  }
+
+  const others = (
+    await ex.select().from(documentTypes).where(eq(documentTypes.orgId, orgId))
+  ).filter((t) => t.id !== self?.id);
+  const sameName = others.find((t) => t.name.toLowerCase() === input.name.toLowerCase());
+  if (sameName) {
+    problems.push({
+      path: 'name',
+      message: sameName.retiredAt
+        ? `${sameName.name} was taken off the list. Put it back instead of adding it again.`
+        : `There is already a document called ${sameName.name}.`,
+    });
+  }
+  if (!self) {
+    if (others.some((t) => t.code === input.code)) {
+      problems.push({
+        path: 'code',
+        message: `There is already a document type ${input.code}.`,
+      });
+    }
+    const number = sampleNumber(input.code, input.numbering);
+    const clash = others.find((t) => sampleNumber(t.code, t.numberingPattern) === number);
+    if (clash && clash.code !== input.code) {
+      problems.push({
+        path: 'code',
+        message: `Documents with the code ${input.code} would get the same numbers as ${clash.name}. Choose another code.`,
+      });
+    }
+  }
+  return problems;
+}
+
+/** Adds a row to the Documents page (docs/documents-page.md). */
 export async function createDocumentType(
   deps: AppDeps,
   ctx: RequestContext,
   input: CreateDocumentTypeBody,
 ): Promise<DocumentTypeView> {
   const { orgId } = ctx;
-  const problems: { path: string; message: string }[] = [];
+  const problems: Problem[] = [];
   const numbering = input.numbering ?? DEFAULT_NUMBERING;
   if (!numbering.includes('{project_code}') || !numbering.includes('{nn}')) {
     problems.push({
@@ -808,36 +918,27 @@ export async function createDocumentType(
       message: 'The numbering needs {project_code} and {nn}, such as {project_code}-{type}-{nn}.',
     });
   }
-  const rows = input.signatureRows.join(',');
+  const signatureRows = input.signatureRows ?? signatureRowsFor(input.reviewedBy);
+  const rows = signatureRows.join(',');
   if (!SIGNATURE_ROW_SETS.some((set) => set.join(',') === rows)) {
     problems.push({
       path: 'signatureRows',
       message: 'Use [prepared], [prepared, approved] or [prepared, reviewed, approved].',
     });
   }
-  if (input.signatureRows.includes('reviewed') && input.reviewedBy.length === 0) {
+  if (signatureRows.includes('reviewed') && input.reviewedBy.length === 0) {
     problems.push({ path: 'reviewedBy', message: 'Name the roles that review.' });
   }
-  const roleKeys = new Set((await listRoles(deps.db, orgId)).map((r) => r.key));
-  for (const role of [...input.reviewedBy, ...input.approvedBy]) {
-    if (!roleKeys.has(role))
-      problems.push({ path: 'reviewedBy', message: `"${role}" is not a role in COAL.` });
-  }
-  const stepKeys = new Set(
-    (await listLatestVersions(deps.db, orgId)).flatMap((v) => v.route.steps.map((s) => s.key)),
+  problems.push(
+    ...(await typeProblems(
+      deps.db,
+      orgId,
+      { ...input, numbering, preparedBy: input.preparedBy },
+      null,
+    )),
   );
-  for (const step of input.steps) {
-    if (!stepKeys.has(step))
-      problems.push({ path: 'steps', message: `There is no step ${step} in the route.` });
-  }
-  if (await findTypeByCode(deps.db, orgId, input.code)) {
-    problems.push({ path: 'code', message: `There is already a document type ${input.code}.` });
-  }
-  if (problems.length > 0) {
-    throw new AppError(400, 'VALIDATION_FAILED', 'Some of the values sent are not valid.', {
-      errors: problems,
-    });
-  }
+  if (problems.length > 0) throw invalid(problems);
+
   const row = await change(deps.db, ctx, async (tx, log) => {
     const [inserted] = await tx
       .insert(documentTypes)
@@ -846,11 +947,13 @@ export async function createDocumentType(
         code: input.code,
         name: input.name,
         departmentCode: 'RND',
-        kind: 'template',
+        kind: input.usesForm ? 'template' : 'upload',
         stepKeys: input.steps,
+        required: input.required ?? input.usesForm,
+        preparedBy: input.preparedBy,
         numberingPattern: numbering,
         signaturePlan: {
-          rows: input.signatureRows,
+          rows: signatureRows,
           reviewedBy: input.reviewedBy,
           approvedBy: input.approvedBy,
         },
@@ -861,10 +964,109 @@ export async function createDocumentType(
       action: 'document_type.added',
       recordType: 'document_type',
       recordId: added.id,
-      after: { code: added.code, name: added.name, steps: added.stepKeys, numbering },
+      after: { ...typeFacts(added), numbering },
     });
     log.event({ type: 'document_type.added', payload: { documentType: added.code } });
     return added;
   });
   return presentType(row, undefined);
+}
+
+/** What the audit trail keeps of a row of the Documents page, before and after a change. */
+const typeFacts = (t: TypeRow) => ({
+  code: t.code,
+  name: t.name,
+  steps: t.stepKeys,
+  usesForm: t.kind === 'template',
+  required: t.required,
+  preparedBy: t.preparedBy,
+  reviewedBy: reviewersOf(t),
+  approvedBy: t.signaturePlan.approvedBy,
+  retired: !!t.retiredAt,
+});
+
+/**
+ * Changes a row of the Documents page, or takes it off the list (docs/documents-page.md#changing-a-row).
+ * The change holds for every project from now on: a step not yet submitted asks for what the page
+ * says, and a draft is signed by who the page names when it is submitted. A version already with
+ * its signers keeps them, because its requests were made when it was submitted.
+ */
+export async function updateDocumentType(
+  deps: AppDeps,
+  ctx: RequestContext,
+  id: string,
+  body: UpdateDocumentTypeBody,
+): Promise<DocumentTypeView> {
+  const { orgId } = ctx;
+  const row = await change(deps.db, ctx, async (tx, log) => {
+    const [before] = await tx
+      .select()
+      .from(documentTypes)
+      .where(and(eq(documentTypes.orgId, orgId), eq(documentTypes.id, id)))
+      .for('update');
+    if (!before) throw notFound('document type');
+    if (FIXED_TYPE_CODES.has(before.code) || before.kind === 'record') {
+      throw validationFailed(`${before.name} is part of COAL, so it isn't changed here.`);
+    }
+    const reviewedBy = body.reviewedBy ?? reviewersOf(before);
+    const approvedBy = body.approvedBy ?? before.signaturePlan.approvedBy;
+    // A document signed by its author alone stays so until someone is named to review or approve it.
+    const rows: SignatureMeaning[] =
+      reviewedBy.length > 0 || approvedBy.length > 0 || before.signaturePlan.rows.length > 1
+        ? signatureRowsFor(reviewedBy)
+        : ['prepared'];
+    const next = {
+      name: body.name ?? before.name,
+      stepKeys: body.steps ?? before.stepKeys,
+      kind:
+        body.usesForm === undefined
+          ? before.kind
+          : body.usesForm
+            ? ('template' as const)
+            : ('upload' as const),
+      required: body.required ?? before.required,
+      preparedBy: body.preparedBy ?? before.preparedBy,
+      signaturePlan: { rows, reviewedBy, approvedBy },
+      retiredAt:
+        body.retired === undefined
+          ? before.retiredAt
+          : body.retired
+            ? (before.retiredAt ?? new Date())
+            : null,
+    };
+    // A row being taken off the list is not checked: whatever is wrong with it no longer matters.
+    if (!next.retiredAt) {
+      const problems = await typeProblems(
+        tx,
+        orgId,
+        {
+          code: before.code,
+          name: next.name,
+          steps: next.stepKeys,
+          numbering: before.numberingPattern,
+          preparedBy: next.preparedBy,
+          reviewedBy,
+          approvedBy,
+        },
+        before,
+      );
+      if (problems.length > 0) throw invalid(problems);
+    }
+    const [updated] = await tx
+      .update(documentTypes)
+      .set(next)
+      .where(eq(documentTypes.id, id))
+      .returning();
+    const after = updated as TypeRow;
+    log.audit({
+      action: 'document_type.changed',
+      recordType: 'document_type',
+      recordId: id,
+      before: typeFacts(before),
+      after: typeFacts(after),
+    });
+    log.event({ type: 'document_type.changed', payload: { documentType: after.code } });
+    return after;
+  });
+  return presentType(row, (await activeTemplate(deps.db, orgId, row.id)) ?? undefined);
 }

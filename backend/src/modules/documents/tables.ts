@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
-import type { DocumentContent, SignaturePlan } from '@coal/shared';
+import type { DocumentContent } from '@coal/shared';
 import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/columns';
 import { files } from '../files/tables';
 import { processRuns, runSteps } from '../process/tables';
@@ -23,8 +23,6 @@ export const documents = pgTable(
     templateId: uuid('template_id').references(() => templates.id),
     number: text('number').notNull(),
     title: text('title').notNull(),
-    /** The rows it is signed in, fixed when it was made so a later template change can't alter them. */
-    signaturePlan: jsonb('signature_plan').$type<SignaturePlan>().notNull(),
     createdBy: uuid('created_by').notNull(),
     ...timestamps(),
   },

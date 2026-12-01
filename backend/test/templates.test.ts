@@ -196,16 +196,11 @@ describe('the template library', () => {
     expect(wrongType.body.errors[0].message).toContain('Word');
   });
 
-  it('refuses a specification for another document type, or for steps the type does not belong to', async () => {
+  it('refuses a specification for another document type, or one that names a role COAL does not have', async () => {
     const other = structuredClone(sample('MRS').spec);
     const res = await addTemplate('vp', buildDocx(blocksFromSpec(other), 'x'), { spec: other });
     expect(res.status).toBe(400);
     expect(errors(res)[0]).toContain('MRS');
-
-    const wrongStep = { ...structuredClone(sample('PID').spec), steps: ['5'] };
-    const second = await addTemplate('vp', sampleDocx(sample('PID')), { spec: wrongStep });
-    expect(second.status).toBe(400);
-    expect(errors(second)[0]).toContain('step 1');
 
     const badRole = { ...structuredClone(sample('PID').spec), reviewed_by: ['wizard'] };
     const third = await addTemplate('vp', sampleDocx(sample('PID')), { spec: badRole });

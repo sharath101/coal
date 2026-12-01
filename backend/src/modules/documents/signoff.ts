@@ -203,7 +203,6 @@ export async function onStepSubmitted(h: HookContext, s: SubmittedStep): Promise
           nn: count + 1,
         }),
         title: `Step ${s.step.key} sign-off: ${s.step.name}`,
-        signaturePlan: type.signaturePlan,
         createdBy: h.actor.userId,
       })
       .returning();
@@ -263,7 +262,7 @@ export async function onStepSubmitted(h: HookContext, s: SubmittedStep): Promise
   });
 
   const plan = planRows(
-    doc.signaturePlan,
+    type.signaturePlan,
     { signer: s.step.signer, boardSigners: s.step.all_must_sign ? s.signers : [] },
     signerOf(h.actor),
   );

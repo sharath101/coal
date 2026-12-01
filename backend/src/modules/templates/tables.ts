@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -29,11 +30,26 @@ export const documentTypes = pgTable(
       .notNull()
       .default('normal'),
     stepKeys: jsonb('step_keys').$type<string[]>().notNull().default([]),
+    /** Its step can't be submitted until it is made (docs/documents-page.md#required). */
+    required: boolean('required').notNull().default(false),
+    /** Role keys that prepare it. Empty: whoever does the step. */
+    preparedBy: jsonb('prepared_by').$type<string[]>().notNull().default([]),
     numberingPattern: text('numbering_pattern').notNull(),
+    /** Who reviews it and who signs it off (`approvedBy` empty: the step's signer). */
     signaturePlan: jsonb('signature_plan').$type<SignaturePlan>().notNull(),
+    /**
+     * Set for a row COAL started with (its first code). It is put in once: a row that was changed
+     * or taken off the list is never put back or overwritten by a deploy.
+     */
+    seedKey: text('seed_key'),
+    /** Taken off the Documents page. Its documents stay; it is no longer offered or asked for. */
+    retiredAt: timestamptz('retired_at'),
     ...timestamps(),
   },
-  (t) => [unique('document_types_org_code').on(t.orgId, t.code)],
+  (t) => [
+    unique('document_types_org_code').on(t.orgId, t.code),
+    unique('document_types_org_seed').on(t.orgId, t.seedKey),
+  ],
 );
 
 /** The template library. Each row is one version of one type's template. */

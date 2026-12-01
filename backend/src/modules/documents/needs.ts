@@ -10,12 +10,10 @@ import {
 import { documentsOfRun, versionsOf } from './store';
 
 /**
- * What a step still lacks before it can be submitted: each of its documents (a template type that
- * belongs to the step) made or uploaded, and filled in: a document filled in COAL has its required
- * parts, and a Word form is not still the blank form, so an empty template is never what goes to
- * the signer. A document needn't be signed (S7). Need-to-know
- * documents (the budget annex) are not asked for: the whole team sees this list, and the annex's
- * existence is not for them (docs/roles-and-access.md#content-is-need-to-know).
+ * What a step still lacks before it can be submitted: each document the Documents page marks as
+ * required for the step (docs/documents-page.md#required), made or uploaded, and filled in: a
+ * document filled in COAL has its required parts, and a Word form is not still the blank form, so
+ * an empty form is never what goes to the signer. A document needn't be signed (S7).
  */
 export async function documentNeedsOfSteps(
   ex: Executor,
@@ -24,9 +22,7 @@ export async function documentNeedsOfSteps(
   stepKeys: string[],
 ): Promise<Map<string, string[]>> {
   const needs = new Map<string, string[]>();
-  const types = (await listDocumentTypes(ex, orgId)).filter(
-    (t) => t.kind === 'template' && t.sensitivity === 'normal',
-  );
+  const types = (await listDocumentTypes(ex, orgId)).filter((t) => t.required && !t.retired);
   const asked = new Map(
     stepKeys.map((key) => [key, types.filter((t) => t.stepKeys.includes(key))] as const),
   );
@@ -89,7 +85,7 @@ export async function documentNeedsOfSteps(
   return needs;
 }
 
-/** Refuses to submit a step whose documents are missing or still blank templates. */
+/** Refuses to submit a step whose required documents are missing or still blank forms. */
 export async function assertStepDocuments(
   ex: Executor,
   orgId: string,

@@ -13,6 +13,7 @@ import {
   listTemplates,
   prepareTemplate as prepareTemplateEndpoint,
   readSample as readSampleEndpoint,
+  updateDocumentType as updateDocumentTypeEndpoint,
 } from '@coal/shared';
 import { implement, noEffects } from '../../core/http/endpoint';
 import { notFound } from '../../core/http/errors';
@@ -31,6 +32,7 @@ import {
   listTemplates as listTemplateRows,
   presentTemplate,
   templateFiles,
+  updateDocumentType,
 } from './service';
 import { prepareTemplate, readSampleOutline } from './sample';
 
@@ -129,12 +131,16 @@ export const templatesRoutes = [
     createDocumentTypeEndpoint,
     async ({ deps, ctx, body }) => createDocumentType(deps, ctx, body),
     {
-      describe: (type, { body }) => ({
-        summary: `Add the document type ${type.name} (${type.code}) for step ${type.stepKeys.join(', ')}, signed in ${body.signatureRows.join(', ')}`,
+      describe: (type) => ({
+        summary: `Add the document type ${type.name} (${type.code}) for step ${type.stepKeys.join(', ')}, signed in ${type.signatureRows.join(', ')}`,
         effects: noEffects(),
         notified: [],
       }),
     },
+  ),
+
+  implement(updateDocumentTypeEndpoint, async ({ deps, ctx, params, body }) =>
+    updateDocumentType(deps, ctx, params.id, body),
   ),
 
   implement(readSampleEndpoint, async ({ deps, ctx, actor, query }) =>

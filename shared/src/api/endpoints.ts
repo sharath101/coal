@@ -62,6 +62,7 @@ import {
   listTemplates,
   prepareTemplate,
   readSample,
+  updateDocumentType,
 } from '../schemas/templates';
 import { completeUpload, createUpload, getFileLink } from '../schemas/files';
 import { listRoles } from '../schemas/org';
@@ -189,6 +190,7 @@ export const ENDPOINTS = [
   activateTemplate,
   getTemplateLinks,
   createDocumentType,
+  updateDocumentType,
   readSample,
   prepareTemplate,
   listProjectDocuments,

@@ -2,9 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalJson,
   diffText,
+  documentApprovers,
+  documentPreparers,
   formatDocumentNumber,
   missingRequired,
   revisionLabel,
+  signatureRowsFor,
 } from './documents';
 import { TemplateSpec, checkPlaceholders, specPlaceholders } from './templates';
 
@@ -148,5 +151,35 @@ describe('documents', () => {
     ]);
     expect(diffText('same', 'same')).toEqual([{ type: 'same', text: 'same' }]);
     expect(diffText('', 'new')).toEqual([{ type: 'added', text: 'new' }]);
+  });
+});
+
+describe('who prepares, reviews and signs a document', () => {
+  it('lets the roles the Documents page names prepare it, among the roles that do the step', () => {
+    expect(documentPreparers(['rd_lead'], ['rd_head', 'rd_lead'])).toEqual(['rd_lead']);
+    // In the step's own order, whatever order the page names them in.
+    expect(documentPreparers(['dard', 'rd_lead'], ['rd_lead', 'rd_ops', 'dard'])).toEqual([
+      'rd_lead',
+      'dard',
+    ]);
+  });
+
+  it('falls back to whoever does the step when nobody is named, or nobody named does it', () => {
+    expect(documentPreparers([], ['rd_head', 'rd_lead'])).toEqual(['rd_head', 'rd_lead']);
+    // The route has the last word: a role that doesn't do this step never gets to work in it.
+    expect(documentPreparers(['pme'], ['rd_lead'])).toEqual(['rd_lead']);
+    expect(documentPreparers(['pme'], [])).toEqual([]);
+  });
+
+  it('has the step’s signer sign it off unless the page names others', () => {
+    expect(documentApprovers({ approvedBy: [] }, 'vp')).toEqual(['vp']);
+    expect(documentApprovers({ approvedBy: ['rd_head'] }, 'vp')).toEqual(['rd_head']);
+    // A step with no sign-off: nobody, so the author's signature is the last.
+    expect(documentApprovers({ approvedBy: [] }, null)).toEqual([]);
+  });
+
+  it('gives a document a Reviewed row only when someone reviews it', () => {
+    expect(signatureRowsFor([])).toEqual(['prepared', 'approved']);
+    expect(signatureRowsFor(['dard'])).toEqual(['prepared', 'reviewed', 'approved']);
   });
 });

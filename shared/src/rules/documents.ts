@@ -1,4 +1,37 @@
-import { FIELD_SOURCES, fieldLabel, specTitle, type TemplateSpec } from './templates';
+import {
+  FIELD_SOURCES,
+  fieldLabel,
+  specTitle,
+  type SignatureMeaning,
+  type SignaturePlan,
+  type TemplateSpec,
+} from './templates';
+
+/**
+ * Who may make, change and submit a document on a step: the roles its kind of document names, as
+ * far as they do that step. The route has the last word on who works in a step, so a named role
+ * that doesn't do it is left out; with nobody named, or nobody left, it is whoever does the step
+ * (docs/documents-page.md#who-prepares-reviews-and-signs).
+ */
+export function documentPreparers(
+  preparedBy: readonly string[],
+  doers: readonly string[],
+): string[] {
+  const named = doers.filter((role) => preparedBy.includes(role));
+  return named.length > 0 ? named : [...doers];
+}
+
+/** Who signs a document off: the roles its kind of document names, or the step's signer. Empty: nobody. */
+export function documentApprovers(
+  plan: Pick<SignaturePlan, 'approvedBy'>,
+  signer: string | null,
+): string[] {
+  return plan.approvedBy.length > 0 ? [...plan.approvedBy] : signer ? [signer] : [];
+}
+
+/** The rows a kind of document is signed in: a Reviewed row only when someone reviews it. */
+export const signatureRowsFor = (reviewedBy: readonly string[]): SignatureMeaning[] =>
+  reviewedBy.length > 0 ? ['prepared', 'reviewed', 'approved'] : ['prepared', 'approved'];
 
 /** One field's value: text, or the rows of a table. */
 export type FieldValue = string | Record<string, string>[];

@@ -169,7 +169,6 @@ export async function prepareTemplate(
   }
   const filled = await checkTemplateFile(deps, ctx.orgId, {
     code: plan.documentType,
-    type,
     spec,
     docx: built.docx,
   });

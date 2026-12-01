@@ -39,15 +39,6 @@ const COOKIE_OF_ROLE: Record<string, string> = {
   qc_inspector: 'qc',
 };
 
-/** The documents a step needs before it can be submitted: its normal template types. */
-const STEP_DOCUMENTS: Record<string, string[]> = {
-  '1': ['PID'],
-  '2': ['MRS'],
-  '2a': ['REG_PLAN'],
-  '3': ['PROJECT_PLANNING', 'APPROVAL_FORM'],
-  '5': ['ACTION_PLAN'],
-};
-
 type Call = (
   method: 'GET' | 'POST',
   url: string,
@@ -57,8 +48,8 @@ type Call = (
 
 /**
  * Calls the tests share for documents: a finished upload, as COAL sees it (made through the real
- * upload flow), and `attach`, which uploads a made-up file as each document a step still needs
- * before it can be submitted, as the step's first doer.
+ * upload flow), and `attach`, which uploads a made-up file as each document the Documents page
+ * marks as required for a step, as the step's first doer.
  */
 export function documentCalls(call: Call, ok: (res: Promise<Res>) => Promise<any>) {
   async function upload(
@@ -87,7 +78,14 @@ export function documentCalls(call: Call, ok: (res: Promise<Res>) => Promise<any
     const as = COOKIE_OF_ROLE[step.doers[0].key]!;
     const made = await ok(call('GET', `/projects/${id}/documents?step=${key}`, as));
     const have = made.items.map((d: { type: { code: string } }) => d.type.code);
-    for (const code of (STEP_DOCUMENTS[key] ?? []).filter((c) => !have.includes(c))) {
+    // What the Documents page marks as required for the step.
+    const required: string[] = (await ok(call('GET', '/document-types', as))).items
+      .filter(
+        (t: { required: boolean; retired: boolean; stepKeys: string[] }) =>
+          t.required && !t.retired && t.stepKeys.includes(key),
+      )
+      .map((t: { code: string }) => t.code);
+    for (const code of required.filter((c) => !have.includes(c))) {
       const bytes = new TextEncoder().encode(`%PDF-1.4 made-up ${code} for step ${key} of ${id}`);
       const fileId = await upload(as, `${code}.pdf`, bytes);
       await ok(

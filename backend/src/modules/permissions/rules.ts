@@ -433,6 +433,8 @@ export const RULES = {
   'tasks.create': { endpoint: signedIn, resource: mayLinkTask },
   'tasks.answer': { endpoint: signedIn, resource: ownTask },
   'documentTypes.read': { endpoint: signedIn },
+  // ⚠ The VP or the Head keeps the Documents page, as they keep the templates (S6).
+  'documentTypes.write': { endpoint: onlyRoles('vp', 'rd_head') },
   'templates.read': { endpoint: signedIn, resource: templateReadable },
   'templates.write': { endpoint: onlyRoles('vp', 'rd_head') },
   // ⚠ The VP or the Head activates, including their own upload (S6).

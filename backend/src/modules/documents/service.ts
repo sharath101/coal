@@ -1,6 +1,7 @@
 import {
   draftProblems,
   diffText,
+  documentPreparers,
   fieldLabel,
   formatDocumentNumber,
   isWorking,
@@ -163,6 +164,9 @@ async function fullAccess(ex: Executor, o: Opened): Promise<Access> {
   }
   return access;
 }
+
+/** Who may change and submit this document: the roles its kind names, among the step's doers. */
+const preparersOf = (o: Opened) => documentPreparers(o.type.preparedBy, o.step.doers);
 
 const documentsWorking = (o: Opened) => isWorking(o.env.loaded.state);
 
@@ -331,8 +335,13 @@ export async function createDocument(
         'documentType',
       );
     }
-    const doers = [...step.doers];
-    assertMay(env, 'documents.create', doers);
+    if (type.retiredAt) {
+      throw validationFailed(
+        `${type.name} was taken off the Documents page, so no new one is made.`,
+        'documentType',
+      );
+    }
+    assertMay(env, 'documents.create', documentPreparers(type.preparedBy, step.doers));
 
     const placeholder = {
       doc: { id: '', stepKey: step.key } as DocumentRow,
@@ -353,7 +362,6 @@ export async function createDocument(
     let pdf: { fileId: string; sha256: string } | null = null;
     let fileId: string | null = null;
     let contentSha256: string;
-    let plan = type.signaturePlan;
     /** The approved form this document started from, when it is a copy of it. */
     let formVersion: number | null = null;
     let searchText: string | null = null;
@@ -411,17 +419,6 @@ export async function createDocument(
         template = null;
       } else {
         const spec = specOf(template);
-        if (!spec.steps.includes(step.key)) {
-          throw validationFailed(
-            `The ${type.name} template is for step ${spec.steps.join(', ')}.`,
-            'stepKey',
-          );
-        }
-        plan = {
-          rows: spec.signature_rows,
-          reviewedBy: spec.reviewed_by,
-          approvedBy: spec.approved_by,
-        };
         content = buildContent(
           spec,
           fieldContext(placeholder, { number, title }, actor),
@@ -443,7 +440,6 @@ export async function createDocument(
         templateId: template?.id ?? null,
         number,
         title,
-        signaturePlan: plan,
         createdBy: actor.userId,
       })
       .returning();
@@ -528,7 +524,7 @@ export async function saveVersion(
 ): Promise<DocumentDetail> {
   return change(deps.db, ctx, async (tx, log) => {
     const o = await openDocument(tx, ctx, actor, id, { forUpdate: true });
-    assertMay(o.env, 'documents.write', [...o.step.doers]);
+    assertMay(o.env, 'documents.write', preparersOf(o));
     await fullAccess(tx, o);
     if (o.type.kind === 'record') {
       throw new AppError(409, 'DOCUMENT_LOCKED', 'COAL makes this record; it cannot be edited.');
@@ -731,7 +727,7 @@ export async function fillForm(
 ): Promise<DocumentDetail> {
   return change(deps.db, ctx, async (tx, log) => {
     const o = await openDocument(tx, ctx, actor, id, { forUpdate: true });
-    assertMay(o.env, 'documents.write', [...o.step.doers]);
+    assertMay(o.env, 'documents.write', preparersOf(o));
     await fullAccess(tx, o);
     if (o.type.kind === 'record') {
       throw new AppError(409, 'DOCUMENT_LOCKED', 'COAL makes this record; it cannot be edited.');
@@ -1013,7 +1009,7 @@ export async function submitVersion(
 ): Promise<SigningResult> {
   return previewable(deps.db, ctx, preview, async (tx, log) => {
     const o = await openDocument(tx, ctx, actor, id, { forUpdate: true });
-    assertMay(o.env, 'documents.submit', [...o.step.doers]);
+    assertMay(o.env, 'documents.submit', preparersOf(o));
     await fullAccess(tx, o);
     assertStepOpen(o);
     const version = await findVersion(tx, o.doc.id, versionNo, { forUpdate: true });
@@ -1038,8 +1034,9 @@ export async function submitVersion(
       o.step.all_must_sign && o.step.signer
         ? (await findActiveUsersByRole(tx, ctx.orgId, o.step.signer)).map((u) => u.id)
         : [];
+    // Who signs is what the Documents page says at this moment; the requests made here stay as they are.
     const rows = planRows(
-      o.doc.signaturePlan,
+      o.type.signaturePlan,
       { signer: o.step.signer, boardSigners },
       signerOf(actor),
     );
