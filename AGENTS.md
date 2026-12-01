@@ -4,7 +4,7 @@ Instructions for AI coding agents working in this repository.
 
 ## What this is
 
-COAL is an AI-assisted platform for Jayon, an orthopaedic implant maker. It starts with the R&D process and will grow to the whole company, about 800 employees. It has a separate backend, a website and shared TypeScript code; a WhatsApp chat and a mobile app come later. The plan is in `docs/`; the build follows [docs/roadmap.md § Build order](docs/roadmap.md#build-order).
+COAL is an AI-assisted platform for Jayon, an orthopaedic implant maker. It starts with the R&D process and will grow to the whole company, about 800 employees. It has a separate backend, a website and shared TypeScript code; a WhatsApp chat and a mobile app come later. The plan is in `docs/`. The initial build ([docs/roadmap.md § Build order](docs/roadmap.md#build-order)) is done; work now comes as changes Jayon asks for ([docs/roadmap.md § Now](docs/roadmap.md#now-changes-as-they-are-asked-for)).
 
 ## Start here
 

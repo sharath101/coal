@@ -45,7 +45,7 @@ It acts as you, sees only what you can see, and anything that affects other peop
 
 **How it's built.** A separate backend (its API also serves the WhatsApp chat and the mobile app later), a Next.js website, and shared TypeScript code, on PostgreSQL. Platform modules serve every department, and each department adds its own. It runs locally for now; demos use a test deployment on Railway ([demo-hosting.md](./demo-hosting.md)). → [architecture.md](./architecture.md)
 
-**First release.** The whole route, end to end, with made-up data, on the website, with basic AI and the template library. Step-specific modules (prototypes, QC, trials, regulatory) come after, designed from Jayon's real documents. → [roadmap.md](./roadmap.md)
+**First release.** The whole route, end to end, with made-up data, on the website, with basic AI and the template library. **The initial build is done** (2 December 2026): work now comes as changes Jayon asks for, and passkey signing is the one block not built ([P135](./decisions.md)). Step-specific modules (prototypes, QC, trials, regulatory) come after, designed from Jayon's real documents. → [roadmap.md](./roadmap.md)
 
 ## Principles
 

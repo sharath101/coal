@@ -5,6 +5,8 @@
 
 This roadmap gives an **order, not dates**. Madhav's effort estimates and costs are in [archive/PLAN.md, Parts 10 and 11](./archive/PLAN.md#part-11--build-plan), for reference.
 
+**Where we are:** the initial build is done (2 December 2026). Work now comes as changes Jayon asks for: [Now](#now-changes-as-they-are-asked-for). Passkey signing is the one block not built.
+
 ---
 
 ## The first release
@@ -29,7 +31,7 @@ This roadmap gives an **order, not dates**. Madhav's effort estimates and costs 
 
 Each block depends on the ones before it. Within a block, the work can run side by side.
 
-**Progress:** blocks 1 (Foundations), 2 (the route), 3 (Documents and signing), 4 (Dashboard) and 5 (the Workstation and AI, parts 5a to 5j) are done. Passkey signing is the last block (D16).
+**Progress:** the initial build is done ([P135](./decisions.md)): blocks 1 (Foundations), 2 (the route), 3 (Documents and signing), 4 (Dashboard) and 5 (the Workstation and AI, parts 5a to 5j). Passkey signing, block 6, is not built: it is the last block (D16).
 
 1. **Foundations** ✅
    - The monorepo (pnpm workspaces): `backend/`, `web/` and `shared/`; `app/` waits for its phase.
@@ -62,7 +64,7 @@ Each block depends on the ones before it. Within a block, the work can run side 
    - The widget framework and W1 to W10 with each role's default layout and expanded views; the measures (on-time rate, days per task, sign-off turnaround, rework rate, open load); the project page's health, dates and Timeline tab.
    - `seed:demo` makes a Dashboard worth looking at in local work.
    - Left for later: the weekly digest of the exception list (with email), @mentions (with comments on steps), days per stage against plan and trend charts (with daily snapshots), personal layouts, and editing the settings and the calendar on a page (today: rows in `settings` and `work_calendar`).
-5. **Workstation and AI**, in nine parts:
+5. **Workstation and AI** ✅ in ten parts:
    - **5a. Groundwork** ✅ `POST /tasks` (own tasks, assignments and requests by the org chart, [P111](./decisions.md)) with accept and decline, and a "Given by me" list; proposals (action cards) with preview, edit, confirm, `PREVIEW_CHANGED` and expiry; `GET /search` over projects, documents, tasks and people.
    - **5b. The AI gateway and chat** ✅ the provider adapter (Anthropic; the Copilot SDK on one laptop for now, D19; a scripted stand-in for tests), the AI tables, the tools tied to the tiers, layered instructions, budgets and logging, chats streamed over Server-Sent Events.
    - **5c. The Workstation page** ✅ three panes, citations, action cards, commands, and "Ask AI" and "Open in Workstation" from other pages.
@@ -77,7 +79,7 @@ Each block depends on the ones before it. Within a block, the work can run side 
    - **5h. Jayon's org chart, and the demo admin** ✅ (asked for before the demo to Jayon): positions with seats and reporting lines from Jayon's chart replace the guessed role ladder ([P111](./decisions.md), [P112](./decisions.md)); sign-up and profile choose a position, and a full one can't be taken; the People page; Team workload for managers; and a **temporary** admin that moves between people in one click, behind `ADMIN_SWITCHING`, removed before the hand-off ([P113](./decisions.md)). The made-up people have single first names.
    - **5i. Looking things up on the web** ✅ (asked for after a reviewer at Jayon found the assistant limited to COAL and its sources): the assistant writes a brief in general words (`ask_web`), the backend checks it and a separate web assistant with no COAL tools searches and reads public pages, at most twice a reply; the report comes back shaped, cited `[W1]`, and the assistant uses only what answers the person; the Web switch in each chat; facts from the web go into a form only on a card that says to check them; the assistant may also explain general ideas from what it knows ([P119](./decisions.md) to [P121](./decisions.md), [the flow](./workstation-and-ai.md#looking-things-up-on-the-web)). Built: `POST /ai/chats/{id}/web-lookups`, `ai_web_lookups`, `used_web`, the fill card (`documents.fillForm`), the web section and links in the chat, and seven exam questions on a made-up web.
    - **5j. The Documents page** ✅ (asked for after talks with Jayon kept getting stuck on which documents a step needs and whether each needs a template): one list, kept by the VP and the R&D Head and read by everyone, of what every project makes: for each document, its steps, whether the step needs it, whether it is made from a Jayon form (added and approved in the same row), and who prepares, reviews and signs it. It replaces the rules that were in code and in the route, takes the Templates page's place, and holds for every project at once; each step card shows it. It starts with what COAL understood from Jayon's workflow page, for Jayon to correct, and route version 4 no longer names documents ([P134](./decisions.md), [documents-page.md](./documents-page.md)).
-6. **Passkey signing** (last, D16)
+6. **Passkey signing** (last, D16; not built yet)
    - Passkey registration on the website, and the signing intent: Face ID, fingerprint or Windows Hello for every signature, replacing the confirmed click.
    - One prompt signs a step's sign-off record and the step's main document together.
    - Signatures show on screen and on the PDF with name, role, meaning and Indian time.
@@ -97,6 +99,17 @@ Each block depends on the ones before it. Within a block, the work can run side 
   - drafts documents from the active templates in the library (at least stages 1 and 2), and uses a newly activated template version straight away;
   - assigns work through action cards.
 - **The tests pass.** All engine, permission and AI tests are green.
+
+## Now: changes as they are asked for
+
+**The initial build is done** (2 December 2026, [P135](./decisions.md)): blocks 1 to 5 of [the build order](#build-order), ending with the Documents page.
+
+From here the work is not a planned block. It is a run of changes, large and small, that come from Jayon's people as they use COAL and from talks with them, done as they are required. The last parts of block 5 were already this kind of work: 5f to 5j were each asked for by someone at Jayon.
+
+- **Where each change is recorded:** its decision in [decisions.md](./decisions.md), and the doc of its area, in the same change ([README.md](./README.md#keeping-the-docs-up-to-date)). This roadmap does not list every change.
+- **A problem with the assistant** gets an entry and a guard first ([ai-issues.md](./ai-issues.md)).
+- **A change to a step's documents** is made on the [Documents page](./documents-page.md), not in code. A change to the route itself is a new version file ([workflow.md](./workflow.md#the-route-in-brief)).
+- **What is still planned keeps its place:** passkey signing (block 6, not built, last by D16), then the steps [after the first release](#after-the-first-release).
 
 ## After the first release
 
