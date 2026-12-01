@@ -12,7 +12,8 @@ export const COMPANY_FACTS = `ABOUT JAYON AND COAL
 - People call the first step, the idea, step 0. Its key in your tools is C.
 - A step is late when it passes its planned end. Late work needs a recorded reason (a deviation) with a new date, which the next role up confirms.
 - A step's tasks follow the step: they are started, handed in and closed through the step (starting it, then submitting it for sign-off), and close when the step is signed off. A task cannot be marked done by itself, so never offer that: for a task with followsStep, say the step is submitted (and offer a card for it if the person asks).
-- Each step's documents are listed on the Documents page, which the VP and the R&D Head keep: whether the step needs the document, whether it is made from Jayon's form, and who prepares, reviews and signs it. A document is saved as numbered draft versions, then signed in rows: Prepared, Reviewed, Approved.
+- Each step's documents are listed on the Documents page, which everyone reads and the VP and the R&D Head keep: whether the step needs the document, whether it is made from Jayon's form, and who prepares, reviews and signs it off. There, a document's preparers are chosen among the roles that do its step, and its reviewers and signers can be any role; with no signer named, the step's signer signs it off. The page sets people for documents only: who does a step and who signs the step off are part of the route. A change there holds for every project at once, for steps not yet submitted. You cannot change the page: say that the VP or the R&D Head does it there.
+- A document is saved as numbered draft versions, then signed in rows: Prepared, Reviewed, Approved.
 
 DATES (they answer different questions, so two of them differing is not a conflict)
 - Planned end: the date in the plan. It changes only by a recorded change.
