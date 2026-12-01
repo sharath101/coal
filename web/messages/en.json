@@ -427,7 +427,7 @@
     "upload_empty": "That file is empty.",
     "upload_transfer": "The file couldn't be sent. Check your connection and try again.",
     "generic": "Something went wrong. Try again.",
-    "USE_THE_STEP": "This task belongs to a step, so it follows the step. Start the step and submit it for sign-off from the step, and the task closes when the step is signed off.",
+    "USE_THE_STEP": "This task belongs to a step, so it follows the step. Submit it for sign-off from the step, and the task closes when the step is signed off.",
     "SOURCE_UNAVAILABLE": "A public source didn't answer. Try again later.",
     "NOT_WITH_SIGNERS": "This step isn't waiting for a sign-off, so there is nobody to remind.",
     "ALREADY_REMINDED": "They were already reminded today. They can be reminded again tomorrow."
@@ -441,9 +441,6 @@
       "acceptTitle": "Accept this request?",
       "acceptText": "“{title}” becomes your task, and the person who asked is told.",
       "acceptYes": "Yes, accept",
-      "startTitle": "Start this task?",
-      "startText": "“{title}” is marked as in progress.",
-      "startYes": "Yes, start",
       "doneTitle": "Mark this task done?",
       "doneText": "“{title}” is closed as finished. Check that the work is complete before you confirm.",
       "doneYes": "Yes, mark done"
@@ -493,7 +490,6 @@
   },
   "stepStatus": {
     "locked": "Waiting",
-    "ready": "Ready",
     "in_progress": "In progress",
     "in_review": "Waiting for sign-off",
     "returned": "Returned",
@@ -543,7 +539,6 @@
     "unassigned": "In the {role} queue",
     "change": {
       "ready": "opens",
-      "started": "starts",
       "submitted": "goes for sign-off",
       "signed": "signed by one member",
       "approved": "approved",
@@ -613,7 +608,6 @@
     "decisions": "Decisions",
     "notAnswered": "Not answered",
     "answeredWith": "Answered: {answer}",
-    "start": "Start",
     "submit": "Submit for sign-off",
     "markDone": "Mark done",
     "approve": "Approve",
@@ -646,9 +640,6 @@
     "handedInNone": "No documents are attached to this step.",
     "confirmSubmit": "Yes, submit for sign-off",
     "confirmDone": "Yes, mark done",
-    "startConfirmTitle": "Start step {key}?",
-    "startConfirmText": "The step is marked in progress and its tasks start.",
-    "confirmStart": "Yes, start",
     "approveConfirmTitle": "Approve step {key}?",
     "approveConfirmText": "You sign off this step. Your name, role and the time are recorded against its sign-off record, and the steps that wait for it can open.",
     "confirmApprove": "Yes, approve",
@@ -674,7 +665,6 @@
     "closed": "Closed",
     "none": "Nothing here.",
     "claim": "Claim",
-    "start": "Start",
     "done": "Mark done",
     "moreTime": "More time",
     "openStep": "Open step {key}",
@@ -716,7 +706,6 @@
     },
     "status": {
       "open": "Open",
-      "in_progress": "In progress",
       "waiting": "Waiting",
       "done": "Done",
       "declined": "Declined",
@@ -1255,8 +1244,7 @@
     "counts": {
       "my-tasks": {
         "overdue": "Overdue",
-        "dueThisWeek": "Due this week",
-        "inProgress": "In progress"
+        "dueThisWeek": "Due this week"
       },
       "waiting-signature": {
         "waiting": "Waiting",
@@ -1310,7 +1298,6 @@
     "tabs": {
       "heading": "Views",
       "todo": "To do",
-      "in_progress": "In progress",
       "waiting": "Waiting",
       "done": "Done",
       "delays": "Delays",
@@ -1387,7 +1374,6 @@
       "when": "When"
     },
     "actions": {
-      "start": "Start",
       "done": "Mark done",
       "more_time": "More time",
       "remind": "Remind them",

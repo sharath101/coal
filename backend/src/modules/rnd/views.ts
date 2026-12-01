@@ -271,7 +271,6 @@ export async function presentRoute(
         pastDue && s.status !== 'in_review' && !!stepRowId && !explained.has(stepRowId),
       withSigners,
       actions: {
-        start: a.start && may(env, 'steps.start', step.doers),
         submit: a.submit && may(env, 'steps.submit', step.doers),
         approve: a.approve && mySignOff,
         return: a.return && mySignOff,

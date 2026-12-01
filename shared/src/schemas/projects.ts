@@ -121,7 +121,6 @@ export type ProjectDetail = z.infer<typeof ProjectDetail>;
 /** What an action would do, or did: the steps that move, the tasks made, the warnings (docs/api.md#conventions). */
 export const PREVIEW_STEP_CHANGES = [
   'ready',
-  'started',
   'submitted',
   'signed',
   'approved',
@@ -272,7 +271,6 @@ export const DecisionView = z.object({
 });
 
 export const StepActionsView = z.object({
-  start: z.boolean(),
   submit: z.boolean(),
   approve: z.boolean(),
   return: z.boolean(),
@@ -533,19 +531,6 @@ export const getStep = defineEndpoint({
   aiTier: 'read',
   params: StepParams,
   response: StepDetail,
-});
-
-export const startStep = defineEndpoint({
-  id: 'steps.start',
-  method: 'POST',
-  path: '/projects/{id}/steps/{key}/start',
-  summary: 'Start work on a step that is ready',
-  auth: 'session',
-  permission: 'steps.start',
-  aiTier: 'confirm',
-  params: StepParams,
-  query: PreviewQuery,
-  response: ActionResult,
 });
 
 export const submitStep = defineEndpoint({

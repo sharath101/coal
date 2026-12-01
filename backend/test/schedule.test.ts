@@ -41,7 +41,7 @@ describe('dates from the route', () => {
     const tl = await timeline(id);
     // Step 1 has 5 default working days from today.
     expect(step(tl, '1')).toMatchObject({
-      status: 'ready',
+      status: 'in_progress',
       plannedStart: today(),
       plannedEnd: addWorkingDays(cal, today(), 5),
       health: 'ok',
@@ -239,16 +239,21 @@ describe('the working calendar and the settings', () => {
   it('reads the thresholds from the settings, not from code', async () => {
     travel(0);
     const id = await w.go('Thresholds');
+    // A step is under way from the moment it opens, so a near end alone is no risk (P138).
     expect(step(await timeline(id), '1').health).toBe('ok');
+    travel(14);
+    await recomputeAll(t.deps, DEFAULT_ORG_ID);
+    expect(step(await timeline(id), '1').health).toBe('overdue');
+    expect((await ok(call('GET', `/projects/${id}`, 'vp'))).health).toBe('amber');
     await t.deps.db
       .insert(settings)
-      .values({ orgId: DEFAULT_ORG_ID, key: 'schedule', value: { atRiskWorkingDays: 5 } });
+      .values({ orgId: DEFAULT_ORG_ID, key: 'schedule', value: { redOverdueWorkingDays: 2 } });
     try {
-      // Due in 5 working days and not started: now at risk, as the settings say.
+      // Overdue by more than 2 working days: now red, as the settings say.
       expect(await recomputeAll(t.deps, DEFAULT_ORG_ID)).toBeGreaterThan(0);
-      expect(step(await timeline(id), '1').health).toBe('at_risk');
-      expect((await ok(call('GET', `/projects/${id}`, 'vp'))).health).toBe('amber');
+      expect((await ok(call('GET', `/projects/${id}`, 'vp'))).health).toBe('red');
     } finally {
+      travel(0);
       await t.deps.db.delete(settings).where(eq(settings.key, 'schedule'));
     }
   });

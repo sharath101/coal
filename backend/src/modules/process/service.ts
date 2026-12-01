@@ -105,7 +105,8 @@ const stepChanges = (s: StepState, now: Date, previous?: StepState) => ({
   path: s.path,
   signers: s.signers,
   approvedBy: s.approvedBy,
-  ...(s.status === 'ready' && previous?.status !== 'ready' && { openedAt: now }),
+  // A step is under way from the moment it opens (P138).
+  ...(s.status === 'in_progress' && previous?.status !== 'in_progress' && { openedAt: now }),
   ...(s.status === 'in_review' && previous?.status !== 'in_review' && { submittedAt: now }),
   ...(['approved', 'done'].includes(s.status) &&
     !['approved', 'done'].includes(previous?.status ?? '') && { completedAt: now }),

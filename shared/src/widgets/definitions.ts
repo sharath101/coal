@@ -21,7 +21,7 @@ export type Question = 'needs_me' | 'coming' | 'how';
 
 /** What can be done to a row in an expanded view. The website shows the ones it has. */
 export type WidgetAction =
-  'start' | 'done' | 'more_time' | 'remind' | 'sign' | 'return' | 'open' | 'mark_read' | 'reassign';
+  'done' | 'more_time' | 'remind' | 'sign' | 'return' | 'open' | 'mark_read' | 'reassign';
 
 export interface WidgetDefinition {
   key: WidgetKey;
@@ -51,7 +51,6 @@ const TASK_EVENTS = [
 ] as const;
 const STEP_EVENTS = [
   'step.ready',
-  'step.started',
   'step.submitted',
   'step.signed',
   'step.approved',
@@ -81,10 +80,10 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     no: 'W1',
     title: 'My tasks',
     question: 'needs_me',
-    tabs: ['todo', 'in_progress', 'waiting', 'done'],
+    tabs: ['todo', 'waiting', 'done'],
     filters: ['project', 'step', 'kind', 'due'],
     columns: ['project', 'step', 'kind', 'due', 'status', 'waitingOn'],
-    actions: ['start', 'done', 'more_time', 'remind', 'open'],
+    actions: ['done', 'more_time', 'remind', 'open'],
     refreshOn: [
       ...TASK_EVENTS,
       'timeline.changed',

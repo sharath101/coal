@@ -24,8 +24,8 @@ export function rowHasActions(row: WidgetRow): boolean {
 
 /**
  * What the viewer may do with one row, as small buttons: the actions the API lists for the row,
- * where the row carries what the action needs. Starting and marking done ask first, and marking a
- * late task done asks why it is late before that.
+ * where the row carries what the action needs. Marking done asks first, and marking a late task
+ * done asks why it is late before that.
  */
 export function RowActions({ row }: { row: WidgetRow }) {
   const t = useTranslations('widgets');
@@ -35,18 +35,9 @@ export function RowActions({ row }: { row: WidgetRow }) {
   const { taskId, requestId, notificationId, projectId, stepKey } = row.ref;
   const has = (action: string) => row.actions.includes(action);
 
-  const setStatus = (status: 'in_progress' | 'done') =>
-    api(updateTask, { params: { id: taskId ?? '' }, body: { status } });
-  const [confirming, setConfirming] = useState<'start' | 'done' | null>(null);
-  const start = useMutation({
-    mutationFn: () => setStatus('in_progress'),
-    onSuccess: () => {
-      setConfirming(null);
-      void refresh();
-    },
-  });
+  const [confirming, setConfirming] = useState<'done' | null>(null);
   const done = useMutation({
-    mutationFn: () => setStatus('done'),
+    mutationFn: () => api(updateTask, { params: { id: taskId ?? '' }, body: { status: 'done' } }),
     onSuccess: () => {
       setConfirming(null);
       void refresh();
@@ -70,12 +61,11 @@ export function RowActions({ row }: { row: WidgetRow }) {
       void refresh();
     },
   });
-  const busy = start.isPending || done.isPending || read.isPending;
-  const error = start.error ?? done.error ?? read.error;
+  const busy = done.isPending || read.isPending;
+  const error = done.error ?? read.error;
   const hideError = confirming !== null || (dialog === 'late' && isDeviationRequired(done.error));
   const closeConfirm = () => {
     setConfirming(null);
-    start.reset();
     done.reset();
   };
 
@@ -83,11 +73,6 @@ export function RowActions({ row }: { row: WidgetRow }) {
   return (
     <div className="grid gap-1">
       <div className="flex flex-wrap gap-1">
-        {taskId && has('start') && (
-          <Button {...small} disabled={busy} onClick={() => setConfirming('start')}>
-            {t('actions.start')}
-          </Button>
-        )}
         {taskId && has('done') && (
           <Button {...small} disabled={busy} onClick={() => setConfirming('done')}>
             {t('actions.done')}
@@ -131,9 +116,9 @@ export function RowActions({ row }: { row: WidgetRow }) {
           <TaskConfirm
             action={confirming}
             title={row.title}
-            pending={start.isPending || done.isPending}
-            error={start.error ?? done.error}
-            onConfirm={(action) => (action === 'start' ? start.mutate() : done.mutate())}
+            pending={done.isPending}
+            error={done.error}
+            onConfirm={() => done.mutate()}
             onClose={closeConfirm}
           />
           <RecordDeviationDialog

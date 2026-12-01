@@ -47,7 +47,6 @@ class Walk {
   /** Submits and signs off a step, as its doers and signer would. */
   finish(key: string): this {
     const step = this.route.steps.find((s) => s.key === key)!;
-    if (this.state.steps[key]!.status === 'ready') this.do({ type: 'start', step: key });
     if (!step.signer) {
       this.do({ type: 'submit', step: key });
       return this;
@@ -70,7 +69,7 @@ class Walk {
   open() {
     return this.route.steps
       .map((s) => s.key)
-      .filter((k) => ['ready', 'in_progress', 'in_review', 'returned'].includes(this.status(k)));
+      .filter((k) => ['in_progress', 'in_review', 'returned'].includes(this.status(k)));
   }
 
   milestone(key: string): this {
@@ -260,6 +259,13 @@ describe('Go', () => {
     ]);
   });
 
+  it('opens a step already under way: nobody starts it, and it can be submitted at once (P138)', () => {
+    const walk = new Walk(route);
+    for (const key of ['1', '2', '2a']) expect(walk.status(key)).toBe('in_progress');
+    expect(stepActions(route, walk.state, '1')).not.toHaveProperty('start');
+    expect(stepActions(route, walk.state, '1').submit).toBe(true);
+  });
+
   it('shows the idea, the step done at Go, as step 0, and every other step as its own key', () => {
     const start = route.steps.find((s) => s.done_at_go);
     expect(start?.key).toBe(START_STEP_KEY);
@@ -290,10 +296,10 @@ describe('a whole project, from Go to launch', () => {
       { milestone_reached: 'test_licence_recorded' },
     ]);
     walk.milestone('material_received_implant').milestone('test_licence_recorded');
-    expect(walk.status('10')).toBe('ready');
+    expect(walk.status('10')).toBe('in_progress');
     expect(walk.status('11')).toBe('locked');
     walk.milestone('material_received_instrument');
-    expect(walk.status('11')).toBe('ready');
+    expect(walk.status('11')).toBe('in_progress');
 
     walk.finish('10').finish('11').review('yes');
     expect(walk.open()).toEqual(['2a', '9', '13']);
@@ -310,7 +316,6 @@ describe('a whole project, from Go to launch', () => {
     expect(currentStage(route, walk.state)).toBe(5);
 
     // 21 starts at "surgeries complete", without waiting for the follow-up.
-    walk.do({ type: 'start', step: '20' });
     walk.milestone('trial_surgeries_complete');
     expect(walk.open()).toEqual(['20', '21']);
     walk.finish('21').finish('22').finish('23');
@@ -359,7 +364,7 @@ describe('sign-offs', () => {
       decision: 'checkpoint',
       value: 'approved',
     });
-    expect(walk.status('5')).toBe('ready');
+    expect(walk.status('5')).toBe('in_progress');
   });
 
   it('lets any one Board member approve when no Board member had an account at submission', () => {
@@ -395,7 +400,7 @@ describe('sign-offs', () => {
     const walk = new Walk(route);
     expectError(() => walk.do({ type: 'submit', step: '3' }), 'STEP_NOT_READY');
     expectError(() => walk.do({ type: 'approve', step: '1', by: 'vp' }), 'STEP_NOT_READY');
-    expectError(() => walk.do({ type: 'start', step: '99' }), 'NOT_FOUND');
+    expectError(() => walk.do({ type: 'submit', step: '99' }), 'NOT_FOUND');
   });
 
   it('never changes the state it was given', () => {
@@ -415,7 +420,7 @@ describe('the review meeting (step 12)', () => {
     expectError(() => walk.do({ type: 'approve', step: '12', by: 'head' }), 'DECISION_REQUIRED');
     walk.do({ type: 'decide', step: '12', decision: 'preclinical_needed', value: 'no' });
     walk.do({ type: 'approve', step: '12', by: 'head' });
-    expect(walk.status('13')).toBe('ready');
+    expect(walk.status('13')).toBe('in_progress');
   });
 
   it("can't be approved when the prototypes aren't OK", () => {
@@ -442,7 +447,7 @@ describe('step 15 has two paths', () => {
     ['no', 'no'],
   ] as const)('a pre-clinical answer of %s gives step 15 the %s path', (answer, path) => {
     const walk = new Walk(route).toReview().review(answer).finish('13');
-    expect(walk.state.steps['15']).toMatchObject({ status: 'ready', path });
+    expect(walk.state.steps['15']).toMatchObject({ status: 'in_progress', path });
     expect(walk.effects.find((e) => e.type === 'step.ready' && e.step === '15')).toMatchObject({
       path,
     });
@@ -460,7 +465,7 @@ describe('corrective actions from step 16', () => {
     expectError(() => walk.do({ type: 'submit', step: '18' }), 'CORRECTIVE_ACTIONS_OPEN');
     walk.state.openCorrectiveActions = 0;
     walk.finish('18');
-    expect(walk.status('19')).toBe('ready');
+    expect(walk.status('19')).toBe('in_progress');
   });
 });
 
@@ -470,7 +475,6 @@ describe('sending work back', () => {
 
   it('13 → 7 reopens 7 and resets only what depends on it', () => {
     const walk = atTesting();
-    walk.do({ type: 'start', step: '13' });
     const effects = walk.do({ type: 'send_back', from: '13', to: '7' });
 
     expect(effects.filter((e) => e.type === 'step.reset')).toEqual([
@@ -479,7 +483,7 @@ describe('sending work back', () => {
       { type: 'step.reset', step: '12', iteration: 1, newIteration: 2, reopened: false },
       { type: 'step.reset', step: '13', iteration: 1, newIteration: 2, reopened: false },
     ]);
-    expect(walk.state.steps['7']).toMatchObject({ iteration: 2, status: 'ready' });
+    expect(walk.state.steps['7']).toMatchObject({ iteration: 2, status: 'in_progress' });
     expect(walk.state.steps['13']).toMatchObject({ iteration: 2, status: 'locked' });
     // The instrument side, the material and outsourcing carry on.
     for (const k of ['6', '8', '11'])
@@ -488,9 +492,9 @@ describe('sending work back', () => {
 
     // The rework flows forward again: the material is still in, so 10 opens once 7 is approved.
     walk.finish('7');
-    expect(walk.state.steps['10']).toMatchObject({ iteration: 2, status: 'ready' });
+    expect(walk.state.steps['10']).toMatchObject({ iteration: 2, status: 'in_progress' });
     walk.finish('10');
-    expect(walk.state.steps['12']).toMatchObject({ iteration: 2, status: 'ready' });
+    expect(walk.state.steps['12']).toMatchObject({ iteration: 2, status: 'in_progress' });
     // The review's decisions belong to the earlier iteration, so they're needed again.
     walk.do({ type: 'submit', step: '12' });
     expectError(() => walk.do({ type: 'approve', step: '12', by: 'head' }), 'DECISION_REQUIRED');
@@ -510,14 +514,14 @@ describe('sending work back', () => {
     const walk = atTesting();
     for (const k of ['13', '14', '15', '16', '17', '18', '19']) walk.finish(k);
     walk.milestone('trial_surgeries_complete');
-    expect(walk.status('21')).toBe('ready');
+    expect(walk.status('21')).toBe('in_progress');
 
     walk.do({ type: 'send_back', from: '20', to: '10' });
     const resets = walk.effects.filter((e) => e.type === 'step.reset').map((e) => e.step);
     expect(resets).toEqual(['10', '12', '13', '14', '15', '16', '17', '18', '19', '20', '21']);
     expect(walk.state.steps['11']).toMatchObject({ iteration: 1, status: 'approved' });
     // The surgeries are needed again in the new iteration of step 20.
-    expect(stepActions(route, walk.state, '20')).toMatchObject({ start: false, submit: false });
+    expect(stepActions(route, walk.state, '20')).toMatchObject({ submit: false });
   });
 
   it('refuses a target the route does not allow, and a step that has no send-back', () => {

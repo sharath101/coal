@@ -42,7 +42,7 @@ interface WidgetDefinition {
   title: string;
   question: 'needs_me' | 'coming' | 'how';
   availableTo?: string[];          // roles that may use it; absent: everyone
-  tabs: string[];                  // 'todo', 'in_progress', …
+  tabs: string[];                  // 'todo', 'waiting', …
   filters: string[];               // 'project', 'step', 'kind', 'due', …
   columns: string[];               // the expanded table's columns, as keys of each row's cells
   actions: WidgetAction[];         // what a row may offer: start, done, more_time, sign, …
@@ -60,7 +60,7 @@ The **Projects** page and the **My tasks** page (with its "Waiting for my signat
 
 | # | Widget | Answers | Compact card | Expanded view |
 |---|---|---|---|---|
-| W1 | **My tasks** | Needs me now | Overdue, due this week, in progress; the 5 most urgent | Tabs: To do, In progress, Waiting, Done. Filters: project, step, kind, due date. Actions: start and mark done (for tasks not on a step), open the step, comment, ask for more time, open in the Workstation |
+| W1 | **My tasks** | Needs me now | Overdue, due this week; the 5 most urgent | Tabs: To do, Waiting, Done. Filters: project, step, kind, due date. Actions: mark done (for tasks not on a step), open the step, comment, ask for more time, open in the Workstation |
 | W2 | **Waiting for my signature** | Needs me now | How many, the oldest in days, the next 3 | Each document or sign-off with its row (Prepared, Reviewed, Approved), what changed since the last version, and Sign or Return |
 | W3 | **Coming up** | What's coming | My tasks that will open soon, with expected start dates | Every future task of mine across projects, and what it waits for ("Your part starts after step 5, expected 3 Feb") |
 | W4 | **Upcoming checkpoints** | What's coming | The next checkpoints (4, 12, 18, 23) with dates | For each one: whether its inputs are ready and signed, and who signs |
@@ -73,7 +73,7 @@ The **Projects** page and the **My tasks** page (with its "Waiting for my signat
 
 ### What each widget counts, as built
 
-- **W1** my assigned tasks (signatures are on W2). "This week" runs to the coming Sunday. Tabs: To do, In progress, Waiting (the step is with its signer: not late, [P69](./decisions.md)), Done (the last 50). My own work comes first. A waiting task shows **who it waits on** instead of its own date: "With the Board" while the signers are on time, or "Board 4d late" in amber once they aren't, since that lateness is theirs; and it offers **Remind them** ([P110](./decisions.md)). Filters: project, step, kind, due (overdue, this week, later, none). A step's task offers **More time** and **Open step**, not Start or Mark done: it follows its step ([workflow.md](./workflow.md#starting-steps)). Start and Mark done are for work given by hand, own tasks and corrective actions, and a late corrective action can't be marked done until its deviation is recorded.
+- **W1** my assigned tasks (signatures are on W2). "This week" runs to the coming Sunday. Tabs: To do, Waiting (the step is with its signer: not late, [P69](./decisions.md)), Done (the last 50). There is no "In progress" tab and no Start: a task is under way from the moment I have it ([P138](./decisions.md)). My own work comes first. A waiting task shows **who it waits on** instead of its own date: "With the Board" while the signers are on time, or "Board 4d late" in amber once they aren't, since that lateness is theirs; and it offers **Remind them** ([P110](./decisions.md)). Filters: project, step, kind, due (overdue, this week, later, none). A step's task offers **More time** and **Open step**, not Mark done: it follows its step ([workflow.md](./workflow.md#starting-steps)). Mark done is for work given by hand, own tasks and corrective actions, and a late corrective action can't be marked done until its deviation is recorded.
 - **W2** the document rows waiting for me, and the step sign-offs assigned to me, oldest first.
 - **W3** the steps of mine that are still locked, in projects I'm on (or lead): the step's doers include my role, or "the project team" and I'm on it. "Waits for" names the unfinished steps it depends on, with the expected date.
 - **W4** the next unfinished checkpoint of each running project, with whether its inputs are finished, and who signs. Open to everyone: it is status.
@@ -103,7 +103,7 @@ Since everyone can see every project's status, anyone can add W6 (pipeline) to t
 Opened from any widget row. It shows:
 
 - **Header:** code, name, product line, stage, health, forecast launch, Lead.
-- **The route:** all 28 steps in their stages, live: locked, ready, in progress, in review, returned, approved, not required. Overdue steps get a red ring, and reopened steps show their iteration ("×2").
+- **The route:** all 28 steps in their stages, live: locked, in progress (from the moment it opens), in review, returned, approved, not required. Overdue steps get a red ring, and reopened steps show their iteration ("×2").
 - **Steps:** each step shows its doers and signer by name, tasks, its documents as the Documents page sets them (required or optional, a form or any file, who prepares, reviews and signs each, and what has been made: [documents-page.md](./documents-page.md#on-a-project)) and their signature status, dates, decisions, the prerequisites recorded at it ([workflow.md](./workflow.md#starting-steps)), comments, pictures, sources and earlier iterations. A document's number and title open the document with its versions; beside them, **Preview** opens the PDF of its latest version in a new tab and **Download** saves that version's own file (the Word file, a drawing), or the PDF where it has no other file, without leaving the page. A document the person sees only the outcome of has neither ([P130](./decisions.md)).
 - **Milestones:** the project's milestones beside the route, with their target dates and state ([below](#milestones)). The VP and the R&D Head add, change and remove them here.
 - **Other tabs:** Documents, Timeline (planned against forecast, the milestones, and the deviations), Team, Activity.
@@ -133,9 +133,8 @@ Health uses dates only.
 
 - **Step:**
   - *overdue:* past its planned end and not approved;
-  - *at risk:* any of these is true:
+  - *at risk:* either of these is true (a step is under way from the moment it opens, so "due soon and not started" is not a test: [P138](./decisions.md)):
     - its forecast end is after its planned end;
-    - it's due within 2 working days and not started;
     - a signature on it has waited more than 3 working days.
 - **Project:**
   - **red** if a checkpoint is overdue, the forecast launch has slipped more than 30 days, a step is more than 10 working days overdue, or a [milestone](#milestones) is more than 10 working days late ⚠;

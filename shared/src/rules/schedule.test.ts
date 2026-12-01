@@ -83,10 +83,9 @@ describe('steps', () => {
     expect(run.steps['1']?.forecastEnd).toBe('2026-11-12');
   });
 
-  it('is at risk when it is due within 2 working days and not started', () => {
-    const f = facts({ '1': { status: 'ready', openedOn: '2026-11-02' } });
-    expect(scheduleRun(route, f, options('2026-11-04')).steps['1']?.health).toBe('ok');
-    expect(scheduleRun(route, f, options('2026-11-05')).steps['1']?.health).toBe('at_risk');
+  it('is not at risk just because its end is near: an open step is under way (P138)', () => {
+    const f = facts({ '1': { status: 'in_progress', openedOn: '2026-11-02' } });
+    expect(scheduleRun(route, f, options('2026-11-05')).steps['1']?.health).toBe('ok');
   });
 
   it('is at risk when a signature has waited more than 3 working days', () => {

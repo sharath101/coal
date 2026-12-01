@@ -17,7 +17,6 @@ import {
 
 export const STEP_STATUSES = [
   'locked',
-  'ready',
   'in_progress',
   'in_review',
   'returned',
@@ -28,13 +27,11 @@ export const STEP_STATUSES = [
 ] as const;
 export type StepStatus = (typeof STEP_STATUSES)[number];
 
-/** A step someone can work on: opened and not finished. */
-export const OPEN_STATUSES: readonly StepStatus[] = [
-  'ready',
-  'in_progress',
-  'in_review',
-  'returned',
-];
+/**
+ * A step someone can work on: opened and not finished. A step is under way from the moment it
+ * opens: nobody starts it by hand (P138).
+ */
+export const OPEN_STATUSES: readonly StepStatus[] = ['in_progress', 'in_review', 'returned'];
 export const FINISHED_STATUSES: readonly StepStatus[] = ['approved', 'done'];
 
 export const RUN_STATUSES = ['active', 'on_hold', 'dropped', 'completed', 'closed'] as const;
@@ -77,7 +74,6 @@ export interface RunState {
 }
 
 export type Action =
-  | { type: 'start'; step: StepKey }
   /** `signers`: for steps every holder must sign, the people holding the role now. */
   | { type: 'submit'; step: StepKey; signers?: string[] }
   | { type: 'approve'; step: StepKey; by: string }
@@ -90,8 +86,8 @@ export type Action =
   | { type: 'drop' };
 
 export type Effect =
+  /** The step opened, and is under way (the name is older than P138, which merged ready and started). */
   | { type: 'step.ready'; step: StepKey; iteration: number; path: string | null }
-  | { type: 'step.started'; step: StepKey; iteration: number }
   | { type: 'step.submitted'; step: StepKey; iteration: number; signers: string[] }
   /** One of several required approvals (the Board). */
   | { type: 'step.signed'; step: StepKey; iteration: number; by: string }
@@ -252,7 +248,7 @@ function evaluate(route: RouteDefinition, state: RunState, effects: Effect[]): v
       const s = stepState(state, step.key);
       if (s.status !== 'locked' || step.done_at_go) continue;
       if (step.starts_when.every((c) => conditionHolds(route, state, c))) {
-        s.status = 'ready';
+        s.status = 'in_progress';
         s.path = pathFor(route, state, step);
         effects.push({ type: 'step.ready', step: step.key, iteration: s.iteration, path: s.path });
         changed = true;
@@ -361,26 +357,11 @@ export function apply(route: RouteDefinition, current: RunState, action: Action)
   const effects: Effect[] = [];
 
   switch (action.type) {
-    case 'start': {
-      requireRunStatus(state, WORKING);
-      requireStep(route, action.step);
-      const s = stepState(state, action.step);
-      if (s.status !== 'ready') {
-        throw new EngineError(
-          'STEP_NOT_READY',
-          `Step ${action.step} can be started only when it is ready.`,
-        );
-      }
-      s.status = 'in_progress';
-      effects.push({ type: 'step.started', step: action.step, iteration: s.iteration });
-      break;
-    }
-
     case 'submit': {
       requireRunStatus(state, WORKING);
       const step = requireStep(route, action.step);
       const s = stepState(state, action.step);
-      if (!['ready', 'in_progress', 'returned'].includes(s.status)) {
+      if (!['in_progress', 'returned'].includes(s.status)) {
         throw new EngineError(
           'STEP_NOT_READY',
           s.status === 'in_review'
@@ -600,7 +581,7 @@ export function apply(route: RouteDefinition, current: RunState, action: Action)
 
       // The reopened step's own inputs are upstream and untouched, so it opens at once.
       const reopenedStep = stepState(state, action.to);
-      reopenedStep.status = 'ready';
+      reopenedStep.status = 'in_progress';
       reopenedStep.path = pathFor(route, state, requireStep(route, action.to));
       effects.push({
         type: 'step.ready',
@@ -648,7 +629,6 @@ export function apply(route: RouteDefinition, current: RunState, action: Action)
 
 /** What can happen at a step now, by its state alone. Who may do it is the permission module's call. */
 export interface StepActions {
-  start: boolean;
   submit: boolean;
   approve: boolean;
   return: boolean;
@@ -668,8 +648,7 @@ export function stepActions(route: RouteDefinition, state: RunState, key: StepKe
   const working = WORKING.includes(state.status);
   const open = working && isOpen(s.status);
   return {
-    start: working && s.status === 'ready',
-    submit: working && ['ready', 'in_progress', 'returned'].includes(s.status),
+    submit: working && ['in_progress', 'returned'].includes(s.status),
     approve: working && s.status === 'in_review',
     return: working && s.status === 'in_review',
     decide: open ? step.decisions.map((d) => d.key) : [],

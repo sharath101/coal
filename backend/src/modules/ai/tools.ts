@@ -1305,7 +1305,7 @@ export function aiToolDefs({
     t.name === 'propose'
       ? {
           ...t,
-          description: `Prepare one or more actions for the person to confirm on an action card. Use it for anything that affects other people or that you may not do yourself: assigning work or asking someone (tasks.create with assigneeId), starting or submitting a step, recording a delay's reason, answering a request, research in public sources (research.start), and, in a chat that holds a file or has used the web, filling in a form (documents.fillForm). Put all the actions of one request in ONE call, so they are one card. Nothing happens until the person confirms; never say it is done. Each action is { endpoint, params, query, body }. Whether it becomes an assignment or a request is decided by the server from the reporting line, so do not promise one. The actions:\n${proposableCatalogue()}`,
+          description: `Prepare one or more actions for the person to confirm on an action card. Use it for anything that affects other people or that you may not do yourself: assigning work or asking someone (tasks.create with assigneeId), submitting a step, recording a delay's reason, answering a request, research in public sources (research.start), and, in a chat that holds a file or has used the web, filling in a form (documents.fillForm). Put all the actions of one request in ONE call, so they are one card. Nothing happens until the person confirms; never say it is done. Each action is { endpoint, params, query, body }. Whether it becomes an assignment or a request is decided by the server from the reporting line, so do not promise one. The actions:\n${proposableCatalogue()}`,
         }
       : t,
   );

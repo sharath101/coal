@@ -180,12 +180,12 @@ describe('answering a request', () => {
     expect(told.body).not.toContain('vendor');
   });
 
-  it('accepts a request when its work starts, and answers only requests', async () => {
+  it('accepts a request when it is marked done, and answers only requests', async () => {
     const { task } = await ok(
-      give('designer', { title: fresh('Start me'), assigneeId: id('ops') }),
+      give('designer', { title: fresh('Finish me'), assigneeId: id('ops') }),
     );
-    const started = await ok(call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'in_progress' }));
-    expect(started.request.state).toBe('accepted');
+    const finished = await ok(call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'done' }));
+    expect(finished.request.state).toBe('accepted');
 
     const { task: work } = await ok(
       give('head', { title: fresh('Plain work'), assigneeId: id('ops') }),
@@ -310,27 +310,21 @@ describe('proposals (action cards)', () => {
     expect(invalid.body.errors[0].path).toBe('actions.0.body.title');
 
     const before = (await ok(call('GET', '/proposals', 'designer'))).items.length;
-    const refused = await propose('designer', 'Not mine to start', [
-      { endpoint: 'steps.start', params: { id: project, key: '2' } },
+    const refused = await propose('designer', 'Not mine to submit', [
+      { endpoint: 'steps.submit', params: { id: project, key: '2' } },
     ]);
     expect(refused.status).toBe(403);
     expect(refused.body.detail).toMatch(/^Action 1: /);
     expect((await ok(call('GET', '/proposals', 'designer'))).items.length).toBe(before);
   });
 
-  it('describes a step action from the route', async () => {
+  it('has no card for starting a step: a step is under way once it opens (P138)', async () => {
     const project = await w.go(fresh('Start by card'));
-    const card = await ok(
-      propose('ops', 'Start the market study', [
-        { endpoint: 'steps.start', params: { id: project, key: '2' } },
-      ]),
-    );
-    expect(card.preview.actions[0]).toMatchObject({
-      summary: 'Start step 2, Market study',
-      effects: { steps: [{ key: '2', change: 'started' }] },
-    });
-    expect((await confirm(card.id, 'ops', 1)).status).toBe(200);
     expect((await w.stepOf(project, '2')).status).toBe('in_progress');
+    const refused = await propose('ops', 'Start the market study', [
+      { endpoint: 'steps.start', params: { id: project, key: '2' } },
+    ]);
+    expect(refused.status).toBe(400);
   });
 
   it('puts a step on a card for submitting only once its documents are in, and asks before it is sent', async () => {
@@ -342,7 +336,7 @@ describe('proposals (action cards)', () => {
     const refused = await submitCard('head');
     expect(refused.status).toBe(409);
     expect(refused.body.code).toBe('DOCUMENTS_NEEDED');
-    expect((await w.stepOf(project, '1')).status).toBe('ready');
+    expect((await w.stepOf(project, '1')).status).toBe('in_progress');
 
     await w.attach(project, '1');
     const card = await ok(submitCard('head'));
@@ -350,7 +344,7 @@ describe('proposals (action cards)', () => {
       summary: 'Submit for sign-off: step 1, Project inception',
     });
     // Nothing is handed in until the person confirms the card.
-    expect((await w.stepOf(project, '1')).status).toBe('ready');
+    expect((await w.stepOf(project, '1')).status).toBe('in_progress');
     expect((await confirm(card.id, 'head', 1)).status).toBe(200);
     expect((await w.stepOf(project, '1')).status).toBe('in_review');
   });

@@ -411,7 +411,6 @@ export const RULES = {
   'projects.hold': { endpoint: onlyRoles('vp'), resource: inRoles },
   'projects.resume': { endpoint: onlyRoles('vp'), resource: inRoles },
   'projects.drop': { endpoint: onlyRoles('vp', 'board'), resource: inRoles },
-  'steps.start': { endpoint: signedIn, resource: inRoles },
   'steps.submit': { endpoint: signedIn, resource: inRoles },
   // The doers who handed the step in (docs/dashboard.md#deadlines-alerts-and-deviations).
   'steps.remind': { endpoint: signedIn, resource: inRoles },

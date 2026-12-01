@@ -3,11 +3,11 @@
 import { useTranslations } from 'next-intl';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 
-export type TaskAction = 'claim' | 'accept' | 'start' | 'done';
+export type TaskAction = 'claim' | 'accept' | 'done';
 
 /**
- * The "are you sure?" for a task's one-click actions: claiming from a queue, accepting a request,
- * starting and marking done. Marking done closes the task for good, so it asks every time.
+ * The "are you sure?" for a task's one-click actions: claiming from a queue, accepting a request
+ * and marking done. Marking done closes the task for good, so it asks every time.
  */
 export function TaskConfirm({
   action,

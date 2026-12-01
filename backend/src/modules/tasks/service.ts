@@ -17,7 +17,7 @@ export type NewTask = Omit<
   'id' | 'orgId' | 'createdAt' | 'updatedAt' | 'doneAt' | 'status'
 >;
 
-const ACTIVE: TaskRow['status'][] = ['open', 'in_progress', 'waiting'];
+const ACTIVE: TaskRow['status'][] = ['open', 'waiting'];
 const CLOSED: TaskRow['status'][] = ['done', 'declined', 'cancelled'];
 
 export async function createTasks(tx: Tx, orgId: string, input: NewTask[]): Promise<TaskRow[]> {
@@ -110,11 +110,7 @@ export async function unsignedSignTasks(
     .select()
     .from(tasks)
     .where(
-      and(
-        inArray(tasks.runStepId, runStepIds),
-        eq(tasks.kind, 'sign'),
-        inArray(tasks.status, ['open', 'in_progress']),
-      ),
+      and(inArray(tasks.runStepId, runStepIds), eq(tasks.kind, 'sign'), eq(tasks.status, 'open')),
     )
     .orderBy(tasks.createdAt, tasks.id);
   const byStep = new Map<string, TaskRow[]>();
@@ -224,14 +220,14 @@ export async function countOpenCorrectiveActions(ex: Executor, runId: string): P
 export async function setTaskStatus(
   tx: Tx,
   task: TaskRow,
-  status: 'open' | 'in_progress' | 'done',
+  status: 'done',
   now: Date = new Date(),
 ): Promise<TaskRow> {
-  // Starting or finishing a request takes it on.
+  // Finishing a request takes it on.
   const acceptedAt = task.kind === 'request' && !task.acceptedAt ? now : task.acceptedAt;
   const [row] = await tx
     .update(tasks)
-    .set({ status, doneAt: status === 'done' ? now : null, acceptedAt, updatedAt: now })
+    .set({ status, doneAt: now, acceptedAt, updatedAt: now })
     .where(eq(tasks.id, task.id))
     .returning();
   return row as TaskRow;
@@ -262,28 +258,6 @@ export async function answerRequest(
  */
 export const followsStep = (task: Pick<TaskRow, 'runStepId' | 'kind'>) =>
   task.runStepId !== null && task.kind !== 'corrective_action';
-
-/** When a step is started, the work of its doers is under way. */
-export async function startStepTasks(
-  tx: Tx,
-  runId: string,
-  stepKey: string,
-  now: Date = new Date(),
-): Promise<number> {
-  const rows = await tx
-    .update(tasks)
-    .set({ status: 'in_progress', updatedAt: now })
-    .where(
-      and(
-        eq(tasks.runId, runId),
-        eq(tasks.stepKey, stepKey),
-        eq(tasks.kind, 'work'),
-        eq(tasks.status, 'open'),
-      ),
-    )
-    .returning({ id: tasks.id });
-  return rows.length;
-}
 
 /** Whether a task is still to be done. */
 export const isActive = (task: Pick<TaskRow, 'status'>) => ACTIVE.includes(task.status);
@@ -342,7 +316,7 @@ export async function setStepTasksWaiting(
         eq(tasks.runId, runId),
         eq(tasks.stepKey, stepKey),
         eq(tasks.kind, 'work'),
-        inArray(tasks.status, waiting ? ['open', 'in_progress'] : ['waiting']),
+        eq(tasks.status, waiting ? 'open' : 'waiting'),
       ),
     )
     .returning({ id: tasks.id });
@@ -361,7 +335,7 @@ export async function movedDueDates(ex: Executor, runId: string): Promise<Map<st
       and(
         eq(tasks.runId, runId),
         eq(tasks.kind, 'work'),
-        inArray(tasks.status, ['open', 'in_progress']),
+        eq(tasks.status, 'open'),
         sql`${tasks.dueOn} > ${tasks.firstDueOn}`,
       ),
     )

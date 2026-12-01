@@ -38,7 +38,6 @@ export const scopeOf = (env: Env) => ({
 export const canSeeProjectContent = (env: Env): boolean => canSeeContent(env.actor, scopeOf(env));
 
 export type ScopedPermission =
-  | 'steps.start'
   | 'steps.submit'
   | 'steps.remind'
   | 'steps.approve'

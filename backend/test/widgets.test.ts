@@ -97,7 +97,7 @@ describe('what needs me now', () => {
       title: 'Work on step 2: Market study',
       link: `/projects/${id}?step=2`,
       cells: { step: '2', kind: 'work', status: 'open' },
-      // A step's task follows its step: it is started and handed in from the step.
+      // A step's task follows its step: it is handed in from the step.
       actions: ['more_time', 'open'],
     });
     // Someone else's tasks aren't mine.
@@ -121,15 +121,15 @@ describe('what needs me now', () => {
     daysAhead = 0;
     const id = await w.go(fresh('Tabs'));
     const task = (await w.stepOf(id, '2')).tasks[0];
-    // The step moves its tasks: starting the step starts the task, and the task can't be started by hand.
-    expect(
-      (await call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'in_progress' })).body.code,
-    ).toBe('USE_THE_STEP');
-    await ok(call('POST', `/projects/${id}/steps/2/start`, 'ops'));
-    const inProgress = await expanded('my-tasks', 'ops', '&tab=in_progress');
-    expect(rowsOf(inProgress).some((r) => r.id === task.id)).toBe(true);
-    expect(inProgress.tab).toBe('in_progress');
-    expect(rowsOf(inProgress).find((r) => r.id === task.id).actions).toEqual(['more_time', 'open']);
+    // The step moves its tasks, and the task can't be closed by hand. It is under way from the
+    // start: there is no tab for work not started yet, and nothing to start (P138).
+    expect((await call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'done' })).body.code).toBe(
+      'USE_THE_STEP',
+    );
+    const todo = await expanded('my-tasks', 'ops', '&tab=todo');
+    expect(todo.tabs.map((t: any) => t.key)).toEqual(['todo', 'waiting', 'done']);
+    expect(rowsOf(todo).some((r) => r.id === task.id)).toBe(true);
+    expect(rowsOf(todo).find((r) => r.id === task.id).actions).toEqual(['more_time', 'open']);
     // Closed when the step is signed off.
     await w.finish(id, '2');
     const done = await expanded('my-tasks', 'ops', '&tab=done');

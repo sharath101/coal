@@ -90,7 +90,6 @@ import {
   resumeProject,
   returnStep,
   sendBackStep,
-  startStep,
   submitStep,
   updateMilestone,
 } from '../schemas/projects';
@@ -161,7 +160,6 @@ export const ENDPOINTS = [
   dropProject,
   getActivity,
   getStep,
-  startStep,
   submitStep,
   approveStep,
   returnStep,

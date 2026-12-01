@@ -739,7 +739,7 @@ describe('a step needs its documents before it is submitted', () => {
       expect(refused.body.code).toBe('DOCUMENTS_NEEDED');
       expect(refused.body.errors[0].message).toContain('Project Initiation Document');
     }
-    expect((await stepView(id, '1')).status).toBe('ready');
+    expect((await stepView(id, '1')).status).toBe('in_progress');
     expect(await records(id, '1')).toEqual([]);
   });
 
@@ -827,7 +827,6 @@ describe('rework', () => {
     expect(approved).toMatchObject({ status: 'approved', approvedRev: 'A' });
 
     await w.advance(id, '12', { from: '7' });
-    await ok(call('POST', `/projects/${id}/steps/13/start`, 'ops'));
     await ok(
       call('POST', `/projects/${id}/steps/13/send-back`, 'head', {
         to: '7',
@@ -871,7 +870,6 @@ describe('rework', () => {
     const doc = await ok(makeDoc(id, 'designer', { stepKey: '7', documentType: 'DOC', fileId }));
     await ok(submit(doc.id, 1, 'designer'));
     await w.advance(id, '12', { from: '7' });
-    await ok(call('POST', `/projects/${id}/steps/13/start`, 'ops'));
     await ok(
       call('POST', `/projects/${id}/steps/13/send-back`, 'head', {
         to: '7',

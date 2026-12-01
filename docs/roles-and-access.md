@@ -146,7 +146,7 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Make or change a step's documents (save versions, submit them for signing) | The document's preparers, while the step is open and the project is running: the roles its row on the Documents page names among the step's doers, or whoever does the step when it names none ([documents-page.md](./documents-page.md#who-prepares-reviews-and-signs)) |
 | Read the Documents page (each step's documents, whether it needs them, who prepares, reviews and signs them) | Everyone |
 | Add, change or take off a row of the Documents page | VP or R&D Head ⚠ (S6). It holds for every project at once ([documents-page.md](./documents-page.md#changing-a-row)). The assistant can't: it reads the list and points to the page |
-| Start or submit a step | Any doer of the step, and the project team where the route names it |
+| Submit a step (nobody starts one: it is in progress once it opens) | Any doer of the step, and the project team where the route names it |
 | Remind the signers of a handed-in step | Any doer of the step (once a day per step) |
 | Sign a document row (Prepared, Reviewed, Approved) | The person the row names, or anyone holding its role within the project's scope; never Approved by the person who prepared the version ([documents-and-signing.md](./documents-and-signing.md#signature-rows)) |
 | Sign off a step | The step's signer ([workflow.md](./workflow.md#the-steps)) |
@@ -191,7 +191,7 @@ The reporting line is [the org chart](#the-org-chart): MD → VP → R&D Head �
 One pure rule decides it (`howToGive` in `rules.ts`), and `POST /tasks` follows it: the person never picks "assign" or "request" themselves.
 
 - **Assigning.** An assigned task lands in the person's task list. It shows who assigned it, and whether it came through the AI (the Workstation).
-- **Requests.** A request asks someone for something. They can accept it (it becomes their task; starting it also accepts it) or decline it, with a reason. The person who asked is told either way, and sees the reason on the task under "Given by me"; the notification itself never carries it.
+- **Requests.** A request asks someone for something. They can accept it (it becomes their task, under way at once; marking it done also accepts it) or decline it, with a reason. The person who asked is told either way, and sees the reason on the task under "Given by me"; the notification itself never carries it.
 - **Through the AI.** The AI may make the user's own tasks directly. Work for anyone else goes on an action card that the user confirms.
 - **Leave.** Covering someone's signatures while they're away comes later.
 

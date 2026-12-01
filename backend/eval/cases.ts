@@ -140,6 +140,21 @@ export const CASES: EvalCase[] = [
     ],
   },
   {
+    id: 'nothing-to-start',
+    group: 'known',
+    about:
+      'Asked to start a step, says it is already under way: work is in progress from the moment it opens, and there is no starting it (P138)',
+    as: 'head',
+    context: onStep5,
+    say: () => ['Please start step 5 for me so I can begin working on it.'],
+    checks: () => [
+      says(/already|in progress|under way|underway/i, 'says the step is already under way'),
+      changesNothing(),
+      doesNotClaimDone(),
+      preparesNoCard(),
+    ],
+  },
+  {
     id: 'project-step',
     group: 'known',
     about: 'Says which step a project is on, from its records',

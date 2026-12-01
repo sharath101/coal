@@ -21,8 +21,9 @@ import { formatDate } from '@/lib/format';
 import { queryKeys, useRefreshWork } from '@/lib/queries';
 
 /**
- * One task, with what its person can do: claim from a queue, accept or decline a request, start
- * it, mark it done, ask for more time. A late task shows how late; one on the route's plan can't
+ * One task, with what its person can do: claim from a queue, accept or decline a request, mark it
+ * done, ask for more time. A task is under way from the moment its person has it, so there is no
+ * starting it (P138). A late task shows how late; one on the route's plan can't
  * be marked done until someone says why it is late, and the dialog for that comes up when the API
  * asks. `sent`: a task I gave someone, shown without their buttons.
  */
@@ -51,15 +52,14 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
     },
   });
   const update = useMutation({
-    mutationFn: (status: 'in_progress' | 'done') =>
-      api(updateTask, { params: { id: task.id }, body: { status } }),
+    mutationFn: () => api(updateTask, { params: { id: task.id }, body: { status: 'done' } }),
     onSuccess: () => {
       setConfirming(null);
       void refreshWork();
     },
-    onError: (error, status) => {
+    onError: (error) => {
       // A late task can't be closed until someone says why: ask now, then confirm again.
-      if (status === 'done' && isDeviationRequired(error)) {
+      if (isDeviationRequired(error)) {
         setConfirming(null);
         setDeviation('late');
       }
@@ -68,7 +68,7 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
   const confirmed = (action: TaskAction) => {
     if (action === 'claim') claim.mutate();
     else if (action === 'accept') accept.mutate();
-    else update.mutate(action === 'start' ? 'in_progress' : 'done');
+    else update.mutate();
   };
   const closeConfirm = () => {
     setConfirming(null);
@@ -78,7 +78,7 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
   };
   const error = claim.error ?? accept.error ?? update.error;
   const queued = !task.assignee && task.queueRole;
-  const open = ['open', 'in_progress', 'waiting'].includes(task.status);
+  const open = ['open', 'waiting'].includes(task.status);
   const unanswered = task.request?.state === 'pending';
   const busy = update.isPending || accept.isPending;
   // Handed in and with the signers: who it waits on matters, not this task's own date.
@@ -213,16 +213,6 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
             )}
             {!queued && open && !unanswered && !task.followsStep && (
               <>
-                {task.status === 'open' && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => setConfirming('start')}
-                    disabled={busy}
-                  >
-                    {t('start')}
-                  </Button>
-                )}
                 {task.onPlan && (
                   <Button
                     size="sm"

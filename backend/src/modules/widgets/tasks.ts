@@ -30,7 +30,7 @@ import {
 } from './context';
 import { loadPortfolio } from './portfolio';
 
-const TASK_TABS = ['todo', 'in_progress', 'waiting', 'done'] as const;
+const TASK_TABS = ['todo', 'waiting', 'done'] as const;
 
 /** Who a step with its signers waits on: the people who have not signed, or the role's queue. */
 export const waitingOnText = (wait: SignOffWait) =>
@@ -86,15 +86,13 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
   const thisWeek = running.filter(
     (t) => t.dueOn && t.dueOn >= w.today && t.dueOn <= weekEnd(w.today),
   ).length;
-  const inProgress = mine.filter((t) => t.status === 'in_progress').length;
   const counts = [
     count('overdue', overdue, overdue > 0 ? 'danger' : 'neutral'),
     count('dueThisWeek', thisWeek, thisWeek > 0 ? 'warning' : 'neutral'),
-    count('inProgress', inProgress),
   ];
 
-  const tabOf = (t: TaskRow) =>
-    t.status === 'in_progress' ? 'in_progress' : t.status === 'waiting' ? 'waiting' : 'todo';
+  // A task is under way from the moment I have it: there is no "not started" (P138).
+  const tabOf = (t: TaskRow) => (t.status === 'waiting' ? 'waiting' : 'todo');
   const tabs = TASK_TABS.map((key) => ({
     key,
     count: key === 'done' ? 0 : mine.filter((t) => tabOf(t) === key).length,
@@ -165,7 +163,7 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
           status: t.status,
           waitingOn: wait ? waitingOnText(wait) : null,
         },
-        // A step's task follows its step: it is started and handed in from the step ("open"), not here.
+        // A step's task follows its step: it is handed in from the step ("open"), not here.
         actions:
           t.status === 'done'
             ? ['open']
@@ -175,9 +173,7 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
                   ? ['remind', 'open']
                   : ['open']
                 : ['more_time', 'open']
-              : t.status === 'in_progress'
-                ? ['done', 'more_time', 'open']
-                : ['start', 'done', 'more_time', 'open'],
+              : ['done', 'more_time', 'open'],
         ref: {
           taskId: t.id,
           ...(t.subjectId && { projectId: t.subjectId }),

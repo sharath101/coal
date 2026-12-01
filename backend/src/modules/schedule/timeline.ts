@@ -16,7 +16,7 @@ import { splitItems, timelineRows, type TimelineRow } from './service';
 import type { Env } from '../rnd/actions';
 
 /** The step doers can write the plan in: open, and not under review. */
-export const PLAN_EDITABLE = ['ready', 'in_progress', 'returned'];
+export const PLAN_EDITABLE = ['in_progress', 'returned'];
 
 export async function presentTimeline(ex: Executor, env: Env, now: Date): Promise<Timeline> {
   const { route, state } = env.loaded;

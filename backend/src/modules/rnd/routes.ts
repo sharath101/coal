@@ -22,7 +22,6 @@ import {
   returnStep,
   runActionRoles,
   sendBackStep,
-  startStep,
   submitStep,
   type Action,
   type ActionResult,
@@ -139,7 +138,7 @@ async function runAction(
   });
 }
 
-const OPEN_TASK = ['open', 'in_progress', 'waiting'];
+const OPEN_TASK = ['open', 'waiting'];
 
 /** An action card for a step action: the route's own preview, and who gets a task from it. */
 const describeStep =
@@ -267,23 +266,6 @@ export const rndRoutes = [
     if (!env.loaded.route.steps.some((s) => s.key === params.key)) throw notFound('step');
     return presentStep(deps.db, env, params.key, deps.now()) as never;
   }),
-
-  implement(
-    startStep,
-    ({ deps, ctx, actor, params, query }) =>
-      stepAction({
-        deps,
-        ctx,
-        actor,
-        projectId: params.id,
-        key: params.key,
-        preview: query.preview,
-        permission: 'steps.start',
-        roles: (step) => step.doers,
-        action: () => ({ type: 'start', step: params.key }),
-      }),
-    { describe: describeStep('Start') },
-  ),
 
   implement(
     submitStep,

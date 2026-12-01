@@ -72,7 +72,6 @@ export const runSteps = pgTable(
     status: text('status', {
       enum: [
         'locked',
-        'ready',
         'in_progress',
         'in_review',
         'returned',

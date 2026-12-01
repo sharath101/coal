@@ -40,7 +40,6 @@ export function ProjectStatusBadge({ status }: { status: keyof typeof PROJECT_TO
 
 const STEP_TONE = {
   locked: 'neutral',
-  ready: 'active',
   in_progress: 'active',
   in_review: 'waiting',
   returned: 'bad',

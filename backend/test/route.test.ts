@@ -239,11 +239,9 @@ describe('Go', () => {
 
     const id = res.body.project.id;
     const view = await route(id);
-    expect(view.steps.filter((s: any) => s.status === 'ready').map((s: any) => s.key)).toEqual([
-      '1',
-      '2',
-      '2a',
-    ]);
+    expect(
+      view.steps.filter((s: any) => s.status === 'in_progress').map((s: any) => s.key),
+    ).toEqual(['1', '2', '2a']);
     expect(view.steps.find((s: any) => s.key === 'C').status).toBe('done');
     expect(view.steps.find((s: any) => s.key === '3').waitsFor).toEqual([
       { step_approved: '1' },
@@ -313,11 +311,10 @@ describe('a whole project, from Go to launch', () => {
         .approvedBy.map((p: any) => p.name)
         .sort(),
     ).toEqual(['Chet Example', 'Mira Example']);
-    expect(view.steps.find((s: any) => s.key === '20').status).toBe('ready');
+    expect(view.steps.find((s: any) => s.key === '20').status).toBe('in_progress');
 
-    await ok(call('POST', `/projects/${id}/steps/20/start`, 'lead'));
     await prerequisite(id, 'trial_surgeries_complete', 'lead');
-    expect((await stepOf(id, '21')).status).toBe('ready');
+    expect((await stepOf(id, '21')).status).toBe('in_progress');
     await finish(id, '21');
     await finish(id, '22');
     // 22 waited for the regulatory plan (2a), which was done long ago.
@@ -459,7 +456,7 @@ describe('step 12 and step 15', () => {
     await ok(call('POST', `/projects/${id}/steps/12/approve`, 'head'));
     await finish(id, '13');
     const fifteen = await stepOf(id, '15');
-    expect(fifteen).toMatchObject({ status: 'ready', path: 'no' });
+    expect(fifteen).toMatchObject({ status: 'in_progress', path: 'no' });
     // The Documents page lists both of the step's documents; it can't say "one or the other" yet (S21).
     expect(fifteen.documents.map((d: any) => [d.name, d.required])).toEqual([
       ['Animal or cadaver study report', false],
@@ -484,7 +481,6 @@ describe('sending work back', () => {
   it('13 → 7 previews, then resets only what depends on 7', async () => {
     const id = await go('Send back');
     await advance(id, '12');
-    await ok(call('POST', `/projects/${id}/steps/13/start`, 'ops'));
     const body = { to: '7', reason: 'The lab test failed on the plate' };
 
     const preview = await ok(
@@ -506,7 +502,7 @@ describe('sending work back', () => {
     expect(done.saved).toBe(true);
     const view = await route(id);
     const byKey = Object.fromEntries(view.steps.map((s: any) => [s.key, s]));
-    expect([byKey['7'].iteration, byKey['7'].status]).toEqual([2, 'ready']);
+    expect([byKey['7'].iteration, byKey['7'].status]).toEqual([2, 'in_progress']);
     expect([byKey['10'].iteration, byKey['10'].status]).toEqual([2, 'locked']);
     expect([byKey['13'].iteration, byKey['13'].status]).toEqual([2, 'locked']);
     // The instrument side carries on.
@@ -522,12 +518,12 @@ describe('sending work back', () => {
     const stranger = await ok(call('GET', `/projects/${id}/steps/7`, 'outsider'));
     expect(stranger.iterations.map((i: any) => [i.iteration, i.status, i.resetReason])).toEqual([
       [1, 'reset', null],
-      [2, 'ready', null],
+      [2, 'in_progress', null],
     ]);
     const history = await ok(call('GET', `/projects/${id}/steps/7`, 'vp'));
     expect(history.iterations.map((i: any) => [i.iteration, i.status, i.resetReason])).toEqual([
       [1, 'reset', 'The lab test failed on the plate'],
-      [2, 'ready', null],
+      [2, 'in_progress', null],
     ]);
 
     const [row] = await t.deps.db
@@ -554,14 +550,13 @@ describe('sending work back', () => {
     ).toHaveLength(0);
     // The rework flows forward again.
     await finish(id, '7');
-    expect((await stepOf(id, '10')).status).toBe('ready');
+    expect((await stepOf(id, '10')).status).toBe('in_progress');
     expect((await stepOf(id, '10')).iteration).toBe(2);
   });
 
   it('is the Head only, and only to a step the route allows', async () => {
     const id = await go('Send back rules');
     await advance(id, '12');
-    await ok(call('POST', `/projects/${id}/steps/13/start`, 'ops'));
     const asLead = await call('POST', `/projects/${id}/steps/13/send-back`, 'lead', {
       to: '7',
       reason: 'Because',
@@ -585,7 +580,6 @@ describe('sending work back', () => {
   it('20 → 10 resets stage 3 onwards, but never the patient follow-up', async () => {
     const id = await go('Trials');
     await advance(id, '19');
-    await ok(call('POST', `/projects/${id}/steps/20/start`, 'lead'));
     const followUp = (await myTasks('ops')).filter((x: any) => x.title.startsWith('Follow up'));
     expect(followUp).toHaveLength(1);
 
@@ -607,7 +601,7 @@ describe('sending work back', () => {
 
     const after = (await myTasks('ops')).filter((x: any) => x.title.startsWith('Follow up'));
     expect(after.map((x: any) => x.id)).toEqual(followUp.map((x: any) => x.id));
-    expect((await stepOf(id, '10')).status).toBe('ready');
+    expect((await stepOf(id, '10')).status).toBe('in_progress');
     expect((await stepOf(id, '11')).status).toBe('approved');
     // Reopening step 20 later doesn't repeat the follow-up task.
     expect((await myTasks('ops')).filter((x: any) => x.title.startsWith('Follow up'))).toHaveLength(
@@ -645,7 +639,7 @@ describe('corrective actions', () => {
     expect((await call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'done' })).status).toBe(403);
     await ok(call('PATCH', `/tasks/${task.id}`, 'lead', { status: 'done' }));
     await finish(id, '18');
-    expect((await stepOf(id, '19')).status).toBe('ready');
+    expect((await stepOf(id, '19')).status).toBe('in_progress');
   });
 
   it('cannot be raised while the project is on hold', async () => {
@@ -855,13 +849,15 @@ describe('role queues, claims and reassigning', () => {
     expect((await call('GET', `/tasks/${task.id}`, 'pme')).status).toBe(403);
     expect((await call('PATCH', `/tasks/${task.id}`, 'pme', { status: 'done' })).status).toBe(403);
 
-    // A task of my own, by hand: started, finished, then closed for good.
+    // A task of my own, by hand: under way at once, finished, then closed for good. There is no
+    // starting it (P138).
     const own = (await ok(call('POST', '/tasks', 'ops', { title: 'Tidy the lab notes' }))).task;
-    expect(own.followsStep).toBe(false);
-    const started = await ok(call('PATCH', `/tasks/${own.id}`, 'ops', { status: 'in_progress' }));
-    expect(started.status).toBe('in_progress');
+    expect(own).toMatchObject({ followsStep: false, status: 'open' });
+    for (const status of ['in_progress', 'open']) {
+      expect((await call('PATCH', `/tasks/${own.id}`, 'ops', { status })).status, status).toBe(400);
+    }
     await ok(call('PATCH', `/tasks/${own.id}`, 'ops', { status: 'done' }));
-    expect((await call('PATCH', `/tasks/${own.id}`, 'ops', { status: 'open' })).body.code).toBe(
+    expect((await call('PATCH', `/tasks/${own.id}`, 'ops', { status: 'done' })).body.code).toBe(
       'ALREADY_DONE',
     );
     expect((await myTasks('ops')).some((x: any) => x.id === own.id)).toBe(false);
@@ -869,25 +865,22 @@ describe('role queues, claims and reassigning', () => {
     expect(closed.items.some((x: any) => x.id === own.id)).toBe(true);
   });
 
-  it('keeps a step’s tasks in step with the step: they are started, handed in and closed through it', async () => {
+  it('keeps a step’s tasks in step with the step: they are handed in and closed through it', async () => {
     const id = await go('Tasks follow the step');
     const task = (await myTasks('ops')).find((x: any) => x.subject.id === id && x.stepKey === '2');
     expect(task).toMatchObject({ followsStep: true, status: 'open', onPlan: true });
 
-    // By hand, neither way: a task marked done would leave the step open and nothing handed in.
-    for (const status of ['in_progress', 'done', 'open']) {
+    // Not by hand: a task marked done would leave the step open and nothing handed in.
+    for (const status of ['done']) {
       const res = await call('PATCH', `/tasks/${task.id}`, 'ops', { status });
       expect(res.status, status).toBe(409);
       expect(res.body.code).toBe('USE_THE_STEP');
       expect(res.body.detail).toMatch(/step 2/);
     }
-    expect((await stepOf(id, '2')).status).toBe('ready');
-    expect((await myTasks('ops')).find((x: any) => x.id === task.id).status).toBe('open');
-
-    // Starting the step starts its tasks.
-    await ok(call('POST', `/projects/${id}/steps/2/start`, 'ops'));
+    // The step is under way from the moment it opens: there is nothing to start (P138).
     expect((await stepOf(id, '2')).status).toBe('in_progress');
-    expect((await myTasks('ops')).find((x: any) => x.id === task.id).status).toBe('in_progress');
+    expect((await myTasks('ops')).find((x: any) => x.id === task.id).status).toBe('open');
+    expect((await call('POST', `/projects/${id}/steps/2/start`, 'ops')).status).toBe(404);
 
     // Handing the step in makes them wait for the signer, who then holds the sign-off task.
     await attach(id, '2');
@@ -978,11 +971,11 @@ describe('previews', () => {
     expect(drop.preview.cancelledTasks).toBeGreaterThan(0);
     expect(await status()).toBe('active');
 
-    const start = await ok(call('POST', `/projects/${id}/steps/1/start?preview=true`, 'head'));
-    expect(start.saved).toBe(false);
-    expect((await stepOf(id, '1')).status).toBe('ready');
     const comment = { comment: 'Not yet please' };
     await attach(id, '1');
+    const submit = await ok(call('POST', `/projects/${id}/steps/1/submit?preview=true`, 'head'));
+    expect(submit.saved).toBe(false);
+    expect((await stepOf(id, '1')).status).toBe('in_progress');
     await ok(call('POST', `/projects/${id}/steps/1/submit`, 'head'));
     const returned = await ok(
       call('POST', `/projects/${id}/steps/1/return?preview=true`, 'vp', comment),
@@ -1014,7 +1007,6 @@ describe('closing at launch', () => {
   it('records the launch date and a closed event when every step is already finished', async () => {
     const id = await go('Close at launch');
     await advance(id, '19');
-    await ok(call('POST', `/projects/${id}/steps/20/start`, 'lead'));
     await prerequisite(id, 'trial_surgeries_complete', 'lead');
     await prerequisite(id, 'follow_up_complete', 'ops');
     await finish(id, '20');

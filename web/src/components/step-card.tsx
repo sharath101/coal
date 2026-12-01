@@ -6,7 +6,6 @@ import {
   decideStep,
   returnStep,
   sendBackStep,
-  startStep,
   stepLabel,
   submitStep,
   type ActionResult,
@@ -39,8 +38,8 @@ import { formatDate, formatTime } from '@/lib/format';
 import { useMe, useStepDetail } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
-const OPEN = ['ready', 'in_progress', 'in_review', 'returned'];
-const OPEN_TASK = ['open', 'in_progress', 'waiting'];
+const OPEN = ['in_progress', 'in_review', 'returned'];
+const OPEN_TASK = ['open', 'waiting'];
 /** A step that is over: what it made is shown as it is, and nothing is asked of it any more. */
 const FINISHED = ['approved', 'done', 'cancelled'];
 
@@ -48,7 +47,7 @@ type Panel = 'return' | 'sendBack' | 'corrective' | null;
 
 /** What the person asked for, waiting for their yes. */
 type Ask =
-  | { kind: 'start' | 'submit' | 'approve' }
+  | { kind: 'submit' | 'approve' }
   | { kind: 'decide'; decision: string; value: string; name: string; answer: string };
 
 interface Props {
@@ -86,7 +85,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
     setAsked(null);
     onChanged();
   };
-  // Start, submit, approve and answering a decision are never done by one click: the API says what
+  // Submit, approve and answering a decision are never done by one click: the API says what
   // would happen, and the person confirms. A late step can't be submitted until someone says why,
   // so that is asked first, then the preview is shown again.
   const askWhyIfLate = (error: unknown) => {
@@ -97,8 +96,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
     mutationFn: (what: Ask) => {
       const query = { preview: 'true' } as const;
       switch (what.kind) {
-        case 'start':
-          return api(startStep, { params, query });
         case 'submit':
           return api(submitStep, { params, query });
         case 'approve':
@@ -117,8 +114,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
   const confirmAsk = useMutation({
     mutationFn: (what: Ask) => {
       switch (what.kind) {
-        case 'start':
-          return api(startStep, { params });
         case 'submit':
           return api(submitStep, { params });
         case 'approve':
@@ -167,7 +162,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
   const confirmText = asked ? wordsFor(asked.what, step, t) : { title: '', text: '', yes: '' };
   const stepName = (key: string) => route.steps.find((s) => s.key === key)?.name ?? key;
   const hasButtons =
-    a.start || a.submit || a.approve || a.return || a.sendBack.length > 0 || a.correctiveActions;
+    a.submit || a.approve || a.return || a.sendBack.length > 0 || a.correctiveActions;
 
   // Whose reason it is: the step's open work tasks, mine first. The API refuses anyone who may not.
   const openTasks = step.tasks.filter((task) => OPEN_TASK.includes(task.status));
@@ -413,16 +408,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
 
           {hasButtons && (
             <div className="flex flex-wrap gap-2">
-              {a.start && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => previewAsk.mutate({ kind: 'start' })}
-                >
-                  {t('start')}
-                </Button>
-              )}
               {a.submit && (
                 <Button
                   size="sm"
@@ -649,12 +634,6 @@ function wordsFor(
   t: ReturnType<typeof useTranslations<'step'>>,
 ): { title: string; text: string; yes: string } {
   switch (what.kind) {
-    case 'start':
-      return {
-        title: t('startConfirmTitle', { key: step.key }),
-        text: t('startConfirmText'),
-        yes: t('confirmStart'),
-      };
     case 'submit':
       return step.signer
         ? {

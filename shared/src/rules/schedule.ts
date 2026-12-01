@@ -21,8 +21,6 @@ const days = (fallback: number) => z.number().int().min(0).max(365).default(fall
 
 /** Every threshold and timing is a setting, not code (docs/dashboard.md). */
 export const ScheduleSettings = z.object({
-  /** A step is at risk when it is due within this many working days and not started. */
-  atRiskWorkingDays: days(2),
   /** A step is at risk when a signature on it has waited longer than this. */
   signatureWaitWorkingDays: days(3),
   /** How long a signer is given from the request. */
@@ -163,14 +161,13 @@ export function scheduleRun(
         health = 'overdue';
         daysLate = workingDaysBetween(cal, plannedEnd, today);
       } else if (plannedEnd) {
-        const soon = workingDaysBetween(cal, today, plannedEnd) <= settings.atRiskWorkingDays;
         // The signer's window isn't the doers' slip: a handed-in step is judged by the signature rule.
         const slipping = f.status !== 'in_review' && forecastEnd > plannedEnd;
         const unsigned =
           f.status === 'in_review' &&
           f.submittedOn !== null &&
           workingDaysBetween(cal, f.submittedOn, today) > settings.signatureWaitWorkingDays;
-        if (slipping || (f.status === 'ready' && soon) || unsigned) health = 'at_risk';
+        if (slipping || unsigned) health = 'at_risk';
       } else if (
         f.status === 'in_review' &&
         f.submittedOn !== null &&

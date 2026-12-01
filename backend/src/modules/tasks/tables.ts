@@ -25,7 +25,7 @@ export const tasks = pgTable(
     assignedBy: uuid('assigned_by'),
     viaAi: boolean('via_ai').notNull().default(false),
     status: text('status', {
-      enum: ['open', 'in_progress', 'waiting', 'done', 'declined', 'cancelled'],
+      enum: ['open', 'waiting', 'done', 'declined', 'cancelled'],
     })
       .notNull()
       .default('open'),

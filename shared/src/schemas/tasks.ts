@@ -13,14 +13,8 @@ export const TASK_KINDS = [
   'request',
   'own',
 ] as const;
-export const TASK_STATUSES = [
-  'open',
-  'in_progress',
-  'waiting',
-  'done',
-  'declined',
-  'cancelled',
-] as const;
+/** A task is under way from the moment someone has it: nobody starts it by hand (P138). */
+export const TASK_STATUSES = ['open', 'waiting', 'done', 'declined', 'cancelled'] as const;
 
 export const Task = z.object({
   id: Id,
@@ -99,12 +93,12 @@ export const updateTask = defineEndpoint({
   method: 'PATCH',
   path: '/tasks/{id}',
   summary:
-    'Update the status of one of my own tasks, assignments or requests, or a corrective action. A task of a step follows its step and is refused (`USE_THE_STEP`)',
+    'Mark done one of my own tasks, assignments or requests, or a corrective action. A task is under way from the moment someone has it, so there is no starting it. A task of a step follows its step and is refused (`USE_THE_STEP`)',
   auth: 'session',
   permission: 'tasks.update',
   aiTier: 'auto',
   params: IdParams,
-  body: z.object({ status: z.enum(['open', 'in_progress', 'done']) }),
+  body: z.object({ status: z.enum(['done']) }),
   response: Task,
 });
 

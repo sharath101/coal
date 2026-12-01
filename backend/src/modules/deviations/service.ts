@@ -238,7 +238,7 @@ export async function recordDeviation(
       productLineId: env.project.productLineId,
       memberIds: env.team.map((u) => u.id),
     });
-    if (!['open', 'in_progress', 'waiting'].includes(task.status)) {
+    if (!['open', 'waiting'].includes(task.status)) {
       throw new AppError(409, 'ALREADY_DONE', 'This task is already closed.');
     }
     if (!['active', 'on_hold'].includes(env.loaded.state.status)) {
