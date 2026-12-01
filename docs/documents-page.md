@@ -41,7 +41,7 @@ The row also shows who **signs off**: the step's signer, read from the route. It
 - **The form's file is in the row,** with Preview and Download for everyone. The VP and the Head add a new one in a box that asks for the file and the reason, and approve it; earlier versions are behind one button, not on the page ([adding a template](./documents-and-signing.md#adding-a-template)).
 - **The page shows little on purpose.** Jayon's people are not technical, so a row holds only what a person needs: the name, "Required" where it is, who prepares, reviews and signs, and the file. Codes, version numbers and explanations stay in the boxes that need them ([P136](./decisions.md)).
 - **COAL's own two kinds are not rows to change:** *Other document* (any file, at any step, signed off by the step's signer) and the *step sign-off record* (made by COAL). They stay as the code has them (`fixed` in `backend/src/modules/templates/catalogue.ts`).
-- **Need-to-know is a separate rule.** The budget annex stays need-to-know ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). Who may open a document is not set on this page.
+- **Who may open a document is a separate rule, and the page doesn't show it.** The budget annex stays need-to-know ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)), but the page and the step cards carry no mark for it: a label nobody can act on only confuses ([P139](./decisions.md)). Who sees what is designed with Jayon last ([roadmap.md](./roadmap.md#now-changes-as-they-are-asked-for)).
 
 ### Required
 

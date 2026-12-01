@@ -144,16 +144,15 @@ export function StepDocuments({
                   <span className="text-xs text-muted-foreground">
                     {t(item.usesForm ? 'usesForm' : 'anyFile')}
                   </span>
-                  {made.length === 0 && !finished && (
+                  {/* A document only some people may open says nothing here: "not made yet" could be untrue for them. */}
+                  {made.length === 0 && !finished && !item.restricted && (
                     <span
                       className={cn(
                         'ml-auto text-xs',
-                        item.required && !item.restricted
-                          ? 'font-medium text-amber-700'
-                          : 'text-muted-foreground',
+                        item.required ? 'font-medium text-amber-700' : 'text-muted-foreground',
                       )}
                     >
-                      {t(item.restricted ? 'needToKnowState' : 'notMadeYet')}
+                      {t('notMadeYet')}
                     </span>
                   )}
                 </div>

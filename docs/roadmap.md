@@ -109,6 +109,7 @@ From here the work is not a planned block. It is a run of changes, large and sma
 - **Where each change is recorded:** its decision in [decisions.md](./decisions.md), and the doc of its area, in the same change ([README.md](./README.md#keeping-the-docs-up-to-date)). This roadmap does not list every change.
 - **A problem with the assistant** gets an entry and a guard first ([ai-issues.md](./ai-issues.md)).
 - **A change to a step's documents** is made on the [Documents page](./documents-page.md), not in code. A change to the route itself is a new version file ([workflow.md](./workflow.md#the-route-in-brief)).
+- **Who sees what is settled last.** Each person's view (what every role may see) is designed with Jayon in a final discussion ([P139](./decisions.md)). Until then the access rules stay as they are ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)), and screens don't label what is restricted.
 - **What is still planned keeps its place:** passkey signing (block 6, not built, last by D16), then the steps [after the first release](#after-the-first-release).
 
 ## After the first release

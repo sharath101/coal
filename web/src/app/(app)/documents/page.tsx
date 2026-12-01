@@ -247,7 +247,6 @@ function DocumentRow({
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{type.name}</span>
           {type.required && <Pill tone="active">{t('required')}</Pill>}
-          {type.sensitivity !== 'normal' && <Pill tone="neutral">{t('needToKnow')}</Pill>}
         </div>
         {manager && (
           <span className="flex flex-wrap gap-1">
