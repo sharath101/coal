@@ -1,6 +1,6 @@
 'use client';
 
-import type { RequestStatus, StepView, TemplateStatus, VersionStatus } from '@coal/shared';
+import type { RequestStatus, StepView, VersionStatus } from '@coal/shared';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 
@@ -77,13 +77,6 @@ export function DocumentStatusBadge({
       {rev ? `${t(status)} · ${t('rev', { rev })}` : t(status)}
     </Pill>
   );
-}
-
-const TEMPLATE_TONE = { active: 'good', draft: 'waiting', retired: 'neutral' } as const;
-
-export function TemplateStatusBadge({ status }: { status: TemplateStatus }) {
-  const t = useTranslations('templateStatus');
-  return <Pill tone={TEMPLATE_TONE[status]}>{t(status)}</Pill>;
 }
 
 const REQUEST_TONE = {

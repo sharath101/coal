@@ -137,6 +137,14 @@ describe('the template library', () => {
     await ok(call('POST', `/templates/${draft.id}/activate`, 'vp'));
   });
 
+  it('keeps the reason a version was added, for the list of earlier versions', async () => {
+    const added = await ok(
+      addTemplate('head', sampleDocx(sample('PID')), { notes: 'A made-up new revision.' }),
+    );
+    const listed = (await ok(call('GET', '/templates?documentType=PID', 'vp'))).items;
+    expect(listed.find((x: any) => x.id === added.id).notes).toBe('A made-up new revision.');
+  });
+
   it('is for the VP and the Head: nobody else uploads', async () => {
     const res = await addTemplate('designer', sampleDocx(sample('PID')));
     expect(res.status).toBe(403);

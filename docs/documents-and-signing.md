@@ -45,7 +45,7 @@ A **template** is Jayon's own Word form, **as it is**. The founders provide a fo
 
 Only the **VP** and the **R&D Head** add and approve templates ⚠ (S6). They do it in the document's row on the [Documents page](./documents-page.md), which is linked from a button on the Projects page for everyone, and from the Dashboard for them (it is rarely changed, so it is not in the top bar). A row has a form when the page says the document is made from one.
 
-1. **Upload.** In the document's row, upload the Word (`.docx`) file, with an optional note.
+1. **Upload.** In the document's row, **Add new document** opens a box: attach the Word (`.docx`) file and give the reason (asked for whenever the document already has a file).
 2. **Check.** COAL refuses the file, listing every problem, unless:
    - it is a real Word file, no larger than 10 MB;
    - the virus scan finds nothing, where a scanner is set up;
@@ -55,7 +55,7 @@ Only the **VP** and the **R&D Head** add and approve templates ⚠ (S6). They do
 3. **Draft.** A file that passes is saved as a **draft** version, with that PDF. Nothing about the version in use changes.
 4. **Approve.** The VP or the Head approves the draft. It becomes the version in use and **replaces** the one before it, which is **retired and kept** (a retired version can be approved again). They may approve their own upload ⚠ (S9). Each document type has at most one approved version.
 
-**The row lists the form's versions:** status, who added each and when, who approved it, and links to the PDF of the form and the Word file as it was uploaded. A row with no form yet says so, and one with a draft says it waits for approval. Everyone else sees only the approved version, which they can open.
+**The row shows the file in use, and little else** ([P136](./decisions.md)): its name, with **Preview** (the PDF of the form) and **Download** (the blank Word form) for everyone. The VP and the Head also have **Add new document**. A file that waits for approval shows as one line under it, with Preview and **Approve**. Versions are not listed on the page: **See previous versions** opens a box with each earlier one, who added it and when, the reason given, Preview, Download, and **Use this one again**.
 
 **The blank form** is what people download: the approved Word file with any `{placeholders}` emptied, so a form that was marked up (the sample templates, or a file someone prepared) reads as a clean form. A file whose braces can't be read is served as it is. It is made when the version is added (for older versions, the first time it is asked for).
 

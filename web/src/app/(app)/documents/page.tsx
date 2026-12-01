@@ -3,7 +3,6 @@
 import {
   documentApprovers,
   documentPreparers,
-  getTemplateLinks,
   stepLabel,
   updateDocumentType,
   type DocumentTypeView,
@@ -14,14 +13,12 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { DocumentFormFile } from '@/components/document-form-file';
 import { DocumentTypeDialog } from '@/components/document-type-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { Pill } from '@/components/status-badge';
-import { TemplateUpload } from '@/components/template-upload';
-import { TemplateVersionRow } from '@/components/template-version-row';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { useOpenLink } from '@/lib/open-link';
 import { useDocumentTypes, useMe, useProcess, useRoles, useTemplates } from '@/lib/queries';
 import { canManageDocuments } from '@/lib/roles';
 
@@ -63,7 +60,6 @@ export default function DocumentsPage() {
         <div className="grid gap-1">
           <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
           <p className="max-w-2xl text-sm text-muted-foreground">{t('intro')}</p>
-          <p className="max-w-2xl text-sm text-muted-foreground">{t('manageNote')}</p>
         </div>
         {manager && route && <Button onClick={() => setEditing('new')}>{t('add')}</Button>}
       </div>
@@ -221,7 +217,10 @@ function ListSwitch({ type }: { type: DocumentTypeView }) {
   );
 }
 
-/** One document of a step: what the step asks, its form, and who prepares, reviews and signs it there. */
+/**
+ * One document of a step, kept short: its name, whether the step needs it, who prepares, reviews
+ * and signs it there, and its form's file where it has one.
+ */
 function DocumentRow({
   type,
   step,
@@ -238,61 +237,26 @@ function DocumentRow({
   onEdit: () => void;
 }) {
   const t = useTranslations('documentsPage');
-  const tForm = useTranslations('templates');
-  const link = useOpenLink();
   const names = (keys: string[]) => keys.map(roleName).join(', ');
-  const usesForm = type.kind === 'template';
   const approvers = documentApprovers(type, step.signer);
   const otherSteps = type.stepKeys.filter((key) => key !== step.key).map(stepLabel);
-  const active = type.activeTemplate;
 
   return (
     <li className="grid gap-2 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{type.name}</span>
-          <span className="font-mono text-xs text-muted-foreground">{type.code}</span>
-          <Pill tone={type.required ? 'active' : 'neutral'}>
-            {t(type.required ? 'required' : 'optional')}
-          </Pill>
-          {!usesForm ? (
-            <Pill tone="neutral">{t('anyFile')}</Pill>
-          ) : active ? (
-            <Pill tone="good">{t('formApproved', { n: active.version })}</Pill>
-          ) : versions.length > 0 ? (
-            <Pill tone="waiting">{t('formWaiting')}</Pill>
-          ) : (
-            <Pill tone="bad">{t('formMissing')}</Pill>
-          )}
+          {type.required && <Pill tone="active">{t('required')}</Pill>}
           {type.sensitivity !== 'normal' && <Pill tone="neutral">{t('needToKnow')}</Pill>}
         </div>
-        <span className="flex flex-wrap gap-1">
-          {usesForm && active && !manager && (
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={link.pending}
-              onClick={() =>
-                link.open(
-                  async () =>
-                    (await api(getTemplateLinks, { params: { id: active.id } })).sample?.url ??
-                    null,
-                  { pdf: true },
-                )
-              }
-            >
-              {t('openForm')}
+        {manager && (
+          <span className="flex flex-wrap gap-1">
+            <Button size="sm" variant="ghost" onClick={onEdit}>
+              {t('edit')}
             </Button>
-          )}
-          {manager && (
-            <>
-              <Button size="sm" variant="ghost" onClick={onEdit}>
-                {t('edit')}
-              </Button>
-              <ListSwitch type={type} />
-            </>
-          )}
-        </span>
+            <ListSwitch type={type} />
+          </span>
+        )}
       </div>
 
       <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-3">
@@ -314,26 +278,9 @@ function DocumentRow({
           {t('alsoAt', { count: otherSteps.length, steps: otherSteps.join(', ') })}
         </p>
       )}
-      <ProblemMessage error={link.error} />
 
-      {manager && usesForm && (
-        <details className="rounded-lg bg-muted/40 p-3" open={!active}>
-          <summary className="cursor-pointer text-sm font-medium">{t('form')}</summary>
-          <div className="mt-3 grid gap-3">
-            <p className="text-muted-foreground">{t('formHint')}</p>
-            {versions.length === 0 ? (
-              <p className="text-muted-foreground">{tForm('noVersions')}</p>
-            ) : (
-              <ul className="grid gap-2">
-                {versions.map((template) => (
-                  <TemplateVersionRow key={template.id} template={template} />
-                ))}
-              </ul>
-            )}
-            <TemplateUpload type={type} />
-            <p className="text-xs text-muted-foreground">{tForm('keepsVersion')}</p>
-          </div>
-        </details>
+      {type.kind === 'template' && (
+        <DocumentFormFile type={type} versions={versions} manager={manager} />
       )}
     </li>
   );

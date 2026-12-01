@@ -85,13 +85,14 @@ export const TemplateSummary = z.object({
   activatedBy: Person.nullable(),
   activatedAt: Timestamp.nullable(),
   hasSample: z.boolean(),
+  /** Why this version was added, as the person who added it wrote it. */
+  notes: z.string(),
 });
 export type TemplateSummary = z.infer<typeof TemplateSummary>;
 
 export const TemplateDetail = TemplateSummary.extend({
   /** Null for a plain Word form, which has no specification (docs/documents-and-signing.md#the-template-library). */
   spec: TemplateSpec.nullable(),
-  notes: z.string(),
   can: z.object({ activate: z.boolean() }),
 });
 export type TemplateDetail = z.infer<typeof TemplateDetail>;

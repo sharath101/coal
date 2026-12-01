@@ -319,6 +319,7 @@ export async function presentTemplates(
       activatedBy: person(row.activatedBy),
       activatedAt: row.activatedAt?.toISOString() ?? null,
       hasSample: !!row.samplePdfFileId,
+      notes: row.notes,
     };
   });
 }
@@ -333,7 +334,6 @@ export async function presentTemplate(
   return {
     ...(summary as TemplateSummary),
     spec: row.spec,
-    notes: row.notes,
     can: { activate: canManageTemplates(actor) && row.status !== 'active' },
   };
 }
