@@ -6,6 +6,7 @@ import { loadRun } from '../process/service';
 import { isTeamStaff } from '../permissions/rules';
 import { activeMembers, findProject, type ProjectRow } from '../rnd/projects';
 import { getProductLine } from '../rnd/service';
+import { documentNamesByStep } from '../templates/service';
 import {
   findActiveUsersByPosition,
   findActiveUsersByRole,
@@ -20,6 +21,8 @@ export interface ProjectContext {
   runId: string;
   lineName: string;
   team: UserRow[];
+  /** The names of each step's documents, from the Documents page: what a step hands to the next. */
+  produces: Map<string, string[]>;
 }
 
 export async function projectContext(
@@ -29,10 +32,11 @@ export async function projectContext(
 ): Promise<ProjectContext | null> {
   const project = await findProject(ex, orgId, projectId);
   if (!project) return null;
-  const [loaded, line, members] = await Promise.all([
+  const [loaded, line, members, produces] = await Promise.all([
     loadRun(ex, orgId, project.processRunId),
     getProductLine(ex, orgId, project.productLineId),
     activeMembers(ex, orgId, project.id),
+    documentNamesByStep(ex, orgId),
   ]);
   return {
     project,
@@ -40,6 +44,7 @@ export async function projectContext(
     runId: loaded.run.id,
     lineName: line?.name ?? '',
     team: members.map((m) => m.user),
+    produces,
   };
 }
 

@@ -230,6 +230,31 @@ export async function listDocumentTypes(ex: Executor, orgId: string): Promise<Do
   return types.map((t) => presentType(t, byType.get(t.id)));
 }
 
+/**
+ * Each step's documents: the rows of the Documents page in use for it, by name. It is the only
+ * place that says what a step produces; the route no longer does (P134).
+ */
+export async function documentsByStep(
+  ex: Executor,
+  orgId: string,
+): Promise<Map<string, DocumentTypeView[]>> {
+  const out = new Map<string, DocumentTypeView[]>();
+  for (const type of await listDocumentTypes(ex, orgId)) {
+    if (type.retired || type.fixed) continue;
+    for (const key of type.stepKeys) out.set(key, [...(out.get(key) ?? []), type]);
+  }
+  return out;
+}
+
+/** The names of each step's documents, for the words COAL writes (work messages, the assistant's instructions). */
+export async function documentNamesByStep(
+  ex: Executor,
+  orgId: string,
+): Promise<Map<string, string[]>> {
+  const byStep = await documentsByStep(ex, orgId);
+  return new Map([...byStep].map(([key, list]) => [key, list.map((t) => t.name)]));
+}
+
 /** Who a template COAL loaded itself is shown as added by. */
 const COAL_PERSON = {
   id: '00000000-0000-7000-8000-000000000000',

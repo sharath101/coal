@@ -45,16 +45,21 @@ export function renderMessage(
     .trim();
 }
 
-/** What a step contributes to a message: its name, who signs it and what it takes as input. */
+/**
+ * What a step contributes to a message: its name, who signs it and what it takes as input (the
+ * documents of the steps it waits for, as the Documents page names them).
+ */
 export function stepVars(
-  route: RouteDefinition,
+  ctx: {
+    route: RouteDefinition;
+    project: { code: string; name: string };
+    lineName: string;
+    produces: Map<string, string[]>;
+  },
   step: StepDefinition,
-  project: { code: string; name: string },
-  lineName: string,
 ): Partial<MessageVars> {
-  const inputs = directInputs(route, step).flatMap(
-    (key) => route.steps.find((s) => s.key === key)?.outputs ?? [],
-  );
+  const { route, project, lineName } = ctx;
+  const inputs = directInputs(route, step).flatMap((key) => ctx.produces.get(key) ?? []);
   return {
     project: project.code,
     project_name: project.name,

@@ -459,11 +459,12 @@ describe('step 12 and step 15', () => {
     await ok(call('POST', `/projects/${id}/steps/12/approve`, 'head'));
     await finish(id, '13');
     const fifteen = await stepOf(id, '15');
-    expect(fifteen).toMatchObject({
-      status: 'ready',
-      path: 'no',
-      outputs: ['Justification that no study is needed'],
-    });
+    expect(fifteen).toMatchObject({ status: 'ready', path: 'no' });
+    // The Documents page lists both of the step's documents; it can't say "one or the other" yet (S21).
+    expect(fifteen.documents.map((d: any) => [d.name, d.required])).toEqual([
+      ['Animal or cadaver study report', false],
+      ['Justification that no study is needed', false],
+    ]);
     expect(
       (await ok(call('GET', `/projects/${id}/steps/12`, 'vp'))).decisions.map((d: any) => [
         d.decision,
@@ -949,7 +950,7 @@ describe('processes', () => {
   it('lists the R&D route and serves its definition', async () => {
     const list = await ok(call('GET', '/processes', 'pme'));
     expect(list.items).toEqual([
-      { key: 'rnd-route', version: 3, name: 'R&D route', departmentCode: 'RND', stepCount: 28 },
+      { key: 'rnd-route', version: 4, name: 'R&D route', departmentCode: 'RND', stepCount: 28 },
     ]);
     const definition = await ok(call('GET', '/processes/rnd-route', 'pme'));
     expect(definition.steps).toHaveLength(28);

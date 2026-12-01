@@ -47,7 +47,7 @@ export async function runReminders(
       const assignee = task.assigneeId
         ? (await findUsersByIds(tx, orgId, [task.assigneeId]))[0]
         : undefined;
-      const base = stepVars(ctx.route, step, ctx.project, ctx.lineName);
+      const base = stepVars(ctx, step);
       const build = (
         people: UserRow[],
         key: MessageKey,

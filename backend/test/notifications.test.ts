@@ -37,8 +37,9 @@ describe('work messages', () => {
     await drain();
     const lead = await inbox('lead');
     const own = lead.items.find((n) => n.projectId === id && n.stepKey === '1');
+    // Step 1 waits only for the idea, which has no document, so it takes nothing as input.
     expect(own.body).toMatch(
-      /^Your part on SPN-\d\d-\d+: step 1, Project inception, with the Spine Lead\. The VP signs\. Due \d+ \w{3}\. Input: Product concept\.$/,
+      /^Your part on SPN-\d\d-\d+: step 1, Project inception, with the Spine Lead\. The VP signs\. Due \d+ \w{3}\. Input: none\.$/,
     );
     expect(own.link).toBe(`/projects/${id}?step=1`);
     expect(own.kind).toBe('work_message');
@@ -52,6 +53,13 @@ describe('work messages', () => {
     }
     // Nobody is told about work that isn't theirs.
     expect((await texts('designer')).some((b) => b.includes('step 1,'))).toBe(false);
+
+    // A step's input is the documents of the steps it waits for, as the Documents page names them.
+    await w.finish(id, '1');
+    await w.finish(id, '2');
+    await drain();
+    const proposal = (await texts('head')).find((b) => b.includes('step 3, Project proposal'));
+    expect(proposal).toContain('Input: Project Initiation Document; Market Research Survey.');
   });
 
   it('sends a notification once, however often the events are delivered', async () => {

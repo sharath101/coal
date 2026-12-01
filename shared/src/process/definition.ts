@@ -66,7 +66,14 @@ export const SendBackDefinition = z.strictObject({
 export const PathDefinition = z.strictObject({
   decided_at: z.strictObject({ step: StepKey, decision: Key }),
   options: z
-    .array(z.strictObject({ value: Key, name: z.string().min(1), outputs: z.array(z.string()) }))
+    .array(
+      z.strictObject({
+        value: Key,
+        name: z.string().min(1),
+        /** Only in versions before 4, and no longer read: see `outputs` on the step. */
+        outputs: z.array(z.string()).optional(),
+      }),
+    )
     .min(2),
 });
 
@@ -110,7 +117,11 @@ export const StepDefinition = z.strictObject({
   corrective_actions: z.boolean().default(false),
   /** Tasks besides one per doer role. */
   tasks: z.array(ExtraTask).default([]),
-  outputs: z.array(z.string()),
+  /**
+   * What the step produced, in words: only in versions before 4, and no longer read. A step's
+   * documents are defined on the Documents page and nowhere else (P134, docs/documents-page.md).
+   */
+  outputs: z.array(z.string()).optional(),
   assumptions: z.array(QuestionId).default([]),
 });
 export type StepDefinition = z.infer<typeof StepDefinition>;

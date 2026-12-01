@@ -21,8 +21,9 @@ import {
 } from './engine';
 import { loadRoute, loadRouteFiles } from './files';
 
-const route = loadRoute('rnd-route', 3);
-/** The version before: projects started on it stay on it (P34). */
+const route = loadRoute('rnd-route', 4);
+/** The versions before: projects started on one stay on it (P34). */
+const v3 = loadRoute('rnd-route', 3);
 const v2 = loadRoute('rnd-route', 2);
 const BOARD = ['board-md', 'board-ceo'];
 
@@ -98,8 +99,12 @@ const expectError = (fn: () => unknown, code: string) =>
   expect(fn).toThrow(expect.objectContaining({ name: 'EngineError', code }));
 
 describe('the route file', () => {
-  it('is valid, has 28 steps in 6 stages, and version 3 is the latest', () => {
-    expect(loadRouteFiles().map((f) => f.file)).toEqual(['rnd-route.v2.yaml', 'rnd-route.v3.yaml']);
+  it('is valid, has 28 steps in 6 stages, and version 4 is the latest', () => {
+    expect(loadRouteFiles().map((f) => f.file)).toEqual([
+      'rnd-route.v2.yaml',
+      'rnd-route.v3.yaml',
+      'rnd-route.v4.yaml',
+    ]);
     expect(route.steps).toHaveLength(28);
     expect(route.steps.map((s) => s.key)).toEqual([
       'C',
@@ -150,10 +155,23 @@ describe('the route file', () => {
     expect(route.steps.filter((s) => !s.signer).map((s) => s.key)).toEqual(['C', '24a']);
   });
 
-  it('differs from version 2 only in the VP signing step 2a, which step 22 waits for (P132)', () => {
+  it('says nothing of what a step produces: version 4 is version 3 without it (P134)', () => {
+    const asV4 = structuredClone(v3);
+    asV4.version = 4;
+    for (const step of asV4.steps) {
+      delete step.outputs;
+      for (const option of step.path?.options ?? []) delete option.outputs;
+    }
+    expect(route).toEqual(asV4);
+    // A step's documents are on the Documents page, and nowhere in the route.
+    expect(JSON.stringify(route)).not.toContain('outputs');
+    expect(v3.steps.find((s) => s.key === '7')!.outputs).toContain('FEA report');
+  });
+
+  it('version 3 differs from version 2 only in the VP signing step 2a, which step 22 waits for (P132)', () => {
     expect(v2.steps.find((s) => s.key === '2a')!.signer).toBeNull();
-    expect(route.steps.find((s) => s.key === '2a')!.signer).toBe('vp');
-    expect(route.steps.find((s) => s.key === '22')!.starts_when).toEqual([
+    expect(v3.steps.find((s) => s.key === '2a')!.signer).toBe('vp');
+    expect(v3.steps.find((s) => s.key === '22')!.starts_when).toEqual([
       { step_approved: '21' },
       { step_approved: '2a' },
     ]);
@@ -164,7 +182,7 @@ describe('the route file', () => {
       { step_approved: '21' },
       { step_approved: '2a' },
     ];
-    expect(route).toEqual(asV3);
+    expect(v3).toEqual(asV3);
   });
 
   it('only cites open questions that exist in docs/open-questions.md', () => {

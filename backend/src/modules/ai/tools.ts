@@ -331,7 +331,7 @@ const TOOLS: AiToolDef[] = [
           iteration: s.iteration,
           doers: names(s.doers),
           signer: s.signer?.name ?? null,
-          produces: s.outputs,
+          produces: s.documents.map((d) => d.name),
           plannedEnd: s.plannedEnd,
           forecastEnd: s.forecastEnd,
           health: s.health,

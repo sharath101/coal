@@ -34,6 +34,8 @@ export interface InstructionInputs {
   today: string;
   user: { name: string; roleKey: string; roleName: string; productLine: string | null };
   routes: RouteDefinition[];
+  /** The names of each step's documents, from the Documents page, by step key. */
+  produces: Map<string, string[]>;
   /** What the chat is pinned to, in words; empty lines are left out. */
   context: string[];
   /** The action cards of this chat that still wait for the person, in words. */
@@ -74,7 +76,7 @@ export function buildInstructions(i: InstructionInputs): string {
   return [
     PLATFORM_RULES,
     COMPANY_FACTS,
-    routeSummary(i.routes),
+    routeSummary(i.routes, i.produces),
     roleSummary(i.user.roleKey, i.user.roleName, i.routes),
     person,
     pinned,

@@ -1,0 +1,410 @@
+# Jayon's R&D route, version 4 (docs/workflow.md).
+# Source: Jayon's workflow page, revision 2 with the COAL meeting points, 16 November 2026
+# (docs/source/jayon-rnd-workflow-rev2.html). Where this file and the page differ, the page wins.
+#
+# What changed from version 3: the route no longer says what a step produces. Which documents a
+# step has, whether it needs them, and who prepares, reviews and signs each one are set on the
+# Documents page, and nowhere else (decision P134, docs/documents-page.md). The steps, who does
+# and signs each, and what each waits for are as in version 3.
+#
+# A project stays on the version it started with. To change the route, add a new version file
+# (rnd-route.v5.yaml), and update its tests and docs/workflow.md in the same change.
+# `assumptions` lists the open questions (docs/open-questions.md) a step relies on: marked ⚠ there.
+#
+# `default_days` is each step's length in working days until the Action Plan sets dates. These are
+# placeholders until the R&D Head answers W14.
+#
+# Role keys are those in backend/src/modules/org/catalogue.ts. `team` means the project team.
+# Conditions are named rules, explained in shared/src/process/definition.ts.
+
+process: rnd-route
+version: 4
+name: R&D route
+department: RND
+source: Jayon's workflow page, revision 2 with the COAL meeting points (16 November 2026)
+
+# Work messages (docs/dashboard.md#notifications-and-work-messages). The words in braces are filled
+# in by COAL: project, project_name, step, step_name, team, signer, due, inputs, person, days, decision.
+messages:
+  task_assigned: 'Your part on {project}: step {step}, {step_name}, with {team}. {signer} signs. Due {due}. Input: {inputs}.'
+  signature_requested: 'Your signature is needed on {project}: step {step}, {step_name}. Please sign by {due}.'
+  work_returned: '{project}: step {step}, {step_name}, was returned for rework. Open the step to see why.'
+  checkpoint_decided: '{project}: the decision at step {step}, {step_name}, is recorded: {decision}.'
+  project_held: '{project} is on hold.'
+  project_resumed: '{project} is running again.'
+  project_dropped: '{project} has been dropped.'
+  reminder_due_soon: 'Reminder: step {step}, {step_name}, on {project} is due {due}.'
+  reminder_due_today: 'Step {step}, {step_name}, on {project} is due today. If it will be late, give a new date and the reason.'
+  escalation_late: '{person} is {days} working days late on step {step}, {step_name}, of {project}.'
+  signature_waiting: 'A signature on {project}, step {step}, {step_name}, has waited {days} working days.'
+  deviation_to_review: '{person} gave a new date, {due}, for step {step}, {step_name}, on {project}. Please confirm or correct it.'
+  named_as_cause: '{person} recorded a delay on step {step}, {step_name}, of {project}, and named you as the cause. You can add a comment.'
+
+stages:
+  - { no: 1, name: Idea and go-ahead }
+  - { no: 2, name: 'Plan, design and source' }
+  - { no: 3, name: Make the prototype }
+  - { no: 4, name: Test and gather feedback }
+  - { no: 5, name: Clinical trials }
+  - { no: 6, name: Release and launch }
+
+milestones:
+  - key: material_received_implant
+    name: Material received (implant)
+    recorded_at: '6'
+    recorded_by: [rd_ops]
+    per_iteration: false
+  - key: material_received_instrument
+    name: Material received (instrument)
+    recorded_at: '6'
+    recorded_by: [rd_ops]
+    per_iteration: false
+  - key: test_licence_recorded
+    name: Test licence recorded
+    recorded_at: null
+    recorded_by: [dard]
+    per_iteration: false
+    assumptions: [W3]
+  - key: trial_surgeries_complete
+    name: Trial surgeries complete
+    recorded_at: '20'
+    recorded_by: [rd_lead, rd_ops]
+    per_iteration: true
+  - key: positive_feedback_threshold
+    name: Positive feedback threshold reached (about 50 cases)
+    recorded_at: '20'
+    recorded_by: [rd_lead]
+    per_iteration: true
+    assumptions: [W6]
+  - key: follow_up_complete
+    name: Follow-up complete
+    recorded_at: '20'
+    recorded_by: [rd_lead, rd_ops]
+    per_iteration: true
+    assumptions: [W5]
+
+run:
+  completed_when: { step_approved: '25' }
+  hold: [vp]
+  resume: [vp]
+  drop:
+    - { role: vp }
+    - { role: board, while_open: ['4', '23'] }
+  assumptions: [W7]
+
+steps:
+  # Stage 1: idea and go-ahead
+  - key: C
+    name: The idea
+    default_days: 0
+    stage: 1
+    doers: [vp]
+    signer: null
+    done_at_go: true
+    starts_when: []
+
+  - key: '1'
+    name: Project inception
+    default_days: 5
+    stage: 1
+    doers: [rd_head, rd_lead]
+    signer: vp
+    starts_when: [{ step_done: C }]
+
+  - key: '2'
+    name: Market study
+    default_days: 10
+    stage: 1
+    doers: [rd_ops]
+    signer: vp
+    starts_when: [{ step_done: C }]
+
+  - key: 2a
+    name: Regulatory planning
+    default_days: 5
+    stage: 1
+    new: true
+    doers: [rd_lead, dard]
+    signer: vp
+    starts_when: [{ step_done: C }]
+    assumptions: [W1]
+
+  - key: '3'
+    name: Project proposal
+    default_days: 5
+    stage: 1
+    doers: [rd_head]
+    signer: vp
+    starts_when: [{ step_approved: '1' }, { step_approved: '2' }]
+
+  - key: '4'
+    name: Board approval
+    default_days: 5
+    stage: 1
+    checkpoint: true
+    doers: [vp]
+    signer: board
+    all_must_sign: true
+    starts_when: [{ step_approved: '3' }]
+    assumptions: [W2]
+
+  # Stage 2: plan, design and source
+  - key: '5'
+    name: Action plan
+    default_days: 5
+    baseline: true
+    stage: 2
+    doers: [rd_lead, rd_head]
+    signer: vp
+    starts_when: [{ step_approved: '4' }]
+    assumptions: [W9]
+
+  - key: '6'
+    name: Raw material
+    default_days: 15
+    stage: 2
+    doers: [rd_lead, rd_ops, dard]
+    outside: [vendors]
+    signer: rd_head
+    starts_when: [{ step_approved: '5' }]
+    assumptions: [W10]
+
+  - key: '7'
+    name: Implant design
+    default_days: 15
+    stage: 2
+    doers: [design_engineer, aems]
+    signer: rd_lead
+    starts_when: [{ step_approved: '5' }]
+
+  - key: '8'
+    name: Instrument design
+    default_days: 10
+    stage: 2
+    doers: [design_engineer, aems]
+    signer: rd_lead
+    starts_when: [{ step_approved: '5' }]
+
+  - key: '9'
+    name: Outsourcing
+    default_days: 10
+    stage: 2
+    doers: [rd_lead, rd_ops, dard]
+    outside: [outside makers]
+    signer: rd_head
+    starts_when: [{ step_approved: '5' }]
+
+  # Stage 3: make the prototype
+  - key: '10'
+    name: Implant prototype
+    default_days: 20
+    stage: 3
+    doers: [pme, qc_inspector]
+    signer: rd_lead
+    starts_when:
+      - { step_approved: '7' }
+      - { milestone_reached: material_received_implant }
+      - { milestone_reached: test_licence_recorded }
+    send_back:
+      - { to: ['7'], decided_by: rd_head }
+    assumptions: [W3, W11]
+
+  - key: '11'
+    name: Instrument prototype
+    default_days: 15
+    stage: 3
+    doers: [pme, qc_inspector]
+    signer: rd_lead
+    starts_when:
+      - { step_approved: '8' }
+      - { milestone_reached: material_received_instrument }
+      - { milestone_reached: test_licence_recorded }
+    send_back:
+      - { to: ['8'], decided_by: rd_head }
+    assumptions: [W3, W11]
+
+  - key: '12'
+    name: Review meeting
+    default_days: 3
+    stage: 3
+    checkpoint: true
+    doers: [rd_lead, team]
+    signer: rd_head
+    starts_when: [{ step_approved: '10' }, { step_approved: '11' }]
+    decisions:
+      - key: prototypes_ok
+        name: Are the prototypes OK?
+        by: rd_head
+        options:
+          - { value: 'yes', name: 'Yes' }
+          - { value: 'no', name: 'No: send the work back to design' }
+      - key: preclinical_needed
+        name: Is a pre-clinical study needed?
+        by: rd_head
+        options:
+          - { value: 'yes', name: 'Yes: an animal or cadaver study' }
+          - { value: 'no', name: 'No: a justification' }
+    approve_requires:
+      - { decision_equals: { step: '12', decision: prototypes_ok, value: 'yes' } }
+      - { decision_recorded: { step: '12', decision: preclinical_needed } }
+    send_back:
+      - { to: ['7', '8'], decided_by: rd_head }
+    assumptions: [W18]
+
+  # Stage 4: test and gather feedback
+  - key: '13'
+    name: Testing and validation
+    default_days: 20
+    stage: 4
+    doers: [rd_ops, dard, pme, design_engineer]
+    outside: [test lab]
+    signer: rd_lead
+    starts_when: [{ step_approved: '12' }]
+    send_back:
+      - { to: ['7', '8'], decided_by: rd_head }
+    assumptions: [W4, W15]
+
+  - key: '14'
+    name: Market feedback
+    default_days: 10
+    stage: 4
+    doers: [rd_ops, rd_lead]
+    outside: [marketing, surgeons]
+    signer: rd_lead
+    starts_when: [{ step_approved: '13' }]
+
+  - key: '15'
+    name: Pre-clinical study
+    default_days: 15
+    stage: 4
+    doers: [rd_ops, dard]
+    signer: rd_lead
+    starts_when: [{ step_approved: '13' }]
+    path:
+      decided_at: { step: '12', decision: preclinical_needed }
+      options:
+        - { value: 'yes', name: Study }
+        - { value: 'no', name: Justification }
+    assumptions: [W12]
+
+  - key: '16'
+    name: Prototype case study
+    default_days: 5
+    stage: 4
+    doers: [rd_lead]
+    signer: rd_head
+    starts_when: [{ step_approved: '14' }, { step_approved: '15' }]
+    corrective_actions: true
+    assumptions: [W19]
+
+  - key: '17'
+    name: Marketing tools
+    default_days: 10
+    stage: 4
+    doers: [rd_lead, rd_ops]
+    signer: rd_head
+    starts_when: [{ step_approved: '16' }]
+
+  - key: '18'
+    name: Prototype approval
+    default_days: 3
+    stage: 4
+    checkpoint: true
+    doers: [rd_lead]
+    signer: rd_head
+    starts_when: [{ step_approved: '17' }]
+    submit_requires: [{ no_open_corrective_actions: true }]
+    send_back:
+      - to: ['7', '8', '10', '11', '12', '13', '14', '15', '16', '17']
+        decided_by: rd_head
+
+  # Stage 5: clinical trials
+  - key: '19'
+    name: Trial set planning
+    default_days: 10
+    stage: 5
+    doers: [rd_head, rd_lead, rd_ops, pme]
+    signer: vp
+    starts_when: [{ step_approved: '18' }]
+    assumptions: [W16]
+
+  - key: '20'
+    name: Clinical trials
+    default_days: 60
+    stage: 5
+    doers: [rd_lead, rd_ops, dard]
+    outside: [surgeons]
+    signer: rd_head
+    starts_when: [{ step_approved: '19' }]
+    submit_requires: [{ milestone_reached: follow_up_complete }]
+    tasks:
+      - key: follow_up
+        name: Follow up and score each treated patient for one year
+        role: rd_ops
+        keep_on_reset: true
+    send_back:
+      - { to: ['10'], decided_by: rd_head }
+    assumptions: [W5, W8]
+
+  # Stage 6: release and launch
+  - key: '21'
+    name: Design revision and master set
+    default_days: 15
+    stage: 6
+    doers: [rd_lead, rd_ops, pme]
+    signer: rd_head
+    starts_when: [{ milestone_reached: trial_surgeries_complete }]
+    send_back:
+      - { to: ['10'], decided_by: rd_head }
+    assumptions: [W8]
+
+  - key: '22'
+    name: Regulatory approval
+    default_days: 30
+    stage: 6
+    doers: [rd_lead, dard]
+    outside: [company QA team]
+    signer: rd_head
+    starts_when: [{ step_approved: '21' }, { step_approved: 2a }]
+    assumptions: [W1]
+
+  - key: '23'
+    name: Release approval
+    default_days: 5
+    stage: 6
+    checkpoint: true
+    doers: [vp, rd_head]
+    signer: board
+    all_must_sign: true
+    starts_when: [{ step_approved: '22' }]
+    assumptions: [W2]
+
+  - key: 24a
+    name: Pre-transfer
+    default_days: 10
+    stage: 6
+    new: true
+    doers: [rd_lead, team, dard]
+    outside: [production, Quality Control department, company QA team]
+    signer: null
+    starts_when: [{ step_approved: '23' }, { milestone_reached: positive_feedback_threshold }]
+    assumptions: [W6, W18]
+
+  - key: 24b
+    name: Final transfer and training
+    default_days: 10
+    stage: 6
+    new: true
+    doers: [rd_lead, team, dard]
+    outside: [production, Quality Control department, company QA team]
+    signer: rd_head
+    starts_when: [{ step_done: 24a }]
+    assumptions: [W6, W18]
+
+  - key: '25'
+    name: Product launch
+    default_days: 5
+    stage: 6
+    doers: [rd_head, rd_ops]
+    signer: vp
+    starts_when: [{ step_approved: 24b }]

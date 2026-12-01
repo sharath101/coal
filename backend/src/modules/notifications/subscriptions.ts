@@ -83,7 +83,7 @@ async function onTaskCreated(event: OutboxEvent, tx: Tx) {
       kind: 'work_message',
       title: sign ? `Sign off step ${step.key}` : (str(p.title) ?? 'New task'),
       vars: {
-        ...stepVars(ctx.route, step, ctx.project, ctx.lineName),
+        ...stepVars(ctx, step),
         due: shortDate(str(p.dueOn)),
       },
     }),
@@ -165,7 +165,7 @@ async function onTaskAssigned(event: OutboxEvent, tx: Tx) {
       key: 'task_assigned',
       kind: 'work_message',
       title: task.title,
-      vars: { ...stepVars(ctx.route, step, ctx.project, ctx.lineName), due: shortDate(task.dueOn) },
+      vars: { ...stepVars(ctx, step), due: shortDate(task.dueOn) },
     }),
   );
 }
@@ -185,7 +185,7 @@ async function onStepReturned(event: OutboxEvent, tx: Tx) {
       key: 'work_returned',
       kind: 'alert',
       title: `Step ${step.key} was returned`,
-      vars: stepVars(ctx.route, step, ctx.project, ctx.lineName),
+      vars: stepVars(ctx, step),
     }),
   );
 }
@@ -205,7 +205,7 @@ async function onDecision(event: OutboxEvent, tx: Tx) {
       kind: 'alert',
       title: `${step.name}: decision recorded`,
       vars: {
-        ...stepVars(ctx.route, step, ctx.project, ctx.lineName),
+        ...stepVars(ctx, step),
         decision: str(p.value) ?? '',
       },
     }),
@@ -239,7 +239,7 @@ async function onDeviationRecorded(event: OutboxEvent, tx: Tx) {
   const recorder = event.actorId ? await findUser(tx, event.orgId, event.actorId) : null;
   if (!recorder) return;
   const vars = {
-    ...stepVars(ctx.route, step, ctx.project, ctx.lineName),
+    ...stepVars(ctx, step),
     person: recorder.name,
     due: shortDate(str((event.payload as Payload).newDate)),
   };
@@ -297,7 +297,7 @@ async function onSignatureRequested(event: OutboxEvent, tx: Tx) {
         key: 'signature_requested',
         kind: 'work_message',
         title: `Sign ${request.number}`,
-        vars: { ...stepVars(ctx.route, step, ctx.project, ctx.lineName), due: shortDate(due) },
+        vars: { ...stepVars(ctx, step), due: shortDate(due) },
       }).map((n) => ({
         ...n,
         link: `/projects/${ctx.project.id}/documents/${documentId}`,
@@ -343,7 +343,7 @@ async function onSignersReminded(event: OutboxEvent, tx: Tx) {
       kind: 'reminder',
       title: `${by?.name ?? 'The team'} reminded you to sign off step ${step.key}`,
       vars: {
-        ...stepVars(ctx.route, step, ctx.project, ctx.lineName),
+        ...stepVars(ctx, step),
         days: String(Math.max(0, days)),
       },
     }),

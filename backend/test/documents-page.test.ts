@@ -68,6 +68,47 @@ describe('the Documents page', () => {
     }
   });
 
+  it('starts with what each step produces, as any file that no step needs yet', async () => {
+    const all = await types();
+    const route = await ok(call('GET', '/processes/rnd-route', 'designer'));
+    const inUse = all.filter((x: any) => !x.fixed);
+    // Every step that opens has its documents, and every row belongs to steps of the route.
+    const keys = route.steps.map((s: any) => s.key);
+    for (const key of keys.filter((k: string) => k !== 'C')) {
+      expect([key, inUse.some((x: any) => x.stepKeys.includes(key))]).toEqual([key, true]);
+    }
+    for (const type of inUse) {
+      expect(type.stepKeys.length).toBeGreaterThan(0);
+      expect(type.stepKeys.every((k: string) => keys.includes(k))).toBe(true);
+    }
+    const of = (key: string) =>
+      inUse.filter((x: any) => x.stepKeys.includes(key)).map((x: any) => x.name);
+    expect(of('7')).toEqual([
+      '3D model',
+      'Drawings with critical dimensions marked for QC',
+      'FEA report',
+    ]);
+    expect(of('18')).toEqual(['Prototype Approval Form']);
+    // Only the documents COAL already asked for are required; the rest are for Jayon to set.
+    expect(
+      inUse
+        .filter((x: any) => x.required)
+        .map((x: any) => x.code)
+        .sort(),
+    ).toEqual(
+      ['ACTION_PLAN', 'APPROVAL_FORM', 'MRS', 'PID', 'PROJECT_PLANNING', 'REG_PLAN'].sort(),
+    );
+    expect(await typeOf('FEA')).toMatchObject({
+      kind: 'upload',
+      preparedBy: [],
+      reviewedBy: [],
+      approvedBy: [],
+      signatureRows: ['prepared', 'approved'],
+    });
+    // No two kinds of document share a name or would share numbers.
+    expect(new Set(all.map((x: any) => x.name.toLowerCase())).size).toBe(all.length);
+  });
+
   it('is changed by the VP and the Head, and by nobody else', async () => {
     for (const as of Object.keys(PEOPLE)) {
       const allowed = ['vp', 'head', 'head2'].includes(as);

@@ -1,4 +1,6 @@
 import {
+  documentApprovers,
+  documentPreparers,
   dateOfInstant,
   decisionValue,
   milestoneOpen,
@@ -25,6 +27,7 @@ import { activeTasksOfRun, presentTasks, signOffWaits } from '../tasks/service';
 import { findUsersByIds, present } from '../users/service';
 import type { Env } from './actions';
 import { documentNeedsOfSteps } from '../documents/needs';
+import { documentsByStep } from '../templates/service';
 import { visibleDocuments } from '../documents/service';
 import { canSeeProjectContent, may, viewerOf } from './env';
 import { activeMembers, type ProjectRow } from './projects';
@@ -175,6 +178,7 @@ export async function presentRoute(
     run.id,
     route.steps.filter((s) => stepActions(route, state, s.key).submit).map((s) => s.key),
   );
+  const stepDocuments = await documentsByStep(ex, env.orgId);
   const today = dateOfInstant(now);
   const tasksByStep = new Map<string, typeof tasks>();
   taskRows.forEach((row, i) => {
@@ -224,10 +228,17 @@ export async function presentRoute(
       doers: step.doers.map(roleRef),
       signer: step.signer ? roleRef(step.signer) : null,
       outside: step.outside,
-      outputs:
-        s.path && step.path
-          ? (step.path.options.find((o) => o.value === s.path)?.outputs ?? [])
-          : step.outputs,
+      documents: (stepDocuments.get(step.key) ?? []).map((type) => ({
+        code: type.code,
+        name: type.name,
+        required: type.required,
+        usesForm: type.kind === 'template',
+        formTemplateId: type.activeTemplate?.id ?? null,
+        restricted: type.sensitivity !== 'normal',
+        preparedBy: documentPreparers(type.preparedBy, step.doers).map(roleRef),
+        reviewedBy: type.reviewedBy.map(roleRef),
+        approvedBy: documentApprovers(type, step.signer).map(roleRef),
+      })),
       waitsFor: s.status === 'locked' && !step.done_at_go ? waitsFor(route, state, step.key) : [],
       submitNeeds: a.submitNeeds,
       approveNeeds: a.approveNeeds,

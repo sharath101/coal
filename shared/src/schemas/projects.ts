@@ -283,6 +283,30 @@ export const StepActionsView = z.object({
   remind: z.boolean(),
 });
 
+/**
+ * One of a step's documents, as the Documents page defines it (docs/documents-page.md): whether the
+ * step needs it, whether it is made from a form, and who prepares, reviews and signs it on this
+ * project (the roles, worked out against the project's own route).
+ */
+export const StepDocument = z.object({
+  code: z.string(),
+  name: z.string(),
+  /** The step can't be submitted until it is made. */
+  required: z.boolean(),
+  /** Made from Jayon's form, or any file. */
+  usesForm: z.boolean(),
+  /** The approved form to start from, when the library has one. */
+  formTemplateId: Id.nullable(),
+  /** Need-to-know (the budget annex): only some people may open it. */
+  restricted: z.boolean(),
+  preparedBy: z.array(RoleRef),
+  /** Empty: nobody reviews it. */
+  reviewedBy: z.array(RoleRef),
+  /** Who signs it off. Empty: nobody, so its author's signature is the last. */
+  approvedBy: z.array(RoleRef),
+});
+export type StepDocument = z.infer<typeof StepDocument>;
+
 export const StepView = z.object({
   key: StepKey,
   name: z.string(),
@@ -295,7 +319,8 @@ export const StepView = z.object({
   doers: z.array(RoleRef),
   signer: RoleRef.nullable(),
   outside: z.array(z.string()),
-  outputs: z.array(z.string()),
+  /** The step's documents, from the Documents page. */
+  documents: z.array(StepDocument),
   /** What a locked step still waits for. */
   waitsFor: z.array(Condition),
   /** What submitting or approving still needs. */

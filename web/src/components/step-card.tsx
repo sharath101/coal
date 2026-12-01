@@ -282,10 +282,10 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
                 <dd>{step.outside.join(', ')}</dd>
               </>
             )}
-            {step.outputs.length > 0 && (
+            {step.documents.length > 0 && (
               <>
                 <dt className="text-muted-foreground">{t('produces')}</dt>
-                <dd>{step.outputs.join(' · ')}</dd>
+                <dd>{step.documents.map((d) => d.name).join(' · ')}</dd>
               </>
             )}
             {step.approvedBy.length > 0 && (

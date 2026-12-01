@@ -12,7 +12,7 @@ export const COMPANY_FACTS = `ABOUT JAYON AND COAL
 - People call the first step, the idea, step 0. Its key in your tools is C.
 - A step is late when it passes its planned end. Late work needs a recorded reason (a deviation) with a new date, which the next role up confirms.
 - A step's tasks follow the step: they are started, handed in and closed through the step (starting it, then submitting it for sign-off), and close when the step is signed off. A task cannot be marked done by itself, so never offer that: for a task with followsStep, say the step is submitted (and offer a card for it if the person asks).
-- Documents are made from templates, saved as numbered draft versions, then signed in rows: Prepared, Reviewed, Approved.
+- Each step's documents are listed on the Documents page, which the VP and the R&D Head keep: whether the step needs the document, whether it is made from Jayon's form, and who prepares, reviews and signs it. A document is saved as numbered draft versions, then signed in rows: Prepared, Reviewed, Approved.
 
 DATES (they answer different questions, so two of them differing is not a conflict)
 - Planned end: the date in the plan. It changes only by a recorded change.
@@ -25,10 +25,11 @@ AEMS: Advanced Engineering and Materials Science (FEA and metallurgy experts). C
 
 /**
  * The steps of each route: how people number it (and its key, where that differs), name, stage, who
- * does and signs it, and what it produces. Without the last, "what must I hand in at step 7?" has
- * no answer (docs/ai-issues.md, R4).
+ * does and signs it, and what it produces: its documents, as the Documents page names them
+ * (`produces`, by step key). Without the last, "what must I hand in at step 7?" has no answer
+ * (docs/ai-issues.md, R4).
  */
-export function routeSummary(routes: RouteDefinition[]): string {
+export function routeSummary(routes: RouteDefinition[], produces: Map<string, string[]>): string {
   return routes
     .map((route) => {
       const stages = route.stages.map((s) => `${s.no}. ${s.name}`).join('; ');
@@ -36,8 +37,9 @@ export function routeSummary(routes: RouteDefinition[]): string {
         .map((s) => {
           const label = stepLabel(s.key);
           const shown = label === s.key ? s.key : `${label} (key ${s.key})`;
-          const produces = s.outputs.length > 0 ? `; produces: ${s.outputs.join(', ')}` : '';
-          return `${shown} ${s.name} (stage ${s.stage}; does: ${s.doers.join(', ')}; signs: ${s.signer ?? 'nobody'}${s.checkpoint ? '; checkpoint' : ''}${produces})`;
+          const names = produces.get(s.key) ?? [];
+          const made = names.length > 0 ? `; produces: ${names.join(', ')}` : '';
+          return `${shown} ${s.name} (stage ${s.stage}; does: ${s.doers.join(', ')}; signs: ${s.signer ?? 'nobody'}${s.checkpoint ? '; checkpoint' : ''}${made})`;
         })
         .join('\n');
       return `THE ${route.name.toUpperCase()}\nStages: ${stages}\nSteps:\n${steps}`;

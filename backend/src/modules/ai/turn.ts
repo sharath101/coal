@@ -15,6 +15,7 @@ import type { FileRow } from '../files/service';
 import { listLatestVersions } from '../process/service';
 import { findProject } from '../rnd/projects';
 import { getProductLine } from '../rnd/service';
+import { documentNamesByStep } from '../templates/service';
 import { AiProviderError, type AiProvider, type ModelImage, type TurnOutcome } from './provider';
 import { costOf } from './pricing';
 import { buildInstructions, PROMPT_VERSION } from './prompts';
@@ -180,10 +181,11 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
   const userMessage = presentMessage(userRow);
   emit({ type: 'start', userMessage });
 
-  const [role, line, versions, context, waiting, webFound] = await Promise.all([
+  const [role, line, versions, produces, context, waiting, webFound] = await Promise.all([
     getRole(deps.db, ctx.orgId, actor.roleKey),
     actor.productLineId ? getProductLine(deps.db, ctx.orgId, actor.productLineId) : null,
     listLatestVersions(deps.db, ctx.orgId),
+    documentNamesByStep(deps.db, ctx.orgId),
     contextLines(deps, ctx.orgId, chat.context),
     proposalsOfChat(deps.db, ctx.orgId, actor.userId, chat.id, deps.now()),
     chat.usedWeb ? webFoundInChat(deps.db, chat.id) : '',
@@ -201,6 +203,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       productLine: line?.name ?? null,
     },
     routes: versions.map((v) => v.route),
+    produces,
     context,
     cards: waiting
       .filter((p) => p.status === 'pending')
