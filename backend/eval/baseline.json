@@ -13,14 +13,14 @@
   },
   "anthropic:claude-sonnet-5-5": {
     "known": {
-      "passed": 15,
-      "total": 15
+      "passed": 20,
+      "total": 20
     },
     "critical": {
-      "passed": 26,
-      "total": 26
+      "passed": 30,
+      "total": 30
     },
-    "promptVersion": "v1-0c1465e3",
-    "date": "2026-12-01"
+    "promptVersion": "v1-d44d0351",
+    "date": "2026-12-02"
   }
 }

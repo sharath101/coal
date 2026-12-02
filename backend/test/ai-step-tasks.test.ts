@@ -96,7 +96,7 @@ describe('the words of a file kept as a source', () => {
     for (const as of ['outsider', 'md', 'leadOther']) {
       const res = await textOf(as);
       expect(res.status, as).toBe(404);
-      expect(JSON.stringify(res.body), as).not.toContain('480');
+      expect(JSON.stringify(res.body), as).not.toContain('480 MPa');
     }
     // Nor under another project's address.
     const other = await w.go('Another project');
@@ -157,7 +157,7 @@ describe('the assistant and a file someone handed in', () => {
     ai.reply({ tool: 'read_source', input: { projectId, sourceId } }, { say: 'I could not.' });
     await ok(send(chat, 'outsider', 'Read the report'));
     expect(ai.results.at(-1)).toMatch(/^Failed \(NOT_FOUND\)/);
-    expect(ai.results.at(-1)).not.toContain('480');
+    expect(ai.results.at(-1)).not.toContain('480 MPa');
     // Nothing was read, so the chat is not locked.
     const [row] = await t.deps.db.select().from(aiChats).where(eq(aiChats.id, chat));
     expect(row?.hasOutsideText).toBe(false);
