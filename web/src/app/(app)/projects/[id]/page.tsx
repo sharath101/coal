@@ -3,10 +3,11 @@
 import type { StepView } from '@coal/shared';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Suspense } from 'react';
+import { Suspense, useState } from 'react';
 import { ActivityList } from '@/components/activity-list';
 import { ProjectSources } from '@/components/attachments-sources';
 import { HealthBadge } from '@/components/health-badge';
+import { canRecordAtStep } from '@/components/prerequisites';
 import { HealthReasons, LaunchDates, useHealthReasonText } from '@/components/project-health';
 import { ProjectMilestones } from '@/components/project-milestones';
 import { ProjectActions } from '@/components/project-actions';
@@ -16,8 +17,20 @@ import { ProjectStatusBadge } from '@/components/status-badge';
 import { StepCard } from '@/components/step-card';
 import { TeamPanel } from '@/components/team-panel';
 import { TimelinePanel } from '@/components/timeline-panel';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useProject, useProjectDocuments, useProjectRoute, useRefreshProject } from '@/lib/queries';
+import {
+  useProject,
+  useProjectDocuments,
+  useProjectRoute,
+  useRefreshProject,
+  useSources,
+} from '@/lib/queries';
+
+/** A step that someone is working on or signing: its stage is shown open. */
+const LIVE = ['in_progress', 'in_review', 'returned'];
+const FINISHED = ['approved', 'done', 'cancelled'];
 
 export default function ProjectPage() {
   return (
@@ -30,11 +43,17 @@ export default function ProjectPage() {
 /**
  * The project page: the route by stage, with each step's state and what you may do now, and a
  * Timeline tab with the dates. `?tab=timeline` opens the tab; `?step=12` opens and shows a step.
+ * It shows little (P143): the stages nobody is working in are one line each, and the project's
+ * description, sources and activity open on asking. The team and the milestones stay in view.
  */
 function ProjectView() {
   const { id } = useParams<{ id: string }>();
   const t = useTranslations('project');
   const tProjects = useTranslations('projects');
+  const tSources = useTranslations('attachments');
+  const tHealth = useTranslations('health');
+  const [about, setAbout] = useState(false);
+  const sources = useSources(id);
   const router = useRouter();
   const search = useSearchParams();
   const tab = search.get('tab') === 'timeline' ? 'timeline' : 'route';
@@ -68,12 +87,9 @@ function ProjectView() {
           <HealthBadge health={p.health} title={p.healthReasons.map(reasonText).join('\n')} />
         </div>
         <p className="text-sm text-muted-foreground">
-          {p.productLine.name} · {tProjects('stage', { stage: p.stage })} ·{' '}
-          {t('startedBy', { name: p.createdBy })}
+          {p.productLine.name} · {tProjects('stage', { stage: p.stage })}
         </p>
         <LaunchDates plannedLaunch={p.plannedLaunch} forecastLaunch={p.forecastLaunch} />
-        <HealthReasons reasons={p.healthReasons} />
-        {p.description && <p className="max-w-3xl text-sm">{p.description}</p>}
         {p.status === 'on_hold' && p.holdReason && (
           <p className="rounded-md bg-warning p-3 text-sm text-warning-foreground">
             {t('holdReason', { reason: p.holdReason })}
@@ -87,8 +103,38 @@ function ProjectView() {
         <div className="flex flex-wrap items-center gap-2">
           <ProjectActions project={p} onChanged={changed} />
           <AskAiLink pin={{ projectId: id }} />
+          <Button size="sm" variant="ghost" onClick={() => setAbout(true)}>
+            {t('about')}
+          </Button>
         </div>
       </header>
+
+      <Dialog open={about} onOpenChange={setAbout}>
+        <DialogContent className="text-sm">
+          <DialogTitle className="text-lg font-semibold">
+            {t('aboutTitle', { code: p.code, name: p.name })}
+          </DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            {p.productLine.name} · {tProjects('stage', { stage: p.stage })} ·{' '}
+            {t('startedBy', { name: p.createdBy })}
+          </DialogDescription>
+          {p.description && <p className="whitespace-pre-line">{p.description}</p>}
+          {p.healthReasons.length > 0 && p.health && (
+            <div className="grid gap-1">
+              <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                {t('aboutHealth', { health: tHealth(p.health).toLowerCase() })}
+              </h3>
+              <HealthReasons reasons={p.healthReasons} />
+            </div>
+          )}
+          <p className="text-xs text-muted-foreground">{t('signOffNote')}</p>
+          <div>
+            <Button variant="outline" onClick={() => setAbout(false)}>
+              {t('close')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Tabs
         value={tab}
@@ -112,7 +158,6 @@ function ProjectView() {
 
         <TabsContent value="route" className="mt-6 grid gap-8 lg:grid-cols-[1fr_20rem]">
           <div className="grid content-start gap-6">
-            <p className="text-xs text-muted-foreground">{t('signOffNote')}</p>
             <ProblemMessage error={documents.error} />
             {r.openCorrectiveActions > 0 && (
               <p className="text-sm font-medium">
@@ -123,12 +168,35 @@ function ProjectView() {
             <section className="grid gap-6" aria-label={t('route')}>
               {r.stages.map((stage) => {
                 const steps = r.steps.filter((s: StepView) => s.stage === stage.no);
+                // A stage nobody is working in is one line, until someone opens it.
+                const live = steps.some(
+                  (s) =>
+                    LIVE.includes(s.status) || s.key === focusedStep || canRecordAtStep(r, s.key),
+                );
+                const finished = steps.filter((s) => FINISHED.includes(s.status)).length;
                 return (
-                  <div key={stage.no} className="grid gap-2">
-                    <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-                      {t('stageHeading', { no: stage.no, name: stage.name })}
-                    </h2>
-                    <ul className="grid gap-2">
+                  <details key={stage.no} open={live} className="group">
+                    <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md py-1">
+                      <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
+                        {t('stageHeading', { no: stage.no, name: stage.name })}
+                      </h2>
+                      <span className="text-xs text-muted-foreground">
+                        {t('stageProgress', { done: finished, total: steps.length })}
+                      </span>
+                      <span
+                        aria-hidden
+                        className="ml-auto text-xs text-muted-foreground group-open:hidden"
+                      >
+                        {t('show')}
+                      </span>
+                      <span
+                        aria-hidden
+                        className="ml-auto hidden text-xs text-muted-foreground group-open:inline"
+                      >
+                        {t('hide')}
+                      </span>
+                    </summary>
+                    <ul className="mt-2 grid gap-2">
                       {steps.map((step) => (
                         <StepCard
                           key={`${step.key}-${step.iteration}`}
@@ -141,7 +209,7 @@ function ProjectView() {
                         />
                       ))}
                     </ul>
-                  </div>
+                  </details>
                 );
               })}
             </section>
@@ -157,8 +225,30 @@ function ProjectView() {
                 .map((s) => ({ key: s.key, name: s.name, stage: s.stage }))}
               onChanged={changed}
             />
-            <ProjectSources projectId={id} />
-            <ActivityList projectId={id} />
+            <details className="rounded-lg border">
+              <summary className="cursor-pointer list-none p-3 text-sm font-medium">
+                {tSources('projectTitle')}
+                <span className="font-normal text-muted-foreground">
+                  {' · '}
+                  {
+                    (sources.data ?? []).filter(
+                      (s) => !s.target.stepKey && !s.target.documentId && !s.target.taskId,
+                    ).length
+                  }
+                </span>
+              </summary>
+              <div className="border-t p-3">
+                <ProjectSources projectId={id} bare />
+              </div>
+            </details>
+            <details className="rounded-lg border">
+              <summary className="cursor-pointer list-none p-3 text-sm font-medium">
+                {t('activity')}
+              </summary>
+              <div className="border-t p-3">
+                <ActivityList projectId={id} bare />
+              </div>
+            </details>
           </aside>
         </TabsContent>
       </Tabs>

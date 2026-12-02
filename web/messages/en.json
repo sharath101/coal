@@ -583,7 +583,14 @@
     "holdReason": "On hold: {reason}",
     "dropReason": "Dropped: {reason}",
     "startedBy": "Started by {name}",
-    "signOffNote": "Signing is a confirmed click for now. Face ID and fingerprint signing comes later."
+    "signOffNote": "Signing is a confirmed click for now. Face ID and fingerprint signing comes later.",
+    "about": "About this project",
+    "aboutTitle": "About {code} · {name}",
+    "aboutHealth": "Why it is {health}",
+    "stageProgress": "{done} of {total} done",
+    "close": "Close",
+    "show": "Show",
+    "hide": "Hide"
   },
   "step": {
     "iteration": "Iteration {n}",
@@ -646,7 +653,16 @@
     "confirmApprove": "Yes, approve",
     "decideConfirmTitle": "Record your answer to “{name}”?",
     "decideConfirmText": "Your answer, “{answer}”, is signed with your name and the time. Check it before you confirm.",
-    "confirmDecide": "Yes, answer “{answer}”"
+    "confirmDecide": "Yes, answer “{answer}”",
+    "more": "More about this step",
+    "moreTitle": "Step {step} · {name}",
+    "moreIntro": "Who does and signs this step, what it waits for, its history, and its attachments and sources.",
+    "moreClose": "Close",
+    "routeTasks": "The step’s own work",
+    "waitsForLine": "Waiting for: {list}",
+    "returnIntro": "The step goes back to the people who did it, with your comment.",
+    "correctiveIntro": "A corrective action is a task that must be closed before the checkpoint.",
+    "sendBackIntro": "Work goes back to an earlier step. You see what would be reset before anything happens."
   },
   "conditions": {
     "step_approved": "Step {step} approved",
@@ -717,7 +733,7 @@
     "more": "Show more",
     "waitingSignature": "Waiting for my signature",
     "signatureLine": "Version {version} · {meaning} · Project {project} · Step {step} · since {when}",
-    "followsStepNote": "Part of step {key}: start it and submit it for sign-off from the step. This task closes when the step is signed off.",
+    "followsStepNote": "Part of step {key}: submit it for sign-off from the step. This task closes when the step is signed off.",
     "followsStepWaiting": "With the signer for step {key}. This task closes when the step is signed off.",
     "followsStepSign": "Sign this off from step {key}. The task closes when you have signed.",
     "fieldDueOptional": "Due (optional)",
@@ -862,7 +878,9 @@
     "nobody": "nobody",
     "nobodySigns": "nobody, the author's signature is the last",
     "otherDocuments": "Other documents",
-    "seeList": "What each step needs is set on the Documents page"
+    "seeList": "What each step needs is set on the Documents page",
+    "planPreparer": "Prepared by {prepares}",
+    "peopleHeading": "Who prepares, reviews and signs each document"
   },
   "attachments": {
     "title": "Attachments and sources",
@@ -889,7 +907,8 @@
     "keptBy": "Kept from research by {name}, {when}",
     "projectTitle": "Project sources",
     "projectNone": "Nothing kept for the whole project yet. Research results and references kept here are read by everyone working on it, and the assistant uses them.",
-    "projectOnSteps": "{count, plural, one {# more source is} other {# more sources are}} kept on steps and documents."
+    "projectOnSteps": "{count, plural, one {# more source is} other {# more sources are}} kept on steps and documents.",
+    "fromTask": "Came back with the task “{title}”"
   },
   "document": {
     "loading": "Loading…",

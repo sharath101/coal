@@ -19,7 +19,8 @@ function valuesOf(payload: Record<string, unknown>): Values {
   return out;
 }
 
-export function ActivityList({ projectId }: { projectId: string }) {
+/** `bare`: without its own heading, where what holds it already names it. */
+export function ActivityList({ projectId, bare = false }: { projectId: string; bare?: boolean }) {
   const t = useTranslations('project');
   const tA = useTranslations('activity');
   const activity = useActivity(projectId);
@@ -33,9 +34,11 @@ export function ActivityList({ projectId }: { projectId: string }) {
 
   return (
     <section className="grid gap-3">
-      <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-        {t('activity')}
-      </h2>
+      {!bare && (
+        <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
+          {t('activity')}
+        </h2>
+      )}
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('noActivity')}</p>
       ) : (

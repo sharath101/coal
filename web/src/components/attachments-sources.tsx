@@ -27,15 +27,24 @@ import { ACCEPT_ALL, ACCEPT_IMAGES, uploadFile } from '@/lib/upload';
 export type ItemTarget = { stepKey: string } | { documentId: string };
 export type Target = ItemTarget | { project: true };
 
+/**
+ * A document that work given at a step came back with is a source of that step, though it is
+ * filed under its task (P140): `task` says so. Anything else of a task stays with the task.
+ */
 const belongsTo = (
-  row: { target: { stepKey: string | null; documentId: string | null; taskId: string | null } },
+  row: {
+    target: { stepKey: string | null; documentId: string | null; taskId: string | null };
+    task?: { id: string } | null;
+  },
   target: Target,
 ) =>
   'project' in target
     ? !row.target.stepKey && !row.target.documentId && !row.target.taskId
     : 'documentId' in target
       ? row.target.documentId === target.documentId
-      : row.target.stepKey === target.stepKey && !row.target.documentId && !row.target.taskId;
+      : row.target.stepKey === target.stepKey &&
+        !row.target.documentId &&
+        (!row.target.taskId || !!row.task);
 
 const KIND_ICON = { link: Link2, citation: BookOpen, file: Paperclip } as const;
 
@@ -123,7 +132,14 @@ export function AttachmentsAndSources({
  * research and people found about it, kept where everyone working on it can read them, and where the
  * assistant looks at any point. Sources of a step or a document are on that step or document.
  */
-export function ProjectSources({ projectId }: { projectId: string }) {
+export function ProjectSources({
+  projectId,
+  bare = false,
+}: {
+  projectId: string;
+  /** Without its own heading, where what holds it already names it. */
+  bare?: boolean;
+}) {
   const t = useTranslations('attachments');
   const sources = useSources(projectId);
   const [adding, setAdding] = useState(false);
@@ -132,13 +148,12 @@ export function ProjectSources({ projectId }: { projectId: string }) {
   const onSteps = (sources.data ?? []).length - whole.length;
 
   return (
-    <section className="grid gap-3" aria-labelledby="project-sources">
-      <h2
-        id="project-sources"
-        className="text-sm font-medium tracking-wide text-muted-foreground uppercase"
-      >
-        {t('projectTitle')}
-      </h2>
+    <section className="grid gap-3" aria-label={t('projectTitle')}>
+      {!bare && (
+        <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
+          {t('projectTitle')}
+        </h2>
+      )}
       <ProblemMessage error={sources.error} />
       {sources.isSuccess && whole.length === 0 && (
         <p className="text-sm text-muted-foreground">{t('projectNone')}</p>
@@ -213,6 +228,11 @@ function SourceItem({ source }: { source: SourceView }) {
         )}
       </span>
       {source.note && <span className="pl-5.5">{source.note}</span>}
+      {source.task && (
+        <span className="pl-5.5 text-xs text-muted-foreground">
+          {t('fromTask', { title: source.task.title })}
+        </span>
+      )}
       <span className="pl-5.5 text-xs text-muted-foreground">
         {t(source.researchResultId ? 'keptBy' : 'by', {
           name: source.addedBy.name,

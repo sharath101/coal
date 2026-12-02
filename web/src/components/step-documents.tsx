@@ -5,7 +5,6 @@ import { Download, Eye } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { AddDocument } from '@/components/add-document';
-import { AttachmentsAndSources } from '@/components/attachments-sources';
 import { ProblemMessage } from '@/components/problem-message';
 import { DocumentStatusBadge, Pill } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -89,9 +88,10 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
 }
 
 /**
- * A step's documents: what the Documents page lists for the step, each with who prepares, reviews
- * and signs it and the documents made of it so far, then any other documents, a way to add one
- * while the step is open, and the step's attachments and sources.
+ * A step's documents, as the step card shows them (P143): what the Documents page lists for the
+ * step, each with whether the step needs it, who prepares it and the documents made of it so far,
+ * then any other documents and a way to add one while the step is open. Who reviews and signs
+ * each, and the step's attachments and sources, are behind "More about this step" (`StepPeopleOfDocuments`).
  */
 export function StepDocuments({
   projectId,
@@ -116,17 +116,9 @@ export function StepDocuments({
   const names = (roles: { name: string }[]) => roles.map((r) => r.name).join(', ');
   return (
     <div className="grid gap-2">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('heading')}
-        </h4>
-        <Link
-          href="/documents"
-          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
-        >
-          {t('seeList')}
-        </Link>
-      </div>
+      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        {t('heading')}
+      </h4>
       {plan.length === 0 && documents.length === 0 && (
         <p className="text-muted-foreground">{t('none')}</p>
       )}
@@ -141,9 +133,6 @@ export function StepDocuments({
                   <Pill tone={item.required ? 'active' : 'neutral'}>
                     {t(item.required ? 'required' : 'optional')}
                   </Pill>
-                  <span className="text-xs text-muted-foreground">
-                    {t(item.usesForm ? 'usesForm' : 'anyFile')}
-                  </span>
                   {/* A document only some people may open says nothing here: "not made yet" could be untrue for them. */}
                   {made.length === 0 && !finished && !item.restricted && (
                     <span
@@ -157,11 +146,7 @@ export function StepDocuments({
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  {t('planPeople', {
-                    prepares: names(item.preparedBy),
-                    reviews: item.reviewedBy.length > 0 ? names(item.reviewedBy) : t('nobody'),
-                    signs: item.approvedBy.length > 0 ? names(item.approvedBy) : t('nobodySigns'),
-                  })}
+                  {t('planPreparer', { prepares: names(item.preparedBy) })}
                 </p>
                 {made.length > 0 && (
                   <ul className="grid gap-1.5">
@@ -187,11 +172,59 @@ export function StepDocuments({
           </ul>
         </>
       )}
-      {documents.some((d) => d.type.kind === 'record') && (
-        <p className="text-xs text-muted-foreground">{t('signoffNote')}</p>
-      )}
       {canAdd && <AddDocument projectId={projectId} stepKey={stepKey} />}
-      <AttachmentsAndSources projectId={projectId} target={{ stepKey }} />
+    </div>
+  );
+}
+
+/**
+ * For each of a step's documents: whether it is made from a form, and who prepares, reviews and
+ * signs it, as the Documents page says. Shown behind "More about this step".
+ */
+export function StepPeopleOfDocuments({
+  plan,
+  hasRecord,
+}: {
+  plan: StepDocument[];
+  /** The step has its sign-off record, which COAL makes itself. */
+  hasRecord: boolean;
+}) {
+  const t = useTranslations('documents');
+  const names = (roles: { name: string }[]) => roles.map((r) => r.name).join(', ');
+  if (plan.length === 0 && !hasRecord) return null;
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          {t('peopleHeading')}
+        </h4>
+        <Link
+          href="/documents"
+          className="text-xs text-muted-foreground underline-offset-2 hover:underline"
+        >
+          {t('seeList')}
+        </Link>
+      </div>
+      <ul className="grid gap-1.5">
+        {plan.map((item) => (
+          <li key={item.code} className="grid gap-0.5">
+            <span>
+              <span className="font-medium">{item.name}</span>{' '}
+              <span className="text-xs text-muted-foreground">
+                · {t(item.usesForm ? 'usesForm' : 'anyFile')}
+              </span>
+            </span>
+            <span className="text-xs text-muted-foreground">
+              {t('planPeople', {
+                prepares: names(item.preparedBy),
+                reviews: item.reviewedBy.length > 0 ? names(item.reviewedBy) : t('nobody'),
+                signs: item.approvedBy.length > 0 ? names(item.approvedBy) : t('nobodySigns'),
+              })}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {hasRecord && <p className="text-xs text-muted-foreground">{t('signoffNote')}</p>}
     </div>
   );
 }

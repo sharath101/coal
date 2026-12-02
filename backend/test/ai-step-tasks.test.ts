@@ -192,7 +192,12 @@ describe('the assistant and the work given at a step', () => {
     const text = ai.results.at(-1) as string;
     expect(text).not.toContain(TITLE);
     expect(text).not.toContain('test lab');
-    expect(resultOf(text).tasksGiven[0]).toMatchObject({ title: 'Task', for: 'Quinn Example' });
+    const shown = resultOf(text).tasksGiven[0];
+    expect(shown).toMatchObject({ title: 'Task', for: 'Quinn Example', status: 'done' });
+    // Nothing says what it asked for or what came of it, and it says so.
+    expect(Object.keys(shown).sort()).toEqual(
+      ['closedToThisPerson', 'daysLate', 'dueOn', 'for', 'status', 'title'].sort(),
+    );
   });
 
   it('is told the step the chat is about, by its name and by the key its tools take', async () => {

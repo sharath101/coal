@@ -19,7 +19,7 @@ This is the main doc. It gives the whole picture on one page and points to the d
 **How work moves.**
 
 1. The VP describes an idea and says **Go**, a signed decision. COAL creates the project and opens the first steps.
-2. Each step opens when its inputs are signed. Its doers get tasks, and its signer signs it off.
+2. Each step opens when its inputs are signed. Its doers get tasks, and its signer signs it off. Whoever works on a step can give others tasks at it, each with a due date: for a document it needs, or for entries of one of its documents ([roles-and-access.md](./roles-and-access.md#tasks-given-at-a-step)).
 3. Checkpoints (4, 12, 18, 23) gate everything after them. Failures send work back to earlier steps as new iterations.
 4. Dates come from the signed Action Plan. Late work needs a reason.
 
@@ -69,6 +69,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Hosting:** local first; a test deployment on Railway for demos (D13, D20); the domain and production hosting are decided at the end (D13).
 - **AI:** Claude (Anthropic) behind one gateway (D17, replacing D2), with a budget of US$5 per person per day (D18); the Copilot SDK stands in on one development laptop for now (D19). Basic AI in the first release, only when asked (D3). The chat also comes to WhatsApp (D14).
 - **Documents:** one page, kept by the VP and the R&D Head, says which documents each step has and needs, and who prepares and reviews each; the step's signer signs them off. Nothing else decides it, and a change holds for every project at once ([P134](./decisions.md), [P137](./decisions.md)).
+- **Tasks at a step:** anyone working on a project gives tasks at one of its steps. Work for someone else always has a due date, can ask for a document (kept as a source of the step, which the assistant reads) or for entries of one of the step's documents, is finished with a reason when late, and can be reopened by whoever gave it ([P140](./decisions.md), [P141](./decisions.md), [P142](./decisions.md)).
 - **Templates:** a template for a document is Jayon's Word form as it is, kept in COAL's template library and added in the document's row; the AI uses the approved one every time (D15, P109).
 - **Signing:** Face ID or fingerprint passkeys, with the device PIN as fallback (D4), built last (D16). A confirmed click until then.
 - **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now; a temporary demo admin who moves between people (D5, [P113](./decisions.md)).

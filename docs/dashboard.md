@@ -100,13 +100,19 @@ Since everyone can see every project's status, anyone can add W6 (pipeline) to t
 
 ### The project page
 
-Opened from any widget row. It shows:
+Opened from any widget row. It shows little ([P136](./decisions.md), [P143](./decisions.md)): what a person needs to see where a project stands and to act, with the rest one button away.
 
-- **Header:** code, name, product line, stage, health, forecast launch, Lead.
-- **The route:** all 28 steps in their stages, live: locked, in progress (from the moment it opens), in review, returned, approved, not required. Overdue steps get a red ring, and reopened steps show their iteration ("×2").
-- **Steps:** each step shows its doers and signer by name, tasks, its documents as the Documents page sets them (required or optional, a form or any file, who prepares, reviews and signs each, and what has been made: [documents-page.md](./documents-page.md#on-a-project)) and their signature status, dates, decisions, the prerequisites recorded at it ([workflow.md](./workflow.md#starting-steps)), comments, pictures, sources and earlier iterations. A document's number and title open the document with its versions; beside them, **Preview** opens the PDF of its latest version in a new tab and **Download** saves that version's own file (the Word file, a drawing), or the PDF where it has no other file, without leaving the page. A document the person sees only the outcome of has neither ([P130](./decisions.md)).
-- **Milestones:** the project's milestones beside the route, with their target dates and state ([below](#milestones)). The VP and the R&D Head add, change and remove them here.
-- **Other tabs:** Documents, Timeline (planned against forecast, the milestones, and the deviations), Team, Activity.
+- **Header:** code, name, status, health, product line, stage, the planned and forecast launch and the slip, and the VP's buttons (hold, resume, drop). **About this project** opens a box with the description, who started it and why it is at risk or off track.
+- **The route:** every step in its stage, live: locked, in progress (from the moment it opens), in review, returned, approved, not required. A stage nobody is working in is one line ("Stage 1 · 6 of 6 done") that opens on a click; a stage with a step in progress, in review or returned is open. Overdue steps get a red ring, and reopened steps show their iteration.
+- **A step** opens when it is in progress, in review or returned, and shows:
+  - its **dates**: planned start and end, the forecast end and how late it is;
+  - what it **waits for** or still **needs** before it can go on, and a decision or a prerequisite ([workflow.md](./workflow.md#starting-steps)) the person can act on now;
+  - its **documents**, as the Documents page sets them ([documents-page.md](./documents-page.md#on-a-project)): each one's name, whether the step needs it, who prepares it, whether it is made, and the documents made. A document's number and title open the document with its versions; **Preview** opens the PDF of its latest version in a new tab and **Download** saves that version's own file (the Word file, a drawing), or the PDF where it has no other file, without leaving the page. A document the person sees only the outcome of has neither ([P130](./decisions.md)). **Add document** while the step is open;
+  - its **tasks**: the work people gave at the step ([roles-and-access.md](./roles-and-access.md#tasks-given-at-a-step)), open ones first: what, who, the due date, how late, what it asks for and what came back, with **Add task**, **Mark done** for the person it is for, and **Reopen** for whoever gave it. A few finished ones stay in view; a longer list folds under "n done";
+  - its **buttons**: submit, approve, return, send back, raise a corrective action. Each asks first, and one that needs words (a comment, a reason) opens a box with only that.
+- **More about this step** opens a box with the rest: who does and signs it, all it waits for, its prerequisites and decisions, the route's own work, earlier iterations, who prepares, reviews and signs each document, and its attachments and sources (a file handed in with a task is among them).
+- **Beside the route:** the **team** and the project's **milestones**, with their target dates and state ([below](#milestones)); the VP and the R&D Head add, change and remove milestones here. **Project sources** and **Activity** are one line each, and open on a click.
+- **Timeline tab:** planned against forecast, the milestones, and the deviations.
 
 Content inside the page follows the access rules ([roles-and-access.md](./roles-and-access.md#what-people-can-see)). Someone who may only see status sees the route, dates and owners, but not the documents.
 

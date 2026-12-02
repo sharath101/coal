@@ -379,7 +379,7 @@ const TOOLS: AiToolDef[] = [
     name: 'get_step',
     endpoint: getStep,
     description:
-      "One step of a project, with the work people gave at it: each task's title, who has it, who gave it, when it is due and how late it is, whether it is open or done, what it asked back (a document, or entries of one of the step's documents), the files it came back with (read one with read_source, using its sourceId) and what was written when it was finished, late or reopened. Use it for who is working on what at a step and why the step is waiting.",
+      "One step of a project, with the work people gave at it: each task's title, who has it, who gave it, when it is due and how late it is, whether it is open or done, what it asked back (a document, or entries of one of the step's documents), the files it came back with (read one with read_source, using its sourceId) and what was written when it was finished, late or reopened. Use it for who is working on what at a step and why the step is waiting. For someone outside the project a task shows only who has it, its date and its state. It is not a way to find a document: a document the person may not open stays closed whatever the tasks say.",
     input: z.object({
       projectId: id('project'),
       stepKey: z.string().max(8).describe('The step, as get_route names it'),
@@ -398,24 +398,36 @@ const TOOLS: AiToolDef[] = [
         plannedEnd: s.plannedEnd,
         forecastEnd: s.forecastEnd,
         daysLate: s.daysLate,
-        tasksGiven: s.givenTasks.map((t) => ({
-          title: t.title,
-          details: t.body || undefined,
-          for: t.assignee?.name ?? null,
-          givenBy: t.assignedBy?.name ?? null,
-          status: t.pendingRequest ? 'asked, not answered yet' : t.status,
-          dueOn: t.dueOn,
-          daysLate: t.daysLate,
-          asksFor:
-            t.wants === 'document'
-              ? 'a document'
-              : t.wants === 'entries'
-                ? `entries in ${t.wantsDocument?.name ?? 'a document of the step'}`
-                : undefined,
-          cameBackWith: t.returned.map((f) => ({ sourceId: f.sourceId, file: f.name })),
-          notes: t.notes.map((n) => `${n.kind} by ${n.by.name}: ${n.body}`),
-          ...(t.wordsHidden && { hidden: 'Its words are not open to this person.' }),
-        })),
+        tasksGiven: s.givenTasks.map((t) =>
+          t.wordsHidden
+            ? {
+                // Status only: nothing here says what the task is about or what came of it.
+                title: t.title,
+                for: t.assignee?.name ?? null,
+                status: t.pendingRequest ? 'asked, not answered yet' : t.status,
+                dueOn: t.dueOn,
+                daysLate: t.daysLate,
+                closedToThisPerson:
+                  'What this task asks for, and whatever it came back with, is open only to the people who work on the project. Do not guess at it, and do not send the person to whoever has the task: say who can open the project’s content, by role.',
+              }
+            : {
+                title: t.title,
+                details: t.body || undefined,
+                for: t.assignee?.name ?? null,
+                givenBy: t.assignedBy?.name ?? null,
+                status: t.pendingRequest ? 'asked, not answered yet' : t.status,
+                dueOn: t.dueOn,
+                daysLate: t.daysLate,
+                asksFor:
+                  t.wants === 'document'
+                    ? 'a document'
+                    : t.wants === 'entries'
+                      ? `entries in ${t.wantsDocument?.name ?? 'a document of the step'}`
+                      : undefined,
+                cameBackWith: t.returned.map((f) => ({ sourceId: f.sourceId, file: f.name })),
+                notes: t.notes.map((n) => `${n.kind} by ${n.by.name}: ${n.body}`),
+              },
+        ),
       },
       sources: [
         {

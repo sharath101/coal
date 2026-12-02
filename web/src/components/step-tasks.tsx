@@ -62,7 +62,8 @@ export function StepTasks({
         </ul>
       )}
       {finished.length > 0 && (
-        <details className="group">
+        // A few finished tasks stay in view, where they can be reopened; a long list folds away.
+        <details className="group" open={finished.length <= 3}>
           <summary className="cursor-pointer text-xs text-muted-foreground">
             {t('doneCount', { count: finished.length })}
           </summary>

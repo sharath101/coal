@@ -27,7 +27,9 @@ import { ProblemMessage } from '@/components/problem-message';
 import { RemindSigners, SignOffWaitText } from '@/components/remind-signers';
 import { DocumentStatusBadge, StepStatusBadge } from '@/components/status-badge';
 import { StepDocuments } from '@/components/step-documents';
+import { StepMore } from '@/components/step-more';
 import { StepTasks } from '@/components/step-tasks';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { selectClass } from '@/components/ui/select-class';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,8 +37,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { isDeviationRequired } from '@/lib/deviation';
-import { formatDate, formatTime } from '@/lib/format';
-import { useMe, useStepDetail } from '@/lib/queries';
+import { formatDate } from '@/lib/format';
+import { useMe } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const OPEN = ['in_progress', 'in_review', 'returned'];
@@ -63,7 +65,6 @@ interface Props {
 
 export function StepCard({ projectId, step, route, documents, focused = false, onChanged }: Props) {
   const t = useTranslations('step');
-  const tTask = useTranslations('tasks');
   const conditionText = useConditionText(route);
   const me = useMe();
   const params = { id: projectId, key: step.key };
@@ -73,6 +74,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
   const [preview, setPreview] = useState<ActionResult | null>(null);
   const [asked, setAsked] = useState<{ what: Ask; result: ActionResult } | null>(null);
   const [deviationFor, setDeviationFor] = useState<'banner' | 'submit' | null>(null);
+  const [more, setMore] = useState(false);
   const card = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -149,7 +151,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
   });
 
   const mutations = [previewAsk, confirmAsk, giveBack, previewSendBack, sendBack, corrective];
-  const error = mutations.map((m) => m.error).find(Boolean);
   const busy = mutations.some((m) => m.isPending);
   const a = step.actions;
   const isOpen = OPEN.includes(step.status);
@@ -162,9 +163,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
   const handedIn = documents.filter((d) => d.type.kind !== 'record');
   const confirmText = asked ? wordsFor(asked.what, step, t) : { title: '', text: '', yes: '' };
   const stepName = (key: string) => route.steps.find((s) => s.key === key)?.name ?? key;
-  const hasButtons =
-    a.submit || a.approve || a.return || a.sendBack.length > 0 || a.correctiveActions;
-
   // Whose reason it is: the step's open work tasks, mine first. The API refuses anyone who may not.
   const openTasks = step.tasks.filter((task) => OPEN_TASK.includes(task.status));
   const workTasks = openTasks.filter((task) => task.kind === 'work');
@@ -173,6 +171,13 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
       (x, y) => Number(y.assignee?.id === me.data?.id) - Number(x.assignee?.id === me.data?.id),
     )
     .map((task) => ({ id: task.id, title: task.title }));
+
+  const actionable = step.decisions.filter((d) => a.decide.includes(d.key));
+  const closePanel = () => {
+    setPanel(null);
+    setText('');
+    setPreview(null);
+  };
 
   return (
     <li
@@ -223,9 +228,6 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
           {step.checkpoint && (
             <span className="rounded-full border px-2 py-0.5 text-xs">{t('checkpoint')}</span>
           )}
-          {step.new && (
-            <span className="rounded-full border px-2 py-0.5 text-xs">{t('newStep')}</span>
-          )}
           <span className="ml-auto flex items-center gap-2">
             {step.iteration > 1 && (
               <span className="text-xs text-muted-foreground">
@@ -242,63 +244,42 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
           </span>
         </summary>
 
+        {/* What a person needs to act: the dates, what holds the step, its documents, its tasks
+            and its buttons. Everything else is behind "More about this step" (P143). */}
         <div className="grid gap-4 border-t p-3">
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <dl className="flex flex-wrap gap-x-6 gap-y-1">
+              {step.plannedEnd && (
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{t('plannedEnd')}</dt>
+                  <dd className="font-medium">
+                    {step.plannedStart
+                      ? `${formatDate(step.plannedStart)} → ${formatDate(step.plannedEnd)}`
+                      : formatDate(step.plannedEnd)}
+                  </dd>
+                </div>
+              )}
+              {step.forecastEnd && (
+                <div className="flex gap-1.5">
+                  <dt className="text-muted-foreground">{t('forecastEnd')}</dt>
+                  <dd className="font-medium">
+                    {formatDate(step.forecastEnd)}
+                    {step.daysLate > 0 && (
+                      <span className="ml-2 text-red-700">
+                        {t('daysLate', { count: step.daysLate })}
+                      </span>
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
             <AskAiLink pin={{ projectId, stepKey: step.key }} />
           </div>
-          <dl className="grid gap-2 sm:grid-cols-[8rem_1fr]">
-            <dt className="text-muted-foreground">{t('doers')}</dt>
-            <dd>{step.doers.map((d) => d.name).join(', ')}</dd>
-            <dt className="text-muted-foreground">{t('signer')}</dt>
-            <dd>{step.signer ? step.signer.name : t('noSigner')}</dd>
-            {step.plannedEnd && (
-              <>
-                <dt className="text-muted-foreground">{t('plannedEnd')}</dt>
-                <dd>
-                  {step.plannedStart
-                    ? `${formatDate(step.plannedStart)} → ${formatDate(step.plannedEnd)}`
-                    : formatDate(step.plannedEnd)}
-                </dd>
-              </>
-            )}
-            {step.forecastEnd && (
-              <>
-                <dt className="text-muted-foreground">{t('forecastEnd')}</dt>
-                <dd>
-                  {formatDate(step.forecastEnd)}
-                  {step.daysLate > 0 && (
-                    <span className="ml-2 font-medium text-red-700">
-                      {t('daysLate', { count: step.daysLate })}
-                    </span>
-                  )}
-                </dd>
-              </>
-            )}
-            {step.outside.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">{t('outside')}</dt>
-                <dd>{step.outside.join(', ')}</dd>
-              </>
-            )}
-            {step.approvedBy.length > 0 && (
-              <>
-                <dt className="text-muted-foreground">{t('approvedByLabel')}</dt>
-                <dd>{step.approvedBy.map((p) => p.name).join(', ')}</dd>
-              </>
-            )}
-          </dl>
 
           {step.waitsFor.length > 0 && (
-            <div className="grid gap-1">
-              <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t('waitsFor')}
-              </h4>
-              <ul className="list-disc pl-4">
-                {step.waitsFor.map((c) => (
-                  <li key={conditionText(c)}>{conditionText(c)}</li>
-                ))}
-              </ul>
-            </div>
+            <p className="text-muted-foreground">
+              {t('waitsForLine', { list: step.waitsFor.map(conditionText).join('; ') })}
+            </p>
           )}
 
           {isOpen && needs.length > 0 && (
@@ -317,88 +298,49 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
             stepKey={step.key}
             route={route}
             onChanged={onChanged}
+            only="actionable"
           />
 
-          {step.decisions.length > 0 && (
+          {actionable.length > 0 && (
             <div className="grid gap-3">
               <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                 {t('decisions')}
               </h4>
-              {step.decisions.map((d) => (
+              {actionable.map((d) => (
                 <div key={d.key} className="grid gap-1.5">
-                  <p className="font-medium">
-                    {d.name}{' '}
-                    <span className="font-normal text-muted-foreground">· {d.by.name}</span>
-                  </p>
-                  <p className="text-muted-foreground">
-                    {d.answer
-                      ? t('answeredWith', {
-                          answer: d.options.find((o) => o.value === d.answer)?.name ?? d.answer,
-                        })
-                      : t('notAnswered')}
-                  </p>
-                  {a.decide.includes(d.key) && (
-                    <div className="flex flex-wrap gap-2">
-                      {d.options.map((o) => (
-                        <Button
-                          key={o.value}
-                          size="sm"
-                          variant={o.value === d.answer ? 'default' : 'outline'}
-                          disabled={busy}
-                          onClick={() =>
-                            previewAsk.mutate({
-                              kind: 'decide',
-                              decision: d.key,
-                              value: o.value,
-                              name: d.name,
-                              answer: o.name,
-                            })
-                          }
-                        >
-                          {o.name}
-                        </Button>
-                      ))}
-                    </div>
+                  <p className="font-medium">{d.name}</p>
+                  {d.answer && (
+                    <p className="text-muted-foreground">
+                      {t('answeredWith', {
+                        answer: d.options.find((o) => o.value === d.answer)?.name ?? d.answer,
+                      })}
+                    </p>
                   )}
+                  <div className="flex flex-wrap gap-2">
+                    {d.options.map((o) => (
+                      <Button
+                        key={o.value}
+                        size="sm"
+                        variant={o.value === d.answer ? 'default' : 'outline'}
+                        disabled={busy}
+                        onClick={() =>
+                          previewAsk.mutate({
+                            kind: 'decide',
+                            decision: d.key,
+                            value: o.value,
+                            name: d.name,
+                            answer: o.name,
+                          })
+                        }
+                      >
+                        {o.name}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               ))}
             </div>
           )}
-
-          {step.tasks.length > 0 && (
-            <div className="grid gap-1">
-              <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t('tasks')}
-              </h4>
-              <ul className="grid gap-0.5">
-                {step.tasks.map((task) => {
-                  const unsigned = task.kind === 'sign' && !!step.withSigners;
-                  return (
-                    <li key={task.id}>
-                      {task.title} <span className="text-muted-foreground">→</span>{' '}
-                      <span className="font-medium">
-                        {task.assignee?.name ??
-                          (task.queueRole ? t('queued', { role: task.queueRole.name }) : '')}
-                      </span>
-                      <span className="text-muted-foreground">
-                        {' · '}
-                        {unsigned ? t('notSignedYet') : tTask(`status.${task.status}` as never)}
-                      </span>
-                      {unsigned && (step.withSigners?.daysLate ?? 0) > 0 && (
-                        <span className="ml-1 font-medium text-amber-700">
-                          {t('daysLate', { count: step.withSigners?.daysLate ?? 0 })}
-                        </span>
-                      )}
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          )}
-
-          {step.iteration > 1 && <EarlierIterations projectId={projectId} step={step} />}
-
-          <StepTasks projectId={projectId} step={step} documents={documents} />
 
           <StepDocuments
             projectId={projectId}
@@ -409,58 +351,61 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
             canAdd={isOpen && step.status !== 'in_review'}
           />
 
-          {hasButtons && (
-            <div className="flex flex-wrap gap-2">
-              {a.submit && (
-                <Button
-                  size="sm"
-                  disabled={busy || step.documentNeeds.length > 0}
-                  onClick={() => previewAsk.mutate({ kind: 'submit' })}
-                >
-                  {step.signer ? t('submit') : t('markDone')}
-                </Button>
-              )}
-              {a.approve && (
-                <Button
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => previewAsk.mutate({ kind: 'approve' })}
-                >
-                  {t('approve')}
-                </Button>
-              )}
-              {a.return && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setPanel('return')}
-                >
-                  {t('return')}
-                </Button>
-              )}
-              {a.sendBack.length > 0 && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setPanel('sendBack')}
-                >
-                  {t('sendBack')}
-                </Button>
-              )}
-              {a.correctiveActions && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={() => setPanel('corrective')}
-                >
-                  {t('raiseCorrective')}
-                </Button>
-              )}
-            </div>
-          )}
+          <StepTasks projectId={projectId} step={step} documents={documents} />
+
+          <div className="flex flex-wrap gap-2">
+            {a.submit && (
+              <Button
+                size="sm"
+                disabled={busy || step.documentNeeds.length > 0}
+                onClick={() => previewAsk.mutate({ kind: 'submit' })}
+              >
+                {step.signer ? t('submit') : t('markDone')}
+              </Button>
+            )}
+            {a.approve && (
+              <Button
+                size="sm"
+                disabled={busy}
+                onClick={() => previewAsk.mutate({ kind: 'approve' })}
+              >
+                {t('approve')}
+              </Button>
+            )}
+            {a.return && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setPanel('return')}
+              >
+                {t('return')}
+              </Button>
+            )}
+            {a.sendBack.length > 0 && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setPanel('sendBack')}
+              >
+                {t('sendBack')}
+              </Button>
+            )}
+            {a.correctiveActions && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => setPanel('corrective')}
+              >
+                {t('raiseCorrective')}
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setMore(true)}>
+              {t('more')}
+            </Button>
+          </div>
 
           {asked && (
             <ActionConfirm
@@ -497,125 +442,156 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
             </ActionConfirm>
           )}
 
-          {panel === 'return' && (
-            <form
-              className="grid gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                giveBack.mutate();
-              }}
-            >
-              <Label htmlFor={`return-${step.key}`}>{t('returnComment')}</Label>
-              <Textarea
-                id={`return-${step.key}`}
-                required
-                minLength={3}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Button type="submit" size="sm" disabled={busy || text.trim().length < 3}>
-                  {t('confirmReturn')}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setPanel(null)}>
-                  {t('cancel')}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {panel === 'corrective' && (
-            <form
-              className="grid gap-2"
-              onSubmit={(e) => {
-                e.preventDefault();
-                corrective.mutate();
-              }}
-            >
-              <Label htmlFor={`corrective-${step.key}`}>{t('correctiveTitle')}</Label>
-              <Input
-                id={`corrective-${step.key}`}
-                required
-                minLength={3}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-              />
-              <div className="flex gap-2">
-                <Button type="submit" size="sm" disabled={busy || text.trim().length < 3}>
-                  {t('raise')}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setPanel(null)}>
-                  {t('cancel')}
-                </Button>
-              </div>
-            </form>
-          )}
-
-          {panel === 'sendBack' && (
-            <form
-              className="grid gap-3"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (preview) sendBack.mutate();
-                else previewSendBack.mutate();
-              }}
-            >
-              <div className="grid gap-2">
-                <Label htmlFor={`target-${step.key}`}>{t('sendBackTo')}</Label>
-                <select
-                  id={`target-${step.key}`}
-                  className={selectClass}
-                  value={target}
-                  onChange={(e) => {
-                    setTarget(e.target.value);
-                    setPreview(null);
-                  }}
-                >
-                  {a.sendBack.map((key) => (
-                    <option key={key} value={key}>
-                      {key} · {stepName(key)}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="grid gap-2">
-                <Label htmlFor={`reason-${step.key}`}>{t('sendBackReason')}</Label>
+          {/* Each of these asks for one thing, in a box with only that (P136). */}
+          <Dialog open={panel === 'return'} onOpenChange={(next) => !next && closePanel()}>
+            <DialogContent>
+              <DialogTitle className="text-lg font-semibold">{t('return')}</DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground">
+                {t('returnIntro')}
+              </DialogDescription>
+              <form
+                className="grid gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  giveBack.mutate();
+                }}
+              >
+                <Label htmlFor={`return-${step.key}`}>{t('returnComment')}</Label>
                 <Textarea
-                  id={`reason-${step.key}`}
+                  id={`return-${step.key}`}
                   required
                   minLength={3}
                   value={text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setPreview(null);
-                  }}
+                  onChange={(e) => setText(e.target.value)}
                 />
-              </div>
-              {preview && (
-                <div className="grid gap-2">
-                  <p className="text-muted-foreground">{t('resetPreview')}</p>
-                  <PreviewPanel preview={preview.preview} />
+                <ProblemMessage error={giveBack.error} />
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={busy || text.trim().length < 3}>
+                    {t('confirmReturn')}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={closePanel}>
+                    {t('cancel')}
+                  </Button>
                 </div>
-              )}
-              <div className="flex gap-2">
-                <Button
-                  type="submit"
-                  size="sm"
-                  variant={preview ? 'destructive' : 'default'}
-                  disabled={busy || text.trim().length < 3 || !target}
-                >
-                  {preview ? t('confirmSendBack') : t('previewSendBack')}
-                </Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => setPanel(null)}>
-                  {t('cancel')}
-                </Button>
-              </div>
-            </form>
-          )}
+              </form>
+            </DialogContent>
+          </Dialog>
 
-          <ProblemMessage error={error} />
+          <Dialog open={panel === 'corrective'} onOpenChange={(next) => !next && closePanel()}>
+            <DialogContent>
+              <DialogTitle className="text-lg font-semibold">{t('raiseCorrective')}</DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground">
+                {t('correctiveIntro')}
+              </DialogDescription>
+              <form
+                className="grid gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  corrective.mutate();
+                }}
+              >
+                <Label htmlFor={`corrective-${step.key}`}>{t('correctiveTitle')}</Label>
+                <Input
+                  id={`corrective-${step.key}`}
+                  required
+                  minLength={3}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                />
+                <ProblemMessage error={corrective.error} />
+                <div className="flex gap-2">
+                  <Button type="submit" disabled={busy || text.trim().length < 3}>
+                    {t('raise')}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={closePanel}>
+                    {t('cancel')}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+
+          <Dialog open={panel === 'sendBack'} onOpenChange={(next) => !next && closePanel()}>
+            <DialogContent>
+              <DialogTitle className="text-lg font-semibold">{t('sendBack')}</DialogTitle>
+              <DialogDescription className="text-sm text-muted-foreground">
+                {t('sendBackIntro')}
+              </DialogDescription>
+              <form
+                className="grid gap-3"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (preview) sendBack.mutate();
+                  else previewSendBack.mutate();
+                }}
+              >
+                <div className="grid gap-2">
+                  <Label htmlFor={`target-${step.key}`}>{t('sendBackTo')}</Label>
+                  <select
+                    id={`target-${step.key}`}
+                    className={selectClass}
+                    value={target}
+                    onChange={(e) => {
+                      setTarget(e.target.value);
+                      setPreview(null);
+                    }}
+                  >
+                    {a.sendBack.map((key) => (
+                      <option key={key} value={key}>
+                        {stepLabel(key)} · {stepName(key)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="grid gap-2">
+                  <Label htmlFor={`reason-${step.key}`}>{t('sendBackReason')}</Label>
+                  <Textarea
+                    id={`reason-${step.key}`}
+                    required
+                    minLength={3}
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      setPreview(null);
+                    }}
+                  />
+                </div>
+                {preview && (
+                  <div className="grid gap-2">
+                    <p className="text-muted-foreground">{t('resetPreview')}</p>
+                    <PreviewPanel preview={preview.preview} />
+                  </div>
+                )}
+                <ProblemMessage error={previewSendBack.error ?? sendBack.error} />
+                <div className="flex gap-2">
+                  <Button
+                    type="submit"
+                    variant={preview ? 'destructive' : 'default'}
+                    disabled={busy || text.trim().length < 3 || !target}
+                  >
+                    {preview ? t('confirmSendBack') : t('previewSendBack')}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={closePanel}>
+                    {t('cancel')}
+                  </Button>
+                </div>
+              </form>
+            </DialogContent>
+          </Dialog>
+
+          <ProblemMessage error={previewAsk.error} />
         </div>
       </details>
+      {more && (
+        <StepMore
+          projectId={projectId}
+          step={step}
+          route={route}
+          documents={documents}
+          onChanged={onChanged}
+          onOpenChange={setMore}
+        />
+      )}
       <RecordDeviationDialog
         open={deviationFor !== null}
         onOpenChange={(open) => !open && setDeviationFor(null)}
@@ -662,29 +638,4 @@ function wordsFor(
         yes: t('confirmDecide', { answer: what.answer }),
       };
   }
-}
-
-/** Earlier iterations are history: never edited, with the reason a send-back closed each. */
-function EarlierIterations({ projectId, step }: { projectId: string; step: StepView }) {
-  const t = useTranslations('step');
-  const tStatus = useTranslations('stepStatus');
-  const detail = useStepDetail(projectId, step.key, true);
-  const earlier = (detail.data?.iterations ?? []).filter((i) => i.iteration < step.iteration);
-  if (earlier.length === 0) return null;
-  return (
-    <div className="grid gap-1">
-      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {t('iterations')}
-      </h4>
-      <ul className="grid gap-0.5">
-        {earlier.map((i) => (
-          <li key={i.iteration}>
-            {t('iteration', { n: i.iteration })} · {tStatus(i.status)}
-            {i.completedAt && <> · {formatTime(i.completedAt)}</>}
-            {i.resetReason && <span className="text-muted-foreground"> · {i.resetReason}</span>}
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }

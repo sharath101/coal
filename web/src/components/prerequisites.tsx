@@ -2,6 +2,7 @@
 
 import {
   recordPrerequisite,
+  stepLabel,
   type ActionResult,
   type PrerequisiteView,
   type RouteView,
@@ -77,7 +78,7 @@ function PrerequisiteRow({
             {prerequisite.holdsUp.length > 0 &&
               ` · ${t('prerequisiteHoldsUp', {
                 count: prerequisite.holdsUp.length,
-                steps: prerequisite.holdsUp.join(', '),
+                steps: prerequisite.holdsUp.map(stepLabel).join(', '),
               })}`}
           </span>
         </div>
@@ -135,14 +136,19 @@ export function StepPrerequisites({
   stepKey,
   route,
   onChanged,
+  only = 'all',
 }: {
   projectId: string;
   stepKey: string;
   route: RouteView;
   onChanged: () => void;
+  /** `actionable`: only those this person can record here now, as the step card shows (P143). */
+  only?: 'all' | 'actionable';
 }) {
   const t = useTranslations('step');
-  const items = prerequisitesOfStep(route, stepKey);
+  const items = prerequisitesOfStep(route, stepKey).filter(
+    (p) => only === 'all' || (p.recordHere && p.prerequisite.canRecord),
+  );
   if (items.length === 0) return null;
   return (
     <div className="grid gap-1">
