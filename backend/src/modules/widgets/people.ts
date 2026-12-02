@@ -99,16 +99,21 @@ export async function teamWorkload(w: WidgetContext): Promise<WidgetBody> {
     })
     .sort((a, b) => b.overdue - a.overdue);
   const totalOverdue = rows.reduce((n, r) => n + r.overdue, 0);
+  // "Overdue" shows the people who have overdue tasks alone.
+  const shown = w.filters.show === 'overdue' ? rows.filter((r) => r.overdue > 0) : rows;
   return {
     counts: [
       count('people', people.length),
       count('openTasks', tasks.length),
-      count('overdue', totalOverdue, totalOverdue > 0 ? 'danger' : 'neutral'),
+      count('overdue', totalOverdue, totalOverdue > 0 ? 'danger' : 'neutral', {
+        widget: 'team-workload',
+        filters: { show: 'overdue' },
+      }),
     ],
     tabs: [],
     tab: null,
-    total: rows.length,
-    rows: rows.slice(0, rowLimit(w)).map((r) => r.r),
+    total: shown.length,
+    rows: shown.slice(0, rowLimit(w)).map((r) => r.r),
   };
 }
 

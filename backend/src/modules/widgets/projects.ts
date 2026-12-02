@@ -73,18 +73,30 @@ export async function upcomingCheckpoints(w: WidgetContext): Promise<WidgetBody>
     });
   }
   items.sort((a, b) => a.at.localeCompare(b.at));
-  const within = items.filter((i) => i.at <= addCalendarDays(w.today, 14)).length;
-  const lateCount = items.filter((i) => i.late).length;
+  const soon = items.filter((i) => i.at <= addCalendarDays(w.today, 14));
+  const late = items.filter((i) => i.late);
+  // A number shows its own part alone.
+  const shown =
+    w.filters.show === 'within14Days' ? soon : w.filters.show === 'overdue' ? late : items;
+  const part = (show: string) => ({
+    widget: 'upcoming-checkpoints' as const,
+    filters: { show },
+  });
   return {
     counts: [
       count('upcoming', items.length),
-      count('within14Days', within, within > 0 ? 'warning' : 'neutral'),
-      count('overdue', lateCount, lateCount > 0 ? 'danger' : 'neutral'),
+      count(
+        'within14Days',
+        soon.length,
+        soon.length > 0 ? 'warning' : 'neutral',
+        part('within14Days'),
+      ),
+      count('overdue', late.length, late.length > 0 ? 'danger' : 'neutral', part('overdue')),
     ],
     tabs: [],
     tab: null,
-    total: items.length,
-    rows: items.slice(0, rowLimit(w)).map((i) => i.r),
+    total: shown.length,
+    rows: shown.slice(0, rowLimit(w)).map((i) => i.r),
   };
 }
 
@@ -162,7 +174,9 @@ export async function myProjects(w: WidgetContext): Promise<WidgetBody> {
   );
   const red = mine.filter((p) => p.run.health === 'red').length;
   const amber = mine.filter((p) => p.run.health === 'amber').length;
-  const shown = mine.slice(0, rowLimit(w));
+  // A number shows its own part alone: the projects off track, or at risk.
+  const listed = w.filters.show ? mine.filter((p) => p.run.health === w.filters.show) : mine;
+  const shown = listed.slice(0, rowLimit(w));
   const next = await nextMilestones(
     w.deps.db,
     w.ctx.orgId,
@@ -176,12 +190,18 @@ export async function myProjects(w: WidgetContext): Promise<WidgetBody> {
   return {
     counts: [
       count('projects', mine.length),
-      count('red', red, red > 0 ? 'danger' : 'neutral'),
-      count('amber', amber, amber > 0 ? 'warning' : 'neutral'),
+      count('red', red, red > 0 ? 'danger' : 'neutral', {
+        widget: 'my-projects',
+        filters: { show: 'red' },
+      }),
+      count('amber', amber, amber > 0 ? 'warning' : 'neutral', {
+        widget: 'my-projects',
+        filters: { show: 'amber' },
+      }),
     ],
     tabs: [],
     tab: null,
-    total: mine.length,
+    total: listed.length,
     rows: shown.map((p) => projectRow(p, w, next.get(p.run.id))),
   };
 }
@@ -237,11 +257,21 @@ export async function pipeline(w: WidgetContext): Promise<WidgetBody> {
     const amber = running.filter((p) => p.run.health === 'amber').length;
     return {
       counts: [
+        // In the panel a number sets its own filter, and keeps the line.
         ...[1, 2, 3, 4, 5, 6].map((s) =>
-          count(`stage${s}`, running.filter((p) => p.run.stage === s).length),
+          count(`stage${s}`, running.filter((p) => p.run.stage === s).length, 'neutral', {
+            widget: 'pipeline',
+            filters: { ...(f.line && { line: f.line }), stage: String(s) },
+          }),
         ),
-        count('red', red, red > 0 ? 'danger' : 'neutral'),
-        count('amber', amber, amber > 0 ? 'warning' : 'neutral'),
+        count('red', red, red > 0 ? 'danger' : 'neutral', {
+          widget: 'pipeline',
+          filters: { ...(f.line && { line: f.line }), health: 'red' },
+        }),
+        count('amber', amber, amber > 0 ? 'warning' : 'neutral', {
+          widget: 'pipeline',
+          filters: { ...(f.line && { line: f.line }), health: 'amber' },
+        }),
       ],
       tabs: [],
       tab: null,

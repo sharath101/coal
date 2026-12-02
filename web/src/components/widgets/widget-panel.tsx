@@ -26,7 +26,7 @@ import { groupRows, subtitleOf } from '@/components/widgets/group-rows';
 import { RowActions, rowHasActions } from '@/components/widgets/row-actions';
 import { WidgetFilters } from '@/components/widgets/widget-filters';
 import { RowBadges } from '@/components/widgets/widget-parts';
-import type { PanelState } from '@/components/widgets/panel-state';
+import { panelOf, type PanelState } from '@/components/widgets/panel-state';
 
 interface Props {
   info: WidgetInfo;
@@ -215,6 +215,9 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
               counts={data.counts}
               size="sm"
               percent={info.unit === 'percent'}
+              // A number that leads somewhere sets its filter here, or opens the widget it belongs to.
+              ownPanel={false}
+              onOpen={(opens) => opens && onChange(panelOf(opens))}
             />
           )}
           <WidgetFilters

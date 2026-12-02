@@ -85,7 +85,9 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
       .filter(Boolean)
       .join(', ');
 
-  const delays: { late: number; r: ReturnType<typeof row> }[] = [];
+  // Each row is one of the parts the widget counts, so a number can show its part alone.
+  type Part = 'overdue' | 'atRisk' | 'lateMilestones' | 'milestonesAtRisk';
+  const delays: { late: number; part: Part; r: ReturnType<typeof row> }[] = [];
   for (const p of shown) {
     for (const step of p.route.steps) {
       const s = p.steps.get(step.key);
@@ -103,6 +105,7 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
         : '';
       delays.push({
         late,
+        part: overdue ? 'overdue' : 'atRisk',
         r: row({
           id: s.id,
           title: `Step ${step.key}: ${step.name}`,
@@ -132,7 +135,7 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
     }
   }
   // The step counts come before the milestones join the list.
-  const overdueCount = delays.filter((d) => d.late > 0).length;
+  const overdueCount = delays.filter((d) => d.part === 'overdue').length;
   const atRiskCount = delays.length - overdueCount;
 
   // Late and at-risk milestones of the same projects: their target is the date, the step's forecast the forecast.
@@ -150,6 +153,7 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
       const stepRow = m.row.stepKey ? p.steps.get(m.row.stepKey) : undefined;
       delays.push({
         late: m.daysLate,
+        part: m.status === 'late' ? 'lateMilestones' : 'milestonesAtRisk',
         r: row({
           id: m.row.id,
           title: `Milestone: ${m.title}`,
@@ -191,6 +195,11 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
   const groupOfProject = new Map(portfolio.map((p) => [p.project.id, lineGroup(p.line)]));
   const toReview = await reasonsToConfirm(w, runIds);
 
+  // Each number opens its own part, on the line the card is narrowed to.
+  const part = (show: Part) => ({
+    widget: 'delays-risks' as const,
+    filters: { ...(line && { line }), show },
+  });
   // A card may show one tab; the panel opens on the delays.
   const tab = w.tab === 'deviations' ? 'deviations' : 'delays';
   const rows =
@@ -223,16 +232,22 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
             ref: { projectId: d.project.id, ...(d.stepKey && { stepKey: d.stepKey }) },
           }),
         )
-      : delays.map((d) => d.r);
+      : delays.filter((d) => !w.filters.show || d.part === w.filters.show).map((d) => d.r);
 
   return {
     counts: [
-      count('overdue', overdueCount, overdueCount > 0 ? 'danger' : 'neutral'),
-      count('atRisk', atRiskCount, atRiskCount > 0 ? 'warning' : 'neutral'),
-      count('lateMilestones', lateMilestones, lateMilestones > 0 ? 'danger' : 'neutral'),
+      count('overdue', overdueCount, overdueCount > 0 ? 'danger' : 'neutral', part('overdue')),
+      count('atRisk', atRiskCount, atRiskCount > 0 ? 'warning' : 'neutral', part('atRisk')),
+      count(
+        'lateMilestones',
+        lateMilestones,
+        lateMilestones > 0 ? 'danger' : 'neutral',
+        part('lateMilestones'),
+      ),
       count('toReview', toReview, toReview > 0 ? 'warning' : 'neutral', {
         widget: 'delays-risks',
         tab: 'deviations',
+        ...(line && { filters: { line } }),
       }),
     ],
     tabs:

@@ -8,15 +8,16 @@ import { CardLoading, type CardProps } from '@/components/widgets/card-rows';
 import { useCellText } from '@/components/widgets/cells';
 import { CountStats, useWidgetText } from '@/components/widgets/count-stats';
 import { subtitleOf } from '@/components/widgets/group-rows';
-import { panelOfCard } from '@/components/widgets/panel-state';
+import { panelOf, panelOfCard } from '@/components/widgets/panel-state';
 import { TONE_META, TONE_NUMBER } from '@/components/widgets/widget-parts';
 import { cardParams, useWidget } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 /**
- * A widget as a small card: its numbers and one line, the row that matters most. The whole card
- * is pressed to open the panel. A card that shows only part of its widget (a line, a tab) has one
- * number, how many rows that part has, so the number always fits the card's name.
+ * A widget as a small card: its numbers and one line, the row that matters most. Pressing the
+ * card anywhere opens the panel, and pressing a number opens it where that number stands. A card
+ * that shows only part of its widget (a line, a tab) has one number, how many rows that part has,
+ * so the number always fits the card's name.
  */
 export function NumberCard({ info, card, onOpen }: CardProps) {
   const t = useTranslations('widgets');
@@ -27,17 +28,28 @@ export function NumberCard({ info, card, onOpen }: CardProps) {
   const data = widget.data;
   const row = data?.rows[0];
   const narrowed = isNarrowed(card);
+  const open = () => onOpen(panelOfCard(card));
+  const headingId = `card-${card.id}`;
   const cells = row ? info.compactCells.filter((column) => (row.cells[column] ?? '') !== '') : [];
 
   return (
-    <section className="surface-link group/card relative grid h-full content-start gap-3.5 p-5 focus-within:ring-[3px] focus-within:ring-ring/30">
-      <h3 className="flex items-start justify-between gap-2 text-base leading-tight font-bold">
-        {/* The button covers the whole card, so the card is the thing to press. */}
+    <section
+      aria-labelledby={headingId}
+      className="surface-link group/card grid h-full cursor-pointer content-start gap-3.5 p-5 focus-within:ring-[3px] focus-within:ring-ring/30"
+      // The card is the thing to press, wherever: only a number or a link inside does its own.
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('a,button')) open();
+      }}
+    >
+      <h3
+        id={headingId}
+        className="flex items-start justify-between gap-2 text-base leading-tight font-bold"
+      >
         <button
           type="button"
-          onClick={() => onOpen(panelOfCard(card))}
+          onClick={open}
           aria-label={t('openWidget', { title })}
-          className="text-left outline-none after:absolute after:inset-0 after:rounded-2xl"
+          className="text-left outline-none"
         >
           {title}
         </button>
@@ -67,6 +79,7 @@ export function NumberCard({ info, card, onOpen }: CardProps) {
                 counts={data.counts}
                 size="sm"
                 percent={info.unit === 'percent'}
+                onOpen={(opens) => onOpen(opens ? panelOf(opens) : panelOfCard(card))}
               />
             )
           )}

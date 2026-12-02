@@ -304,15 +304,23 @@ export const oldestWait = (w: WidgetContext, items: SignatureItem[]) =>
 export async function waitingSignature(w: WidgetContext): Promise<WidgetBody> {
   const active = await activeTasksOf(w.deps.db, w.ctx.orgId, [w.actor.userId]);
   const { items, lateSignOffs } = await signatureItems(w, active);
-  const rows = items.filter(
+  const mine = items.filter(
     (x) => !w.filters.project || x.project === w.filters.project || x.code === w.filters.project,
   );
-  const oldest = oldestWait(w, rows);
+  const oldest = oldestWait(w, mine);
+  // "Overdue" shows the step sign-offs past their date alone: what that number counts.
+  const rows =
+    w.filters.show === 'overdue'
+      ? mine.filter((x) => x.row.ref.taskId && x.due && x.due < w.today)
+      : mine;
   return {
     counts: [
-      count('waiting', rows.length, rows.length > 0 ? 'warning' : 'neutral'),
+      count('waiting', mine.length, mine.length > 0 ? 'warning' : 'neutral'),
       count('oldestDays', oldest, oldest > 3 ? 'warning' : 'neutral'),
-      count('overdue', lateSignOffs, lateSignOffs > 0 ? 'danger' : 'neutral'),
+      count('overdue', lateSignOffs, lateSignOffs > 0 ? 'danger' : 'neutral', {
+        widget: 'waiting-signature',
+        filters: { show: 'overdue' },
+      }),
     ],
     tabs: [],
     tab: null,
@@ -367,16 +375,21 @@ export async function comingUp(w: WidgetContext): Promise<WidgetBody> {
     }
   }
   items.sort((a, b) => a.at.localeCompare(b.at));
-  const soon = items.filter((i) => i.at <= addCalendarDays(w.today, 14)).length;
+  const soon = items.filter((i) => i.at <= addCalendarDays(w.today, 14));
+  // "Within 14 days" shows those steps alone.
+  const shown = w.filters.show === 'startingSoon' ? soon : items;
   return {
     counts: [
       count('upcoming', items.length),
-      count('startingSoon', soon, soon > 0 ? 'warning' : 'neutral'),
+      count('startingSoon', soon.length, soon.length > 0 ? 'warning' : 'neutral', {
+        widget: 'coming-up',
+        filters: { show: 'startingSoon' },
+      }),
     ],
     tabs: [],
     tab: null,
-    total: items.length,
-    rows: items.slice(0, rowLimit(w)).map((i) => i.r),
+    total: shown.length,
+    rows: shown.slice(0, rowLimit(w)).map((i) => i.r),
   };
 }
 

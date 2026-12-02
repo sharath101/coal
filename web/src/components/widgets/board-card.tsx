@@ -79,7 +79,14 @@ export function BoardCard({ info, card, onOpen }: CardProps) {
   const headingId = `card-${card.id}`;
 
   return (
-    <section aria-labelledby={headingId} className="surface grid gap-5 p-5 sm:p-6">
+    <section
+      aria-labelledby={headingId}
+      className="surface grid cursor-pointer gap-5 p-5 transition-shadow duration-300 ease-out-soft hover:shadow-card-hover sm:p-6"
+      // The card is the thing to press, wherever: a number, a chip or a row inside does its own.
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('a,button')) open();
+      }}
+    >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 id={headingId} className="section-title">
           {title}

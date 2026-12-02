@@ -328,6 +328,7 @@ export const WIDGET_FILTERS = [
   'line',
   'stage',
   'health',
+  'show',
 ] as const;
 export type WidgetFilter = (typeof WIDGET_FILTERS)[number];
 

@@ -62,6 +62,11 @@ export interface WidgetDefinition {
   unit?: 'percent';
   tabs: readonly string[];
   filters: readonly string[];
+  /**
+   * The parts of it a person can ask to see alone, each named after the number that counts it
+   * (`overdue`, `atRisk`): the values of its `show` filter. Pressing that number shows that part.
+   */
+  shows?: readonly string[];
   /** The expanded table's columns, as keys of each row's `cells`. */
   columns: readonly string[];
   /** The cells a card shows under a row: the date or number that matters most. */
@@ -160,7 +165,8 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     audience: 'everyone',
     sizes: ['list', 'number'],
     tabs: [],
-    filters: ['project'],
+    filters: ['project', 'show'],
+    shows: ['overdue'],
     columns: ['project', 'what', 'row', 'waiting', 'due'],
     compactCells: ['row', 'waiting'],
     actions: ['sign', 'return', 'open'],
@@ -181,7 +187,8 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     audience: 'everyone',
     sizes: ['number', 'list'],
     tabs: [],
-    filters: ['project'],
+    filters: ['project', 'show'],
+    shows: ['startingSoon'],
     columns: ['project', 'step', 'starts', 'waitsFor'],
     compactCells: ['starts'],
     actions: ['open'],
@@ -194,7 +201,8 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     audience: 'everyone',
     sizes: ['number', 'list'],
     tabs: [],
-    filters: ['project'],
+    filters: ['project', 'show'],
+    shows: ['within14Days', 'overdue'],
     columns: ['project', 'step', 'date', 'inputs', 'signer'],
     compactCells: ['date'],
     actions: ['open'],
@@ -207,7 +215,8 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     audience: 'everyone',
     sizes: ['list', 'number'],
     tabs: [],
-    filters: [],
+    filters: ['show'],
+    shows: ['red', 'amber'],
     columns: ['line', 'stage', 'health', 'next', 'milestone', 'milestoneDue'],
     compactCells: ['next', 'milestone', 'milestoneDue'],
     actions: ['open'],
@@ -233,7 +242,8 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     audience: 'everyone',
     sizes: ['list', 'number'],
     tabs: ['delays', 'deviations'],
-    filters: ['project', 'line'],
+    filters: ['project', 'line', 'show'],
+    shows: ['overdue', 'atRisk', 'lateMilestones'],
     columns: ['project', 'step', 'owner', 'planned', 'forecast', 'daysLate', 'reason', 'cause'],
     compactCells: ['forecast'],
     actions: ['open'],
@@ -246,7 +256,8 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     audience: 'has_people_below',
     sizes: ['number', 'list'],
     tabs: [],
-    filters: ['project'],
+    filters: ['project', 'show'],
+    shows: ['overdue'],
     columns: ['role', 'open', 'overdue', 'thisWeek', 'nextWeek', 'later'],
     compactCells: ['open', 'overdue'],
     actions: ['reassign'],

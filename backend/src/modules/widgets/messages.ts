@@ -18,7 +18,12 @@ export async function messages(w: WidgetContext): Promise<WidgetBody> {
     unreadOnly,
   });
   return {
-    counts: [count('unread', page.unread, page.unread > 0 ? 'warning' : 'neutral')],
+    counts: [
+      count('unread', page.unread, page.unread > 0 ? 'warning' : 'neutral', {
+        widget: 'messages',
+        tab: 'unread',
+      }),
+    ],
     tabs:
       w.view === 'expanded'
         ? [

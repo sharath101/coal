@@ -29,7 +29,8 @@ Top to bottom:
 
 The page shows numbers first and few lists: only what to do next, and what needs attention. Messages are behind the bell, not on the page. How a card looks and moves is in [architecture.md § How the website looks](./architecture.md#how-the-website-looks).
 
-- **Pressing a number** opens the panel where that number stands: "Late 2" opens My tasks with only the late ones, "Off track 1" opens the projects with only those.
+- **Pressing a card anywhere** opens its panel. My work has no panel of its own, so it opens My tasks.
+- **Pressing a number** opens the panel where that number stands, on every card: "Late 2" opens My tasks with only the late ones, "Off track 1" the projects with only those, "Overdue steps 4" the delays with only those four. Inside a panel the numbers do the same ([P152](./decisions.md)).
 - **The panel** is a widget in full: tabs, filters, a table, and actions on a row. It opens over the Dashboard (full screen on a phone), has its own link (`/dashboard?w=my-tasks&due=overdue`), and Back or Esc closes it. Any widget a person may use opens this way, on their page or not.
 - **Rows** open the project page, the step, the document or the task.
 - **Ask AI** is in the panel: it opens the Workstation with that widget as context ([workstation-and-ai.md](./workstation-and-ai.md)).

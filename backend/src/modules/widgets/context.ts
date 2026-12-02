@@ -35,6 +35,8 @@ export interface WidgetContext {
     line?: string | undefined;
     stage?: string | undefined;
     health?: string | undefined;
+    /** One part of the widget alone, named after the number that counts it. */
+    show?: string | undefined;
   };
 }
 

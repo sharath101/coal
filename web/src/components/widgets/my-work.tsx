@@ -33,7 +33,16 @@ export function MyWork({ info, card, onOpen }: CardProps) {
   const headingId = `card-${card.id}`;
 
   return (
-    <section aria-labelledby={headingId} className="surface grid gap-5 p-5 sm:p-6">
+    <section
+      aria-labelledby={headingId}
+      className="surface grid cursor-pointer gap-5 p-5 transition-shadow duration-300 ease-out-soft hover:shadow-card-hover sm:p-6"
+      // My work has no panel of its own: pressing it anywhere but a number or a row opens My tasks.
+      onClick={(e) => {
+        if (!(e.target as HTMLElement).closest('a,button')) {
+          onOpen({ key: 'my-tasks', tab: null, filters: {} });
+        }
+      }}
+    >
       <h2 id={headingId} className="section-title">
         {name}
       </h2>

@@ -32,7 +32,8 @@ interface WidgetDefinition {
   sizes: CardSize[];               // the sizes a card of it may take; the first is the usual one
   pinned?: true;                   // My work: first on every page, never taken off
   tabs: string[];                  // 'todo', 'waiting', …
-  filters: string[];               // 'project', 'step', 'kind', 'due', …
+  filters: string[];               // 'project', 'step', 'kind', 'due', 'show', …
+  shows?: string[];                // the parts a number can show alone: 'overdue', 'atRisk', …
   columns: string[];               // the panel's columns, as keys of each row's cells
   compactCells: string[];          // the cells a card shows under a row
   actions: WidgetAction[];         // what a row may offer: done, more_time, sign, …
@@ -41,6 +42,8 @@ interface WidgetDefinition {
 ```
 
 ## A widget's data
+
+**A number shows its part.** Where a widget counts a part of its rows (overdue steps, checkpoints within 14 days, my projects off track), that count `opens` the widget with `filter[show]` set to the count's own key, and the handler lists only the rows the number counts. So a new number needs no filter of its own: its key goes in the widget's `shows`. The numbers themselves stay the whole widget's while a part is shown. A number that already has a filter or a tab uses it instead (late tasks, a project's health, unread messages).
 
 **One shape for every widget.** `GET /widgets/{key}` returns `counts` (the numbers, each with a tone and where it `opens`), `rows`, `tabs`, and a `breakdown` where the widget has groups to draw as bars. A row has a title, a subtitle, a link, a tone, badges, a `group`, `cells` and the `actions` this person may take, plus references (task, request, project, step) for those actions. A client needs no code of its own for a new widget, only labels; My work is the one card drawn on its own.
 

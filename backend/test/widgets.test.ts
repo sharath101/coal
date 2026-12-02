@@ -300,6 +300,61 @@ describe('my work', () => {
   });
 });
 
+describe('a number that shows its own part', () => {
+  it('opens its widget with only the rows it counts, on every widget that has parts', async () => {
+    daysAhead = 0;
+    const id = await w.go(fresh('Parts'));
+    await w.attach(id, '2');
+    await ok(call('POST', `/projects/${id}/steps/2/submit`, 'ops'));
+    daysAhead = 40;
+    // For each widget: the number, and the rows its `show` leaves, must be the same count.
+    const cases: [string, string, string][] = [
+      ['delays-risks', 'head', 'overdue'],
+      ['delays-risks', 'head', 'atRisk'],
+      ['delays-risks', 'head', 'lateMilestones'],
+      ['upcoming-checkpoints', 'head', 'within14Days'],
+      ['upcoming-checkpoints', 'head', 'overdue'],
+      ['coming-up', 'designer', 'startingSoon'],
+      ['waiting-signature', 'vp', 'overdue'],
+    ];
+    for (const [key, as, part] of cases) {
+      const whole = await expanded(key, as);
+      const count = whole.counts.find((c: any) => c.key === part);
+      expect(count.opens, `${key}.${part}`).toMatchObject({ widget: key, filters: { show: part } });
+      const alone = await expanded(key, as, `&filter[show]=${part}`);
+      expect(alone.total, `${key}.${part}`).toBe(count.value);
+      // The numbers stay the whole widget's, so pressing another one still makes sense.
+      expect(alone.counts.map((c: any) => c.value)).toEqual(whole.counts.map((c: any) => c.value));
+    }
+    expect(countOf(await expanded('delays-risks', 'head'), 'overdue')).toBeGreaterThan(0);
+    expect(countOf(await expanded('waiting-signature', 'vp'), 'overdue')).toBeGreaterThan(0);
+
+    // My projects by health, and the people of my team who are late.
+    const mine = await expanded('my-projects', 'lead');
+    for (const part of ['red', 'amber']) {
+      const alone = await expanded('my-projects', 'lead', `&filter[show]=${part}`);
+      expect(alone.total).toBe(countOf(mine, part));
+      expect(rowsOf(alone).every((r) => r.cells.health === part)).toBe(true);
+    }
+    const team = await expanded('team-workload', 'head', '&filter[show]=overdue');
+    expect(rowsOf(team).every((r) => r.cells.overdue > 0)).toBe(true);
+    // A part the widget doesn't have shows all of it, instead of nothing.
+    const unknown = await expanded('delays-risks', 'head', '&filter[show]=nonsense');
+    expect(unknown.total).toBe((await expanded('delays-risks', 'head')).total);
+    // In the projects panel a stage's number sets the stage, and unread messages open their tab.
+    const panel = await expanded('pipeline', 'vp', '&filter[line]=SPN');
+    expect(panel.counts.find((c: any) => c.key === 'stage1').opens).toEqual({
+      widget: 'pipeline',
+      filters: { line: 'SPN', stage: '1' },
+    });
+    expect((await widget('messages', 'vp')).counts[0].opens).toEqual({
+      widget: 'messages',
+      tab: 'unread',
+    });
+    daysAhead = 0;
+  });
+});
+
 describe("what's coming", () => {
   it('lists the steps of mine that will open, and what each waits for', async () => {
     const id = await w.go(fresh('Coming'));

@@ -1499,6 +1499,8 @@
       "line": "Product line",
       "stage": "Stage",
       "health": "Health",
+      "show": "Show",
+      "showAll": "Everything",
       "allProjects": "All projects",
       "stepHint": "For example 12",
       "allKinds": "All kinds",

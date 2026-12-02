@@ -20,7 +20,8 @@ export function useWidgetText(key: WidgetKey) {
 /**
  * The headline numbers of a widget: each a large number over its label, coloured by tone. A null
  * value (nothing to measure yet) is a dash. With `onOpen`, each number is pressed to open the
- * panel it leads to (`opens`; null is the widget's own).
+ * panel it leads to (`opens`; null is the widget's own). Inside a panel (`ownPanel` false) a
+ * number with nowhere else to lead is plain: its list is already on screen.
  */
 export function CountStats({
   widget,
@@ -28,12 +29,14 @@ export function CountStats({
   size = 'md',
   percent = false,
   onOpen,
+  ownPanel = true,
 }: {
   widget: WidgetKey;
   counts: WidgetData['counts'];
   size?: 'sm' | 'md';
   percent?: boolean;
   onOpen?: (opens: WidgetOpens | null) => void;
+  ownPanel?: boolean;
 }) {
   const t = useTranslations('widgets');
   const { count } = useWidgetText(widget);
@@ -60,7 +63,7 @@ export function CountStats({
         );
         return (
           <li key={c.key}>
-            {onOpen ? (
+            {onOpen && (ownPanel || c.opens) ? (
               <button
                 type="button"
                 onClick={() => onOpen(c.opens)}

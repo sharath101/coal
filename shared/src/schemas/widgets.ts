@@ -92,6 +92,8 @@ export const WidgetInfo = z.object({
   unit: z.enum(['percent']).nullable(),
   tabs: z.array(z.string()),
   filters: z.array(z.string()),
+  /** The values of its `show` filter: the parts a person can ask to see alone. */
+  shows: z.array(z.string()),
   columns: z.array(z.string()),
   compactCells: z.array(z.string()),
   actions: z.array(z.string()),
@@ -130,6 +132,8 @@ export const WidgetQuery = z.object({
   'filter[line]': z.string().max(80).optional(),
   'filter[stage]': z.string().max(10).optional(),
   'filter[health]': z.string().max(10).optional(),
+  /** One part of the widget alone, named after the number that counts it. */
+  'filter[show]': z.string().max(40).optional(),
 });
 
 export const listWidgets = defineEndpoint({
@@ -167,6 +171,7 @@ export const WIDGET_INFOS = WIDGETS.map((w) => ({
   unit: w.unit ?? null,
   tabs: [...w.tabs],
   filters: [...w.filters],
+  shows: [...(w.shows ?? [])],
   columns: [...w.columns],
   compactCells: [...w.compactCells],
   actions: [...w.actions],

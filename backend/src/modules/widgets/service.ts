@@ -69,6 +69,7 @@ export async function getWidget(
     'filter[line]'?: string | undefined;
     'filter[stage]'?: string | undefined;
     'filter[health]'?: string | undefined;
+    'filter[show]'?: string | undefined;
   },
 ): Promise<WidgetData> {
   const definition = widgetByKey(key);
@@ -99,6 +100,10 @@ export async function getWidget(
       line: query['filter[line]'],
       stage: query['filter[stage]'],
       health: query['filter[health]'],
+      // Only a part the widget has: anything else shows all of it.
+      show: definition.shows?.includes(query['filter[show]'] ?? '')
+        ? query['filter[show]']
+        : undefined,
     },
   };
   const body = await HANDLERS[key](w);

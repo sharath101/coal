@@ -28,7 +28,8 @@ export function WidgetFilters({
   filters,
   onChange,
 }: {
-  info: Pick<WidgetInfo, 'filters'>;
+  /** Its key and `shows` are needed only where it has parts to show alone. */
+  info: Pick<WidgetInfo, 'filters'> & Partial<Pick<WidgetInfo, 'key' | 'shows'>>;
   filters: Filters;
   onChange: (next: Filters) => void;
 }) {
@@ -120,6 +121,16 @@ export function WidgetFilters({
           'stage',
           t('filters.allStages'),
           STAGES.map((s) => ({ value: s, label: t('stageOf', { stage: Number(s) }) })),
+        );
+      case 'show':
+        // One part of the widget alone, each named as the number that counts it.
+        return select(
+          'show',
+          t('filters.showAll'),
+          (info.shows ?? []).map((part) => ({
+            value: part,
+            label: info.key ? t(`counts.${info.key}.${part}` as never) : part,
+          })),
         );
       case 'health':
         return select(
