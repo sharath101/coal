@@ -21,9 +21,11 @@ Every number comes from the database, never from the AI. Every widget only count
 
 ## Widgets
 
-The Dashboard is a grid of **widgets**.
+The page opens with the day, a greeting and **one sentence** that answers the first question before any card is read: how many tasks are late and how many signatures are waiting ("2 tasks are late and 3 signatures are waiting for you."), or that nothing is. Its numbers are the counts of W1 and W2, so the sentence and the cards never disagree.
 
-- **Compact card.** Each widget starts as a card with counts and the top few items.
+Below it the Dashboard is a grid of **widgets**, under the three questions. One card under a question fills the row, two share it three to two, three or more sit in equal columns. How a card looks and moves is in [architecture.md § How the website looks](./architecture.md#how-the-website-looks).
+
+- **Compact card.** Each widget starts as a card with counts (each a large number over its label, red or amber when something is late or close) and the top few items. A row that leads somewhere is clickable as a whole; a late or close row colours its date, and a pill says why.
 - **Expanded view.** Clicking the card opens it into a full view with tabs, filters, a table or chart, and actions.
   - *On the web* it opens as a large panel over the Dashboard, so the grid doesn't jump.
   - *On a phone* it opens full screen.

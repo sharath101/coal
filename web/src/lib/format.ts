@@ -28,6 +28,24 @@ const DAY_FORMAT = new Intl.DateTimeFormat('en-CA', {
   day: '2-digit',
 });
 
+const LONG_DAY = new Intl.DateTimeFormat('en-IN', {
+  timeZone: 'Asia/Kolkata',
+  weekday: 'long',
+  day: 'numeric',
+  month: 'long',
+});
+const HOUR = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kolkata',
+  hour: 'numeric',
+  hourCycle: 'h23',
+});
+
+/** Today in Indian time, in words: "Wednesday, 2 December". */
+export const todayInWords = (): string => LONG_DAY.format(new Date());
+
+/** The hour it is now in Indian time, 0 to 23. */
+export const hourIst = (): number => Number(HOUR.format(new Date()));
+
 /** Today's date in Indian time, as `YYYY-MM-DD` (the form dates travel in). */
 export const todayIst = (): string => DAY_FORMAT.format(new Date());
 

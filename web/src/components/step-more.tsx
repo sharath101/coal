@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { formatTime } from '@/lib/format';
 import { useStepDetail } from '@/lib/queries';
 
-const heading = 'text-xs font-medium tracking-wide text-muted-foreground uppercase';
+const heading = 'group-label';
 
 /**
  * Everything about a step that its card leaves out (P143): who does and signs it, all it waits
@@ -39,7 +39,7 @@ export function StepMore({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl text-sm">
-        <DialogTitle className="text-lg font-semibold">
+        <DialogTitle className="text-xl font-bold">
           {t('moreTitle', { step: stepLabel(step.key), name: step.name })}
         </DialogTitle>
         <DialogDescription className="sr-only">{t('moreIntro')}</DialogDescription>
@@ -120,7 +120,7 @@ export function StepMore({
                       {unsigned ? t('notSignedYet') : tTask(`status.${task.status}` as never)}
                     </span>
                     {unsigned && (step.withSigners?.daysLate ?? 0) > 0 && (
-                      <span className="ml-1 font-medium text-amber-700">
+                      <span className="ml-1 font-medium text-warning-foreground">
                         {t('daysLate', { count: step.withSigners?.daysLate ?? 0 })}
                       </span>
                     )}

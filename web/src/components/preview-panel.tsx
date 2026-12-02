@@ -13,10 +13,10 @@ export function PreviewPanel({
 }) {
   const t = useTranslations('preview');
   return (
-    <div className="grid gap-4 rounded-lg border bg-muted/40 p-4 text-sm">
+    <div className="well grid gap-4 p-4 text-sm">
       {preview.warnings.length > 0 && (
         <section className="grid gap-1 rounded-md bg-warning p-3 text-warning-foreground">
-          <h4 className="text-xs font-medium tracking-wide uppercase">{t('warnings')}</h4>
+          <h4 className="text-xs font-semibold tracking-wide">{t('warnings')}</h4>
           <ul className="list-disc pl-4">
             {preview.warnings.map((w) => (
               <li key={w}>{w}</li>
@@ -26,9 +26,7 @@ export function PreviewPanel({
       )}
 
       <section className="grid gap-1">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('steps')}
-        </h4>
+        <h4 className="group-label">{t('steps')}</h4>
         <ul className="grid gap-0.5">
           {preview.steps.map((s, i) => (
             <li key={`${s.key}-${s.change}-${i}`}>
@@ -44,9 +42,7 @@ export function PreviewPanel({
       </section>
 
       <section className="grid gap-1">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('tasks')}
-        </h4>
+        <h4 className="group-label">{t('tasks')}</h4>
         {preview.tasks.length === 0 ? (
           <p className="text-muted-foreground">{t('noTasks')}</p>
         ) : (
@@ -71,9 +67,7 @@ export function PreviewPanel({
 
       {showTeam && preview.team.length > 0 && (
         <section className="grid gap-1">
-          <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t('team')}
-          </h4>
+          <h4 className="group-label">{t('team')}</h4>
           <p>{preview.team.map((p) => p.name).join(', ')}</p>
         </section>
       )}

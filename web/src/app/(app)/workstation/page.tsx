@@ -86,15 +86,18 @@ function Workstation() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col lg:h-[calc(100dvh-6rem)]">
-      <nav aria-label={t('panes')} className="grid grid-cols-3 gap-1 border-b p-2 lg:hidden">
+      <nav
+        aria-label={t('panes')}
+        className="m-2 grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1 lg:hidden"
+      >
         {PANES.map((p) => (
           <button
             key={p}
             type="button"
             aria-pressed={pane === p}
             className={cn(
-              'rounded-md px-3 py-1.5 text-sm font-medium',
-              pane === p ? 'bg-muted' : 'text-muted-foreground',
+              'h-8 cursor-pointer rounded-[9px] px-3 text-[13px] font-semibold transition-[background-color,box-shadow,color] duration-200 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+              pane === p ? 'bg-card shadow-pill' : 'text-muted-foreground hover:text-foreground',
             )}
             onClick={() => setPane(p)}
           >
@@ -102,11 +105,16 @@ function Workstation() {
           </button>
         ))}
       </nav>
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_20rem] lg:grid-rows-1">
-        <aside className={cn(show('chats'), 'min-h-0 flex-col overflow-y-auto border-r p-4')}>
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[16rem_minmax(0,1fr)_20rem] lg:grid-rows-1 lg:gap-1 lg:p-3">
+        <aside className={cn(show('chats'), 'min-h-0 flex-col overflow-y-auto p-4')}>
           <ChatList activeId={chatId} />
         </aside>
-        <section className={cn(show('chat'), 'min-h-[28rem] min-w-0 flex-col lg:min-h-0')}>
+        <section
+          className={cn(
+            show('chat'),
+            'min-h-[28rem] min-w-0 flex-col overflow-hidden bg-card lg:min-h-0 lg:rounded-card lg:shadow-card',
+          )}
+        >
           <Conversation
             chatId={chatId}
             pin={pin}
@@ -122,7 +130,7 @@ function Workstation() {
             }}
           />
         </section>
-        <aside className={cn(show('sources'), 'min-h-0 flex-col overflow-y-auto border-l p-4')}>
+        <aside className={cn(show('sources'), 'min-h-0 flex-col overflow-y-auto p-4')}>
           <SourcesPane
             message={selected}
             preview={preview && { title: preview.title, node: preview.node }}

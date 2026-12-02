@@ -23,7 +23,7 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
   const n = doc.latestVersionNo;
   const links = () => api(getVersionLinks, { params: { id: doc.id, n } });
   return (
-    <li className="grid gap-1 rounded-md border bg-background p-2">
+    <li className="well grid gap-1 p-3">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           href={`/projects/${doc.projectId}/documents/${doc.id}`}
@@ -116,9 +116,7 @@ export function StepDocuments({
   const names = (roles: { name: string }[]) => roles.map((r) => r.name).join(', ');
   return (
     <div className="grid gap-2">
-      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {t('heading')}
-      </h4>
+      <h4 className="group-label">{t('heading')}</h4>
       {plan.length === 0 && documents.length === 0 && (
         <p className="text-muted-foreground">{t('none')}</p>
       )}
@@ -127,7 +125,7 @@ export function StepDocuments({
           {plan.map((item) => {
             const made = documents.filter((d) => d.type.code === item.code);
             return (
-              <li key={item.code} className="grid gap-1.5 rounded-md border p-2">
+              <li key={item.code} className="well grid gap-1.5 p-3">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{item.name}</span>
                   <Pill tone={item.required ? 'active' : 'neutral'}>
@@ -138,7 +136,9 @@ export function StepDocuments({
                     <span
                       className={cn(
                         'ml-auto text-xs',
-                        item.required ? 'font-medium text-amber-700' : 'text-muted-foreground',
+                        item.required
+                          ? 'font-medium text-warning-foreground'
+                          : 'text-muted-foreground',
                       )}
                     >
                       {t('notMadeYet')}
@@ -195,9 +195,7 @@ export function StepPeopleOfDocuments({
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('peopleHeading')}
-        </h4>
+        <h4 className="group-label">{t('peopleHeading')}</h4>
         <Link
           href="/documents"
           className="text-xs text-muted-foreground underline-offset-2 hover:underline"

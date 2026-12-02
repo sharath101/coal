@@ -77,30 +77,27 @@ function ProjectView() {
   const r = route.data;
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 p-4 sm:p-6">
-      <header className="grid gap-2">
+    <div className="mx-auto grid w-full max-w-[76rem] gap-7 px-4 pt-8 pb-16 sm:px-8">
+      {/* The project at a glance, on one white panel. */}
+      <header className="grid gap-3 rounded-card bg-card p-6 shadow-card sm:p-7">
+        <p className="text-[13px] font-medium text-muted-foreground">
+          {p.code} · {p.productLine.name} · {tProjects('stage', { stage: p.stage })}
+        </p>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            <span className="font-mono text-lg text-muted-foreground">{p.code}</span> · {p.name}
-          </h1>
+          <h1 className="page-title">{p.name}</h1>
           <ProjectStatusBadge status={p.status} />
           <HealthBadge health={p.health} title={p.healthReasons.map(reasonText).join('\n')} />
         </div>
-        <p className="text-sm text-muted-foreground">
-          {p.productLine.name} · {tProjects('stage', { stage: p.stage })}
-        </p>
         <LaunchDates plannedLaunch={p.plannedLaunch} forecastLaunch={p.forecastLaunch} />
         {p.status === 'on_hold' && p.holdReason && (
-          <p className="rounded-md bg-warning p-3 text-sm text-warning-foreground">
+          <p className="rounded-xl bg-warning p-3.5 text-sm text-warning-foreground">
             {t('holdReason', { reason: p.holdReason })}
           </p>
         )}
         {p.status === 'dropped' && p.dropReason && (
-          <p className="rounded-md bg-muted p-3 text-sm">
-            {t('dropReason', { reason: p.dropReason })}
-          </p>
+          <p className="well p-3.5 text-sm">{t('dropReason', { reason: p.dropReason })}</p>
         )}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 pt-1">
           <ProjectActions project={p} onChanged={changed} />
           <AskAiLink pin={{ projectId: id }} />
           <Button size="sm" variant="ghost" onClick={() => setAbout(true)}>
@@ -111,7 +108,7 @@ function ProjectView() {
 
       <Dialog open={about} onOpenChange={setAbout}>
         <DialogContent className="text-sm">
-          <DialogTitle className="text-lg font-semibold">
+          <DialogTitle className="text-xl font-bold">
             {t('aboutTitle', { code: p.code, name: p.name })}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
@@ -121,7 +118,7 @@ function ProjectView() {
           {p.description && <p className="whitespace-pre-line">{p.description}</p>}
           {p.healthReasons.length > 0 && p.health && (
             <div className="grid gap-1">
-              <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <h3 className="group-label">
                 {t('aboutHealth', { health: tHealth(p.health).toLowerCase() })}
               </h3>
               <HealthReasons reasons={p.healthReasons} />
@@ -156,7 +153,7 @@ function ProjectView() {
           <TimelinePanel projectId={id} route={r} milestones={p.milestones} />
         </TabsContent>
 
-        <TabsContent value="route" className="mt-6 grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <TabsContent value="route" className="mt-6 grid gap-7 lg:grid-cols-[1fr_21rem]">
           <div className="grid content-start gap-6">
             <ProblemMessage error={documents.error} />
             {r.openCorrectiveActions > 0 && (
@@ -165,7 +162,7 @@ function ProjectView() {
               </p>
             )}
 
-            <section className="grid gap-6" aria-label={t('route')}>
+            <section className="grid gap-5" aria-label={t('route')}>
               {r.stages.map((stage) => {
                 const steps = r.steps.filter((s: StepView) => s.stage === stage.no);
                 // A stage nobody is working in is one line, until someone opens it.
@@ -176,27 +173,27 @@ function ProjectView() {
                 const finished = steps.filter((s) => FINISHED.includes(s.status)).length;
                 return (
                   <details key={stage.no} open={live} className="group">
-                    <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 rounded-md py-1">
-                      <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
+                    <summary className="surface flex cursor-pointer list-none flex-wrap items-baseline gap-x-3 gap-y-1 px-5 py-4 transition-shadow duration-300 ease-out-soft outline-none group-open:rounded-lg group-open:bg-transparent group-open:px-1 group-open:py-1 group-open:shadow-none hover:shadow-card-hover focus-visible:ring-[3px] focus-visible:ring-ring/30 group-open:hover:shadow-none">
+                      <h2 className="section-title">
                         {t('stageHeading', { no: stage.no, name: stage.name })}
                       </h2>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-[13px] text-muted-foreground">
                         {t('stageProgress', { done: finished, total: steps.length })}
                       </span>
                       <span
                         aria-hidden
-                        className="ml-auto text-xs text-muted-foreground group-open:hidden"
+                        className="ml-auto text-[13px] font-semibold text-primary group-open:hidden"
                       >
                         {t('show')}
                       </span>
                       <span
                         aria-hidden
-                        className="ml-auto hidden text-xs text-muted-foreground group-open:inline"
+                        className="ml-auto hidden text-[13px] font-medium text-muted-foreground group-open:inline"
                       >
                         {t('hide')}
                       </span>
                     </summary>
-                    <ul className="mt-2 grid gap-2">
+                    <ul className="mt-3 grid gap-3">
                       {steps.map((step) => (
                         <StepCard
                           key={`${step.key}-${step.iteration}`}
@@ -215,7 +212,7 @@ function ProjectView() {
             </section>
           </div>
 
-          <aside className="grid content-start gap-8">
+          <aside className="grid content-start gap-5">
             <TeamPanel project={p} onChanged={changed} />
             <ProjectMilestones
               project={p}
@@ -225,10 +222,10 @@ function ProjectView() {
                 .map((s) => ({ key: s.key, name: s.name, stage: s.stage }))}
               onChanged={changed}
             />
-            <details className="rounded-lg border">
-              <summary className="cursor-pointer list-none p-3 text-sm font-medium">
+            <details className="surface">
+              <summary className="cursor-pointer list-none rounded-2xl px-5 py-4 font-heading text-base font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
                 {tSources('projectTitle')}
-                <span className="font-normal text-muted-foreground">
+                <span className="font-sans text-sm font-normal text-muted-foreground">
                   {' · '}
                   {
                     (sources.data ?? []).filter(
@@ -237,15 +234,15 @@ function ProjectView() {
                   }
                 </span>
               </summary>
-              <div className="border-t p-3">
+              <div className="border-t px-5 py-4">
                 <ProjectSources projectId={id} bare />
               </div>
             </details>
-            <details className="rounded-lg border">
-              <summary className="cursor-pointer list-none p-3 text-sm font-medium">
+            <details className="surface">
+              <summary className="cursor-pointer list-none rounded-2xl px-5 py-4 font-heading text-base font-bold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
                 {t('activity')}
               </summary>
-              <div className="border-t p-3">
+              <div className="border-t px-5 py-4">
                 <ActivityList projectId={id} bare />
               </div>
             </details>

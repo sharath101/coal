@@ -95,7 +95,7 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
   const ready = code !== '' && (source !== 'upload' || !!file);
   return (
     <form
-      className="grid gap-3 rounded-md border bg-background p-3"
+      className="well grid gap-3 p-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         create.mutate();
@@ -129,12 +129,12 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
       </div>
 
       {type && type.kind === 'template' && !type.activeTemplate && (
-        <p className="rounded-md bg-warning p-3 text-warning-foreground">
+        <p className="rounded-xl bg-warning p-3.5 text-warning-foreground">
           {t('noTemplate', { type: type.name })}
         </p>
       )}
       {active && (
-        <div className="grid gap-1.5 rounded-md bg-muted/50 p-3">
+        <div className="grid gap-1.5 inlay p-3.5">
           <p>{t('formExplain', { name: type?.name ?? '', n: active.version })}</p>
           <div>
             <Button

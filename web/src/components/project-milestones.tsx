@@ -224,12 +224,9 @@ export function ProjectMilestones({
 
   const can = project.can;
   return (
-    <section className="grid gap-3" aria-labelledby="milestones-heading">
+    <section className="surface grid gap-3 p-5" aria-labelledby="milestones-heading">
       <div className="flex items-center justify-between">
-        <h2
-          id="milestones-heading"
-          className="text-sm font-medium tracking-wide text-muted-foreground uppercase"
-        >
+        <h2 id="milestones-heading" className="section-title">
           {t('title')}
         </h2>
         {can.editMilestones && !adding && (
@@ -248,7 +245,7 @@ export function ProjectMilestones({
       {project.milestones.length > 0 && (
         <ul className="grid gap-2">
           {project.milestones.map((m) => (
-            <li key={m.id} className="grid gap-1.5 rounded-lg border p-3 text-sm">
+            <li key={m.id} className="well grid gap-1.5 p-3.5 text-sm">
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="grid gap-0.5">
                   <span className="font-medium">{m.title}</span>
@@ -376,7 +373,7 @@ export function ProjectMilestones({
 
       {adding && (
         <form
-          className="grid gap-3 rounded-lg border p-3"
+          className="well grid gap-3 p-3.5"
           onSubmit={(e) => {
             e.preventDefault();
             add.mutate();

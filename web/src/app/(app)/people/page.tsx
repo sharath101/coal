@@ -47,8 +47,8 @@ function Seats({
           </>
         );
         const pill = cn(
-          'rounded-full border px-2.5 py-0.5 text-sm',
-          mine ? 'border-primary bg-primary/10' : 'bg-background',
+          'rounded-full px-3 py-1 text-sm font-medium transition-colors duration-200',
+          mine ? 'bg-info text-info-foreground' : 'bg-background',
         );
         return (
           <li key={h.id}>
@@ -56,7 +56,10 @@ function Seats({
               <button
                 type="button"
                 onClick={() => ctx.onPick?.({ id: h.id, name: h.name, title: position.title })}
-                className={cn(pill, 'hover:bg-accent')}
+                className={cn(
+                  pill,
+                  'cursor-pointer outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/30',
+                )}
               >
                 {label}
               </button>
@@ -69,7 +72,7 @@ function Seats({
       {Array.from({ length: Math.min(open, 6) }, (_, i) => (
         <li
           key={`open-${i}`}
-          className="rounded-full border border-dashed px-2.5 py-0.5 text-sm text-muted-foreground"
+          className="rounded-full border border-dashed border-input px-2.5 py-0.5 text-sm text-muted-foreground"
         >
           {t('openSeat')}
         </li>
@@ -96,9 +99,9 @@ function Box({
   const reports = ctx.positions.filter((p) => p.reportsTo === position.key);
   return (
     <li>
-      <div className="rounded-lg border bg-card p-3 text-card-foreground">
+      <div className="surface p-4 transition-shadow duration-300 ease-out-soft hover:shadow-card-hover">
         <div className="flex items-baseline justify-between gap-3">
-          <h3 className="text-sm font-semibold">
+          <h3 className="text-[15px] font-bold">
             {position.title}
             {line && <span className="font-normal text-muted-foreground"> · {line.name}</span>}
           </h3>
@@ -111,7 +114,7 @@ function Box({
         <Seats position={position} line={line} ctx={ctx} />
       </div>
       {reports.length > 0 && (
-        <ul className="ml-4 mt-2 grid gap-2 border-l pl-4">
+        <ul className="mt-3 ml-5 grid gap-3 border-l-2 border-border pl-5">
           {reports.flatMap((child) => {
             if (!child.perProductLine) {
               return [<Box key={child.key} position={child} line={null} ctx={ctx} />];
@@ -149,18 +152,16 @@ export default function PeoplePage() {
   const outside = positions.filter((p) => p.reportsTo === null && p.departmentCode !== null);
 
   return (
-    <div className="mx-auto w-full max-w-5xl p-6">
-      <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-      <p className="mt-1 text-sm text-muted-foreground">{t('intro')}</p>
+    <div className="mx-auto w-full max-w-5xl px-4 pt-8 pb-16 sm:px-8">
+      <h1 className="page-title">{t('title')}</h1>
+      <p className="mt-1.5 text-[15px] text-muted-foreground">{t('intro')}</p>
       {me.data.switcher && (
-        <p className="mt-3 rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-          {t('switchHint')}
-        </p>
+        <p className="surface mt-5 p-4 text-sm text-muted-foreground">{t('switchHint')}</p>
       )}
       <ProblemMessage error={chart.error ?? lines.error} />
 
-      <section className="mt-6" aria-labelledby="people-rnd">
-        <h2 id="people-rnd" className="mb-3 text-sm font-medium text-muted-foreground">
+      <section className="mt-8" aria-labelledby="people-rnd">
+        <h2 id="people-rnd" className="mb-3 section-title">
           {t('rnd')}
         </h2>
         <ul className="grid gap-3 lg:grid-cols-[1fr_16rem] lg:items-start">
@@ -173,7 +174,7 @@ export default function PeoplePage() {
 
       {outside.length > 0 && (
         <section className="mt-8" aria-labelledby="people-outside">
-          <h2 id="people-outside" className="mb-3 text-sm font-medium text-muted-foreground">
+          <h2 id="people-outside" className="mb-3 section-title">
             {t('outside')}
           </h2>
           <ul className="grid gap-3 sm:grid-cols-2">

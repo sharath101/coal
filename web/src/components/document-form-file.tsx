@@ -129,7 +129,7 @@ function UploadDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">
+        <DialogTitle className="text-xl font-bold">
           {t('uploadTitle', { name: type.name })}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
@@ -201,7 +201,7 @@ function VersionsDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">
+        <DialogTitle className="text-xl font-bold">
           {t('versionsTitle', { name: type.name })}
         </DialogTitle>
         {versions.length === 0 ? (
@@ -211,7 +211,7 @@ function VersionsDialog({
         ) : (
           <ul className="grid gap-2">
             {versions.map((v) => (
-              <li key={v.id} className="grid gap-2 rounded-lg border p-3 text-sm">
+              <li key={v.id} className="well grid gap-2 p-3.5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span>
                     {t('versionLine', {

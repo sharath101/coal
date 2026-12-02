@@ -46,7 +46,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
     <span
       aria-hidden
       className={cn(
-        'flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground',
+        'flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground font-heading text-xs font-bold text-background',
         className,
       )}
     >
@@ -108,9 +108,7 @@ export function PersonSwitcher({ me }: { me: MeView }) {
       </PopoverTrigger>
       <PopoverContent className="w-80 p-0">
         <div className="border-b p-3">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            {t('demoOnly')}
-          </p>
+          <p className="group-label">{t('demoOnly')}</p>
           <div className="relative mt-2">
             <Search
               className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground"

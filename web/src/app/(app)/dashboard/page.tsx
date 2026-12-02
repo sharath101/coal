@@ -1,9 +1,10 @@
 'use client';
 
-import { FileText } from 'lucide-react';
+import { ArrowRight, FileText } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
+import { DashboardGreeting } from '@/components/widgets/dashboard-greeting';
 import { DashboardWidgets } from '@/components/widgets/dashboard-widgets';
 import { useMe } from '@/lib/queries';
 import { canManageDocuments } from '@/lib/roles';
@@ -18,27 +19,27 @@ export default function DashboardPage() {
   if (!me) return null;
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-8 p-4 sm:p-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {t('greeting', { name: me.name })}
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          {me.productLine
-            ? t('roleWithLine', { role: me.role.name, productLine: me.productLine.name })
-            : t('role', { role: me.role.name })}
-        </p>
-      </div>
+    <div className="mx-auto grid w-full max-w-[76rem] gap-8 px-4 pt-8 pb-16 sm:px-8 sm:pt-10">
+      <DashboardGreeting name={me.name} />
       {canManageDocuments(me.role.key) && (
         <Link
           href="/documents"
-          className="flex items-start gap-3 rounded-xl border p-4 transition-colors hover:bg-accent"
+          className="group flex items-center gap-4 rounded-card bg-card p-5 shadow-card transition-[box-shadow,translate] duration-300 ease-out-soft outline-none hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:ring-[3px] focus-visible:ring-ring/30"
         >
-          <FileText className="mt-0.5 size-5 shrink-0" aria-hidden />
-          <span className="grid gap-0.5">
-            <span className="font-medium">{t('documentsTitle')}</span>
+          <span
+            aria-hidden
+            className="flex size-11 shrink-0 items-center justify-center rounded-[13px] bg-info text-info-foreground"
+          >
+            <FileText className="size-5" />
+          </span>
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="font-heading text-base font-bold">{t('documentsTitle')}</span>
             <span className="text-sm text-muted-foreground">{t('documentsText')}</span>
           </span>
+          <ArrowRight
+            aria-hidden
+            className="size-5 shrink-0 -translate-x-1.5 text-primary opacity-0 transition-[opacity,translate] duration-300 ease-out-soft group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+          />
         </Link>
       )}
       <Suspense fallback={null}>

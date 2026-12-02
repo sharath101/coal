@@ -1,16 +1,7 @@
 'use client';
 
 import { MAX_CHAT_FILES, chatFileKind } from '@coal/shared';
-import {
-  FileText,
-  Globe,
-  ImageIcon,
-  Loader2,
-  Paperclip,
-  SendHorizontal,
-  Square,
-  X,
-} from 'lucide-react';
+import { ArrowUp, FileText, Globe, ImageIcon, Loader2, Paperclip, Square, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   useEffect,
@@ -204,7 +195,7 @@ export function Composer({
         <ul
           role="listbox"
           aria-label={t(menu === 'commands' ? 'commands.title' : 'mention.title')}
-          className="absolute right-0 bottom-full left-0 z-10 mb-1 grid gap-0.5 rounded-lg border bg-popover p-1 text-sm shadow-md"
+          className="absolute right-0 bottom-full left-0 z-10 mb-1 grid gap-0.5 rounded-xl bg-popover p-1 text-sm shadow-float"
         >
           {menu === 'commands'
             ? commands.map((c, i) => (
@@ -212,7 +203,7 @@ export function Composer({
                   <button
                     type="button"
                     className={cn(
-                      'flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left',
+                      'flex w-full cursor-pointer items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-150',
                       i === active ? 'bg-accent' : 'hover:bg-accent/60',
                     )}
                     onMouseDown={(e) => {
@@ -230,7 +221,7 @@ export function Composer({
                   <button
                     type="button"
                     className={cn(
-                      'flex w-full items-baseline gap-2 rounded-md px-2 py-1.5 text-left',
+                      'flex w-full cursor-pointer items-baseline gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors duration-150',
                       i === active ? 'bg-accent' : 'hover:bg-accent/60',
                     )}
                     onMouseDown={(e) => {
@@ -247,62 +238,36 @@ export function Composer({
               ))}
         </ul>
       )}
-      {(attached.length > 0 || uploading) && (
-        <ul className="mb-2 flex flex-wrap gap-2" aria-label={t('composer.attached')}>
-          {attached.map((f) => (
-            <li
-              key={f.id}
-              className="flex items-center gap-1.5 rounded-md border bg-muted/50 py-1 pr-1 pl-2 text-xs"
-            >
-              <FileIcon name={f.name} />
-              <span className="max-w-48 truncate">{f.name}</span>
-              <Button
-                type="button"
-                size="icon-xs"
-                variant="ghost"
-                aria-label={t('composer.detach', { name: f.name })}
-                onClick={() => onDetach(f.id)}
+      {/* One box: the files, the words, and under them the paperclip, the Web switch and Send. */}
+      <div className="rounded-[20px] border border-input bg-card shadow-[0_2px_12px_-6px_rgb(14_26_43/0.18)] transition-[border-color,box-shadow] duration-200 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20 hover:border-foreground/30 focus-within:hover:border-ring">
+        {(attached.length > 0 || uploading) && (
+          <ul className="flex flex-wrap gap-2 px-3 pt-3" aria-label={t('composer.attached')}>
+            {attached.map((f) => (
+              <li
+                key={f.id}
+                className="flex animate-pop items-center gap-1.5 rounded-lg bg-background py-1 pr-1 pl-2.5 text-xs"
               >
-                <X aria-hidden />
-              </Button>
-            </li>
-          ))}
-          {uploading && (
-            <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-              {t('composer.uploading')}
-            </li>
-          )}
-        </ul>
-      )}
-      <div className="flex items-end gap-2">
-        <input
-          ref={fileInput}
-          type="file"
-          hidden
-          multiple
-          accept={CHAT_ACCEPT}
-          aria-label={t('composer.attach')}
-          onChange={(e) => {
-            const chosen = [...(e.target.files ?? [])];
-            e.target.value = '';
-            if (chosen.length > 0) onAttach(chosen);
-          }}
-        />
-        <Button
-          type="button"
-          size="icon"
-          variant="outline"
-          disabled={replying || uploading || attached.length >= MAX_CHAT_FILES}
-          title={t('composer.attachHelp', {
-            limit: formatSize(maxFileBytes),
-            count: MAX_CHAT_FILES,
-          })}
-          onClick={() => fileInput.current?.click()}
-        >
-          <Paperclip aria-hidden />
-          <span className="sr-only">{t('composer.attach')}</span>
-        </Button>
+                <FileIcon name={f.name} />
+                <span className="max-w-48 truncate">{f.name}</span>
+                <Button
+                  type="button"
+                  size="icon-xs"
+                  variant="ghost"
+                  aria-label={t('composer.detach', { name: f.name })}
+                  onClick={() => onDetach(f.id)}
+                >
+                  <X aria-hidden />
+                </Button>
+              </li>
+            ))}
+            {uploading && (
+              <li className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                {t('composer.uploading')}
+              </li>
+            )}
+          </ul>
+        )}
         <textarea
           ref={inputRef}
           value={value}
@@ -310,7 +275,7 @@ export function Composer({
           maxLength={4000}
           placeholder={t('composer.placeholder')}
           aria-label={t('composer.label')}
-          className="max-h-[min(18rem,40vh)] min-h-9 flex-1 resize-none overflow-y-hidden rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          className="block max-h-[min(18rem,40vh)] min-h-12 w-full resize-none overflow-y-hidden bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
           onChange={(e) => {
             onChange(e.target.value);
             setCaret(e.target.selectionStart);
@@ -327,47 +292,81 @@ export function Composer({
           }}
           onKeyDown={keys}
         />
-        {replying ? (
+        <div className="flex items-center gap-1 px-2 pb-2">
+          <input
+            ref={fileInput}
+            type="file"
+            hidden
+            multiple
+            accept={CHAT_ACCEPT}
+            aria-label={t('composer.attach')}
+            onChange={(e) => {
+              const chosen = [...(e.target.files ?? [])];
+              e.target.value = '';
+              if (chosen.length > 0) onAttach(chosen);
+            }}
+          />
           <Button
             type="button"
-            size="icon"
-            variant="outline"
-            onClick={onStop}
-            title={t('composer.stop')}
+            size="icon-sm"
+            variant="ghost"
+            className="rounded-full text-muted-foreground hover:text-foreground"
+            disabled={replying || uploading || attached.length >= MAX_CHAT_FILES}
+            title={t('composer.attachHelp', {
+              limit: formatSize(maxFileBytes),
+              count: MAX_CHAT_FILES,
+            })}
+            onClick={() => fileInput.current?.click()}
           >
-            <Square aria-hidden />
-            <span className="sr-only">{t('composer.stop')}</span>
+            <Paperclip aria-hidden />
+            <span className="sr-only">{t('composer.attach')}</span>
           </Button>
-        ) : (
-          <Button
-            type="button"
-            size="icon"
-            disabled={!value.trim() || uploading}
-            onClick={submit}
-            title={t('composer.send')}
-          >
-            <SendHorizontal aria-hidden />
-            <span className="sr-only">{t('composer.send')}</span>
-          </Button>
-        )}
-      </div>
-      {web && (
-        <div className="mt-1.5 flex items-center gap-2">
-          <Button
-            type="button"
-            size="xs"
-            variant={web.on ? 'secondary' : 'ghost'}
-            aria-pressed={web.on}
-            disabled={replying}
-            title={t(web.on ? 'composer.webOnHelp' : 'composer.webOffHelp')}
-            onClick={() => web.onChange(!web.on)}
-            className={cn(!web.on && 'text-muted-foreground')}
-          >
-            <Globe aria-hidden />
-            {t(web.on ? 'composer.webOn' : 'composer.webOff')}
-          </Button>
+          {web && (
+            <button
+              type="button"
+              aria-pressed={web.on}
+              disabled={replying}
+              title={t(web.on ? 'composer.webOnHelp' : 'composer.webOffHelp')}
+              onClick={() => web.onChange(!web.on)}
+              className={cn(
+                'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-[background-color,color,scale] duration-200 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
+                web.on
+                  ? 'bg-info text-info-foreground hover:bg-info/70'
+                  : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground',
+              )}
+            >
+              <Globe aria-hidden className="size-3.5" />
+              {t(web.on ? 'composer.webOn' : 'composer.webOff')}
+            </button>
+          )}
+          <span className="flex-1" />
+          {replying ? (
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="outline"
+              className="rounded-full"
+              onClick={onStop}
+              title={t('composer.stop')}
+            >
+              <Square aria-hidden />
+              <span className="sr-only">{t('composer.stop')}</span>
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              size="icon-sm"
+              className="rounded-full"
+              disabled={!value.trim() || uploading}
+              onClick={submit}
+              title={t('composer.send')}
+            >
+              <ArrowUp aria-hidden />
+              <span className="sr-only">{t('composer.send')}</span>
+            </Button>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

@@ -1,15 +1,9 @@
 'use client';
 
-import type { Tone, WidgetData, WidgetKey } from '@coal/shared';
+import type { WidgetData, WidgetKey } from '@coal/shared';
 import { useTranslations } from 'next-intl';
+import { TONE_NUMBER } from '@/components/widgets/widget-parts';
 import { cn } from '@/lib/utils';
-
-const TONE_TILE: Record<Tone, string> = {
-  neutral: 'bg-muted/50 text-foreground',
-  good: 'bg-emerald-50 text-emerald-800',
-  warning: 'bg-amber-50 text-amber-800',
-  danger: 'bg-red-50 text-red-800',
-};
 
 /** Names and labels of a widget, in words. Falls back to the API's own where a label is missing. */
 export function useWidgetText(key: WidgetKey) {
@@ -23,7 +17,10 @@ export function useWidgetText(key: WidgetKey) {
   };
 }
 
-/** The headline numbers of a widget, coloured by tone. A null value (nothing to measure yet) is a dash. */
+/**
+ * The headline numbers of a widget: each a large number over its label, coloured by tone. A null
+ * value (nothing to measure yet) is a dash.
+ */
 export function CountStats({
   widget,
   counts,
@@ -37,18 +34,17 @@ export function CountStats({
   const { count } = useWidgetText(widget);
   const percent = widget === 'how-its-going';
   return (
-    <dl className="flex flex-wrap gap-2">
+    <dl className="flex flex-wrap gap-x-7 gap-y-3">
       {counts.map((c) => (
-        <div
-          key={c.key}
-          className={cn(
-            'flex min-w-16 flex-col-reverse gap-0.5 rounded-lg px-3 py-1.5',
-            size === 'sm' && 'px-2 py-1',
-            TONE_TILE[c.tone],
-          )}
-        >
-          <dt className="text-xs opacity-80">{count(c.key)}</dt>
-          <dd className={cn('text-xl leading-tight font-semibold', size === 'sm' && 'text-base')}>
+        <div key={c.key} className="flex flex-col-reverse gap-1">
+          <dt className="text-[13px] leading-tight text-muted-foreground">{count(c.key)}</dt>
+          <dd
+            className={cn(
+              'font-heading text-[28px] leading-none font-bold tracking-tight transition-colors duration-300',
+              size === 'sm' && 'text-[22px]',
+              TONE_NUMBER[c.tone],
+            )}
+          >
             {c.value === null ? t('noValue') : percent ? t('percent', { value: c.value }) : c.value}
           </dd>
         </div>

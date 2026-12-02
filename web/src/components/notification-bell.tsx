@@ -97,7 +97,7 @@ export function NotificationBell() {
                     aria-hidden
                     className={cn(
                       'mt-1.5 size-2 shrink-0 rounded-full',
-                      n.readAt ? 'bg-transparent' : 'bg-blue-600',
+                      n.readAt ? 'bg-transparent' : 'bg-primary',
                     )}
                   />
                   <span className="grid min-w-0 gap-0.5">

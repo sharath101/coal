@@ -88,10 +88,10 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
   const wait = task.status === 'waiting' ? task.waitingOn : null;
 
   return (
-    <li className="grid gap-1 rounded-lg border p-3 text-sm">
+    <li className="surface grid gap-1.5 p-4 text-sm transition-shadow duration-300 ease-out-soft hover:shadow-card-hover">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-0.5">
-          <span className="font-medium">{task.title}</span>
+          <span className="text-[15px] font-semibold">{task.title}</span>
           <span className="text-xs text-muted-foreground">
             {task.subject && (
               <Link
@@ -308,7 +308,7 @@ function DeclineDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('declineTitle')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('declineTitle')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {t('declineIntro', { name: task.assignedBy?.name ?? '' })}
         </DialogDescription>

@@ -36,7 +36,7 @@ export function SignRequestDialog({ open, onOpenChange, requestId, title, link, 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('signHeading')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('signHeading')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">{title}</DialogDescription>
         <SignBody
           requestId={requestId}
@@ -127,7 +127,7 @@ export function ReturnRequestDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('return')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('return')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">{title}</DialogDescription>
         <form
           className="grid gap-3 text-sm"

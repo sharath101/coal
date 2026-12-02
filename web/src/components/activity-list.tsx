@@ -34,11 +34,7 @@ export function ActivityList({ projectId, bare = false }: { projectId: string; b
 
   return (
     <section className="grid gap-3">
-      {!bare && (
-        <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-          {t('activity')}
-        </h2>
-      )}
+      {!bare && <h2 className="section-title">{t('activity')}</h2>}
       {items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t('noActivity')}</p>
       ) : (

@@ -80,7 +80,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
   });
 
   return (
-    <li className="grid gap-2 rounded-lg border p-3 text-sm">
+    <li className="surface grid gap-2 p-4 text-sm">
       <div className="flex flex-wrap items-center gap-2">
         <span className="font-medium">
           {d.stepKey ? t('stepTitle', { step: d.stepKey }) : t('noStep')}
@@ -191,7 +191,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
       )}
       {d.can.review && mode && (
         <form
-          className="grid gap-3 rounded-md border bg-muted/30 p-3"
+          className="well grid gap-3 p-3.5"
           onSubmit={(e) => {
             e.preventDefault();
             review.mutate();
@@ -235,18 +235,11 @@ export function DeviationsPanel({ projectId }: { projectId: string }) {
   const list = useDeviations(projectId);
   return (
     <section className="grid gap-3" aria-labelledby="deviations-heading">
-      <h3
-        id="deviations-heading"
-        className="text-sm font-medium tracking-wide text-muted-foreground uppercase"
-      >
+      <h3 id="deviations-heading" className="section-title">
         {t('heading')}
       </h3>
       <ProblemMessage error={list.error} />
-      {list.isSuccess && list.data.length === 0 && (
-        <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
-          {t('none')}
-        </p>
-      )}
+      {list.isSuccess && list.data.length === 0 && <p className="empty-note">{t('none')}</p>}
       <ul className="grid gap-2">
         {(list.data ?? []).map((d) => (
           <DeviationItem key={d.id} deviation={d} projectId={projectId} />

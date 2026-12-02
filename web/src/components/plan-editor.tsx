@@ -102,9 +102,9 @@ export function PlanEditor({
   };
 
   return (
-    <section className="grid gap-3 rounded-xl border p-4" aria-labelledby="plan-heading">
+    <section className="surface grid gap-3 p-5" aria-labelledby="plan-heading">
       <div className="grid gap-1">
-        <h3 id="plan-heading" className="font-medium">
+        <h3 id="plan-heading" className="section-title">
           {t('writePlan')}
         </h3>
         <p className="text-sm text-muted-foreground">{t('writePlanText')}</p>
@@ -115,9 +115,7 @@ export function PlanEditor({
         if (stageRows.length === 0) return null;
         return (
           <div key={stage.no} className="grid gap-1">
-            <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              {t('stage', { no: stage.no, name: stage.name })}
-            </h4>
+            <h4 className="group-label">{t('stage', { no: stage.no, name: stage.name })}</h4>
             <ul className="grid gap-2 sm:gap-1">
               {stageRows.map(({ step, role }) => {
                 const key = planKey(step.key, role.key);
@@ -127,7 +125,7 @@ export function PlanEditor({
                 return (
                   <li
                     key={key}
-                    className="grid gap-2 rounded-md border p-2 sm:grid-cols-[1fr_9.5rem_9.5rem] sm:items-center sm:border-0 sm:p-0"
+                    className="grid gap-2 rounded-xl bg-background p-3 sm:grid-cols-[1fr_9.5rem_9.5rem] sm:items-center sm:bg-transparent sm:p-0"
                   >
                     <span className="text-sm">
                       <span className="font-mono text-xs text-muted-foreground">{step.key}</span>{' '}

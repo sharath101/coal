@@ -87,7 +87,7 @@ export function SignaturePanel({
   };
 
   return (
-    <section className="grid gap-3 rounded-lg border p-4" aria-labelledby="signature-heading">
+    <section className="surface grid gap-3 p-5" aria-labelledby="signature-heading">
       <h3 id="signature-heading" className="text-sm font-medium">
         {t('heading')}
       </h3>
@@ -110,7 +110,7 @@ export function SignaturePanel({
           {requests.map((r) => {
             const open = active?.id === r.id ? active : null;
             return (
-              <li key={r.id} className="grid gap-2 rounded-md border p-3">
+              <li key={r.id} className="well grid gap-2 p-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium">{tMeaning(r.meaning)}</span>
                   <span className="text-muted-foreground">· {rowLine(r)}</span>
@@ -119,7 +119,7 @@ export function SignaturePanel({
                   </span>
                 </div>
                 {r.status === 'returned' && (
-                  <p className="rounded-md bg-red-50 p-2 text-red-950">
+                  <p className="rounded-lg bg-bad p-2.5 text-bad-foreground">
                     {r.returnedBy
                       ? t(r.returnComment ? 'returnedByWith' : 'returnedBy', {
                           name: r.returnedBy.name,
@@ -210,9 +210,7 @@ export function SignaturePanel({
 
       {version.signatures.length > 0 && (
         <div className="grid gap-2">
-          <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t('signed')}
-          </h4>
+          <h4 className="group-label">{t('signed')}</h4>
           <ul className="grid gap-1.5">
             {version.signatures.map((s) => (
               <li key={s.id}>

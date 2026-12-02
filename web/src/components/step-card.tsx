@@ -184,16 +184,16 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
       ref={card}
       id={`step-${step.key}`}
       className={cn(
-        'rounded-lg border bg-card text-sm',
-        step.health === 'overdue' && 'border-red-500 ring-2 ring-red-500/60',
-        step.health === 'at_risk' && 'border-amber-400 ring-2 ring-amber-400/60',
+        'surface text-sm transition-shadow duration-300 ease-out-soft hover:shadow-card-hover',
+        step.health === 'overdue' && 'ring-2 ring-red-500/70',
+        step.health === 'at_risk' && 'ring-2 ring-amber-400/80',
         focused && step.health !== 'overdue' && step.health !== 'at_risk' && 'ring-2 ring-ring',
       )}
     >
       {step.needsDeviation && (
         <div
           role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-t-lg border-b border-red-200 bg-red-50 p-3 text-red-950"
+          className="flex flex-wrap items-center gap-3 rounded-t-2xl bg-bad px-5 py-3 text-bad-foreground"
         >
           <p className="min-w-0 flex-1">{t('needsDeviation', { count: step.daysLate })}</p>
           <Button size="sm" variant="destructive" onClick={() => setDeviationFor('banner')}>
@@ -205,10 +205,8 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
         <div
           role="status"
           className={cn(
-            'flex flex-wrap items-center gap-3 rounded-t-lg border-b p-3',
-            step.withSigners.daysLate > 0
-              ? 'border-amber-200 bg-amber-50 text-amber-950'
-              : 'bg-muted/50',
+            'flex flex-wrap items-center gap-3 rounded-t-2xl px-5 py-3',
+            step.withSigners.daysLate > 0 ? 'bg-warning text-warning-foreground' : 'bg-muted',
           )}
         >
           <p className="min-w-0 flex-1">
@@ -220,13 +218,15 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
         </div>
       )}
       <details open={isOpen || focused || canRecordAtStep(route, step.key)} className="group">
-        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 p-3">
-          <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-muted font-mono text-xs font-semibold">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3 rounded-2xl px-5 py-4 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
+          <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-background font-heading text-[13px] font-bold">
             {stepLabel(step.key)}
           </span>
-          <span className="font-medium">{step.name}</span>
+          <span className="font-heading text-base font-bold">{step.name}</span>
           {step.checkpoint && (
-            <span className="rounded-full border px-2 py-0.5 text-xs">{t('checkpoint')}</span>
+            <span className="rounded-full bg-info px-2.5 py-0.5 text-xs font-semibold text-info-foreground">
+              {t('checkpoint')}
+            </span>
           )}
           <span className="ml-auto flex items-center gap-2">
             {step.iteration > 1 && (
@@ -235,7 +235,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
               </span>
             )}
             {step.daysLate > 0 && (
-              <span className="text-xs font-medium text-red-700">
+              <span className="text-xs font-semibold text-bad-foreground">
                 {t('daysLate', { count: step.daysLate })}
               </span>
             )}
@@ -246,7 +246,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
 
         {/* What a person needs to act: the dates, what holds the step, its documents, its tasks
             and its buttons. Everything else is behind "More about this step" (P143). */}
-        <div className="grid gap-4 border-t p-3">
+        <div className="grid gap-4 border-t px-5 py-4">
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <dl className="flex flex-wrap gap-x-6 gap-y-1">
               {step.plannedEnd && (
@@ -265,7 +265,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
                   <dd className="font-medium">
                     {formatDate(step.forecastEnd)}
                     {step.daysLate > 0 && (
-                      <span className="ml-2 text-red-700">
+                      <span className="ml-2 text-bad-foreground">
                         {t('daysLate', { count: step.daysLate })}
                       </span>
                     )}
@@ -283,8 +283,8 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
           )}
 
           {isOpen && needs.length > 0 && (
-            <div className="grid gap-1 rounded-md bg-warning p-3 text-warning-foreground">
-              <h4 className="text-xs font-medium tracking-wide uppercase">{t('needs')}</h4>
+            <div className="grid gap-1 rounded-xl bg-warning p-3.5 text-warning-foreground">
+              <h4 className="text-xs font-semibold tracking-wide">{t('needs')}</h4>
               <ul className="list-disc pl-4">
                 {needs.map((text) => (
                   <li key={text}>{text}</li>
@@ -303,9 +303,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
 
           {actionable.length > 0 && (
             <div className="grid gap-3">
-              <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                {t('decisions')}
-              </h4>
+              <h4 className="group-label">{t('decisions')}</h4>
               {actionable.map((d) => (
                 <div key={d.key} className="grid gap-1.5">
                   <p className="font-medium">{d.name}</p>
@@ -421,9 +419,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
             >
               {asked.what.kind === 'submit' && (
                 <div className="grid gap-1">
-                  <h5 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                    {t('handedIn')}
-                  </h5>
+                  <h5 className="group-label">{t('handedIn')}</h5>
                   {handedIn.length === 0 ? (
                     <p className="text-muted-foreground">{t('handedInNone')}</p>
                   ) : (
@@ -445,7 +441,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
           {/* Each of these asks for one thing, in a box with only that (P136). */}
           <Dialog open={panel === 'return'} onOpenChange={(next) => !next && closePanel()}>
             <DialogContent>
-              <DialogTitle className="text-lg font-semibold">{t('return')}</DialogTitle>
+              <DialogTitle className="text-xl font-bold">{t('return')}</DialogTitle>
               <DialogDescription className="text-sm text-muted-foreground">
                 {t('returnIntro')}
               </DialogDescription>
@@ -479,7 +475,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
 
           <Dialog open={panel === 'corrective'} onOpenChange={(next) => !next && closePanel()}>
             <DialogContent>
-              <DialogTitle className="text-lg font-semibold">{t('raiseCorrective')}</DialogTitle>
+              <DialogTitle className="text-xl font-bold">{t('raiseCorrective')}</DialogTitle>
               <DialogDescription className="text-sm text-muted-foreground">
                 {t('correctiveIntro')}
               </DialogDescription>
@@ -513,7 +509,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
 
           <Dialog open={panel === 'sendBack'} onOpenChange={(next) => !next && closePanel()}>
             <DialogContent>
-              <DialogTitle className="text-lg font-semibold">{t('sendBack')}</DialogTitle>
+              <DialogTitle className="text-xl font-bold">{t('sendBack')}</DialogTitle>
               <DialogDescription className="text-sm text-muted-foreground">
                 {t('sendBackIntro')}
               </DialogDescription>

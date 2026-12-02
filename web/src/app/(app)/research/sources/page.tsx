@@ -40,7 +40,7 @@ export default function SourceLibraryPage() {
   const manager = !!me.data && canManageSources(me.data.role.key);
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 p-6">
+    <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <Link
         href="/research"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -50,8 +50,8 @@ export default function SourceLibraryPage() {
       </Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">{t('intro')}</p>
+          <h1 className="page-title">{t('title')}</h1>
+          <p className="mt-1.5 max-w-2xl text-[15px] text-muted-foreground">{t('intro')}</p>
           <p className="max-w-2xl text-sm text-muted-foreground">{t('manageNote')}</p>
         </div>
         {manager && <Button onClick={() => setEditing('new')}>{t('add')}</Button>}
@@ -126,7 +126,7 @@ function SourceRow({
   const turning = source.enabled ? 'off' : 'on';
 
   return (
-    <li className="grid gap-1 rounded-xl border p-4 text-sm">
+    <li className="surface grid gap-1 p-5 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{source.name}</span>
@@ -255,7 +255,7 @@ function SourceDialog({ source, onClose }: { source: ResearchSource | null; onCl
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">
+        <DialogTitle className="text-xl font-bold">
           {source ? t('editTitle') : t('addTitle')}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">

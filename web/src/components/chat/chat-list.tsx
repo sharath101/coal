@@ -1,7 +1,7 @@
 'use client';
 
 import type { Chat } from '@coal/shared';
-import { MessageSquarePlus, Plus } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { workstationHref, type Pin } from '@/lib/workstation';
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="grid min-w-0 grid-cols-1 gap-2">
-      <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">{title}</h2>
+      <h2 className="px-2.5 group-label">{title}</h2>
       {children}
     </section>
   );
@@ -26,11 +26,18 @@ function ChatLink({ chat, active }: { chat: Chat; active: boolean }) {
         href={`/workstation?chat=${chat.id}`}
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'block truncate rounded-md px-2 py-1 text-sm hover:bg-accent',
-          active && 'bg-accent font-medium',
+          'group flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-sm transition-[background-color,box-shadow] duration-200 outline-none hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-ring/30',
+          active && 'bg-card font-semibold shadow-pill hover:bg-card',
         )}
       >
-        {chat.title || t('untitled')}
+        <MessageSquare
+          aria-hidden
+          className={cn(
+            'size-3.5 shrink-0 transition-colors duration-200',
+            active ? 'text-primary' : 'text-muted-foreground/70 group-hover:text-foreground',
+          )}
+        />
+        <span className="truncate">{chat.title || t('untitled')}</span>
       </Link>
     </li>
   );
@@ -62,7 +69,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
 
   return (
     <div className="grid min-w-0 grid-cols-1 content-start gap-6">
-      <Button asChild variant="outline" size="sm" className="justify-self-start">
+      <Button asChild className="w-full">
         <Link href="/workstation">
           <MessageSquarePlus aria-hidden />
           {t('newChat')}
@@ -71,7 +78,7 @@ export function ChatList({ activeId }: { activeId: string | null }) {
 
       <Section title={t('myTasks')}>
         {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('noTasks')}</p>
+          <p className="px-2.5 text-sm text-muted-foreground">{t('noTasks')}</p>
         ) : (
           <ul className="grid grid-cols-1 gap-0.5">
             {tasks.map((task) => (
@@ -82,30 +89,37 @@ export function ChatList({ activeId }: { activeId: string | null }) {
                     ...(task.subject?.type === 'project' && { projectId: task.subject.id }),
                   } satisfies Pin)}
                   title={t('askAboutTask')}
-                  className="block truncate rounded-md px-2 py-1 text-sm hover:bg-accent"
+                  className="group flex items-center gap-2.5 rounded-[10px] px-2.5 py-2 text-sm transition-colors duration-200 outline-none hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-ring/30"
                 >
-                  {task.title}
+                  <span
+                    aria-hidden
+                    className="size-1.5 shrink-0 rounded-full bg-muted-foreground/50 transition-colors duration-200 group-hover:bg-primary"
+                  />
+                  <span className="truncate">{task.title}</span>
                 </Link>
               </li>
             ))}
           </ul>
         )}
-        <Link href="/tasks" className="text-xs text-muted-foreground hover:underline">
+        <Link
+          href="/tasks"
+          className="px-2.5 text-xs font-medium text-muted-foreground underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
+        >
           {t('allTasks')}
         </Link>
       </Section>
 
       <Section title={t('projects')}>
         {shown.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('noProjects')}</p>
+          <p className="px-2.5 text-sm text-muted-foreground">{t('noProjects')}</p>
         ) : (
           <ul className="grid grid-cols-1 gap-3">
             {shown.map((p) => (
               <li key={p.id} className="grid min-w-0 grid-cols-1 gap-0.5">
-                <div className="flex items-center justify-between gap-1 px-2">
+                <div className="flex items-center justify-between gap-1 pr-1 pl-2.5">
                   <Link
                     href={`/projects/${p.id}`}
-                    className="min-w-0 flex-1 truncate text-sm font-medium hover:underline"
+                    className="min-w-0 flex-1 truncate text-sm font-semibold underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
                     title={`${p.code} · ${p.name}`}
                   >
                     {p.code} · {p.name}
@@ -129,14 +143,17 @@ export function ChatList({ activeId }: { activeId: string | null }) {
             ))}
           </ul>
         )}
-        <Link href="/projects" className="text-xs text-muted-foreground hover:underline">
+        <Link
+          href="/projects"
+          className="px-2.5 text-xs font-medium text-muted-foreground underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
+        >
           {t('allProjects')}
         </Link>
       </Section>
 
       <Section title={t('generalChats')}>
         {general.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('noChats')}</p>
+          <p className="px-2.5 text-sm text-muted-foreground">{t('noChats')}</p>
         ) : (
           <ul className="grid grid-cols-1 gap-0.5">
             {general.map((c) => (

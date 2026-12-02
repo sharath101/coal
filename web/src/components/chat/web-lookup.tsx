@@ -46,7 +46,7 @@ export function WebLink({
 export function WebLookupView({ lookup }: { lookup: WebRef }) {
   const t = useTranslations('workstation.web');
   return (
-    <details className="rounded-lg border bg-muted/30 px-3 py-2 text-xs">
+    <details className="well px-3.5 py-2.5 text-xs">
       <summary className="cursor-pointer text-muted-foreground select-none">
         <Globe className="mr-1.5 inline size-3.5 align-text-bottom" aria-hidden />
         {t('looked', { question: lookup.question })}
@@ -73,7 +73,10 @@ export function WebLookupView({ lookup }: { lookup: WebRef }) {
           ) : (
             <ul className="flex flex-wrap gap-1.5">
               {lookup.searches.map((search) => (
-                <li key={search} className="rounded-md border bg-background px-2 py-0.5 font-mono">
+                <li
+                  key={search}
+                  className="rounded-md bg-card px-2 py-0.5 font-mono shadow-[0_0_0_1px_var(--border)]"
+                >
                   {search}
                 </li>
               ))}
@@ -115,7 +118,7 @@ type FillDetail = Extract<ActionDetail, { kind: 'fill' }>;
 export function FillDetailView({ detail }: { detail: FillDetail }) {
   const t = useTranslations('workstation.card.fill');
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+    <div className="well grid gap-3 p-3.5">
       <p className="text-xs text-muted-foreground">
         <Link
           href={`/projects/${detail.projectId}/documents/${detail.documentId}`}
@@ -140,8 +143,8 @@ export function FillDetailView({ detail }: { detail: FillDetail }) {
             )}
             <p
               className={cn(
-                'rounded-md border bg-background px-2 py-1 whitespace-pre-line',
-                fill.mode !== 'replace' && 'border-dashed',
+                'rounded-lg border border-transparent bg-card px-2.5 py-1.5 whitespace-pre-line shadow-[0_0_0_1px_var(--border)]',
+                fill.mode !== 'replace' && 'border-dashed border-input shadow-none',
               )}
             >
               {fill.text}

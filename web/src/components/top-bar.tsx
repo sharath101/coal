@@ -9,7 +9,6 @@ import {
   LogOut,
   MessagesSquare,
   Telescope,
-  UserRound,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -30,26 +29,35 @@ function PageToggle() {
     { href: '/dashboard', label: t('dashboard'), icon: LayoutDashboard },
     { href: '/workstation', label: t('workstation'), icon: MessagesSquare },
   ];
+  const current = pages.findIndex(({ href }) => pathname.startsWith(href));
   return (
-    <nav aria-label={t('pages')} className="flex rounded-lg bg-muted p-1">
-      {pages.map(({ href, label, icon: Icon }) => {
-        const active = pathname.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            aria-current={active ? 'page' : undefined}
-            className={cn(
-              'flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors',
-              active ? 'bg-background text-foreground shadow-sm' : 'hover:text-foreground',
-            )}
-          >
-            <Icon className="size-4" aria-hidden />
-            <span className="hidden sm:inline">{label}</span>
-            <span className="sr-only sm:hidden">{label}</span>
-          </Link>
-        );
-      })}
+    <nav
+      aria-label={t('pages')}
+      className="relative grid w-full grid-cols-2 rounded-xl bg-secondary p-1 md:w-64"
+    >
+      {/* The white piece slides to the page I am on; on any other page there is none. */}
+      <span
+        aria-hidden
+        className={cn(
+          'absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-[9px] bg-card shadow-pill transition-[translate,opacity] duration-300 ease-out-soft',
+          current === 1 && 'translate-x-full',
+          current === -1 && 'opacity-0',
+        )}
+      />
+      {pages.map(({ href, label, icon: Icon }, index) => (
+        <Link
+          key={href}
+          href={href}
+          aria-current={index === current ? 'page' : undefined}
+          className={cn(
+            'relative flex h-9 items-center justify-center gap-2 rounded-[9px] px-3 text-[13.5px] font-semibold transition-colors duration-200 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+            index === current ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
+          )}
+        >
+          <Icon className="size-4" aria-hidden />
+          {label}
+        </Link>
+      ))}
     </nav>
   );
 }
@@ -66,20 +74,20 @@ function MainLinks({ roleKey }: { roleKey: string }) {
     ...(canResearch(roleKey) ? [{ href: '/research', label: t('research'), icon: Telescope }] : []),
   ];
   return (
-    <nav aria-label={t('main')} className="flex gap-1">
+    <nav aria-label={t('main')} className="flex gap-0.5">
       {links.map(({ href, label, icon: Icon }) => (
         <Link
           key={href}
           href={href}
           aria-current={pathname.startsWith(href) ? 'page' : undefined}
           className={cn(
-            'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground hover:bg-accent hover:text-foreground',
-            pathname.startsWith(href) && 'bg-accent text-foreground',
+            'flex h-9 items-center gap-2 rounded-[9px] px-2 text-sm font-medium sm:px-3 text-muted-foreground transition-colors duration-200 outline-none hover:bg-foreground/[0.06] hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30',
+            pathname.startsWith(href) && 'bg-foreground/[0.06] text-foreground',
           )}
         >
           <Icon className="size-4" aria-hidden />
-          <span className="hidden md:inline">{label}</span>
-          <span className="sr-only md:hidden">{label}</span>
+          <span className="hidden xl:inline">{label}</span>
+          <span className="sr-only xl:hidden">{label}</span>
         </Link>
       ))}
     </nav>
@@ -100,26 +108,36 @@ export function TopBar({ me }: { me: MeView }) {
   });
 
   return (
-    <header className="flex h-14 items-center gap-2 border-b px-2 sm:gap-4 sm:px-4">
-      <Link href="/dashboard" className="text-base font-semibold tracking-tight sm:text-lg">
+    <header className="flex min-h-16 flex-wrap items-center gap-2 bg-card/85 px-3 py-2 shadow-[0_1px_0_rgb(14_26_43/0.07)] sm:gap-4 sm:px-7">
+      <Link
+        href="/dashboard"
+        className="rounded-md font-heading text-base font-bold tracking-[0.12em] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 sm:text-[17px]"
+      >
         {tApp('name')}
       </Link>
       <MainLinks roleKey={me.role.key} />
-      <div className="flex flex-1 justify-center">
+      {/* On a phone the toggle takes a row of its own, under the rest. */}
+      <div className="order-last flex w-full justify-center md:order-none md:w-auto md:flex-1">
         <PageToggle />
       </div>
-      <div className="flex items-center gap-1" aria-label={t('account')}>
+      <div className="ml-auto flex items-center gap-1 md:ml-0" aria-label={t('account')}>
         <NotificationBell />
         {me.switcher ? (
           <PersonSwitcher me={me} />
         ) : (
           <Link
             href="/profile"
-            className="flex items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-accent"
+            className="flex items-center gap-2.5 rounded-xl py-1 pr-1.5 pl-1.5 text-sm lg:pr-3 transition-colors duration-200 outline-none hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-ring/30"
           >
-            <UserRound className="size-4" aria-hidden />
-            <span className="hidden min-w-0 max-w-[11rem] flex-col leading-tight sm:flex">
-              <span className="truncate font-medium">{me.name}</span>
+            {/* The person's initial, as their picture. */}
+            <span
+              aria-hidden
+              className="flex size-8 shrink-0 items-center justify-center rounded-full bg-foreground font-heading text-[13px] font-bold text-background uppercase"
+            >
+              {me.name.trim().charAt(0)}
+            </span>
+            <span className="hidden min-w-0 max-w-[11rem] flex-col leading-tight lg:flex">
+              <span className="truncate font-semibold">{me.name}</span>
               <span className="truncate text-xs text-muted-foreground">{me.position.title}</span>
             </span>
             <span className="sr-only">{t('profile')}</span>

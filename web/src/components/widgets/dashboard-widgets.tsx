@@ -15,6 +15,18 @@ import {
 import { WidgetCard } from '@/components/widgets/widget-card';
 import { WidgetPanel } from '@/components/widgets/widget-panel';
 import { useWidgetLayout } from '@/lib/queries';
+import { cn } from '@/lib/utils';
+
+/**
+ * How the cards under one question share the row: one fills it, two share it three to two (the
+ * first is the one most looked at), three or more sit in equal columns.
+ */
+const gridOf = (cards: number): string =>
+  cn(
+    'grid items-start gap-5',
+    cards === 2 && 'lg:grid-cols-[3fr_2fr]',
+    cards > 2 && 'md:grid-cols-2 xl:grid-cols-3',
+  );
 
 /**
  * The widget grid, in the order of my layout and grouped under the three questions. The open
@@ -35,7 +47,7 @@ export function DashboardWidgets() {
   const order = layout.data.layout;
   if (order.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
+      <p className="rounded-card bg-card p-8 text-center text-sm text-muted-foreground shadow-card">
         {t('empty')}
       </p>
     );
@@ -67,14 +79,11 @@ export function DashboardWidgets() {
         });
         if (infos.length === 0) return null;
         return (
-          <section key={question} className="grid gap-3" aria-labelledby={`question-${question}`}>
-            <h2
-              id={`question-${question}`}
-              className="text-sm font-medium tracking-wide text-muted-foreground uppercase"
-            >
+          <section key={question} className="grid gap-4" aria-labelledby={`question-${question}`}>
+            <h2 id={`question-${question}`} className="text-lg font-bold">
               {t(QUESTION_TITLE[question])}
             </h2>
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className={gridOf(infos.length)}>
               {infos.map((info) => (
                 <WidgetCard key={info.key} info={info} onOpen={() => open(info.key)} />
               ))}

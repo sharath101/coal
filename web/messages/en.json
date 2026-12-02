@@ -80,9 +80,13 @@
   },
   "dashboard": {
     "title": "Dashboard",
-    "greeting": "Hello, {name}",
-    "role": "{role}",
-    "roleWithLine": "{role} · {productLine}",
+    "greetingMorning": "Good morning, {name}",
+    "greetingAfternoon": "Good afternoon, {name}",
+    "greetingEvening": "Good evening, {name}",
+    "summaryBoth": "{late, plural, one {# task is late} other {# tasks are late}} and {waiting, plural, one {# signature is waiting} other {# signatures are waiting}} for you.",
+    "summaryLate": "{late, plural, one {# task is late.} other {# tasks are late.}}",
+    "summaryWaiting": "{waiting, plural, one {# signature is waiting} other {# signatures are waiting}} for you.",
+    "summaryClear": "Nothing is late, and nothing is waiting for your signature.",
     "needsMe": "What needs me now?",
     "coming": "What's coming?",
     "howWeAreDoing": "How are we doing?",
@@ -112,7 +116,13 @@
     "noChats": "No chats yet.",
     "newChat": "New chat",
     "untitled": "New chat",
-    "conversationEmpty": "Ask a question, find a document or ask someone to do something. The assistant only acts when you ask, and it sees only what you can see.",
+    "welcome": {
+      "title": "What shall we work on, {name}?",
+      "titlePinned": "What would you like to know?",
+      "text": "Ask a question, find a document or ask someone to do something.",
+      "try": "Try asking",
+      "promise": "The assistant only acts when you ask, and it sees only what you can see."
+    },
     "usedWeb": "This chat has used the web, so the assistant only prepares cards for you to check.",
     "examples": {
       "one": "What's waiting on me?",

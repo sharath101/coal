@@ -22,7 +22,7 @@ export function NewTaskDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">
+        <DialogTitle className="text-xl font-bold">
           {step ? t('newAtStepTitle', { step: stepLabel(step.stepKey) }) : t('newTitle')}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">

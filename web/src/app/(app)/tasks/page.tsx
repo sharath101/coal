@@ -36,16 +36,16 @@ function Tasks() {
 
   const tab = (active: boolean) =>
     cn(
-      'rounded-md px-3 py-1.5 text-sm font-medium',
-      active ? 'bg-background shadow-sm' : 'text-muted-foreground hover:text-foreground',
+      'h-8 cursor-pointer rounded-[9px] px-3.5 text-[13px] font-semibold transition-[background-color,box-shadow,color] duration-200 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30',
+      active ? 'bg-card shadow-pill' : 'text-muted-foreground hover:text-foreground',
     );
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-6 p-6">
+    <div className="mx-auto grid w-full max-w-3xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground">{t('intro')}</p>
+          <h1 className="page-title">{t('title')}</h1>
+          <p className="mt-1.5 text-[15px] text-muted-foreground">{t('intro')}</p>
         </div>
         <Button onClick={() => setCreating(true)}>{t('new')}</Button>
       </div>
@@ -54,7 +54,7 @@ function Tasks() {
       <WaitingSignatures />
 
       <div className="flex flex-wrap gap-4">
-        <div className="flex rounded-lg bg-muted p-1">
+        <div className="flex gap-1 rounded-xl bg-secondary p-1">
           <button className={tab(scope === 'mine')} onClick={() => setScope('mine')}>
             {t('mine')}
           </button>
@@ -65,7 +65,7 @@ function Tasks() {
             {t('sent')}
           </button>
         </div>
-        <div className="flex rounded-lg bg-muted p-1">
+        <div className="flex gap-1 rounded-xl bg-secondary p-1">
           <button className={tab(status === 'active')} onClick={() => setStatus('active')}>
             {t('active')}
           </button>
@@ -76,14 +76,10 @@ function Tasks() {
       </div>
 
       <ProblemMessage error={tasks.error} />
-      {tasks.isSuccess && items.length === 0 && (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {t('none')}
-        </p>
-      )}
-      <div className="grid gap-5">
+      {tasks.isSuccess && items.length === 0 && <p className="empty-note">{t('none')}</p>}
+      <div className="grid gap-7">
         {groupByLine(items, (task) => task.productLine).map((group) => (
-          <section key={group.key} className="grid gap-2">
+          <section key={group.key} className="grid gap-3">
             {items.some((task) => task.productLine) && (
               <LineHeading
                 as="h2"
@@ -91,7 +87,7 @@ function Tasks() {
                 count={tasks.hasNextPage ? undefined : group.items.length}
               />
             )}
-            <ul className="grid gap-2">
+            <ul className="grid gap-3">
               {group.items.map((task) => (
                 <TaskRow key={task.id} task={task} sent={scope === 'sent'} />
               ))}

@@ -40,7 +40,7 @@ export function RecordDeviationDialog({ open, onOpenChange, tasks, intro, onReco
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('title')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('title')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {intro ?? t('intro')}
         </DialogDescription>

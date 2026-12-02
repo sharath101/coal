@@ -29,14 +29,12 @@ export function DraftCard({ draft, onPreview }: { draft: DraftRef; onPreview: ()
   return (
     <section
       aria-label={t('label')}
-      className="grid gap-2 rounded-xl border bg-card p-4 text-sm shadow-xs"
+      className="grid animate-rise gap-2 rounded-2xl bg-card p-4 text-sm shadow-card"
     >
       <header className="flex items-start gap-2">
         <FileText className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="grid">
-          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t('label')}
-          </span>
+          <span className="group-label">{t('label')}</span>
           <h4 className="font-medium">{draft.title}</h4>
           <span className="text-xs text-muted-foreground">
             {t('version', { no: draft.versionNo })}
@@ -44,7 +42,7 @@ export function DraftCard({ draft, onPreview }: { draft: DraftRef; onPreview: ()
         </div>
       </header>
       {draft.gaps.length > 0 && (
-        <p className="rounded-md bg-warning px-2 py-1 text-warning-foreground">
+        <p className="rounded-lg bg-warning px-2.5 py-1.5 text-warning-foreground">
           {t('gaps', { list: draft.gaps.join(', ') })}
         </p>
       )}
@@ -95,26 +93,22 @@ export function IdeaCard({ idea }: { idea: IdeaRef }) {
   return (
     <section
       aria-label={t('label')}
-      className="grid gap-3 rounded-xl border bg-card p-4 text-sm shadow-xs"
+      className="grid animate-rise gap-3 rounded-2xl bg-card p-4 text-sm shadow-card"
     >
       <header className="flex items-start gap-2">
         <FolderPlus className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
         <div className="grid">
-          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t('label')}
-          </span>
+          <span className="group-label">{t('label')}</span>
           <h4 className="font-medium">{idea.name}</h4>
           {line && <span className="text-xs text-muted-foreground">{line.name}</span>}
         </div>
       </header>
       {idea.description && <p className="whitespace-pre-line">{idea.description}</p>}
       <div className="grid gap-2">
-        <h5 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('whoGetsWhat')}
-        </h5>
+        <h5 className="group-label">{t('whoGetsWhat')}</h5>
         <ul className="grid gap-2 sm:grid-cols-2">
           {[...boxes.values()].map((box) => (
-            <li key={box.who} className="grid gap-0.5 rounded-lg border bg-muted/40 p-3">
+            <li key={box.who} className="well grid gap-0.5 p-3.5">
               <span className="font-medium">{box.who}</span>
               <ul className="grid gap-0.5 text-xs text-muted-foreground">
                 {box.work.map((w) => (
@@ -125,7 +119,7 @@ export function IdeaCard({ idea }: { idea: IdeaRef }) {
           ))}
         </ul>
         {idea.preview.warnings.map((w) => (
-          <p key={w} className="rounded-md bg-warning px-2 py-1 text-warning-foreground">
+          <p key={w} className="rounded-lg bg-warning px-2.5 py-1.5 text-warning-foreground">
             {w}
           </p>
         ))}

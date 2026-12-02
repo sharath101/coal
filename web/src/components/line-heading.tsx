@@ -22,7 +22,7 @@ export function LineHeading({
   return (
     <Tag
       className={cn(
-        'text-xs font-semibold tracking-wide text-muted-foreground uppercase',
+        'font-sans text-xs font-semibold tracking-wide text-muted-foreground',
         className,
       )}
     >

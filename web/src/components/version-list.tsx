@@ -24,14 +24,14 @@ export function VersionList({
         <li
           key={v.id}
           className={cn(
-            'grid gap-1 rounded-lg border p-2 text-sm',
-            v.versionNo === selected && 'border-primary',
+            'well grid gap-1 p-3 text-sm transition-[background-color,box-shadow] duration-200 hover:bg-accent',
+            v.versionNo === selected && 'bg-info ring-2 ring-primary/40 hover:bg-info',
           )}
         >
           <button
             type="button"
             aria-current={v.versionNo === selected ? 'true' : undefined}
-            className="grid gap-1 text-left"
+            className="grid cursor-pointer gap-1 rounded-lg text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30"
             onClick={() => onSelect(v.versionNo)}
           >
             <span className="flex flex-wrap items-center gap-2">

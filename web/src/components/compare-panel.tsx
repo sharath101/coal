@@ -31,7 +31,7 @@ export function ComparePanel({ docId, versions }: { docId: string; versions: Ver
   const result: CompareResponse | undefined = compare.data;
 
   return (
-    <section className="grid gap-3 rounded-lg border p-4" aria-labelledby="compare-heading">
+    <section className="surface grid gap-3 p-5" aria-labelledby="compare-heading">
       <h3 id="compare-heading" className="text-sm font-medium">
         {t('heading')}
       </h3>
@@ -90,15 +90,13 @@ export function ComparePanel({ docId, versions }: { docId: string; versions: Ver
           </label>
 
           <div className="grid gap-2">
-            <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              {t('fields')}
-            </h4>
+            <h4 className="group-label">{t('fields')}</h4>
             {(() => {
               const rows = result.fields.filter((f) => !onlyChanged || f.changed);
               if (rows.length === 0)
                 return <p className="text-muted-foreground">{t('noFieldChanges')}</p>;
               return (
-                <div className="overflow-x-auto rounded-md border">
+                <div className="overflow-x-auto rounded-xl shadow-[0_0_0_1px_var(--border)]">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-muted/50">
                       <tr>
@@ -115,7 +113,7 @@ export function ComparePanel({ docId, versions }: { docId: string; versions: Ver
                     </thead>
                     <tbody>
                       {rows.map((f) => (
-                        <tr key={f.key} className={cn('border-t', f.changed && 'bg-amber-50')}>
+                        <tr key={f.key} className={cn('border-t', f.changed && 'bg-warning/60')}>
                           <th scope="row" className="px-2 py-1.5 text-left align-top font-medium">
                             {f.label}
                             {f.changed && <span className="sr-only"> {t('changedHint')}</span>}
@@ -132,13 +130,11 @@ export function ComparePanel({ docId, versions }: { docId: string; versions: Ver
           </div>
 
           <div className="grid gap-3">
-            <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-              {t('sections')}
-            </h4>
+            <h4 className="group-label">{t('sections')}</h4>
             {result.sections
               .filter((s) => !onlyChanged || s.changed)
               .map((s) => (
-                <div key={s.id} className="grid gap-1 rounded-md border p-3">
+                <div key={s.id} className="well grid gap-1 p-3.5">
                   <h5 className="font-medium">
                     {s.title}
                     {!s.changed && (
@@ -148,11 +144,11 @@ export function ComparePanel({ docId, versions }: { docId: string; versions: Ver
                   <p className="leading-relaxed whitespace-pre-wrap">
                     {s.parts.map((part, i) =>
                       part.type === 'added' ? (
-                        <ins key={i} className="bg-emerald-100 text-emerald-900 no-underline">
+                        <ins key={i} className="bg-good text-good-foreground no-underline">
                           {part.text}
                         </ins>
                       ) : part.type === 'removed' ? (
-                        <del key={i} className="bg-red-100 text-red-900">
+                        <del key={i} className="bg-bad text-bad-foreground">
                           {part.text}
                         </del>
                       ) : (

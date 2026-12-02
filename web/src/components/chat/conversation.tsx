@@ -14,13 +14,14 @@ import {
   type MessagePart,
 } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Globe, Loader2, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { ChevronRight, Globe, Loader2, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { ActionCard } from '@/components/chat/action-card';
 import { Composer, FileIcon } from '@/components/chat/composer';
 import { ContextBox } from '@/components/chat/context-box';
 import { MessageText } from '@/components/chat/message-text';
+import { AssistantMark, Welcome, WorkingDots } from '@/components/chat/welcome';
 import { WebLookupView } from '@/components/chat/web-lookup';
 import { DraftCard, IdeaCard } from '@/components/chat/writing-cards';
 import { ProblemMessage } from '@/components/problem-message';
@@ -63,11 +64,15 @@ const streamError = (code: string, detail: string) =>
 function ActivityLines({ items }: { items: { label: string; ok: boolean }[] }) {
   const t = useTranslations('workstation.activity');
   return (
-    <details className="text-xs text-muted-foreground">
-      <summary className="cursor-pointer select-none">
+    <details className="group/looked text-xs text-muted-foreground">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full bg-background py-1 pr-3 pl-2 font-medium transition-colors duration-200 outline-none select-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/30">
+        <ChevronRight
+          aria-hidden
+          className="size-3.5 transition-[rotate] duration-200 group-open/looked:rotate-90"
+        />
         {t('looked', { count: items.length })}
       </summary>
-      <ul className="mt-1 grid gap-0.5 pl-4">
+      <ul className="mt-2 grid gap-0.5 pl-3">
         {items.map((item, i) => (
           <li key={i} className={cn(!item.ok && 'text-destructive')}>
             {item.label}
@@ -192,51 +197,59 @@ function AssistantMessage({
   const t = useTranslations('workstation.message');
   const sources = citationsOf(message);
   return (
-    <article className="grid gap-2" aria-label={t('assistant')}>
-      {message.parts.map((part: MessagePart, i) => {
-        if (part.type === 'activity') return <ActivityLines key={i} items={part.items} />;
-        if (part.type === 'text') {
-          return part.text ? (
-            <MessageText key={i} text={part.text} citations={part.citations} onSelect={onSelect} />
-          ) : null;
-        }
-        if (part.type === 'file') return null;
-        if (part.type === 'web') return <WebLookupView key={i} lookup={part} />;
-        if (part.type === 'draft') {
-          return (
-            <DraftCard
+    <article className="flex gap-3" aria-label={t('assistant')}>
+      <AssistantMark />
+      <div className="grid min-w-0 flex-1 gap-2.5">
+        {message.parts.map((part: MessagePart, i) => {
+          if (part.type === 'activity') return <ActivityLines key={i} items={part.items} />;
+          if (part.type === 'text') {
+            return part.text ? (
+              <MessageText
+                key={i}
+                text={part.text}
+                citations={part.citations}
+                onSelect={onSelect}
+              />
+            ) : null;
+          }
+          if (part.type === 'file') return null;
+          if (part.type === 'web') return <WebLookupView key={i} lookup={part} />;
+          if (part.type === 'draft') {
+            return (
+              <DraftCard
+                key={i}
+                draft={part}
+                onPreview={() => onPreview(`draft:${part.documentId}:${part.versionNo}`)}
+              />
+            );
+          }
+          if (part.type === 'idea') return <IdeaCard key={i} idea={part} />;
+          const proposal = chat.proposals.find((p) => p.id === part.proposalId);
+          return proposal ? (
+            <ActionCard
               key={i}
-              draft={part}
-              onPreview={() => onPreview(`draft:${part.documentId}:${part.versionNo}`)}
+              proposal={proposal}
+              chatId={chat.id}
+              onAskChange={onAskChange}
+              onShowSample={(fileId) => onPreview(`file:${fileId}`)}
+              webPages={webPages}
             />
-          );
-        }
-        if (part.type === 'idea') return <IdeaCard key={i} idea={part} />;
-        const proposal = chat.proposals.find((p) => p.id === part.proposalId);
-        return proposal ? (
-          <ActionCard
-            key={i}
-            proposal={proposal}
-            chatId={chat.id}
-            onAskChange={onAskChange}
-            onShowSample={(fileId) => onPreview(`file:${fileId}`)}
-            webPages={webPages}
-          />
-        ) : null;
-      })}
-      <footer className="flex items-center gap-3 text-xs text-muted-foreground">
-        {message.stopped && <span>{t('stopped')}</span>}
-        <Feedback message={message} chatId={chat.id} />
-        {sources.length > 0 && (
-          <button
-            type="button"
-            className={cn('underline-offset-2 hover:underline', selected && 'text-foreground')}
-            onClick={onSelect}
-          >
-            {t('sources', { count: sources.length })}
-          </button>
-        )}
-      </footer>
+          ) : null;
+        })}
+        <footer className="flex items-center gap-3 text-xs text-muted-foreground">
+          {message.stopped && <span>{t('stopped')}</span>}
+          <Feedback message={message} chatId={chat.id} />
+          {sources.length > 0 && (
+            <button
+              type="button"
+              className={cn('underline-offset-2 hover:underline', selected && 'text-foreground')}
+              onClick={onSelect}
+            >
+              {t('sources', { count: sources.length })}
+            </button>
+          )}
+        </footer>
+      </div>
     </article>
   );
 }
@@ -251,7 +264,7 @@ function UserMessage({
   const t = useTranslations('workstation.message');
   return (
     <article
-      className="ml-auto grid max-w-[85%] gap-1.5 rounded-2xl bg-primary px-3.5 py-2 text-sm text-primary-foreground"
+      className="ml-auto grid max-w-[85%] animate-rise gap-1.5 rounded-[20px] rounded-br-md bg-primary px-4 py-2.5 text-[15px] leading-relaxed text-primary-foreground shadow-button"
       aria-label={t('you')}
     >
       <p className="whitespace-pre-line">{text}</p>
@@ -454,6 +467,9 @@ export function Conversation({
 
   const messages = (chat.data?.messages ?? []).filter((m) => m.id !== live?.userId);
   const empty = messages.length === 0 && !live;
+  // A chat that is still arriving shows nothing; only a chat with nothing said shows the welcome.
+  const opening = empty && !!chatId && !chat.data;
+  const welcome = empty && !opening;
   const context = chat.data?.context ?? pin;
   const kind = pinKind(context);
   // A chat about something suggests questions about that thing.
@@ -466,27 +482,28 @@ export function Conversation({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       {chat.data?.usedWeb && (
-        <p className="flex items-center gap-1.5 border-b px-4 py-1.5 text-xs text-muted-foreground">
+        <p className="flex items-center gap-1.5 bg-info/60 px-5 py-2 text-xs text-info-foreground">
           <Globe className="size-3.5" aria-hidden />
           {t('usedWeb')}
         </p>
       )}
-      <div className="min-h-0 flex-1 overflow-y-auto p-4" aria-live="polite">
-        {empty ? (
-          <div className="mx-auto grid max-w-md gap-4 py-8 text-center">
-            <p className="text-sm text-muted-foreground">{t('conversationEmpty')}</p>
-            <ul className="grid gap-2">
-              {examples.map((example) => (
-                <li key={example}>
-                  <Button variant="outline" size="sm" onClick={() => void send(example)}>
-                    {example}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          </div>
+      <div
+        className={cn(
+          'flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-8',
+          // A new chat opens under a faint light from above.
+          welcome && 'bg-[radial-gradient(70%_55%_at_50%_0%,rgb(35_70_214/0.07),transparent_70%)]',
+        )}
+        aria-live="polite"
+      >
+        {opening ? null : welcome ? (
+          <Welcome
+            name={(me.data?.name ?? '').trim().split(/\s+/)[0] ?? ''}
+            pinned={kind !== null}
+            examples={examples}
+            onAsk={(example) => void send(example)}
+          />
         ) : (
-          <div className="mx-auto grid max-w-3xl gap-5">
+          <div className="mx-auto grid w-full max-w-3xl gap-6">
             {chat.data &&
               messages.map((m) =>
                 m.sender === 'user' ? (
@@ -510,31 +527,34 @@ export function Conversation({
             {live && (
               <>
                 <UserMessage text={live.text} files={live.files} />
-                <article className="grid gap-2" aria-label={t('message.assistant')}>
-                  {live.activity.length > 0 && (
-                    <ul className="grid gap-0.5 text-xs text-muted-foreground">
-                      {live.activity.map((a) => (
-                        <li key={a.id} className="flex items-center gap-1.5">
-                          {a.state === 'start' && (
-                            <Loader2 className="size-3 animate-spin" aria-hidden />
-                          )}
-                          <span className={cn(a.state === 'error' && 'text-destructive')}>
-                            {a.label}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {live.reply ? (
-                    <MessageText text={live.reply} streaming />
-                  ) : (
-                    live.activity.every((a) => a.state !== 'start') && (
-                      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Loader2 className="size-3 animate-spin" aria-hidden />
-                        {t('message.working')}
-                      </p>
-                    )
-                  )}
+                <article className="flex gap-3" aria-label={t('message.assistant')}>
+                  <AssistantMark />
+                  <div className="grid min-w-0 flex-1 gap-2.5">
+                    {live.activity.length > 0 && (
+                      <ul className="grid gap-0.5 text-xs text-muted-foreground">
+                        {live.activity.map((a) => (
+                          <li key={a.id} className="flex items-center gap-1.5">
+                            {a.state === 'start' && (
+                              <Loader2 className="size-3 animate-spin" aria-hidden />
+                            )}
+                            <span className={cn(a.state === 'error' && 'text-destructive')}>
+                              {a.label}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {live.reply ? (
+                      <MessageText text={live.reply} streaming />
+                    ) : (
+                      live.activity.every((a) => a.state !== 'start') && (
+                        <p className="flex h-8 items-center gap-2.5 text-[13px] text-muted-foreground">
+                          <WorkingDots />
+                          {t('message.working')}
+                        </p>
+                      )
+                    )}
+                  </div>
                 </article>
               </>
             )}
@@ -542,7 +562,7 @@ export function Conversation({
           </div>
         )}
       </div>
-      <div className="border-t p-4">
+      <div className="px-4 pt-1 pb-4 sm:px-8">
         <div className="mx-auto grid max-w-3xl gap-2">
           <ProblemMessage error={error ?? chat.error} />
           <ContextBox pin={context} intro={empty} {...(!chatId && { onClear: onClearPin })} />
@@ -562,7 +582,7 @@ export function Conversation({
               web: { on: webOn, onChange: (on: boolean) => setWebChoice({ chatId, on }) },
             })}
           />
-          <p className="text-xs text-muted-foreground">{t('composer.hint')}</p>
+          <p className="text-center text-xs text-muted-foreground">{t('composer.hint')}</p>
         </div>
       </div>
     </div>

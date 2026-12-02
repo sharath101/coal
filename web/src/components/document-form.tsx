@@ -176,7 +176,7 @@ export function DocumentForm({
           const id = `section-${version.id}-${section.id}`;
           const value = typed.sections[section.id] ?? '';
           return (
-            <section key={section.id} className="grid gap-2 rounded-lg border p-4">
+            <section key={section.id} className="surface grid gap-2 p-5">
               <h3 className="text-sm font-medium">
                 {specTitle(section)} {required(section.required)}
               </h3>
@@ -203,7 +203,7 @@ export function DocumentForm({
           );
         }
         return (
-          <section key={section.id} className="grid gap-3 rounded-lg border p-4">
+          <section key={section.id} className="surface grid gap-3 p-5">
             <h3 className="text-sm font-medium">{specTitle(section)}</h3>
             <div className="grid gap-3 sm:grid-cols-2">
               {Object.entries(section.fields).map(([name, field]) => renderField(name, field))}
@@ -213,7 +213,7 @@ export function DocumentForm({
       })}
 
       {editable && (
-        <div className="grid gap-3 rounded-lg border bg-muted/30 p-4">
+        <div className="surface grid gap-3 p-5">
           <div className="grid gap-1.5">
             <Label htmlFor={`note-${version.id}`}>{t('note')}</Label>
             <Input

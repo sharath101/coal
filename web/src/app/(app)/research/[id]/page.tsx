@@ -86,7 +86,7 @@ export default function ResearchRunPage() {
   const refs = new Set(r.results.map((x) => x.ref));
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 p-6">
+    <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <Link
         href="/research"
         className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
@@ -112,12 +112,15 @@ export default function ResearchRunPage() {
             </span>
           )}
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight">{r.question}</h1>
+        <h1 className="page-title">{r.question}</h1>
         <div className="grid gap-1">
           <span className="text-xs font-medium text-muted-foreground">{t('terms')}</span>
           <ul className="flex flex-wrap gap-1.5">
             {r.terms.map((term) => (
-              <li key={term} className="rounded-md border px-2 py-0.5 font-mono text-xs">
+              <li
+                key={term}
+                className="rounded-md bg-card px-2 py-0.5 font-mono text-xs shadow-[0_0_0_1px_var(--border)]"
+              >
                 {term}
               </li>
             ))}
@@ -135,7 +138,7 @@ export default function ResearchRunPage() {
             .join(', ') || t('nothingSearched')}
         </p>
         {working && (
-          <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+          <div className="surface flex flex-wrap items-center gap-3 p-4 text-sm">
             <span>{t('running')}</span>
             <Button
               size="sm"
@@ -170,7 +173,7 @@ export default function ResearchRunPage() {
 
       {r.links.length > 0 && (
         <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">{t('linksTitle')}</h2>
+          <h2 className="section-title">{t('linksTitle')}</h2>
           <p className="text-sm text-muted-foreground">{t('linksNote')}</p>
           <ul className="flex flex-wrap gap-2">
             {r.links.map((link) => (
@@ -179,7 +182,7 @@ export default function ResearchRunPage() {
                   href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm hover:bg-accent"
+                  className="inline-flex h-9 items-center gap-2 rounded-[10px] bg-card px-3 text-[13px] font-semibold shadow-[0_0_0_1px_rgb(14_26_43/0.1)] transition-[background-color,box-shadow,scale] duration-150 outline-none hover:bg-muted hover:shadow-[0_0_0_1px_rgb(14_26_43/0.16),0_2px_6px_-2px_rgb(14_26_43/0.12)] focus-visible:ring-[3px] focus-visible:ring-ring/30 active:scale-[0.97]"
                 >
                   {link.name}
                   <ExternalLink className="size-3.5" aria-hidden />
@@ -192,11 +195,11 @@ export default function ResearchRunPage() {
 
       {!working && (
         <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">{t('brief')}</h2>
+          <h2 className="section-title">{t('brief')}</h2>
           {r.brief ? (
             <>
               <p className="text-xs text-muted-foreground">{t('briefNote')}</p>
-              <div className="grid gap-3 rounded-xl border p-4 text-sm leading-relaxed">
+              <div className="surface grid gap-3 p-5 text-sm leading-relaxed">
                 {r.brief.split(/\n{2,}/).map((block, i) => (
                   <p key={i} className="whitespace-pre-wrap">
                     {withRefs(block, refs)}
@@ -213,7 +216,7 @@ export default function ResearchRunPage() {
       <Results run={r} />
 
       <section className="grid gap-2">
-        <h2 className="text-lg font-semibold">{t('searchesTitle')}</h2>
+        <h2 className="section-title">{t('searchesTitle')}</h2>
         <p className="text-xs text-muted-foreground">{t('searchesNote')}</p>
         {r.searches.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('noSearches')}</p>
@@ -248,7 +251,7 @@ function Results({ run }: { run: ResearchRun }) {
 
   return (
     <section className="grid gap-3">
-      <h2 className="text-lg font-semibold">{t('resultsTitle', { count: run.results.length })}</h2>
+      <h2 className="section-title">{t('resultsTitle', { count: run.results.length })}</h2>
       {run.results.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {run.status === 'queued' || run.status === 'running' ? t('searching') : t('noResults')}
@@ -288,7 +291,7 @@ function ResultItem({
   return (
     <li
       id={`result-${result.ref}`}
-      className="flex gap-3 rounded-lg border p-3 text-sm target:ring-2"
+      className="surface flex gap-3 p-4 text-sm target:ring-2 target:ring-primary/50"
     >
       <input
         id={id}
@@ -369,7 +372,7 @@ function KeepForm({
 
   return (
     <form
-      className="grid gap-3 rounded-xl border bg-muted/30 p-4"
+      className="surface grid gap-3 p-5"
       onSubmit={(e) => {
         e.preventDefault();
         setDone(null);
@@ -427,7 +430,7 @@ function KeepForm({
       </div>
       <ProblemMessage error={keep.error} />
       {done && (
-        <p className="text-sm text-emerald-800">
+        <p className="text-sm text-good-foreground">
           {done.step
             ? t('keptNoteStep', { count: done.count, step: stepLabel(done.step) })
             : t('keptNote', { count: done.count })}

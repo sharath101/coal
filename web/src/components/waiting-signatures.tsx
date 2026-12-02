@@ -19,22 +19,22 @@ export function WaitingSignatures() {
   if (items.length === 0) return null;
   return (
     <section className="grid gap-2" aria-labelledby="waiting-signature-heading">
-      <h2
-        id="waiting-signature-heading"
-        className="text-sm font-medium tracking-wide text-muted-foreground uppercase"
-      >
+      <h2 id="waiting-signature-heading" className="section-title">
         {t('waitingSignature')}
       </h2>
       <div className="grid gap-4">
         {groupByLine(items, (item) => item.productLine).map((group) => (
           <div key={group.key} className="grid gap-2">
             <LineHeading as="h3" name={group.name} />
-            <ul className="grid gap-2">
+            <ul className="grid gap-3">
               {group.items.map((item) => (
-                <li key={item.id} className="grid gap-0.5 rounded-lg border p-3 text-sm">
+                <li
+                  key={item.id}
+                  className="surface grid gap-1 p-4 text-sm transition-shadow duration-300 ease-out-soft hover:shadow-card-hover"
+                >
                   <Link
                     href={`/projects/${item.project.id}/documents/${item.documentId}`}
-                    className="font-medium underline-offset-2 hover:underline"
+                    className="text-[15px] font-semibold underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
                   >
                     <span className="font-mono text-xs">{item.number}</span> · {item.title}
                   </Link>

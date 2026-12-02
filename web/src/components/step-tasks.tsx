@@ -41,9 +41,7 @@ export function StepTasks({
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('heading')}
-        </h4>
+        <h4 className="group-label">{t('heading')}</h4>
         {step.actions.giveTask && (
           <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
             <Plus aria-hidden />
@@ -89,10 +87,10 @@ function TaskLine({ task, documentHref }: { task: GivenTask; documentHref: strin
   const done = task.status === 'done';
   const person = task.assignee?.name ?? '';
   return (
-    <li className="grid gap-1 rounded-md border bg-background p-2">
+    <li className="well grid gap-1 p-3">
       <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
         {done ? (
-          <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-600" />
+          <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0 text-good-foreground" />
         ) : (
           <Circle aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         )}

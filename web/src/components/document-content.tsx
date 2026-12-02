@@ -11,7 +11,7 @@ export function FieldTable({ rows, columns }: { rows: Rows; columns?: readonly s
   const names = columns ?? [...new Set(rows.flatMap((row) => Object.keys(row)))];
   if (rows.length === 0) return <p className="text-muted-foreground">{t('emptyTable')}</p>;
   return (
-    <div className="overflow-x-auto rounded-md border">
+    <div className="overflow-x-auto rounded-xl shadow-[0_0_0_1px_var(--border)]">
       <table className="w-full text-left text-sm">
         <thead className="bg-muted/50">
           <tr>

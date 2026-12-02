@@ -55,7 +55,7 @@ export default function DocumentPage() {
   );
   if (document.error) {
     return (
-      <div className="mx-auto grid w-full max-w-3xl content-start gap-4 p-6">
+      <div className="mx-auto grid w-full max-w-3xl content-start gap-4 px-4 pt-8 pb-16 sm:px-8">
         {back}
         <ProblemMessage error={document.error} />
       </div>
@@ -93,24 +93,21 @@ export default function DocumentPage() {
   const isRecord = doc.type.kind === 'record';
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl gap-6 p-6">
-      <header className="grid gap-2">
+    <div className="mx-auto grid w-full max-w-6xl gap-6 px-4 pt-8 pb-16 sm:px-8">
+      <header className="grid gap-3 rounded-card bg-card p-6 shadow-card sm:p-7">
         <Link
           href={`/projects/${projectId}#step-${doc.stepKey}`}
-          className="text-sm text-muted-foreground underline-offset-2 hover:underline"
+          className="justify-self-start text-[13px] font-medium text-muted-foreground underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
         >
           {t('backToStep', { code: doc.projectCode, step: doc.stepKey, name: stepName ?? '' })}
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
-            <span className="font-mono text-lg text-muted-foreground">{doc.number}</span> ·{' '}
-            {doc.title}
-          </h1>
+          <h1 className="page-title">{doc.title}</h1>
           <DocumentStatusBadge status={doc.status} rev={doc.approvedRev} />
           {!doc.restricted && <AskAiLink pin={{ projectId, documentId: doc.id }} />}
         </div>
         <p className="text-sm text-muted-foreground">
-          {isRecord ? t('signoffRecord') : doc.type.name} ·{' '}
+          {doc.number} · {isRecord ? t('signoffRecord') : doc.type.name} ·{' '}
           {t('projectLine', { code: doc.projectCode })}
           {' · '}
           {t('createdBy', { name: doc.createdBy.name })}
@@ -118,17 +115,15 @@ export default function DocumentPage() {
       </header>
 
       {doc.restricted ? (
-        <p className="rounded-lg border border-dashed p-6 text-sm">{t('restricted')}</p>
+        <p className="empty-note">{t('restricted')}</p>
       ) : !current ? (
-        <p className="rounded-lg border border-dashed p-6 text-sm text-muted-foreground">
-          {t('noVersion')}
-        </p>
+        <p className="empty-note">{t('noVersion')}</p>
       ) : (
-        <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
-          <div className="grid content-start gap-4">
-            <div className="grid gap-2 rounded-lg border p-4">
+        <div className="grid gap-7 lg:grid-cols-[1fr_21rem]">
+          <div className="grid content-start gap-5">
+            <div className="surface grid gap-2 p-5">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-lg font-semibold">{t('version', { n: current.versionNo })}</h2>
+                <h2 className="section-title">{t('version', { n: current.versionNo })}</h2>
                 <DocumentStatusBadge status={current.status} rev={current.revLabel} />
                 {current.carried && (
                   <Pill tone="neutral">{t('carried', { n: current.iteration - 1 })}</Pill>
@@ -168,12 +163,15 @@ export default function DocumentPage() {
             </div>
 
             {notice && (
-              <p role="status" className="rounded-md bg-emerald-50 p-3 text-sm text-emerald-900">
+              <p
+                role="status"
+                className="animate-rise rounded-xl bg-good p-3.5 text-sm text-good-foreground"
+              >
                 {notice}
               </p>
             )}
             {!isLatest && (
-              <div className="flex flex-wrap items-center gap-3 rounded-md bg-warning p-3 text-sm text-warning-foreground">
+              <div className="flex flex-wrap items-center gap-3 rounded-xl bg-warning p-3.5 text-sm text-warning-foreground">
                 <span>{t('earlierVersion', { latest: doc.latestVersionNo })}</span>
                 <Button size="xs" variant="outline" onClick={() => select(doc.latestVersionNo)}>
                   {t('goToLatest')}
@@ -193,14 +191,14 @@ export default function DocumentPage() {
               />
             ) : current.file ? (
               <div className="grid gap-3">
-                <div className="rounded-lg border p-4 text-sm">
-                  <p className="font-medium">{current.file.name}</p>
+                <div className="surface p-5 text-sm">
+                  <p className="font-semibold">{current.file.name}</p>
                   <p className="text-muted-foreground">
                     {current.file.mimeType} · {formatSize(current.file.size)}
                   </p>
                 </div>
                 {doc.can.edit && isWord(current.file.mimeType) && (
-                  <div className="grid gap-2 rounded-lg border bg-muted/40 p-4 text-sm">
+                  <div className="surface grid gap-3 p-5 text-sm">
                     <p>{t('wordHow')}</p>
                     <div>
                       <Button asChild size="sm" variant="outline">
@@ -217,7 +215,7 @@ export default function DocumentPage() {
                 {doc.can.edit && <UploadVersion doc={doc} onChanged={changed} />}
               </div>
             ) : current.content ? (
-              <div className="rounded-lg border p-4 text-sm">
+              <div className="surface p-5 text-sm">
                 <RecordView content={current.content} />
               </div>
             ) : null}
@@ -236,21 +234,20 @@ export default function DocumentPage() {
             )}
           </div>
 
-          <aside className="grid content-start gap-6">
-            <section className="grid gap-2" aria-labelledby="versions-heading">
-              <h2
-                id="versions-heading"
-                className="text-sm font-medium tracking-wide text-muted-foreground uppercase"
-              >
+          <aside className="grid content-start gap-5">
+            <section className="surface grid gap-3 p-5" aria-labelledby="versions-heading">
+              <h2 id="versions-heading" className="section-title">
                 {t('versions')}
               </h2>
               <VersionList versions={doc.versions} selected={current.versionNo} onSelect={select} />
             </section>
-            <AttachmentsAndSources
-              projectId={projectId}
-              target={{ documentId: doc.id }}
-              defaultOpen
-            />
+            <div className="surface p-2">
+              <AttachmentsAndSources
+                projectId={projectId}
+                target={{ documentId: doc.id }}
+                defaultOpen
+              />
+            </div>
           </aside>
         </div>
       )}

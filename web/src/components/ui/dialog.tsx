@@ -22,15 +22,15 @@ function DialogContent({
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { size?: 'dialog' | 'panel' }) {
   return (
     <DialogPrimitive.Portal>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50" />
+      <DialogPrimitive.Overlay className="fixed inset-0 z-50 animate-fade bg-foreground/40 backdrop-blur-[2px]" />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          'fixed z-50 bg-background shadow-lg outline-none',
+          'fixed z-50 animate-pop shadow-float outline-none',
           size === 'dialog' &&
-            'top-1/2 left-1/2 grid max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 content-start gap-4 overflow-y-auto rounded-xl border p-5',
+            'top-1/2 left-1/2 grid max-h-[90vh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 content-start gap-4 overflow-y-auto rounded-card bg-card p-6',
           size === 'panel' &&
-            'inset-0 flex flex-col md:inset-4 md:rounded-xl md:border lg:inset-x-[5%] lg:inset-y-6',
+            'inset-0 flex flex-col overflow-hidden bg-background md:inset-4 md:rounded-card lg:inset-x-[5%] lg:inset-y-6',
           className,
         )}
         {...props}

@@ -89,7 +89,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |
 | [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
-| [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, process engine, events, AI module, sign-in, jobs, security, hosting |
+| [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, how the website looks, process engine, events, AI module, sign-in, jobs, security, hosting |
 | [demo-hosting.md](./demo-hosting.md) | The test deployment on Railway: its pieces and settings, updating, filling and resetting it |
 | [api.md](./api.md) | API conventions, every first-release endpoint with its AI tier, proposals, events |
 | [data-model.md](./data-model.md) | Conventions and the first-release tables; what isn't modelled yet |

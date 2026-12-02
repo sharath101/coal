@@ -110,7 +110,7 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState(false);
   if (!me) return null;
   return (
-    <div className="mx-auto w-full max-w-md p-6">
+    <div className="mx-auto w-full max-w-md px-4 pt-8 pb-16 sm:px-8">
       {/* Re-mount when the profile changes, so the form starts from the saved values. */}
       <ProfileForm key={me.updatedAt} me={me} saved={saved} onSaved={() => setSaved(true)} />
     </div>

@@ -6,20 +6,30 @@ import { cn } from '@/lib/utils';
 
 const TONES = {
   neutral: 'bg-muted text-muted-foreground',
-  active: 'bg-blue-100 text-blue-900',
+  active: 'bg-info text-info-foreground',
   waiting: 'bg-warning text-warning-foreground',
-  good: 'bg-emerald-100 text-emerald-900',
-  bad: 'bg-red-100 text-red-900',
+  good: 'bg-good text-good-foreground',
+  bad: 'bg-bad text-bad-foreground',
 } as const;
 
-export function Pill({ tone, children }: { tone: keyof typeof TONES; children: string }) {
+/** A short word in a soft tone. `dot` puts a small mark before it, for a state such as health. */
+export function Pill({
+  tone,
+  dot = false,
+  children,
+}: {
+  tone: keyof typeof TONES;
+  dot?: boolean;
+  children: string;
+}) {
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex h-6 items-center gap-1.5 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap',
         TONES[tone],
       )}
     >
+      {dot && <span aria-hidden className="size-1.5 rounded-full bg-current" />}
       {children}
     </span>
   );

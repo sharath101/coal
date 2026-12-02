@@ -95,14 +95,14 @@ function NewProject() {
   const ready = name.trim().length >= 3 && productLineId !== '' && milestones.every(draftComplete);
 
   return (
-    <div className="mx-auto grid w-full max-w-2xl gap-6 p-6">
+    <div className="mx-auto grid w-full max-w-2xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-        <p className="text-sm text-muted-foreground">{t('intro')}</p>
+        <h1 className="page-title">{t('title')}</h1>
+        <p className="mt-1.5 text-[15px] text-muted-foreground">{t('intro')}</p>
       </div>
 
       <form
-        className="grid gap-5"
+        className="grid gap-5 rounded-card bg-card p-6 shadow-card sm:p-7"
         onSubmit={(e) => {
           e.preventDefault();
           if (preview) create.mutate();
@@ -161,7 +161,7 @@ function NewProject() {
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">{t('team')}</legend>
           <p className="text-sm text-muted-foreground">{t('teamHint')}</p>
-          <ul className="grid max-h-56 gap-1 overflow-auto rounded-md border p-3 text-sm">
+          <ul className="well grid max-h-56 gap-1.5 overflow-auto p-3.5 text-sm">
             {(people.data ?? [])
               .filter((p) => p.status === 'active')
               .map((p) => (
@@ -186,7 +186,7 @@ function NewProject() {
           {milestones.length > 0 && (
             <ul className="grid gap-2">
               {milestones.map((m, i) => (
-                <li key={i} className="grid gap-2 rounded-md border p-3">
+                <li key={i} className="well grid gap-2 p-3.5">
                   <MilestoneFields
                     idPrefix={`go-milestone-${i}`}
                     draft={m}

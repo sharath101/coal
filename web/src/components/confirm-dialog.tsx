@@ -56,7 +56,7 @@ export function ConfirmDialog({
           }
         }}
       >
-        <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{title}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">{text}</DialogDescription>
         {children}
         <ProblemMessage error={error} />

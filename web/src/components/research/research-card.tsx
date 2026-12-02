@@ -25,7 +25,7 @@ export const RESEARCH_TONE = {
 export function ResearchDetailView({ detail }: { detail: ResearchInfo }) {
   const t = useTranslations('workstation.card.research');
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/30 p-3">
+    <div className="well grid gap-3 p-3.5">
       <div className="grid gap-1">
         <span className="text-xs font-medium text-muted-foreground">{t('question')}</span>
         <p>{detail.question}</p>
@@ -36,7 +36,7 @@ export function ResearchDetailView({ detail }: { detail: ResearchInfo }) {
           {detail.terms.map((term) => (
             <li
               key={term}
-              className="rounded-md border bg-background px-2 py-0.5 font-mono text-xs"
+              className="rounded-md bg-card px-2 py-0.5 font-mono text-xs shadow-[0_0_0_1px_var(--border)]"
             >
               {term}
             </li>

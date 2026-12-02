@@ -43,7 +43,7 @@ export function SubmitPanel({
   const busy = previewSubmit.isPending || submit.isPending;
 
   return (
-    <section className="grid gap-3 rounded-lg border p-4" aria-label={t('submitHeading')}>
+    <section className="surface grid gap-3 p-5" aria-label={t('submitHeading')}>
       <h3 className="text-sm font-medium">{t('submitHeading')}</h3>
       <p className="text-muted-foreground">{t('submitExplain', { n: versionNo })}</p>
       {dirty && (

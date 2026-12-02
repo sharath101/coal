@@ -53,7 +53,7 @@ export function LaunchDates({
       {slip !== null && (
         <div className="flex gap-1.5">
           <dt className="text-muted-foreground">{t('slip')}</dt>
-          <dd className={slip > 0 ? 'font-medium text-red-700' : 'font-medium'}>
+          <dd className={slip > 0 ? 'font-medium text-bad-foreground' : 'font-medium'}>
             {slip === 0
               ? t('onPlan')
               : slip > 0

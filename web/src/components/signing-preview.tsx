@@ -7,10 +7,7 @@ import { useTranslations } from 'next-intl';
 export function SigningNotice() {
   const t = useTranslations('signing');
   return (
-    <p
-      role="note"
-      className="rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950"
-    >
+    <p role="note" className="rounded-xl bg-warning p-3.5 text-sm text-warning-foreground">
       {t('notice')}
     </p>
   );
@@ -21,10 +18,10 @@ export function SigningPreviewPanel({ preview }: { preview: SigningPreview }) {
   const t = useTranslations('signing');
   const tMeaning = useTranslations('meaning');
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/40 p-4 text-sm">
+    <div className="well grid gap-3 p-4 text-sm">
       {preview.warnings.length > 0 && (
         <section className="grid gap-1 rounded-md bg-warning p-3 text-warning-foreground">
-          <h4 className="text-xs font-medium tracking-wide uppercase">{t('warnings')}</h4>
+          <h4 className="text-xs font-semibold tracking-wide">{t('warnings')}</h4>
           <ul className="list-disc pl-4">
             {preview.warnings.map((w) => (
               <li key={w}>{w}</li>
@@ -33,9 +30,7 @@ export function SigningPreviewPanel({ preview }: { preview: SigningPreview }) {
         </section>
       )}
       <section className="grid gap-1">
-        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-          {t('rows')}
-        </h4>
+        <h4 className="group-label">{t('rows')}</h4>
         <ul className="grid gap-0.5">
           {preview.rows.map((row) => (
             <li key={row.meaning}>

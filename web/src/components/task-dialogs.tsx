@@ -82,7 +82,7 @@ export function TaskDoneDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('doneTitle')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('doneTitle')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {t('doneText', { title: task.title })}
         </DialogDescription>
@@ -185,7 +185,7 @@ export function TaskReopenDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('reopenTitle')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('reopenTitle')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {t('reopenText', { title: task.title, name: assignee })}
         </DialogDescription>

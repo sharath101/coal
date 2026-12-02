@@ -43,7 +43,7 @@ export function TimelinePanel({
     <div className="grid gap-8">
       <section className="grid gap-3" aria-labelledby="timeline-summary">
         <div className="flex flex-wrap items-center gap-3">
-          <h2 id="timeline-summary" className="text-lg font-semibold">
+          <h2 id="timeline-summary" className="section-title">
             {t('heading')}
           </h2>
           <HealthBadge health={tl.health} />
@@ -63,24 +63,24 @@ export function TimelinePanel({
       ) : (
         tl.draft.length > 0 && (
           <section className="grid gap-2" aria-labelledby="draft-heading">
-            <h3 id="draft-heading" className="font-medium">
+            <h3 id="draft-heading" className="section-title">
               {t('draftHeading')}
             </h3>
             <p className="text-sm text-muted-foreground">{t('draftText')}</p>
-            <div className="overflow-x-auto rounded-lg border">
+            <div className="surface overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-muted/50 text-xs text-muted-foreground uppercase">
+                <thead className="text-xs text-muted-foreground">
                   <tr>
-                    <th scope="col" className="px-3 py-2 font-medium">
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       {t('step')}
                     </th>
-                    <th scope="col" className="px-3 py-2 font-medium">
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       {t('role')}
                     </th>
-                    <th scope="col" className="px-3 py-2 font-medium">
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       {t('dates')}
                     </th>
-                    <th scope="col" className="px-3 py-2 font-medium">
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       {t('writtenBy')}
                     </th>
                   </tr>
@@ -88,12 +88,12 @@ export function TimelinePanel({
                 <tbody>
                   {tl.draft.map((d) => (
                     <tr key={d.id} className="border-t">
-                      <td className="px-3 py-2">{d.stepKey}</td>
-                      <td className="px-3 py-2">{roleName(d.roleKey)}</td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-4 py-3">{d.stepKey}</td>
+                      <td className="px-4 py-3">{roleName(d.roleKey)}</td>
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {dates(d.plannedStart, d.plannedEnd)}
                       </td>
-                      <td className="px-3 py-2">{d.recordedBy}</td>
+                      <td className="px-4 py-3">{d.recordedBy}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -105,23 +105,23 @@ export function TimelinePanel({
 
       {milestones.length > 0 && (
         <section className="grid gap-2" aria-labelledby="milestones-table-heading">
-          <h3 id="milestones-table-heading" className="font-medium">
+          <h3 id="milestones-table-heading" className="section-title">
             {tM('title')}
           </h3>
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="surface overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50 text-xs text-muted-foreground uppercase">
+              <thead className="text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-3 font-semibold">
                     {tM('table.milestone')}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-3 font-semibold">
                     {tM('table.target')}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-3 font-semibold">
                     {tM('table.forecast')}
                   </th>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-3 font-semibold">
                     {tM('table.status')}
                   </th>
                 </tr>
@@ -129,7 +129,7 @@ export function TimelinePanel({
               <tbody>
                 {milestones.map((m) => (
                   <tr key={m.id} className="border-t align-top">
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-3">
                       {m.stepKey && (
                         <span className="font-mono text-xs text-muted-foreground">
                           {m.stepKey}{' '}
@@ -137,13 +137,13 @@ export function TimelinePanel({
                       )}
                       {m.title}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       {m.targetDate ? formatDate(m.targetDate) : t('noDate')}
                     </td>
-                    <td className="px-3 py-2 whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       {m.forecastDate ? formatDate(m.forecastDate) : t('noDate')}
                     </td>
-                    <td className="px-3 py-2">
+                    <td className="px-4 py-3">
                       <MilestoneStatusBadge status={m.status} daysLate={m.daysLate} />
                     </td>
                   </tr>
@@ -156,7 +156,7 @@ export function TimelinePanel({
 
       <section className="grid gap-2" aria-labelledby="steps-heading">
         <div className="flex items-center justify-between gap-3">
-          <h3 id="steps-heading" className="font-medium">
+          <h3 id="steps-heading" className="section-title">
             {t('stepsHeading')}
           </h3>
           {tl.can.change && (
@@ -165,29 +165,29 @@ export function TimelinePanel({
             </Button>
           )}
         </div>
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="surface overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-muted/50 text-xs text-muted-foreground uppercase">
+            <thead className="text-xs text-muted-foreground">
               <tr>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('step')}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('status')}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('plannedStart')}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('plannedEnd')}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('forecastEnd')}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('health')}
                 </th>
-                <th scope="col" className="px-3 py-2 font-medium">
+                <th scope="col" className="px-4 py-3 font-semibold">
                   {t('late')}
                 </th>
               </tr>
@@ -197,37 +197,37 @@ export function TimelinePanel({
               if (steps.length === 0) return null;
               return (
                 <tbody key={stage.no}>
-                  <tr className="border-t bg-muted/30">
+                  <tr className="border-t bg-background/60">
                     <th scope="colgroup" colSpan={7} className="px-3 py-1.5 text-xs font-medium">
                       {t('stage', { no: stage.no, name: stage.name })}
                     </th>
                   </tr>
                   {steps.map((s) => (
                     <tr key={s.key} className="border-t align-top">
-                      <td className="px-3 py-2">
+                      <td className="px-4 py-3">
                         <span className="font-mono text-xs text-muted-foreground">
                           {stepLabel(s.key)}
                         </span>{' '}
                         {s.name}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-4 py-3">
                         <StepStatusBadge status={s.status} />
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {s.plannedStart ? formatDate(s.plannedStart) : t('noDate')}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {s.plannedEnd ? formatDate(s.plannedEnd) : t('noDate')}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {s.forecastEnd ? formatDate(s.forecastEnd) : t('noDate')}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-4 py-3">
                         {s.health ? <StepHealthBadge health={s.health} /> : t('noDate')}
                       </td>
-                      <td className="px-3 py-2 whitespace-nowrap">
+                      <td className="px-4 py-3 whitespace-nowrap">
                         {s.daysLate > 0 ? (
-                          <span className="font-medium text-red-700">
+                          <span className="font-medium text-bad-foreground">
                             {t('workingDays', { count: s.daysLate })}
                           </span>
                         ) : (
@@ -244,16 +244,16 @@ export function TimelinePanel({
       </section>
 
       <section className="grid gap-2" aria-labelledby="changes-heading">
-        <h3 id="changes-heading" className="font-medium">
+        <h3 id="changes-heading" className="section-title">
           {t('changesHeading')}
         </h3>
         {changes.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('noChanges')}</p>
         ) : (
-          <ul className="grid gap-2">
+          <ul className="grid gap-3">
             {changes.map((c) => (
-              <li key={c.id} className="grid gap-0.5 rounded-lg border p-3 text-sm">
-                <span className="font-medium">
+              <li key={c.id} className="surface grid gap-0.5 p-4 text-sm">
+                <span className="section-title">
                   {t('changeLine', {
                     step: c.stepKey,
                     role: roleName(c.roleKey),

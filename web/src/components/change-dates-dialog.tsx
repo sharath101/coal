@@ -29,7 +29,7 @@ export function ChangeDatesDialog({ open, onOpenChange, ...rest }: Props) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('changeTitle')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('changeTitle')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {t('changeText')}
         </DialogDescription>

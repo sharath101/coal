@@ -106,7 +106,7 @@ export function Cell({
     (column === 'daysLate' || column === 'overdue') && typeof value === 'number' && value > 0;
   const short = DATE_COLUMNS.has(column) || PERCENT_COLUMNS.has(column) || DAY_COLUMNS.has(column);
   return (
-    <span className={cn(short && 'whitespace-nowrap', late && 'font-medium text-red-700')}>
+    <span className={cn(short && 'whitespace-nowrap', late && 'font-medium text-bad-foreground')}>
       {text(column, value)}
     </span>
   );

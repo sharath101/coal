@@ -101,13 +101,11 @@ export function ActionCard({
   return (
     <section
       aria-label={t('label')}
-      className="grid gap-3 rounded-xl border bg-card p-4 text-sm shadow-xs"
+      className="grid animate-rise gap-3 rounded-2xl bg-card p-4 text-sm shadow-card"
     >
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div className="grid">
-          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-            {t('label')}
-          </span>
+          <span className="group-label">{t('label')}</span>
           <h4 className="font-medium">{proposal.title}</h4>
         </div>
         <Pill tone={TONE[proposal.status]}>{t(`status.${proposal.status}`)}</Pill>
@@ -116,7 +114,7 @@ export function ActionCard({
       {proposal.fromWeb && (
         <div
           role="note"
-          className="grid gap-1.5 rounded-md bg-warning px-3 py-2 text-warning-foreground"
+          className="grid gap-1.5 rounded-xl bg-warning px-3.5 py-2.5 text-warning-foreground"
         >
           <p className="flex items-start gap-1.5">
             <Globe className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -141,7 +139,10 @@ export function ActionCard({
           <li key={i} className="grid gap-1">
             <p>{action.summary}</p>
             {action.effects.warnings.map((warning) => (
-              <p key={warning} className="rounded-md bg-warning px-2 py-1 text-warning-foreground">
+              <p
+                key={warning}
+                className="rounded-lg bg-warning px-2.5 py-1.5 text-warning-foreground"
+              >
                 {warning}
               </p>
             ))}
@@ -278,7 +279,7 @@ function EditCardDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle className="text-lg font-semibold">{t('editTitle')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('editTitle')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {t('editIntro')}
         </DialogDescription>

@@ -22,7 +22,7 @@ function PopoverContent({
         align={align}
         sideOffset={sideOffset}
         className={cn(
-          'z-50 w-[min(24rem,calc(100vw-1rem))] rounded-xl border bg-popover text-popover-foreground shadow-lg outline-none',
+          'z-50 w-[min(24rem,calc(100vw-1rem))] animate-pop overflow-hidden rounded-2xl bg-popover text-popover-foreground shadow-float outline-none',
           className,
         )}
         {...props}

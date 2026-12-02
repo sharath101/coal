@@ -1,6 +1,7 @@
 'use client';
 
 import { RUN_STATUSES, groupByLine } from '@coal/shared';
+import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -27,11 +28,11 @@ export default function ProjectsPage() {
   const isVp = me?.role.key === 'vp';
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 p-6">
+    <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-          <p className="text-sm text-muted-foreground">{t('intro')}</p>
+          <h1 className="page-title">{t('title')}</h1>
+          <p className="mt-1.5 text-[15px] text-muted-foreground">{t('intro')}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {/* What every project must produce, for everyone to read. Rarely changed, so it is here and not in the top bar. */}
@@ -65,38 +66,38 @@ export default function ProjectsPage() {
 
       <ProblemMessage error={projects.error} />
       {projects.isSuccess && items.length === 0 && (
-        <p className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
-          {isVp ? t('noneForVp') : t('none')}
-        </p>
+        <p className="empty-note">{isVp ? t('noneForVp') : t('none')}</p>
       )}
-      <div className="grid gap-5">
+      <div className="grid gap-7">
         {groupByLine(items, (p) => p.productLine).map((group) => (
-          <section key={group.key} className="grid gap-2">
+          <section key={group.key} className="grid gap-3">
             <LineHeading
               as="h2"
               name={group.name}
               count={projects.hasNextPage ? undefined : group.items.length}
             />
-            <ul className="grid gap-2">
+            <ul className="grid gap-3">
               {group.items.map((p) => (
                 <li key={p.id}>
                   <Link
                     href={`/projects/${p.id}`}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-4 hover:bg-accent"
+                    className="group surface-link flex flex-wrap items-center justify-between gap-x-4 gap-y-3 p-5"
                   >
-                    <div className="grid gap-0.5">
-                      <span className="font-medium">
-                        <span className="font-mono text-sm text-muted-foreground">{p.code}</span> ·{' '}
-                        {p.name}
+                    <div className="grid min-w-0 flex-1 gap-1">
+                      <span className="font-heading text-[17px] leading-snug font-bold">
+                        {p.name}{' '}
+                        <span className="font-sans text-[13px] font-medium text-muted-foreground">
+                          {p.code}
+                        </span>
                       </span>
-                      <span className="text-xs text-muted-foreground">
+                      <span className="text-[13px] text-muted-foreground">
                         {t('stage', { stage: p.stage })} · {t('by', { name: p.createdBy })}
                         {p.forecastLaunch && (
                           <> · {t('launch', { date: formatDate(p.forecastLaunch) })}</>
                         )}
                       </span>
                       {p.nextMilestone && (
-                        <span className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="flex flex-wrap items-center gap-1.5 text-[13px]">
                           <span className="text-muted-foreground">{tM('next')}</span>
                           <span>
                             {p.nextMilestone.targetDate
@@ -118,6 +119,10 @@ export default function ProjectsPage() {
                     <span className="flex items-center gap-2">
                       <HealthBadge health={p.health} />
                       <ProjectStatusBadge status={p.status} />
+                      <ArrowRight
+                        aria-hidden
+                        className="size-4 -translate-x-1.5 text-primary opacity-0 transition-[opacity,translate] duration-300 ease-out-soft group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100"
+                      />
                     </span>
                   </Link>
                 </li>

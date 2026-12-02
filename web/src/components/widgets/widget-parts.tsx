@@ -2,27 +2,27 @@
 
 import type { Tone, WidgetRow } from '@coal/shared';
 import { useTranslations } from 'next-intl';
+import type { Health } from '@/components/health-badge';
 import { Pill } from '@/components/status-badge';
 import { cn } from '@/lib/utils';
 
-export const TONE_TEXT: Record<Tone, string> = {
+/** The colour of a headline number: red when something is late, amber when it is close. */
+export const TONE_NUMBER: Record<Tone, string> = {
   neutral: 'text-foreground',
-  good: 'text-emerald-700',
-  warning: 'text-amber-700',
-  danger: 'text-red-700',
+  good: 'text-good-foreground',
+  warning: 'text-warning-foreground',
+  danger: 'text-bad-foreground',
 };
 
-const TONE_BAR: Record<Tone, string> = {
-  neutral: 'border-transparent',
-  good: 'border-emerald-500',
-  warning: 'border-amber-500',
-  danger: 'border-red-600',
+/** The colour of the line under a row's title (its date, who it waits on): quiet unless it is late or close. */
+export const TONE_META: Record<Tone, string> = {
+  neutral: 'text-muted-foreground',
+  good: 'text-muted-foreground',
+  warning: 'font-medium text-warning-foreground',
+  danger: 'font-medium text-bad-foreground',
 };
 
 const TONE_PILL = { neutral: 'neutral', good: 'good', warning: 'waiting', danger: 'bad' } as const;
-
-/** A coloured bar on the left of a row: red when late, amber when due soon. */
-export const toneBar = (tone: Tone) => cn('border-l-4', TONE_BAR[tone]);
 
 export function RowBadges({ badges }: { badges: WidgetRow['badges'] }) {
   if (badges.length === 0) return null;
@@ -37,19 +37,24 @@ export function RowBadges({ badges }: { badges: WidgetRow['badges'] }) {
   );
 }
 
-/** The six stages of the route as a strip; the current one is dark. */
-export function StageStrip({ stage }: { stage: number }) {
+const STAGE_NOW = { green: 'bg-emerald-600', amber: 'bg-amber-500', red: 'bg-red-600' } as const;
+
+/**
+ * The six stages of the route as a strip: the ones behind are dark, the current one takes the
+ * colour of the project's health (the accent where no health is given), the rest are pale.
+ */
+export function StageStrip({ stage, health }: { stage: number; health?: Health | null }) {
   const t = useTranslations('widgets');
   return (
-    <span role="img" aria-label={t('stageOf', { stage })} className="inline-flex gap-0.5">
+    <span role="img" aria-label={t('stageOf', { stage })} className="inline-flex gap-1">
       {[1, 2, 3, 4, 5, 6].map((n) => (
         <span
           key={n}
           className={cn(
-            'h-2 w-4 rounded-sm',
-            n < stage && 'bg-foreground/40',
-            n === stage && 'bg-foreground',
-            n > stage && 'bg-muted',
+            'h-1.5 w-5 rounded-full',
+            n < stage && 'bg-foreground',
+            n === stage && (health ? STAGE_NOW[health] : 'bg-primary'),
+            n > stage && 'bg-border',
           )}
         />
       ))}

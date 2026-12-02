@@ -7,7 +7,7 @@ import { cn } from '@/lib/utils';
 
 export type Health = 'green' | 'amber' | 'red';
 
-const DOT = { green: 'bg-emerald-500', amber: 'bg-amber-500', red: 'bg-red-600' } as const;
+const DOT = { green: 'bg-emerald-600', amber: 'bg-amber-500', red: 'bg-red-600' } as const;
 const TONE = { green: 'good', amber: 'waiting', red: 'bad' } as const;
 
 /** A coloured dot with a text alternative, for rows where a badge would be too much. */
@@ -31,7 +31,9 @@ export function HealthBadge({ health, title }: { health: Health | null; title?: 
   const t = useTranslations('health');
   return (
     <span title={title} className="inline-flex">
-      <Pill tone={health ? TONE[health] : 'neutral'}>{t(health ?? 'none')}</Pill>
+      <Pill tone={health ? TONE[health] : 'neutral'} dot={health !== null}>
+        {t(health ?? 'none')}
+      </Pill>
     </span>
   );
 }

@@ -2,32 +2,46 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* shadcn/ui neutral theme */
+/*
+ * The look of COAL ("Porcelain", P144): a cool grey ground, white surfaces with soft shadows in
+ * place of borders, deep navy text and one sapphire accent. Every colour, radius and shadow is
+ * named here; a component uses the names, never a value of its own.
+ */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --warning: oklch(0.96 0.06 90);
-  --warning-foreground: oklch(0.42 0.09 70);
+  --radius: 0.75rem;
+  --background: #f3f5f9;
+  --foreground: #0e1a2b;
+  --card: #ffffff;
+  --card-foreground: #0e1a2b;
+  --popover: #ffffff;
+  --popover-foreground: #0e1a2b;
+  --primary: #2346d6;
+  --primary-foreground: #ffffff;
+  --secondary: #eef1f6;
+  --secondary-foreground: #0e1a2b;
+  --muted: #eef1f6;
+  --muted-foreground: #556072;
+  /* What a row or a link turns when the pointer is on it. */
+  --accent: #e9edf4;
+  --accent-foreground: #0e1a2b;
+  --destructive: #c2281c;
+  --border: #e3e8ef;
+  --input: #d3dae5;
+  --ring: #2346d6;
+  /* The four tones of a pill, a count or a date: a soft fill and the text that reads on it. */
+  --warning: #fff2d6;
+  --warning-foreground: #8a5300;
+  --good: #e4f6ec;
+  --good-foreground: #0b6b41;
+  --bad: #fdecea;
+  --bad-foreground: #b42318;
+  --info: #e6ecfd;
+  --info-foreground: #1c3ab8;
 }
 
 @theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-manrope), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -48,10 +62,126 @@
   --color-ring: var(--ring);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
+  --color-good: var(--good);
+  --color-good-foreground: var(--good-foreground);
+  --color-bad: var(--bad);
+  --color-bad-foreground: var(--bad-foreground);
+  --color-info: var(--info);
+  --color-info-foreground: var(--info-foreground);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  /* A card: a widget, a panel, a box over the page. */
+  --radius-card: 1.375rem;
+  /* A surface at rest, and the same surface under the pointer. */
+  --shadow-card:
+    0 0 0 1px rgb(14 26 43 / 0.05), 0 1px 2px rgb(14 26 43 / 0.04),
+    0 14px 34px -18px rgb(14 26 43 / 0.16);
+  --shadow-card-hover:
+    0 0 0 1px rgb(14 26 43 / 0.07), 0 2px 4px rgb(14 26 43 / 0.05),
+    0 26px 52px -22px rgb(14 26 43 / 0.26);
+  /* The white piece that marks the chosen side of a toggle or the chosen tab. */
+  --shadow-pill: 0 1px 2px rgb(14 26 43 / 0.12), 0 4px 10px -4px rgb(14 26 43 / 0.18);
+  /* The main button, at rest and under the pointer. */
+  --shadow-button: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(14 26 43 / 0.3);
+  --shadow-button-hover:
+    inset 0 1px 0 rgb(255 255 255 / 0.22), 0 6px 16px -4px rgb(35 70 214 / 0.55);
+  /* A box that floats over the page: a dialog, a popover. */
+  --shadow-float:
+    0 0 0 1px rgb(14 26 43 / 0.06), 0 12px 28px -8px rgb(14 26 43 / 0.2),
+    0 40px 80px -30px rgb(14 26 43 / 0.35);
+  /* How things move: quick out, soft landing. */
+  --ease-out-soft: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --animate-rise: rise 0.34s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-fade: fade 0.2s ease both;
+  --animate-pop: pop 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  /* A soft ring that leaves the assistant's mark, and the dots that say it is working. */
+  --animate-halo: halo 2.8s ease-out infinite;
+  --animate-dot: dot 1.2s ease-in-out infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  @keyframes halo {
+    0% {
+      opacity: 0.5;
+      scale: 1;
+    }
+    70%,
+    100% {
+      opacity: 0;
+      scale: 1.55;
+    }
+  }
+  @keyframes dot {
+    0%,
+    80%,
+    100% {
+      opacity: 0.3;
+      translate: 0 0;
+    }
+    40% {
+      opacity: 1;
+      translate: 0 -3px;
+    }
+  }
+}
+
+/*
+ * The four boxes every page is built from (P144). The ground is grey, so what a person reads or
+ * presses sits on white, and what is inside a white box sits on the pale grey again.
+ */
+
+/* A white box on the ground: one item of a list, a panel, a table. */
+@utility surface {
+  @apply rounded-2xl bg-card text-card-foreground shadow-card;
+}
+
+/* A surface that leads somewhere: it lifts and deepens its shadow under the pointer. */
+@utility surface-link {
+  @apply rounded-2xl bg-card text-card-foreground shadow-card transition-[box-shadow,translate] duration-300 ease-out-soft outline-none hover:-translate-y-0.5 hover:shadow-card-hover focus-visible:ring-[3px] focus-visible:ring-ring/30 active:translate-y-0;
+}
+
+/* A pale box inside a surface: one item of a list within a panel, a small form. */
+@utility well {
+  @apply rounded-xl bg-background;
+}
+
+/* A white box inside a well: a small form that opens within a pale box. */
+@utility inlay {
+  @apply rounded-xl bg-card shadow-[0_0_0_1px_rgb(14_26_43/0.08)];
+}
+
+/* What a list says when it has nothing to show. */
+@utility empty-note {
+  @apply rounded-2xl bg-card/60 p-8 text-center text-sm text-muted-foreground shadow-card;
+}
+
+/* The name of a page, and of a section of it. */
+@utility page-title {
+  @apply font-heading text-3xl leading-[1.15] font-bold tracking-[-0.03em];
+}
+@utility section-title {
+  @apply font-heading text-lg leading-tight font-bold;
+}
+/* The small label over a group of things inside a box. */
+@utility group-label {
+  @apply font-sans text-xs font-semibold tracking-wide text-muted-foreground;
 }
 
 @layer base {
@@ -59,6 +189,26 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground;
+    @apply bg-background font-sans text-foreground;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-heading);
+    letter-spacing: -0.01em;
+  }
+  /* Numbers that sit in columns keep one width, so a list of dates or counts lines up. */
+  table,
+  dl {
+    font-variant-numeric: tabular-nums;
+  }
+  /* Someone who asked their computer for less motion gets none. */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
   }
 }

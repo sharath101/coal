@@ -73,12 +73,12 @@ export function AttachmentsAndSources({
   const count = attached.length + sourced.length;
 
   return (
-    <details open={defaultOpen} className="rounded-md border bg-muted/20 text-sm">
-      <summary className="cursor-pointer list-none p-2 font-medium">
+    <details open={defaultOpen} className="well text-sm">
+      <summary className="cursor-pointer list-none rounded-xl px-3.5 py-2.5 font-semibold outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30">
         {t('title')}
         <span className="font-normal text-muted-foreground"> · {t('count', { count })}</span>
       </summary>
-      <div className="grid gap-3 border-t p-3">
+      <div className="grid gap-3 border-t px-3.5 py-3">
         <ProblemMessage error={attachments.error ?? sources.error} />
         {attachments.isSuccess && sources.isSuccess && count === 0 && (
           <p className="text-muted-foreground">{t('none')}</p>
@@ -149,11 +149,7 @@ export function ProjectSources({
 
   return (
     <section className="grid gap-3" aria-label={t('projectTitle')}>
-      {!bare && (
-        <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-          {t('projectTitle')}
-        </h2>
-      )}
+      {!bare && <h2 className="section-title">{t('projectTitle')}</h2>}
       <ProblemMessage error={sources.error} />
       {sources.isSuccess && whole.length === 0 && (
         <p className="text-sm text-muted-foreground">{t('projectNone')}</p>
@@ -285,7 +281,7 @@ function AttachForm({
 
   return (
     <form
-      className="grid gap-3 rounded-md border bg-background p-3"
+      className="inlay grid gap-3 p-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         if (file) mutation.mutate(file);
@@ -387,7 +383,7 @@ function SourceForm({
 
   return (
     <form
-      className="grid gap-3 rounded-md border bg-background p-3"
+      className="inlay grid gap-3 p-3.5"
       onSubmit={(e) => {
         e.preventDefault();
         mutation.mutate();

@@ -139,7 +139,7 @@ export function DocumentTypeDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogTitle className="text-lg font-semibold">
+        <DialogTitle className="text-xl font-bold">
           {type ? t('editTitle', { name: type.name }) : t('addTitle')}
         </DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
@@ -181,7 +181,7 @@ export function DocumentTypeDialog({
 
           <fieldset className="grid gap-2">
             <legend className="mb-2 text-sm font-medium">{t('fieldSteps')}</legend>
-            <div className="grid max-h-56 gap-3 overflow-y-auto rounded-lg border p-3">
+            <div className="well grid max-h-56 gap-3 overflow-y-auto p-3.5">
               {route.stages.map((stage) => (
                 <div key={stage.no} className="grid gap-1">
                   <p className="text-xs font-medium text-muted-foreground">

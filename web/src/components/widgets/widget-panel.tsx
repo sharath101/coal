@@ -25,9 +25,8 @@ import { CountStats, useWidgetText } from '@/components/widgets/count-stats';
 import { groupRows, subtitleOf } from '@/components/widgets/group-rows';
 import { RowActions, rowHasActions } from '@/components/widgets/row-actions';
 import { WidgetFilters } from '@/components/widgets/widget-filters';
-import { RowBadges, toneBar } from '@/components/widgets/widget-parts';
+import { RowBadges } from '@/components/widgets/widget-parts';
 import { QUESTION_TITLE, type PanelState } from '@/components/widgets/panel-state';
-import { cn } from '@/lib/utils';
 
 interface Props {
   info: WidgetInfo;
@@ -41,11 +40,14 @@ function RowTitle({ row }: { row: WidgetRow }) {
   return (
     <div className="grid gap-1">
       {row.link ? (
-        <Link href={row.link} className="font-medium underline-offset-2 hover:underline">
+        <Link
+          href={row.link}
+          className="font-semibold underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
+        >
           {row.title}
         </Link>
       ) : (
-        <span className="font-medium">{row.title}</span>
+        <span className="font-semibold">{row.title}</span>
       )}
       {subtitleOf(row) && <span className="text-xs text-muted-foreground">{subtitleOf(row)}</span>}
       <RowBadges badges={row.badges} />
@@ -79,17 +81,17 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
       <ProblemMessage error={widget.error ?? markAll.error} />
       {!data && !widget.error && <p className="text-sm text-muted-foreground">{t('loading')}</p>}
       {data && data.rows.length === 0 && (
-        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+        <p className="rounded-2xl bg-card p-8 text-center text-sm text-muted-foreground shadow-card">
           {Object.values(state.filters).some(Boolean) ? t('noMatch') : t(`empty.${info.key}`)}
         </p>
       )}
       {data && data.rows.length > 0 && (
         <>
-          <div className="hidden overflow-x-auto rounded-lg border md:block">
+          <div className="hidden animate-rise overflow-x-auto rounded-2xl bg-card shadow-card md:block">
             <table className="w-full text-left text-sm">
-              <thead className="bg-muted/50 text-xs text-muted-foreground uppercase">
+              <thead className="text-xs text-muted-foreground">
                 <tr>
-                  <th scope="col" className="px-3 py-2 font-medium">
+                  <th scope="col" className="px-4 py-3 font-semibold">
                     {t(`itemHeader.${info.key}`)}
                   </th>
                   {info.columns.map((column) => (
@@ -98,7 +100,7 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
                     </th>
                   ))}
                   {showActions && (
-                    <th scope="col" className="px-3 py-2 font-medium">
+                    <th scope="col" className="px-4 py-3 font-semibold">
                       {t('actionsHeader')}
                     </th>
                   )}
@@ -107,28 +109,31 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
               {groups.map((group) => (
                 <tbody key={group.key}>
                   {grouped && (
-                    <tr className="border-t bg-muted/30">
+                    <tr className="border-t bg-background/60">
                       <th
                         scope="colgroup"
                         colSpan={info.columns.length + 1 + (showActions ? 1 : 0)}
-                        className="px-3 py-1.5 text-left"
+                        className="px-4 py-2 text-left"
                       >
                         <LineHeading name={group.name} count={group.items.length} />
                       </th>
                     </tr>
                   )}
                   {group.items.map((row) => (
-                    <tr key={row.id} className="border-t align-top">
-                      <td className={cn('px-3 py-2', toneBar(row.tone))}>
+                    <tr
+                      key={row.id}
+                      className="border-t align-top transition-colors duration-200 hover:bg-background/70"
+                    >
+                      <td className="px-4 py-3">
                         <RowTitle row={row} />
                       </td>
                       {info.columns.map((column) => (
-                        <td key={column} className="px-3 py-2">
+                        <td key={column} className="px-4 py-3">
                           <Cell widget={info.key} column={column} value={row.cells[column]} />
                         </td>
                       ))}
                       {showActions && (
-                        <td className="px-3 py-2">
+                        <td className="px-4 py-3">
                           <RowActions row={row} />
                         </td>
                       )}
@@ -139,16 +144,13 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
             </table>
           </div>
 
-          <div className="grid gap-4 md:hidden">
+          <div className="grid animate-rise gap-4 md:hidden">
             {groups.map((group) => (
               <section key={group.key} className="grid gap-2">
                 {grouped && <LineHeading name={group.name} count={group.items.length} />}
                 <ul className="grid gap-2">
                   {group.items.map((row) => (
-                    <li
-                      key={row.id}
-                      className={cn('grid gap-2 rounded-lg border p-3', toneBar(row.tone))}
-                    >
+                    <li key={row.id} className="grid gap-2 rounded-2xl bg-card p-4 shadow-card">
                       <RowTitle row={row} />
                       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
                         {info.columns.map((column) => (
@@ -184,7 +186,7 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent size="panel">
-        <header className="flex items-center gap-2 border-b p-3 sm:p-4">
+        <header className="flex items-center gap-2 bg-card px-3 py-3 shadow-[0_1px_0_rgb(14_26_43/0.07)] sm:px-6 sm:py-4">
           <DialogClose asChild>
             <Button variant="ghost" size="sm">
               <ArrowLeft aria-hidden />
@@ -192,7 +194,7 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
             </Button>
           </DialogClose>
           <div className="min-w-0 flex-1">
-            <DialogTitle className="truncate text-lg font-semibold">{name}</DialogTitle>
+            <DialogTitle className="truncate text-xl font-bold">{name}</DialogTitle>
             <DialogDescription className="truncate text-xs text-muted-foreground">
               {question}
             </DialogDescription>
@@ -205,7 +207,7 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
           </DialogClose>
         </header>
 
-        <div className="grid flex-1 content-start gap-4 overflow-y-auto p-3 sm:p-4">
+        <div className="grid flex-1 content-start gap-5 overflow-y-auto p-4 sm:p-6">
           {data && <CountStats widget={info.key} counts={data.counts} size="sm" />}
           <WidgetFilters
             info={info}

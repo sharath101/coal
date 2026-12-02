@@ -60,7 +60,7 @@ flowchart TB
 | Schemas | zod in `shared/`; the OpenAPI spec is generated from them | One definition gives validation, types for the clients, and the API document |
 | Database | PostgreSQL, with Drizzle for queries and migrations | Relational data, JSON fields for document content, full-text search, and the job queue in one place |
 | Jobs | pg-boss, a job queue inside PostgreSQL | No extra server to run |
-| Website | Next.js (React), Tailwind, shadcn/ui, TanStack Query; next-intl for the text | Widely known; quick to build dashboards and chat; every piece of text ready for translation |
+| Website | Next.js (React), Tailwind, shadcn/ui (restyled: [how the website looks](#how-the-website-looks)), TanStack Query; next-intl for the text | Widely known; quick to build dashboards and chat; every piece of text ready for translation |
 | Mobile app | Later: React Native with Expo; TanStack Query | Shares TypeScript and logic with the website; one codebase for iOS and Android |
 | AI | Vercel AI SDK with the Anthropic provider (D17); the GitHub Copilot SDK as a temporary stand-in on one laptop (D19) | Tool calling and streaming behind one interface, so the provider can change |
 | Passkeys | The last block (D16): SimpleWebAuthn on the backend and website; later, a React Native passkey library in the app | Standard WebAuthn passkeys |
@@ -154,6 +154,24 @@ coal/
 Each backend module owns its tables, its services and its routes. Modules call each other through their services, not each other's tables.
 
 **How documents reach the route.** The documents module works on a project through plain facts (`ProjectFacts`: code, name, team, product line and so on) and a `Viewer`, which the R&D module builds, so the lifecycle code doesn't depend on R&D. The R&D module tells it what the route did through hooks (`documents/signoff.ts`), called from `rnd/actions.ts` inside the action's transaction: a submitted step gets its sign-off record, an approval signs it, a return or a send-back closes it, a send-back carries each document forward, and every decision is signed. A preview runs the same hooks without writing any file, and rolls back. The files module doesn't know about documents: the route that serves a file link passes it the records to ask ("may this person see a record that holds this file?").
+
+## How the website looks
+
+The look is called **Porcelain** ([P144](./decisions.md)): a cool grey ground, white surfaces with soft shadows in place of borders, deep navy text and one sapphire accent.
+
+- **One file names everything.** `web/src/app/globals.css` holds every colour, radius, shadow and movement as a name (`bg-card`, `shadow-card`, `rounded-card`, `animate-rise`, the four tones `good`, `warning`, `bad` and `info`). A component uses the names and never a value of its own, so the look changes in one place.
+- **Four boxes build every page.** The ground is grey, so what a person reads or presses sits on white, and what is inside a white box sits on the pale grey again:
+  - `surface`: a white box on the ground (one item of a list, a panel, a table);
+  - `surface-link`: a surface that leads somewhere, which lifts and deepens its shadow under the pointer (a project in the Projects list);
+  - `well`: a pale box inside a surface (a document or a task inside a step's card, a milestone inside its panel, a small form);
+  - `inlay`: a white box inside a well.
+  A box with only an outline, or a white box on a white one, is a mistake. With them go `page-title`, `section-title`, `group-label` (the small label over a group inside a box) and `empty-note` (what a list says when it has nothing to show).
+- **Two faces.** Inter for text and Manrope for headings and large numbers, loaded by the root layout (`web/src/app/layout.tsx`) and served by the website itself.
+- **Everything pressable answers.** A button changes its fill or shadow under the pointer and gives a little when pressed; a row that leads somewhere turns pale and shows an arrow; a card deepens its shadow; the Dashboard and Workstation toggle slides; a box over the page fades in. Movement is short (0.15 to 0.35 seconds) and only says that something answered. Someone who asked their computer for less motion gets none.
+- **Tone is said in words too.** Red, amber and green never stand alone: a late row has a pill that says so, and health is a word beside its dot.
+- **The shared pieces** are in `web/src/components/ui/` (button, card, tabs, fields, dialog, popover) and `status-badge.tsx` (pills). A page is built from them.
+
+Every page is laid out this way. The Dashboard is cards of widgets ([dashboard.md](./dashboard.md#widgets)); the Projects, My tasks, People and Research lists are surfaces; a project opens with one white panel for its name, state and dates, each step is a surface with its documents and tasks in wells, and the team, the milestones, the sources and the activity are panels beside the route; a document is the same, with its versions beside it; the Workstation's chat is one white panel between the list of chats and the records used.
 
 ## The process engine
 

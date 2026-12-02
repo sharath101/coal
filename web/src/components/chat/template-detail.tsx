@@ -75,7 +75,7 @@ export function PdfFrame({
   if (pdf.isPending) return <p className="text-xs text-muted-foreground">{t('loadingSample')}</p>;
   if (!pdf.data) return <ProblemMessage error={pdf.error} />;
   return (
-    <iframe src={pdf.data} title={title} className="h-[70vh] min-h-96 w-full rounded-md border" />
+    <iframe src={pdf.data} title={title} className="h-[70vh] min-h-96 w-full rounded-xl border" />
   );
 }
 
@@ -107,7 +107,7 @@ export function TemplateDetailView({
     })
     .join(' → ');
   return (
-    <div className="grid gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+    <div className="well grid gap-3 p-3.5 text-sm">
       <dl className="grid gap-1 sm:grid-cols-[auto_1fr] sm:gap-x-4">
         <dt className="text-muted-foreground">{t('kind')}</dt>
         <dd>
@@ -373,7 +373,7 @@ export function EditTemplateDialog({
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        <DialogTitle className="text-lg font-semibold">{t('editTitle')}</DialogTitle>
+        <DialogTitle className="text-xl font-bold">{t('editTitle')}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">
           {t('editIntro')}
         </DialogDescription>
@@ -440,8 +440,8 @@ export function EditTemplateDialog({
 
           <div className="grid gap-4">
             {sections.map((s, i) => (
-              <fieldset key={s.id} className="grid gap-2 rounded-lg border p-3">
-                <legend className="px-1 text-xs font-medium tracking-wide text-muted-foreground uppercase">
+              <fieldset key={s.id} className="well grid gap-2 p-3.5">
+                <legend className="px-1 group-label">
                   {s.kind === 'written' ? t('written') : t('fields')}
                 </legend>
                 <div className="grid gap-2">

@@ -39,7 +39,7 @@ export function UploadVersion({
 
   return (
     <form
-      className="grid gap-3 rounded-lg border bg-muted/30 p-4"
+      className="surface grid gap-3 p-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (file) upload.mutate(file);

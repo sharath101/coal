@@ -33,11 +33,9 @@ export function TeamPanel({
     setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
 
   return (
-    <section className="grid gap-3">
+    <section className="surface grid gap-3 p-5">
       <div className="flex items-center justify-between">
-        <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-          {t('team')}
-        </h2>
+        <h2 className="section-title">{t('team')}</h2>
         {project.can.editTeam && !editing && (
           <Button
             size="xs"
@@ -56,7 +54,7 @@ export function TeamPanel({
         (project.team.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t('noTeam')}</p>
         ) : (
-          <ul className="grid gap-1 text-sm">
+          <ul className="grid gap-1.5 text-sm">
             {project.team.map((m) => (
               <li key={m.user.id}>
                 <span className="font-medium">{m.user.name}</span>{' '}

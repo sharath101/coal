@@ -69,7 +69,7 @@ function PrerequisiteRow({
   const roles = prerequisite.recordedBy.map((r) => r.name).join(', ');
 
   return (
-    <li className="grid gap-2 rounded-md border p-2">
+    <li className="well grid gap-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="grid gap-0.5">
           <span className="font-medium">{prerequisite.name}</span>
@@ -152,9 +152,7 @@ export function StepPrerequisites({
   if (items.length === 0) return null;
   return (
     <div className="grid gap-1">
-      <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-        {t('prerequisites')}
-      </h4>
+      <h4 className="group-label">{t('prerequisites')}</h4>
       <ul className="grid gap-2">
         {items.map(({ prerequisite, recordHere }) => (
           <PrerequisiteRow

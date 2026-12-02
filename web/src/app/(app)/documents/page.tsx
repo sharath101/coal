@@ -55,11 +55,11 @@ export default function DocumentsPage() {
       .sort((a, b) => b.version - a.version);
 
   return (
-    <div className="mx-auto grid w-full max-w-4xl gap-6 p-6">
+    <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="grid gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('title')}</h1>
-          <p className="max-w-2xl text-sm text-muted-foreground">{t('intro')}</p>
+          <h1 className="page-title">{t('title')}</h1>
+          <p className="mt-1.5 max-w-2xl text-[15px] text-muted-foreground">{t('intro')}</p>
         </div>
         {manager && route && <Button onClick={() => setEditing('new')}>{t('add')}</Button>}
       </div>
@@ -72,10 +72,8 @@ export default function DocumentsPage() {
       {route &&
         types.isSuccess &&
         route.stages.map((stage) => (
-          <section key={stage.no} className="grid gap-4">
-            <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-              {t('stage', { no: stage.no, name: stage.name })}
-            </h2>
+          <section key={stage.no} className="grid gap-4 pt-2">
+            <h2 className="section-title">{t('stage', { no: stage.no, name: stage.name })}</h2>
             {route.steps
               .filter((s) => s.stage === stage.no && !s.done_at_go)
               .map((step) => {
@@ -84,10 +82,10 @@ export default function DocumentsPage() {
                   <section
                     key={step.key}
                     aria-labelledby={`step-${step.key}`}
-                    className="grid gap-3 rounded-xl border p-4"
+                    className="grid gap-4 rounded-card bg-card p-5 shadow-card sm:p-6"
                   >
                     <div className="grid gap-0.5">
-                      <h3 id={`step-${step.key}`} className="text-lg font-semibold">
+                      <h3 id={`step-${step.key}`} className="section-title">
                         {t('step', { step: stepLabel(step.key), name: step.name })}
                       </h3>
                       <p className="text-sm text-muted-foreground">
@@ -124,9 +122,7 @@ export default function DocumentsPage() {
 
       {fixed.length > 0 && (
         <section className="grid gap-1 text-sm">
-          <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-            {t('fixedTitle')}
-          </h2>
+          <h2 className="section-title">{t('fixedTitle')}</h2>
           <p className="text-muted-foreground">{t('fixedNote')}</p>
           <ul className="list-disc pl-5">
             {fixed.map((type) => (
@@ -140,15 +136,13 @@ export default function DocumentsPage() {
 
       {manager && removed.length > 0 && (
         <section className="grid gap-2 text-sm">
-          <h2 className="text-sm font-medium tracking-wide text-muted-foreground uppercase">
-            {t('removedTitle')}
-          </h2>
+          <h2 className="section-title">{t('removedTitle')}</h2>
           <p className="text-muted-foreground">{t('removedNote')}</p>
           <ul className="grid gap-2">
             {removed.map((type) => (
               <li
                 key={type.code}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-3"
+                className="surface flex flex-wrap items-center justify-between gap-2 p-4"
               >
                 <span>
                   {type.name}{' '}
@@ -242,10 +236,10 @@ function DocumentRow({
   const otherSteps = type.stepKeys.filter((key) => key !== step.key).map(stepLabel);
 
   return (
-    <li className="grid gap-2 rounded-lg border p-3 text-sm">
+    <li className="well grid gap-2 p-4 text-sm">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="font-medium">{type.name}</span>
+          <span className="text-[15px] font-semibold">{type.name}</span>
           {type.required && <Pill tone="active">{t('required')}</Pill>}
         </div>
         {manager && (

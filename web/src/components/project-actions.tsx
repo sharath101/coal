@@ -60,7 +60,7 @@ export function ProjectActions({
       </div>
       {kind && (
         <form
-          className="grid max-w-xl gap-2 rounded-lg border p-3"
+          className="well grid max-w-xl gap-2 p-3.5"
           onSubmit={(e) => {
             e.preventDefault();
             mutation.mutate(kind);

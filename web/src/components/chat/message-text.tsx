@@ -18,9 +18,9 @@ function CitationMark({ citation, onSelect }: { citation: Citation; onSelect?: (
   const t = useTranslations('workstation.sources');
   const web = citation.type === 'web';
   const mark = cn(
-    'inline-flex size-4 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground',
+    'inline-flex size-[18px] items-center justify-center rounded-full bg-info text-[10px] font-semibold text-info-foreground transition-colors duration-150',
     citation.link && 'hover:bg-primary hover:text-primary-foreground',
-    web && 'ring-1 ring-sky-500/50',
+    web && 'ring-1 ring-primary/40',
   );
   const number = citation.ref.slice(1);
   return (
@@ -44,7 +44,7 @@ function CitationMark({ citation, onSelect }: { citation: Citation; onSelect?: (
       )}
       <span
         role="tooltip"
-        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden w-64 -translate-x-1/2 rounded-md border bg-popover p-2 text-xs text-popover-foreground shadow-md group-focus-within:block group-hover:block"
+        className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 hidden w-64 -translate-x-1/2 rounded-xl bg-popover p-2.5 text-xs text-popover-foreground shadow-float group-focus-within:block group-hover:block"
       >
         {web && (
           <span className="mb-1 flex items-center gap-1 text-muted-foreground">
@@ -132,7 +132,7 @@ export function MessageText({
     <Line line={value} citations={byRef} streaming={streaming} onSelect={onSelect} />
   );
   return (
-    <div className="grid gap-2 text-sm leading-relaxed">
+    <div className="grid gap-3 text-[15px] leading-7">
       {blocks.map((block, i) => {
         // Runs of "- " lines are lists; the lines around them are paragraphs.
         const parts: { list: boolean; lines: string[] }[] = [];
@@ -145,7 +145,7 @@ export function MessageText({
         }
         return parts.map((part, j) =>
           part.list ? (
-            <ul key={`${i}-${j}`} className="grid list-disc gap-1 pl-5">
+            <ul key={`${i}-${j}`} className="grid list-disc gap-1.5 pl-5 marker:text-primary/60">
               {part.lines.map((item, k) => (
                 <li key={k}>{line(item)}</li>
               ))}
