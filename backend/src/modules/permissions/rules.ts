@@ -517,6 +517,9 @@ export const RULES = {
   'notifications.markRead': { endpoint: signedIn, resource: ownNotification },
   'notifications.markAllRead': { endpoint: signedIn },
   'widgets.read': { endpoint: signedIn },
+  // What each role's Dashboard shows is the admin's to set, and only the admin's (P149, P150).
+  'dashboards.read': { endpoint: onlyRoles('admin') },
+  'dashboards.write': { endpoint: onlyRoles('admin') },
   'proposals.create': { endpoint: signedIn },
   'proposals.list': { endpoint: signedIn },
   'proposals.read': { endpoint: signedIn, resource: ownProposal },

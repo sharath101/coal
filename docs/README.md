@@ -74,7 +74,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Signing:** Face ID or fingerprint passkeys, with the device PIN as fallback (D4), built last (D16). A confirmed click until then.
 - **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now. One admin sets COAL up and sees none of what it holds ([P149](./decisions.md)); for the demo it also moves between people, which is temporary (D5, [P113](./decisions.md)).
 - **Visibility:** project status visible to everyone (D6).
-- **Dashboard:** numbers first: My work for everyone, then what the person oversees; each role's page is a view, a list of cards, that never decides what a person may see (D7, [P147](./decisions.md), [P148](./decisions.md)).
+- **Dashboard:** numbers first: My work for everyone, then what the person oversees; each role's page is a view, a list of cards kept by the admin on a page, that never decides what a person may see (D7, [P147](./decisions.md), [P148](./decisions.md), [P150](./decisions.md)).
 - **Regulatory:** reference only until we have the full picture (D8).
 
 ## The docs
@@ -84,7 +84,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [workflow.md](./workflow.md) | Jayon's R&D route: the 28 steps, who does and signs each one, when each starts, checkpoints, decisions, prerequisites, rework |
 | [roles-and-access.md](./roles-and-access.md) | Roles, accounts, project teams, who sees what, who can do what, assigning work, task routing, enforcement |
 | [dashboard.md](./dashboard.md) | The Dashboard page, My work, the project page, measures, health, deadlines and deviations, a project's milestones, notifications |
-| [dashboard-views.md](./dashboard-views.md) | Widgets, cards and views: what each widget counts, the sizes of a card, the shape of a widget's data, the view each role starts with |
+| [dashboard-views.md](./dashboard-views.md) | Widgets, cards and views: what each widget counts, the sizes of a card, the shape of a widget's data, the view each role starts with, and the Dashboards page where the admin keeps them |
 | [workstation-and-ai.md](./workstation-and-ai.md) | The Workstation, the AI's features, tiers and action cards, the main flows, channels (website, WhatsApp, app), AI providers, safety basics, AI tests |
 | [ai-safety.md](./ai-safety.md) | How the AI is kept safe, for the company and for reuse: the threats, every measure and where it lives, the exam that tests it, the day-to-day questions that show it is useful, what isn't covered, and a checklist for the next AI project |
 | [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |

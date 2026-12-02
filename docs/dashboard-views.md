@@ -1,6 +1,6 @@
 # Dashboard widgets and views
 
-**Read this when** you add or change a widget, a card's size, a view, or what a role's Dashboard shows.
+**Read this when** you add or change a widget, a card's size, a view, what a role's Dashboard shows, or the admin's Dashboards page.
 **Related:** [dashboard.md](./dashboard.md) for the page itself, [api.md](./api.md#dashboard-and-notifications) for the endpoints, [roles-and-access.md](./roles-and-access.md) for what each person may see.
 
 ---
@@ -85,4 +85,21 @@ interface WidgetDefinition {
 
 Cards with no size named are `number` cards. My team shows only to people with someone below them, so in the Team member view it appears for a manager (the DARD Lead, the Asst. Managers) and for nobody else.
 
-The views are in code for now (`DEFAULT_VIEWS` and `VIEW_OF_ROLE` in `shared/src/widgets/views.ts`). `GET /widgets` gives a person the cards of their role's view that have something for them, with My work first whatever the view says.
+These are the views COAL **starts with** (`DEFAULT_VIEWS` and `VIEW_OF_ROLE` in `shared/src/widgets/views.ts`). They are data from then on: the admin changes them on the Dashboards page ([P150](./decisions.md)).
+
+- **Put in once.** A starting view is loaded only if it was never there (by its seed key), and a role is given a view only together with the view it starts with. So a deploy never overwrites a change made on the page, puts back a view that was taken off, or moves a role.
+- **One view per role.** A role with no view of its own gets the default view (Team member). There is always exactly one default, and it can't be taken off.
+- **What a person gets.** `GET /widgets` gives the cards of their role's view that have something for them, with My work first whatever the view says. A card that is no longer valid, because its widget changed after the view was saved, is left out instead of failing.
+
+## The Dashboards page
+
+At `/setup/dashboards`, for the [admin](./roles-and-access.md#the-admin) only. It shows how the pages are arranged, never what is on them: the admin sees none of the work.
+
+- **The list.** Each Dashboard with the roles that get it, how many people that is, and its cards in order with their sizes. The default one is marked "Everyone else".
+- **Change.** Its name, the roles that get it, and its cards: add a card from COAL's widgets, set its size, move it up or down, take it off. My work stays first and can't be taken off. A role that is ticked leaves the Dashboard it had; a role that is unticked goes back to the default one.
+- **Add a Dashboard,** or **take one off the list** (its roles go back to the default; it can be put back). Nothing is ever deleted.
+- **Saving asks first** ([P107](./decisions.md)), and says how many people have that Dashboard. They see the change at once: open Dashboards are told to fetch their cards again.
+- **It can't show anyone what they may not see.** The page only arranges cards. A card may use only what its widget offers, checked on the page and again in the backend (`viewProblem`); a card whose widget has nothing for a person is left off their page; and every widget still counts only what its viewer may see.
+- **Recorded.** Each change is in the audit trail with the view before and after (`dashboard_view.added`, `dashboard_view.changed`). The assistant can't read or change the set-up.
+
+Tables: `dashboard_views` and `dashboard_view_roles` ([data-model.md](./data-model.md#notifications-and-platform)). Endpoints: [api.md](./api.md#setting-up). Code: `backend/src/modules/widgets/views.ts`, `web/src/app/(setup)/setup/dashboards/page.tsx`, `web/src/components/dashboard-view-dialog.tsx`.

@@ -260,6 +260,16 @@ A proposal is a set of actions with their preview, waiting for the user to confi
 - **Recorded.** The audit trail records each action as the user's, and a `proposal.confirmed` entry with the chat that prepared it, in the same transaction. A task made from a card the AI prepared shows that it came through the Workstation.
 - **Expiry.** A proposal expires if it isn't confirmed within `PROPOSAL_EXPIRY_HOURS` (72 hours ⚠, [AI9](./open-questions.md#ai)): `409 PROPOSAL_EXPIRED`.
 
+### Setting up
+
+For the admin only ([roles-and-access.md](./roles-and-access.md#the-admin)). Nobody else, and never the assistant.
+
+| Endpoint | Purpose | Tier |
+|---|---|---|
+| `GET /dashboards` | The Dashboards as they are set up: each view with its cards and the roles that get it, every role with how many people hold it, and the widgets a card can be made of ([dashboard-views.md](./dashboard-views.md#the-dashboards-page)) | — |
+| `POST /dashboards` | Add a Dashboard: a name, its cards in order, and the roles that get it | never |
+| `PATCH /dashboards/{id}` | Change its name, its cards or its roles, or take it off the list (`retired`) and put it back. The cards are checked: only what each widget offers, My work first. The default view can't be taken off. Everyone who has the view sees the change at once | never |
+
 ## Events
 
 Events are written in the same transaction as the change ([architecture.md](./architecture.md#events-and-live-updates)). Each carries the project, the step if any, the actor (user, user via AI, or system), the time and a payload.
@@ -275,6 +285,7 @@ Events are written in the same transaction as the change ([architecture.md](./ar
 | Collaboration | `comment.added`, `mention.created`, `attachment.added`, `source.added` |
 | Proposals | `proposal.created`, `proposal.confirmed`, `proposal.rejected` |
 | Research | `research.requested` (a confirmed run is handed to the job queue) |
+| Set-up | `dashboard_view.changed` (a Dashboard was added or changed: every open Dashboard fetches its cards again) |
 
 ## Adding an endpoint
 

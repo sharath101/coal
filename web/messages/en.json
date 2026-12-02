@@ -81,7 +81,48 @@
   "setup": {
     "title": "Set-up",
     "intro": "This is where COAL is set up for the people who use it. Nothing here shows a project, a task or a document.",
-    "nothingYet": "There is nothing to set up yet. The Dashboards page comes here."
+    "dashboards": {
+      "title": "Dashboards",
+      "card": "Choose what each role sees when they open COAL: which cards, in what order, at what size.",
+      "back": "Set-up",
+      "intro": "A Dashboard is a list of cards. Each role gets one. Here you choose the cards; what a person may see is not decided here, so no card can show someone what they may not see.",
+      "add": "Add a Dashboard",
+      "change": "Change",
+      "default": "Everyone else",
+      "for": "For {roles} · {people, plural, =0 {nobody yet} one {# person} other {# people}}",
+      "forEveryoneElse": "For every role with no Dashboard of its own: {roles} · {people, plural, =0 {nobody yet} one {# person} other {# people}}",
+      "nobody": "No role has it yet.",
+      "cards": "Cards, in order",
+      "size": {
+        "number": "Numbers",
+        "list": "Numbers and a list",
+        "board": "Board"
+      },
+      "removedTitle": "Taken off the list",
+      "removedNote": "Nobody gets these. Put one back to use it again.",
+      "putBack": "Put back",
+      "changeTitle": "Change {name}",
+      "addTitle": "Add a Dashboard",
+      "help": "Its name, who gets it, and its cards from top to bottom.",
+      "fieldName": "Name",
+      "fieldRoles": "Who gets it",
+      "rolesDefault": "Every role with no Dashboard of its own gets this one. To give a role another, change that Dashboard.",
+      "role": "{name} ({people})",
+      "roleNow": "now on {name}",
+      "fieldCards": "Cards, top to bottom",
+      "cardPinned": "On every Dashboard, first",
+      "sizeOf": "Size of {name}",
+      "moveUp": "Move {name} up",
+      "moveDown": "Move {name} down",
+      "takeCardOff": "Take {name} off",
+      "addCard": "Add a card",
+      "pickCard": "Choose a card",
+      "addCardYes": "Add",
+      "audienceNote": "This card shows only to people who have someone reporting to them. Everyone else with this Dashboard doesn't get it.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "takeOff": "Take off the list"
+    }
   },
   "dashboard": {
     "title": "Dashboard",
@@ -541,6 +582,17 @@
       "useAgainTitle": "Use this version of {name} again?",
       "useAgainText": "It replaces the one in use for new documents. The one in use now is kept.",
       "useAgainYes": "Yes, use it"
+    },
+    "dashboardView": {
+      "saveTitle": "Save {name}?",
+      "saveText": "{people, plural, =0 {Nobody has this Dashboard yet, so nobody sees a change.} one {# person has this Dashboard, and sees the change at once.} other {# people have this Dashboard, and see the change at once.}}",
+      "saveYes": "Yes, save",
+      "removeTitle": "Take {name} off the list?",
+      "removeText": "{people, plural, =0 {Nobody has it.} one {The # person who has it gets the Dashboard for everyone else.} other {The # people who have it get the Dashboard for everyone else.}} You can put it back.",
+      "removeYes": "Yes, take it off",
+      "putBackTitle": "Put {name} back on the list?",
+      "putBackText": "It can be used again. Nobody gets it until you give it to a role.",
+      "putBackYes": "Yes, put it back"
     }
   },
   "status": {

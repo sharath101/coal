@@ -17,6 +17,7 @@ export * from './schemas/schedule';
 export * from './schemas/deviations';
 export * from './schemas/notifications';
 export * from './schemas/widgets';
+export * from './schemas/dashboards';
 export * from './schemas/proposals';
 export * from './schemas/search';
 export * from './schemas/ai';

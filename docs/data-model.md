@@ -157,6 +157,8 @@ Research in public sources ([workstation-and-ai.md](./workstation-and-ai.md#rese
 | Table | Holds | Key columns |
 |---|---|---|
 | `notifications` | Work messages and alerts, in-app for now. A unique key per person stops the same message being sent twice | user_id, kind (work message, reminder, escalation, alert), event_type, title, body, link, project_id, step_key, channels, dedupe_key, sent_at, read_at |
+| `dashboard_views` | The Dashboards: each a named, ordered list of cards ([dashboard-views.md](./dashboard-views.md#views)). The starting ones are loaded by a seed key that never adds one twice or undoes a change. A view is taken off the list, never deleted | name, cards (JSON: each a widget, a size, and a name, a tab and filters where it has them), is_default (exactly one: the view of every role with none of its own), seed_key, retired_at |
+| `dashboard_view_roles` | The view a role gets. A role with no row gets the default view | org_id + role_key (the key), view_id |
 | `alerts` | *Not a table: reminders and escalations are notifications with a dedupe key (P63)* | |
 | `audit_events` *(insert-only)* | Every change, signature, decision and sign-in | seq, at, actor_type (user, user via AI, system), actor_id, action, record_type, record_id, before, after, reason, request_id, prev_hash, hash. `hash` is the SHA-256 of the entry's fields, including `prev_hash` |
 | `outbox_events` | Events waiting to be delivered | type, actor_type, actor_id, project_id, step_key, payload, created_at, available_at, attempts, last_error, delivered_at |

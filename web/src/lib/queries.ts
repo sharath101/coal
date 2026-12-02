@@ -30,6 +30,7 @@ import {
   listTasks,
   listTemplates,
   listUsers,
+  listDashboards,
   listWidgets,
   search,
   type DocumentDetail,
@@ -71,6 +72,7 @@ export const queryKeys = {
   templates: ['templates'] as const,
   signatureRequests: ['signature-requests'] as const,
   widgets: ['widgets'] as const,
+  dashboards: ['dashboards'] as const,
   widget: (key: string) => ['widgets', key] as const,
   deviations: ['deviations'] as const,
   notifications: ['notifications'] as const,
@@ -328,6 +330,10 @@ export const WIDGET_FILTERS = [
   'health',
 ] as const;
 export type WidgetFilter = (typeof WIDGET_FILTERS)[number];
+
+/** The Dashboards as the admin set them up: the views, the roles and what a card can be made of. */
+export const useDashboardSetup = () =>
+  useQuery({ queryKey: queryKeys.dashboards, queryFn: () => api(listDashboards) });
 
 /** My Dashboard: its cards in order, and the widgets I may open. Changes only with my role's view. */
 export const useWidgetLayout = () =>

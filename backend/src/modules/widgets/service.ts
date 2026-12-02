@@ -1,6 +1,5 @@
 import {
   WIDGET_INFOS,
-  defaultViewOf,
   resolveCards,
   widgetByKey,
   type CardSize,
@@ -19,6 +18,7 @@ import { messages } from './messages';
 import { howItsGoing, teamWorkload } from './people';
 import { myProjects, pipeline, upcomingCheckpoints } from './projects';
 import { comingUp, myTasks, waitingSignature } from './tasks';
+import { cardsOfRole } from './views';
 import { myWork } from './work';
 
 const HANDLERS: Record<WidgetKey, WidgetHandler> = {
@@ -45,9 +45,10 @@ const mayUse = (actor: Actor, key: WidgetKey): boolean => {
  * My Dashboard: the cards of my role's view that have something for me, in order, and every
  * widget I may open. The view says what is shown; it never decides what I may see.
  */
-export function listWidgets(actor: Actor) {
+export async function listWidgets(deps: AppDeps, ctx: RequestContext, actor: Actor) {
+  const cards = await cardsOfRole(deps.db, ctx.orgId, actor.roleKey);
   return {
-    cards: resolveCards(defaultViewOf(actor.roleKey).cards, (key) => mayUse(actor, key)),
+    cards: resolveCards(cards, (key) => mayUse(actor, key)),
     widgets: WIDGET_INFOS.filter((w) => mayUse(actor, w.key)),
   };
 }

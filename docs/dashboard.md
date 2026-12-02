@@ -16,7 +16,7 @@ It says two things at once, and little else ([P147](./decisions.md)):
 
 Everything else is one click away. Every number comes from the database, never from the AI. Every widget counts only what the viewer may see.
 
-**Where it stands.** The page, the widgets, the project page's dates and health, deviations, reminders, notifications and the live stream are built. Each role's view is in code for now (`shared/src/widgets/views.ts`); an admin keeping the views on a page comes next.
+**Where it stands.** The page, the widgets, the project page's dates and health, deviations, reminders, notifications and the live stream are built. Each role's page is a view, kept as data: the admin changes it on the Dashboards page ([dashboard-views.md](./dashboard-views.md#the-dashboards-page)).
 
 ## The page
 

@@ -11,6 +11,7 @@ import {
   markNotificationRead,
 } from '../schemas/notifications';
 import { changeDates, getTimeline, putPlan } from '../schemas/schedule';
+import { createDashboard, listDashboards, updateDashboard } from '../schemas/dashboards';
 import { getWidget, listWidgets } from '../schemas/widgets';
 import {
   confirmProposal,
@@ -231,6 +232,9 @@ export const ENDPOINTS = [
   markAllNotificationsRead,
   listWidgets,
   getWidget,
+  listDashboards,
+  createDashboard,
+  updateDashboard,
   createProposal,
   listProposals,
   getProposal,

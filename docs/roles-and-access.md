@@ -229,7 +229,7 @@ When a step opens, the engine creates one task for each doer role on the step, p
 
 The admin's job is to set COAL up for the people who use it ([P149](./decisions.md)). It is a role of its own, with one seat ⚠ ([A13](./open-questions.md#people-and-access)).
 
-- **What the admin does.** The set-up pages, at `/setup`. They are the admin's only pages: the admin has no Dashboard, no Workstation, no tasks.
+- **What the admin does.** The set-up pages, at `/setup`. The first is **Dashboards**: which cards each role sees when they open COAL ([dashboard-views.md](./dashboard-views.md#the-dashboards-page)). They are the admin's only pages: the admin has no Dashboard, no Workstation, no tasks. To say how many people a change touches, the admin sees the roles and how many people hold each, and nothing else about them.
 - **What the admin sees of COAL's content: nothing.** Every endpoint that people work with refuses the admin: projects and their status, tasks, documents, the directory, the chart, search, notifications, the widgets, the assistant. This is one rule, not a list: "signed in" in the permission module means "any session but the admin's", so a new endpoint refuses the admin unless its rule says otherwise. The admin can read who they are, sign out, and what anyone may read without signing in (the roles, the product lines). They can't change their own account, so they can't move themselves into a seat on the chart.
 - **The admin isn't a colleague.** They don't appear in the directory, the chart, search, teams or the sign-up form.
 - **Making the account.** `pnpm --filter @coal/backend admin:create "<name>"`, on the computer that runs COAL; `seed:demo` makes one called *Admin*. Never at sign-up.

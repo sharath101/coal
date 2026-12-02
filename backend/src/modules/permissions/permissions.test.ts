@@ -100,6 +100,9 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'notifications.markRead': SIGNED_IN,
   'notifications.markAllRead': SIGNED_IN,
   'widgets.read': SIGNED_IN,
+  // Only the admin sets up what each role's Dashboard shows (P150).
+  'dashboards.read': ['admin'],
+  'dashboards.write': ['admin'],
   'proposals.create': SIGNED_IN,
   'proposals.list': SIGNED_IN,
   'proposals.read': SIGNED_IN,
@@ -201,7 +204,7 @@ describe('permission table', () => {
     expect(canAccess(permission, actor, { uploadedBy }).allowed).toBe(expected);
   });
 
-  it('refuses the admin everything but who they are, signing out and what anyone may read', () => {
+  it('refuses the admin everything but who they are, signing out, set-up and what anyone may read', () => {
     // Without the demo's switching, an admin has no switcher behind the session.
     const admin: Actor = { ...actorIn('admin'), switcherId: null };
     const open = (Object.keys(ENDPOINT_TABLE) as PermissionKey[]).filter(
@@ -212,6 +215,8 @@ describe('permission table', () => {
         'auth.signIn',
         'auth.signOut',
         'auth.signUp',
+        'dashboards.read',
+        'dashboards.write',
         'me.read',
         'org.read',
         'rnd.productLines.read',

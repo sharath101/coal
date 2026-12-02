@@ -414,6 +414,11 @@ async function onSignersReminded(event: OutboxEvent, tx: Tx) {
 
 /** Tells open websites which widgets to fetch again. A hint only, never content. */
 async function sendWidgetHints(event: OutboxEvent, tx: Tx) {
+  // A Dashboard view changed: every open Dashboard fetches its cards again (no keys: everything).
+  if (event.type === 'dashboard_view.changed') {
+    await sendLiveHint(tx, { type: 'widgets', keys: [] });
+    return;
+  }
   const keys = WIDGETS.filter((w) => w.refreshOn.includes(event.type)).map((w) => w.key);
   if (keys.length > 0) await sendLiveHint(tx, { type: 'widgets', keys });
 }
