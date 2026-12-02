@@ -1,15 +1,38 @@
-import { dateOfInstant, workingDaysBetween, type SignOffWait, type Task } from '@coal/shared';
-import { and, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from 'drizzle-orm';
+import {
+  dateOfInstant,
+  stepLabel,
+  workingDaysBetween,
+  type SignOffWait,
+  type Task,
+  type TaskNote,
+  type TaskNoteKind,
+} from '@coal/shared';
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  ilike,
+  inArray,
+  isNotNull,
+  isNull,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { msOf } from '../../core/db/columns';
 import { containing, wordsQuery } from '../../core/db/search';
 import { notFound, validationFailed } from '../../core/http/errors';
+import { sourcesOfTasks } from '../attachments/store';
 import { latestEventsOfRunSteps } from '../events/service';
 import { listRoles } from '../org/service';
 import { linesOfProjectIds } from '../rnd/service';
 import { loadCalendar } from '../schedule/calendar';
+import { findTypesById } from '../templates/service';
 import { findUsersByIds } from '../users/service';
-import { tasks } from './tables';
+import { taskNotes, tasks } from './tables';
 
 export type TaskRow = typeof tasks.$inferSelect;
 export type NewTask = Omit<
@@ -258,6 +281,161 @@ export async function answerRequest(
  */
 export const followsStep = (task: Pick<TaskRow, 'runStepId' | 'kind'>) =>
   task.runStepId !== null && task.kind !== 'corrective_action';
+
+/**
+ * Work someone gave or asked for by hand (P140), not the route's and not a note to oneself. It has
+ * no row of a step behind it, so no step action closes, parks or moves it; it always has a date,
+ * and a late one is finished with a reason.
+ */
+export const isGiven = (task: Pick<TaskRow, 'runStepId' | 'kind'>) =>
+  task.runStepId === null && (task.kind === 'work' || task.kind === 'request');
+
+const GIVEN: SQL = and(isNull(tasks.runStepId), inArray(tasks.kind, ['work', 'request'])) as SQL;
+
+/** Every task given at a step of this project, open and closed, oldest first. */
+export async function givenTasksOfProject(
+  ex: Executor,
+  orgId: string,
+  projectId: string,
+): Promise<TaskRow[]> {
+  return ex
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.orgId, orgId),
+        eq(tasks.subjectType, 'project'),
+        eq(tasks.subjectId, projectId),
+        isNotNull(tasks.stepKey),
+        GIVEN,
+      ),
+    )
+    .orderBy(asc(msOf(tasks.createdAt)), asc(tasks.id));
+}
+
+/** The tasks given at one step that are still to be done. */
+export async function openGivenTasksOfStep(
+  ex: Executor,
+  projectId: string,
+  stepKey: string,
+): Promise<TaskRow[]> {
+  return ex
+    .select()
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.subjectType, 'project'),
+        eq(tasks.subjectId, projectId),
+        eq(tasks.stepKey, stepKey),
+        inArray(tasks.status, ACTIVE),
+        GIVEN,
+      ),
+    )
+    .orderBy(asc(msOf(tasks.createdAt)), asc(tasks.id));
+}
+
+/** Cancels the given work of a project that is still open, when the project is dropped. Returns what it closed. */
+export async function cancelGivenTasks(
+  tx: Tx,
+  projectId: string,
+  now: Date = new Date(),
+): Promise<TaskRow[]> {
+  return tx
+    .update(tasks)
+    .set({ status: 'cancelled', updatedAt: now })
+    .where(
+      and(
+        eq(tasks.subjectType, 'project'),
+        eq(tasks.subjectId, projectId),
+        inArray(tasks.status, ACTIVE),
+        GIVEN,
+      ),
+    )
+    .returning();
+}
+
+/**
+ * The people who hold open work that asks for entries of this document at this step (P141): an
+ * assignment, or a request they took on. While it is open they may save drafts of that document.
+ */
+export async function openEntryTaskHolders(
+  ex: Executor,
+  projectId: string,
+  stepKey: string,
+  documentTypeId: string,
+): Promise<{ taskId: string; userId: string }[]> {
+  const rows = await ex
+    .select({ id: tasks.id, assigneeId: tasks.assigneeId })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.subjectType, 'project'),
+        eq(tasks.subjectId, projectId),
+        eq(tasks.stepKey, stepKey),
+        eq(tasks.wants, 'entries'),
+        eq(tasks.wantsDocumentTypeId, documentTypeId),
+        eq(tasks.status, 'open'),
+        GIVEN,
+        // A request counts once the person has taken it on.
+        or(eq(tasks.kind, 'work'), isNotNull(tasks.acceptedAt)),
+      ),
+    );
+  return rows.flatMap((r) => (r.assigneeId ? [{ taskId: r.id, userId: r.assigneeId }] : []));
+}
+
+/** Opens finished work again, with a date. The first due date stays, so it still counts against it. */
+export async function reopenTask(
+  tx: Tx,
+  task: TaskRow,
+  dueOn: string | null,
+  now: Date = new Date(),
+): Promise<TaskRow> {
+  const [row] = await tx
+    .update(tasks)
+    .set({ status: 'open', doneAt: null, dueOn, updatedAt: now })
+    .where(eq(tasks.id, task.id))
+    .returning();
+  return row as TaskRow;
+}
+
+/** Writes what a person said as a task moved. Notes are never changed. */
+export async function addTaskNote(
+  tx: Tx,
+  orgId: string,
+  note: { taskId: string; kind: TaskNoteKind; body: string; authorId: string },
+  now: Date = new Date(),
+): Promise<void> {
+  await tx.insert(taskNotes).values({ ...note, orgId, createdAt: now });
+}
+
+async function notesOfTasks(
+  ex: Executor,
+  orgId: string,
+  taskIds: string[],
+): Promise<Map<string, TaskNote[]>> {
+  const out = new Map<string, TaskNote[]>();
+  if (taskIds.length === 0) return out;
+  const rows = await ex
+    .select()
+    .from(taskNotes)
+    .where(inArray(taskNotes.taskId, taskIds))
+    .orderBy(asc(msOf(taskNotes.createdAt)), asc(taskNotes.id));
+  if (rows.length === 0) return out;
+  const people = await findUsersByIds(ex, orgId, [...new Set(rows.map((r) => r.authorId))]);
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
+  for (const r of rows) {
+    out.set(r.taskId, [
+      ...(out.get(r.taskId) ?? []),
+      {
+        kind: r.kind,
+        body: r.body,
+        by: { id: r.authorId, name: nameOf.get(r.authorId) ?? 'Unknown' },
+        at: r.createdAt.toISOString(),
+      },
+    ]);
+  }
+  return out;
+}
 
 /** Whether a task is still to be done. */
 export const isActive = (task: Pick<TaskRow, 'status'>) => ACTIVE.includes(task.status);
@@ -532,6 +710,21 @@ export async function presentTasks(
     rows.flatMap((r) => (r.status === 'waiting' && r.runStepId ? [r.runStepId] : [])),
     now,
   );
+  // What given work asks back, what it came back with, and what was written on it.
+  const givenIds = rows.filter((r) => isGiven(r)).map((r) => r.id);
+  const [returned, notes, wanted] = await Promise.all([
+    sourcesOfTasks(ex, givenIds),
+    notesOfTasks(ex, orgId, givenIds),
+    findTypesById(
+      ex,
+      orgId,
+      rows.flatMap((r) => (r.wantsDocumentTypeId ? [r.wantsDocumentTypeId] : [])),
+    ),
+  ]);
+  const wantedDocument = (row: TaskRow) => {
+    const type = row.wantsDocumentTypeId ? wanted.get(row.wantsDocumentTypeId) : undefined;
+    return type ? { code: type.code, name: type.name } : null;
+  };
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
@@ -573,6 +766,12 @@ export async function presentTasks(
             declineReason: row.declineReason,
           }
         : null,
+    given: isGiven(row),
+    wants: row.wants,
+    wantsDocument: wantedDocument(row),
+    returned: returned.get(row.id) ?? [],
+    notes: notes.get(row.id) ?? [],
+    doneAt: row.doneAt ? row.doneAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   }));
 }
@@ -597,6 +796,13 @@ export const previewTaskOf = (task: Task) => ({
   queueRole: task.queueRole,
 });
 
-/** ` (SPN-26-004, step 7)`: where a task belongs, for a card's summary. */
-export const whereOf = (task: Task) =>
-  task.subject ? ` (${task.subject.label}${task.stepKey ? `, step ${task.stepKey}` : ''})` : '';
+/**
+ * ` (SPN-26-004, step 7 · Design input)`: where a task belongs, for a card's summary. The step is
+ * shown as a person reads it (step `C` is step 0, P118), with its name when the caller has it.
+ */
+export const whereOf = (task: Task, stepName?: string | null) =>
+  task.subject
+    ? ` (${task.subject.label}${
+        task.stepKey ? `, step ${stepLabel(task.stepKey)}${stepName ? ` · ${stepName}` : ''}` : ''
+      })`
+    : '';

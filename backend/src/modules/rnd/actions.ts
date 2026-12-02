@@ -40,9 +40,11 @@ import {
   type LoadedRun,
 } from '../process/service';
 import {
+  cancelGivenTasks,
   closeTasks,
   createTasks,
   findActiveKeyedTask,
+  openGivenTasksOfStep,
   setStepTasksWaiting,
   type NewTask,
 } from '../tasks/service';
@@ -397,6 +399,25 @@ async function applyEffects(
         await openSignTasks(tx, log, env, c, step, newIds.get(effect.step), effect.signers, due);
         // The doers wait for the signer.
         if (step.signer) await setStepTasksWaiting(tx, run.id, step.key, true, env.now);
+        // Work given at the step isn't the route's: handing the step in leaves it open, and says so (P140).
+        const stillOpen = await openGivenTasksOfStep(tx, env.project.id, step.key);
+        if (stillOpen.length > 0) {
+          const people = await findUsersByIds(
+            tx,
+            env.orgId,
+            stillOpen.flatMap((t) => (t.assigneeId ? [t.assigneeId] : [])),
+          );
+          const nameOf = new Map(people.map((p) => [p.id, p.name]));
+          const list = stillOpen
+            .map((t) => `${t.title} (${(t.assigneeId && nameOf.get(t.assigneeId)) || 'nobody'})`)
+            .join('; ');
+          addWarning(
+            c,
+            stillOpen.length === 1
+              ? `1 task given at this step is still open: ${list}. It stays open.`
+              : `${stillOpen.length} tasks given at this step are still open: ${list}. They stay open.`,
+          );
+        }
         if (step.baseline && splitItems(await timelineRows(tx, run.id)).draft.length === 0) {
           addWarning(
             c,
@@ -517,9 +538,22 @@ async function applyEffects(
           });
         }
         break;
-      case 'run.dropped':
+      case 'run.dropped': {
         c.cancelledTasks += await closeAndLog(tx, log, env, { status: 'cancelled' });
+        // ⚠ Work given on a dropped project is cancelled with it (W27).
+        const given = await cancelGivenTasks(tx, env.project.id, env.now ?? new Date());
+        for (const task of given) {
+          log.audit({
+            action: 'task.cancelled',
+            recordType: 'task',
+            recordId: task.id,
+            after: { status: 'cancelled', title: task.title },
+          });
+          log.event({ type: 'task.cancelled', payload: { taskId: task.id, given: true } });
+        }
+        c.cancelledTasks += given.length;
         break;
+      }
       default:
         break;
     }

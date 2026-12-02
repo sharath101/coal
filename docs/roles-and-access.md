@@ -157,7 +157,9 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Change the team | Lead (of the product line) or Head |
 | Raise a corrective action | The Lead, while the case study is open ⚠ |
 | Claim a queued task; give a task to someone | Anyone with the role; the VP or Head; the Lead within the project team |
-| Make a task for yourself, assign work or make a request | Anyone: [the org chart](#assigning-work-and-making-requests) decides whether it is assigned or asked. Tying it to a project needs the person to be in the project's scope |
+| Make a task for yourself, assign work or make a request | Anyone: [the org chart](#assigning-work-and-making-requests) decides whether it is assigned or asked. Tying it to a project, or to one of its steps, needs the person to be in the project's scope ([tasks given at a step](#tasks-given-at-a-step)) |
+| Mark work done, with the document it asked for | The person it was given to. The file becomes a source of the step, whether or not they could add one to it themselves |
+| Reopen finished work | Only the person who gave or asked for it ⚠ ([W27](./open-questions.md#workflow)) |
 | Accept or decline a request | The person it was made of |
 | Confirm or discard a proposal (action card) | Only the person it was prepared for, from their own session ([api.md](./api.md#proposals-and-action-cards)) |
 | Record a deviation | The task's assignee, the Lead of the line, the Head |
@@ -194,6 +196,17 @@ One pure rule decides it (`howToGive` in `rules.ts`), and `POST /tasks` follows 
 - **Requests.** A request asks someone for something. They can accept it (it becomes their task, under way at once; marking it done also accepts it) or decline it, with a reason. The person who asked is told either way, and sees the reason on the task under "Given by me"; the notification itself never carries it.
 - **Through the AI.** The AI may make the user's own tasks directly. Work for anyone else goes on an action card that the user confirms.
 - **Leave.** Covering someone's signatures while they're away comes later.
+
+### Tasks given at a step
+
+Who prepares and who signs a document doesn't say who is holding up the work behind it. So anyone who works on a project can give a task **at one of its steps** ([P140](./decisions.md)): the Lead asks one person for a test report and another to fill part of a form, and the step shows who has what.
+
+- **A due date, always.** Work for someone else can't be given without one. The assistant asks for it.
+- **What it asks back.** Nothing, **a document** (the person hands in a file when they mark the task done, and it is kept as a source of the step, where the assistant reads it), or **entries** of one of the step's documents ([documents-and-signing.md](./documents-and-signing.md#filling-entries-for-someone-else)).
+- **On the step.** The project page lists a step's tasks, open and finished: who has each, when it is due, how late it is, what it asked for and what came back. People outside the project see that a task exists, who has it and its date, but not its words.
+- **Late.** The person is reminded before the date; they and whoever gave the task are told on the day and when it is late. Finishing it late needs a short reason, which stays on the task. Nothing goes up the org chart ⚠ ([W25](./open-questions.md#workflow)).
+- **Reopening.** Whoever gave the task can reopen it once it is done, with a comment, and with a new date when the old one has passed.
+- **Not the route's work.** No step action closes or moves these tasks. A step can be handed in while some are open: the confirmation lists them, and they stay open. Dropping the project cancels them.
 
 ## Who gets a task
 

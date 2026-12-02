@@ -26,8 +26,11 @@ const inbox = async (as: string) =>
   (await ok(call('GET', '/notifications?limit=100', as))).items as any[];
 const fresh = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`;
 const id = (as: string) => w.who[as]!.user.id;
+/** Work for someone else always has a date (P140): the tests that aren't about the date get one. */
+const dated = (body: Record<string, unknown>) =>
+  body.assigneeId && !('dueOn' in body) ? { ...body, dueOn: later(7) } : body;
 const give = (as: string, body: Record<string, unknown>, preview = false) =>
-  call('POST', `/tasks${preview ? '?preview=true' : ''}`, as, body);
+  call('POST', `/tasks${preview ? '?preview=true' : ''}`, as, dated(body));
 const tasksOf = async (as: string, query = '') =>
   (await ok(call('GET', `/tasks?limit=100${query}`, as))).items as any[];
 const later = (days: number) =>
@@ -48,7 +51,10 @@ async function confirm(proposalId: string, as: string, version?: number | string
 
 const propose = (as: string, title: string, actions: unknown[]) =>
   call('POST', '/proposals', as, { title, actions });
-const newTask = (body: Record<string, unknown>) => ({ endpoint: 'tasks.create', body });
+const newTask = (body: Record<string, unknown>) => ({
+  endpoint: 'tasks.create',
+  body: dated(body),
+});
 
 describe('giving work (POST /tasks)', () => {
   it('makes my own task, which tells nobody', async () => {
@@ -193,16 +199,24 @@ describe('answering a request', () => {
     expect((await call('POST', `/tasks/${work.id}/accept`, 'ops')).status).toBe(400);
   });
 
-  it('closes given work after its date without a deviation: it is not on the plan', async () => {
+  it('closes given work after its date with a short reason, and no deviation: it is not on the plan', async () => {
     const { task } = await ok(
       give('head', { title: fresh('Late but fine'), assigneeId: id('ops'), dueOn: later(0) }),
     );
     const saved = clock.now;
     clock.now = new Date(saved.getTime() + 4 * 24 * 3_600_000);
     try {
-      expect((await call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'done' })).status).toBe(
-        200,
-      );
+      const refused = await call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'done' });
+      expect(refused.status).toBe(409);
+      expect(refused.body.code).toBe('REASON_NEEDED');
+      expect(
+        (
+          await call('PATCH', `/tasks/${task.id}`, 'ops', {
+            status: 'done',
+            lateReason: 'The fixture came late',
+          })
+        ).status,
+      ).toBe(200);
     } finally {
       clock.now = saved;
     }
@@ -232,7 +246,7 @@ describe('proposals (action cards)', () => {
       kind: 'work',
       assignee: { id: id('designer') },
     });
-    expect(second.summary).toBe(`Ask Quinn Example: ${label}`);
+    expect(second.summary).toMatch(new RegExp(`^Ask Quinn Example: ${label}, due \\d+ \\w{3}$`));
     expect(second.effects.warnings[0]).toMatch(/request/);
     // Nothing happened yet.
     expect((await tasksOf('designer')).map((x) => x.title)).not.toContain(fea);
@@ -278,7 +292,9 @@ describe('proposals (action cards)', () => {
     });
     expect(edited.statusCode).toBe(200);
     expect(edited.json()).toMatchObject({ version: 2 });
-    expect(edited.json().preview.actions[0].summary).toBe(`Assign to Asha Example: ${title}`);
+    expect(edited.json().preview.actions[0].summary).toMatch(
+      new RegExp(`^Assign to Asha Example: ${title}, due \\d+ \\w{3}$`),
+    );
     expect((await confirm(card.id, 'head', 1)).status).toBe(412);
     expect((await confirm(card.id, 'head', 2)).status).toBe(200);
     expect((await tasksOf('aems')).map((x) => x.title)).toContain(title);

@@ -141,6 +141,13 @@
       "when": 1796152989345,
       "tag": "0019_work_is_under_way",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796202130598,
+      "tag": "0020_tasks_given_at_a_step",
+      "breakpoints": true
     }
   ]
 }

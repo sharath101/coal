@@ -86,6 +86,8 @@ export const SourceView = z.object({
   file: StoredFile.nullable(),
   note: z.string(),
   target: Target,
+  /** The task it came back with, when someone was asked for it (P140). */
+  task: z.object({ id: Id, title: z.string() }).nullable(),
   /** Kept from a research run: the result it was. */
   researchResultId: Id.nullable(),
   addedBy: Person,

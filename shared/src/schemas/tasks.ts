@@ -1,20 +1,17 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
 import { StepKey } from '../process/definition';
+import { TASK_FILES_MAX, TASK_KINDS, TASK_STATUSES, TASK_WANTS } from '../rules/tasks';
 import { DateOnly, Id, IdParams, PageQuery, Timestamp, pageOf } from './common';
-import { Person, RoleRef, SignOffWait } from './projects';
-
-export const TASK_KINDS = [
-  'work',
-  'review',
-  'sign',
-  'decision',
-  'corrective_action',
-  'request',
-  'own',
-] as const;
-/** A task is under way from the moment someone has it: nobody starts it by hand (P138). */
-export const TASK_STATUSES = ['open', 'waiting', 'done', 'declined', 'cancelled'] as const;
+import {
+  Person,
+  ReturnedFile,
+  RoleRef,
+  SignOffWait,
+  StepRef,
+  TaskNote,
+  WantedDocument,
+} from './projects';
 
 export const Task = z.object({
   id: Id,
@@ -54,6 +51,20 @@ export const Task = z.object({
       declineReason: z.string().nullable(),
     })
     .nullable(),
+  /**
+   * Given or asked for by someone, not made by the route or for myself: it always has a date, and
+   * a late one is finished with a reason (P140).
+   */
+  given: z.boolean(),
+  /** What it asks back: a document (it becomes a source of its step) or entries of a document of its step. */
+  wants: z.enum(TASK_WANTS),
+  /** The document whose entries it asks for. */
+  wantsDocument: WantedDocument.nullable(),
+  /** The files it came back with, kept as sources of its step. */
+  returned: z.array(ReturnedFile),
+  /** What was written as it moved: the note it was finished with, why it was late, why it was reopened. Oldest first. */
+  notes: z.array(TaskNote),
+  doneAt: Timestamp.nullable(),
   createdAt: Timestamp,
 });
 export type Task = z.infer<typeof Task>;
@@ -93,12 +104,20 @@ export const updateTask = defineEndpoint({
   method: 'PATCH',
   path: '/tasks/{id}',
   summary:
-    'Mark done one of my own tasks, assignments or requests, or a corrective action. A task is under way from the moment someone has it, so there is no starting it. A task of a step follows its step and is refused (`USE_THE_STEP`)',
+    'Mark done one of my own tasks, assignments or requests, or a corrective action, with a note and the files it asked for. Given work finished after its date needs `lateReason` (`REASON_NEEDED`). A task is under way from the moment someone has it, so there is no starting it. A task of a step follows its step and is refused (`USE_THE_STEP`)',
   auth: 'session',
   permission: 'tasks.update',
   aiTier: 'auto',
   params: IdParams,
-  body: z.object({ status: z.enum(['done']) }),
+  body: z.object({
+    status: z.enum(['done']),
+    /** What I found or did, for whoever gave it. */
+    note: z.string().trim().max(1000).optional(),
+    /** Finished uploads (POST /files/upload-url) the task comes back with: they become sources of its step. */
+    fileIds: z.array(Id).max(TASK_FILES_MAX).optional(),
+    /** Why it is late: needed when given work is finished after its date. */
+    lateReason: z.string().trim().min(3).max(500).optional(),
+  }),
   response: Task,
 });
 
@@ -132,10 +151,18 @@ export const CreateTaskBody = z.object({
   body: z.string().trim().max(2000).default(''),
   /** Who it is for. Left out: me. */
   assigneeId: Id.optional(),
+  /** When it is due. Work for someone else always has one. */
   dueOn: DateOnly.optional(),
   /** The project it belongs to, and optionally its step. Only for people who work on the project. */
   projectId: Id.optional(),
   stepKey: StepKey.optional(),
+  /**
+   * What it asks back, for work given at a step: `document` (the files it comes back with become
+   * sources of the step) or `entries` (the person fills entries of `documentCode`, one of the step's documents).
+   */
+  wants: z.enum(TASK_WANTS).default('nothing'),
+  /** The code of the step's document whose entries are asked for (`wants: entries`). */
+  documentCode: z.string().trim().min(1).max(60).optional(),
 });
 export type CreateTaskBody = z.infer<typeof CreateTaskBody>;
 
@@ -143,6 +170,8 @@ export const CreatedTask = z.object({
   saved: z.boolean(),
   /** Its kind says what it became: `own` for myself, `work` when I may assign it to them, otherwise a `request` (docs/roles-and-access.md#assigning-work-and-making-requests). */
   task: Task,
+  /** The step it is for, with its name, when it is on one. */
+  step: StepRef.nullable(),
   warnings: z.array(z.string()),
 });
 export type CreatedTask = z.infer<typeof CreatedTask>;
@@ -152,7 +181,7 @@ export const createTask = defineEndpoint({
   method: 'POST',
   path: '/tasks',
   summary:
-    'Make a task for myself, assign work to someone below me on the ladder, or ask anyone else (a request). With ?preview=true, shows which it would be',
+    "Make a task for myself, assign work to someone below me on the ladder, or ask anyone else (a request). Work for someone else needs a due date, and at a step of a project it can ask for a document or for entries of one of the step's documents. With ?preview=true, shows which it would be",
   auth: 'session',
   permission: 'tasks.create',
   // The AI makes the user's own tasks directly; work for anyone else goes on an action card.
@@ -161,6 +190,23 @@ export const createTask = defineEndpoint({
   body: CreateTaskBody,
   response: CreatedTask,
   status: 201,
+});
+
+export const reopenTask = defineEndpoint({
+  id: 'tasks.reopen',
+  method: 'POST',
+  path: '/tasks/{id}/reopen',
+  summary:
+    'Reopen finished work I gave or asked for, with a comment the person sees, and a new due date when the old one has passed',
+  auth: 'session',
+  permission: 'tasks.reopen',
+  aiTier: 'confirm',
+  params: IdParams,
+  body: z.object({
+    comment: z.string().trim().min(3).max(500),
+    dueOn: DateOnly.optional(),
+  }),
+  response: Task,
 });
 
 export const acceptTask = defineEndpoint({

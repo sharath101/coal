@@ -26,6 +26,7 @@ export * from './rules/names';
 export * from './rules/files';
 export * from './rules/templates';
 export * from './rules/documents';
+export * from './rules/tasks';
 export * from './rules/drafting';
 export * from './rules/research';
 export * from './rules/web';

@@ -197,7 +197,11 @@ describe('running a question', () => {
           actions: [
             {
               endpoint: 'tasks.create',
-              body: { title: 'Rerun the FEA on the cage', assigneeId: env.w.who.designer!.user.id },
+              body: {
+                title: 'Rerun the FEA on the cage',
+                assigneeId: env.w.who.designer!.user.id,
+                dueOn: new Date(Date.now() + 7 * 24 * 3_600_000).toISOString().slice(0, 10),
+              },
             },
           ],
         },

@@ -122,6 +122,12 @@ const taskReadable = (actor: Actor, task: TaskResource): Decision => {
   return own.allowed ? own : queuedForMyRole(actor, task);
 };
 
+/** Work is reopened by the person who gave it or asked for it, never by the one who did it (P140). */
+const gaveTask = (actor: Actor, task: TaskResource): Decision =>
+  task.assignedBy === actor.userId && task.assigneeId !== actor.userId
+    ? allow
+    : deny('The person who gave the task');
+
 /** A new task may belong to a project only for the people who work on it. */
 export interface NewTaskResource {
   project: Scope | null;
@@ -431,6 +437,8 @@ export const RULES = {
   // Anyone may make their own tasks and ask anyone; the ladder decides what it becomes.
   'tasks.create': { endpoint: signedIn, resource: mayLinkTask },
   'tasks.answer': { endpoint: signedIn, resource: ownTask },
+  // ⚠ Only the person who gave the work reopens it (W27).
+  'tasks.reopen': { endpoint: signedIn, resource: gaveTask },
   'documentTypes.read': { endpoint: signedIn },
   // ⚠ The VP or the Head keeps the Documents page, as they keep the templates (S6).
   'documentTypes.write': { endpoint: onlyRoles('vp', 'rd_head') },

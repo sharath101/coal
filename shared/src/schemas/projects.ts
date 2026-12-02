@@ -3,6 +3,7 @@ import { defineEndpoint } from '../api/contract';
 import { Condition, StepKey } from '../process/definition';
 import { RUN_STATUSES, STEP_STATUSES } from '../process/engine';
 import { MILESTONE_STATUSES } from '../rules/schedule';
+import { TASK_NOTE_KINDS, TASK_STATUSES, TASK_WANTS } from '../rules/tasks';
 import {
   DateOnly,
   HealthEnum,
@@ -262,6 +263,58 @@ export const StepTask = z.object({
   queueRole: RoleRef.nullable(),
 });
 
+/** A step, as a person reads it: its key and its name. */
+export const StepRef = z.object({ key: StepKey, name: z.string() });
+
+/** What was written on a task as it moved: the note it was finished with, why it was late, why it was reopened. */
+export const TaskNote = z.object({
+  kind: z.enum(TASK_NOTE_KINDS),
+  body: z.string(),
+  by: Person,
+  at: Timestamp,
+});
+export type TaskNote = z.infer<typeof TaskNote>;
+
+/** A file a task came back with, kept as a source of its step. */
+export const ReturnedFile = z.object({ sourceId: Id, fileId: Id, name: z.string() });
+
+/** The document of a step whose entries a task asks for. */
+export const WantedDocument = z.object({ code: z.string(), name: z.string() });
+
+/**
+ * Work someone gave or asked for at a step (P140): who has it, when it is due, what it asks back
+ * and what came back. It is not the route's work, so no step action closes it.
+ */
+export const GivenTask = z.object({
+  id: Id,
+  /** "Task" for someone who may see the project's status only. */
+  title: z.string(),
+  body: z.string(),
+  kind: z.enum(['work', 'request']),
+  status: z.enum(TASK_STATUSES),
+  assignee: Person.nullable(),
+  assignedBy: Person.nullable(),
+  viaAi: z.boolean(),
+  dueOn: DateOnly.nullable(),
+  daysLate: z.number().int(),
+  doneAt: Timestamp.nullable(),
+  wants: z.enum(TASK_WANTS),
+  wantsDocument: WantedDocument.nullable(),
+  returned: z.array(ReturnedFile),
+  notes: z.array(TaskNote),
+  /** A request still waiting for its answer. */
+  pendingRequest: z.boolean(),
+  /** Its words are kept from this person: they see who has it, its date and its state only. */
+  wordsHidden: z.boolean(),
+  can: z.object({
+    /** It is mine and open. */
+    done: z.boolean(),
+    /** I gave it and it is done. */
+    reopen: z.boolean(),
+  }),
+});
+export type GivenTask = z.infer<typeof GivenTask>;
+
 export const DecisionView = z.object({
   key: z.string(),
   name: z.string(),
@@ -279,6 +332,8 @@ export const StepActionsView = z.object({
   correctiveActions: z.boolean(),
   /** Remind the signers who have not signed yet (the doers, once a day). */
   remind: z.boolean(),
+  /** Give someone a task at this step: people who work on the project, while it runs and the step is not finished. */
+  giveTask: z.boolean(),
 });
 
 /**
@@ -329,6 +384,8 @@ export const StepView = z.object({
   approvedBy: z.array(Person),
   decisions: z.array(DecisionView),
   tasks: z.array(StepTask),
+  /** Work people gave or asked for at this step, open and finished, oldest first (P140). */
+  givenTasks: z.array(GivenTask),
   /** Dates and health (docs/dashboard.md). Null until the step has dates. */
   plannedStart: DateOnly.nullable(),
   plannedEnd: DateOnly.nullable(),

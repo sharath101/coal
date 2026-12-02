@@ -1,6 +1,7 @@
 import { boolean, date, index, pgTable, text, uuid } from 'drizzle-orm/pg-core';
 import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/columns';
 import { processRuns, runSteps } from '../process/tables';
+import { documentTypes } from '../templates/tables';
 
 /** Every task and request (docs/data-model.md#work). */
 export const tasks = pgTable(
@@ -44,6 +45,15 @@ export const tasks = pgTable(
     /** When it is due now, and when it was first due: the on-time rate counts the first (docs/dashboard.md#measures). */
     dueOn: date('due_on', { mode: 'string' }),
     firstDueOn: date('first_due_on', { mode: 'string' }),
+    /**
+     * What work given at a step asks back (P140): a document, which becomes a source of the step,
+     * or entries filled in one of the step's documents.
+     */
+    wants: text('wants', { enum: ['nothing', 'document', 'entries'] })
+      .notNull()
+      .default('nothing'),
+    /** The document whose entries it asks for, when `wants` is `entries`. */
+    wantsDocumentTypeId: uuid('wants_document_type_id').references(() => documentTypes.id),
     ...timestamps(),
   },
   (t) => [
@@ -52,5 +62,26 @@ export const tasks = pgTable(
     index('tasks_run').on(t.runId, t.stepKey),
     index('tasks_due').on(t.orgId, t.dueOn),
     index('tasks_assigned_by').on(t.orgId, t.assignedBy, t.status),
+    index('tasks_subject').on(t.subjectId, t.stepKey),
   ],
+);
+
+/**
+ * What people wrote on a task as it moved (P140): the note it was finished with, why it was late,
+ * and why it was reopened. Insert-only.
+ */
+export const taskNotes = pgTable(
+  'task_notes',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    taskId: uuid('task_id')
+      .notNull()
+      .references(() => tasks.id),
+    kind: text('kind', { enum: ['done', 'late', 'reopened'] }).notNull(),
+    body: text('body').notNull(),
+    authorId: uuid('author_id').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('task_notes_task').on(t.taskId, t.createdAt)],
 );

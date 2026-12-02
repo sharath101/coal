@@ -120,6 +120,68 @@ async function onTaskGiven(event: OutboxEvent, tx: Tx) {
   ]);
 }
 
+/** Where a message about given work leads: its step on the project page, or the task list. */
+export const taskLink = (
+  task: { subjectType: string | null; subjectId: string | null; stepKey: string | null },
+  fallback: string,
+) =>
+  task.subjectType === 'project' && task.subjectId && task.stepKey
+    ? `/projects/${task.subjectId}?step=${encodeURIComponent(task.stepKey)}`
+    : fallback;
+
+/**
+ * Given work was finished: the person who gave it hears (P140). The route's own tasks finish with
+ * their step and tell nobody here. The note and the files stay on the task.
+ */
+async function onGivenTaskDone(event: OutboxEvent, tx: Tx) {
+  const p = event.payload as Payload;
+  if (p.given !== true) return;
+  const taskId = str(p.taskId);
+  const task = taskId ? await findTask(tx, event.orgId, taskId) : null;
+  if (!task?.assignedBy || !task.assigneeId || task.assignedBy === task.assigneeId) return;
+  const person = await findUser(tx, event.orgId, task.assigneeId);
+  const name = person?.name ?? 'Someone';
+  await notify(tx, event.orgId, [
+    {
+      userId: task.assignedBy,
+      kind: 'work_message',
+      eventType: event.type,
+      title: `${name} finished: ${task.title}`,
+      body:
+        task.wants === 'document'
+          ? `${name} marked it done and came back with a document, kept as a source of the step.`
+          : `${name} marked it done.`,
+      link: taskLink(task, '/tasks?scope=sent&filter[status]=closed'),
+      projectId: task.subjectId,
+      stepKey: task.stepKey,
+      dedupeKey: `event:${event.id}`,
+    },
+  ]);
+}
+
+/** Finished work was reopened: the person who did it hears. The comment stays on the task. */
+async function onTaskReopened(event: OutboxEvent, tx: Tx) {
+  const taskId = str((event.payload as Payload).taskId);
+  const task = taskId ? await findTask(tx, event.orgId, taskId) : null;
+  if (!task?.assigneeId || !task.assignedBy) return;
+  const giver = await findUser(tx, event.orgId, task.assignedBy);
+  const name = giver?.name ?? 'Someone';
+  const due = task.dueOn ? ` Due ${shortDate(task.dueOn)}.` : '';
+  await notify(tx, event.orgId, [
+    {
+      userId: task.assigneeId,
+      kind: 'alert',
+      eventType: event.type,
+      title: `${name} reopened: ${task.title}`,
+      body: `${name} reopened this.${due} Open it to see why.`,
+      link: taskLink(task, '/tasks'),
+      projectId: task.subjectId,
+      stepKey: task.stepKey,
+      dedupeKey: `event:${event.id}`,
+    },
+  ]);
+}
+
 /** A request was accepted or declined: the person who asked hears. The reason stays on the task. */
 async function onRequestAnswered(event: OutboxEvent, tx: Tx) {
   const taskId = str((event.payload as Payload).taskId);
@@ -361,6 +423,8 @@ export const NOTIFICATION_SUBSCRIPTIONS: Subscription[] = [
   { type: 'task.assigned', handle: onTaskAssigned },
   { type: 'task.accepted', handle: onRequestAnswered },
   { type: 'task.declined', handle: onRequestAnswered },
+  { type: 'task.done', handle: onGivenTaskDone },
+  { type: 'task.reopened', handle: onTaskReopened },
   { type: 'step.returned', handle: onStepReturned },
   { type: 'decision.recorded', handle: onDecision },
   { type: 'project.held', handle: onProject('project_held', 'on hold') },

@@ -5,30 +5,44 @@ import {
   declineTask,
   getTask,
   listTasks as listTasksEndpoint,
+  needsDueDate,
+  needsLateReason,
+  reopenNeedsDate,
+  reopenTask as reopenTaskEndpoint,
+  stepActions,
+  stepLabel,
   updateTask,
+  wantsProblem,
 } from '@coal/shared';
 import { change, previewable } from '../../core/db/change';
 import type { Tx } from '../../core/db/client';
 import type { Actor } from '../../core/http/context';
 import { implement, noEffects } from '../../core/http/endpoint';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
+import { insertTaskSources } from '../attachments/store';
 import { taskHasDeviation } from '../deviations/store';
+import { accessOf, documentResource } from '../documents/access';
+import { assertUsableEvidence } from '../files/service';
 import { shortDate } from '../notifications/service';
 import { assertCanAccess } from '../permissions';
 import { howToGive } from '../permissions/rules';
-import { loadEnv, scopeOf } from '../rnd/env';
-import { onLineTeam } from '../rnd/projects';
+import { factsOf, loadEnv, scopeOf } from '../rnd/env';
+import { findProject, onLineTeam } from '../rnd/projects';
 import { recompute } from '../schedule/service';
-import { findUser, personOf } from '../users/service';
+import { findTypeByCode } from '../templates/service';
+import { actorOf, findUser, personOf } from '../users/service';
 import {
+  addTaskNote,
   answerRequest,
   createTasks,
   findTask,
   isActive,
+  isGiven,
   followsStep,
   listTasks,
   presentTask,
   previewTaskOf,
+  reopenTask,
   setTaskStatus,
   whereOf,
   type TaskRow,
@@ -94,20 +108,103 @@ export const tasksRoutes = [
           `This task was due on ${task.dueOn}. Record why it is late, and the new date, before closing it.`,
         );
       }
+      // Given work that is late is finished with a short reason, which the step shows (P140).
+      const late = needsLateReason(
+        { given: isGiven(task), dueOn: task.dueOn },
+        dateOfInstant(deps.now()),
+      );
+      if (late && !body.lateReason) {
+        throw new AppError(
+          409,
+          'REASON_NEEDED',
+          `This was due on ${task.dueOn}. Say in a few words why it is late, then mark it done.`,
+        );
+      }
+      const fileIds = [...new Set(body.fileIds ?? [])];
+      if (task.wants === 'document' && fileIds.length === 0) {
+        throw validationFailed(
+          'This task asks for a document: add the file it comes back with.',
+          'fileIds',
+        );
+      }
+      const project =
+        task.subjectType === 'project' && task.subjectId
+          ? await findProject(tx, ctx.orgId, task.subjectId)
+          : null;
+      if (fileIds.length > 0 && !project) {
+        throw validationFailed(
+          'A file can come back only with a task of a project, where it is kept as a source.',
+          'fileIds',
+        );
+      }
+      // The task is the permission: the person may not be one who adds sources to the step.
+      const files = [];
+      for (const fileId of fileIds) {
+        const file = await assertUsableEvidence(tx, ctx.orgId, actor, fileId, 'fileIds');
+        files.push({ id: file.id, name: file.name });
+      }
+      const returned = project
+        ? await insertTaskSources(tx, ctx.orgId, {
+            runId: project.processRunId,
+            stepKey: task.stepKey,
+            taskId: task.id,
+            addedBy: actor.userId,
+            note: body.note ?? '',
+            files,
+          })
+        : [];
+      for (const source of returned) {
+        log.audit({
+          action: 'source.added',
+          recordType: 'source',
+          recordId: source.sourceId,
+          after: { stepKey: task.stepKey, taskId: task.id, kind: 'file', title: source.name },
+        });
+        log.event({
+          type: 'source.added',
+          projectId: task.subjectId,
+          stepKey: task.stepKey,
+          payload: { sourceId: source.sourceId, stepKey: task.stepKey, taskId: task.id },
+        });
+      }
+      if (late && body.lateReason) {
+        await addTaskNote(
+          tx,
+          ctx.orgId,
+          { taskId: task.id, kind: 'late', body: body.lateReason, authorId: actor.userId },
+          deps.now(),
+        );
+      }
+      if (body.note) {
+        await addTaskNote(
+          tx,
+          ctx.orgId,
+          { taskId: task.id, kind: 'done', body: body.note, authorId: actor.userId },
+          deps.now(),
+        );
+      }
       const updated = await setTaskStatus(tx, task, body.status, deps.now());
       log.audit({
         action: 'task.updated',
         recordType: 'task',
         recordId: task.id,
         before: { status: task.status },
-        after: { status: updated.status },
+        after: {
+          status: updated.status,
+          ...(returned.length > 0 && { sourceIds: returned.map((r) => r.sourceId) }),
+          ...(late && { late: true }),
+        },
+        ...(late && body.lateReason && { reason: body.lateReason }),
       });
       if (body.status === 'done') {
         log.event({
           type: 'task.done',
           projectId: task.subjectId,
           stepKey: task.stepKey,
-          payload: { taskId: task.id },
+          payload: {
+            taskId: task.id,
+            ...(isGiven(task) && { given: true, assignedBy: task.assignedBy }),
+          },
         });
         // Finished work no longer holds the step's forecast back.
         if (task.runId && task.subjectId) {
@@ -127,7 +224,8 @@ export const tasksRoutes = [
         }
         const env = body.projectId ? await loadEnv(tx, ctx.orgId, actor, body.projectId) : null;
         assertCanAccess('tasks.create', actor, { project: env ? scopeOf(env) : null });
-        if (env && body.stepKey && !env.loaded.route.steps.some((s) => s.key === body.stepKey)) {
+        const step = env?.loaded.route.steps.find((s) => s.key === body.stepKey) ?? null;
+        if (env && body.stepKey && !step) {
           throw validationFailed("The project's route has no such step.", 'stepKey');
         }
         const today = dateOfInstant(deps.now());
@@ -150,6 +248,65 @@ export const tasksRoutes = [
             'The AI can only propose work for someone else. You confirm it on an action card.',
           );
         }
+        // Work for someone else always has a date (P140).
+        if (needsDueDate(kind !== 'own') && !body.dueOn) {
+          throw validationFailed(
+            `Work for someone else needs a due date: say when ${assignee.name} should have it done.`,
+            'dueOn',
+          );
+        }
+        const problem = wantsProblem({
+          wants: body.wants,
+          forSomeoneElse: kind !== 'own',
+          hasProject: !!env,
+          hasStep: !!step,
+          hasDocument: !!body.documentCode,
+        });
+        if (problem) throw validationFailed(problem.message, problem.path);
+        const warnings: string[] = [];
+        const stepState = env && step ? env.loaded.state.steps[step.key] : undefined;
+        const stepOpen =
+          !!env && !!step && stepActions(env.loaded.route, env.loaded.state, step.key).submit;
+        if (step && stepState) {
+          if (['approved', 'done'].includes(stepState.status)) {
+            warnings.push(`Step ${stepLabel(step.key)} is already finished.`);
+          } else if (stepState.status === 'locked') {
+            warnings.push(`Step ${stepLabel(step.key)} has not opened yet.`);
+          }
+        }
+        // Entries are asked of one of the step's documents, of someone who can already open it.
+        let wantsDocumentTypeId: string | null = null;
+        if (body.wants === 'entries' && env && step && body.documentCode) {
+          const type = await findTypeByCode(tx, ctx.orgId, body.documentCode);
+          if (
+            !type ||
+            type.retiredAt ||
+            type.kind === 'record' ||
+            !type.stepKeys.includes(step.key)
+          ) {
+            throw validationFailed(
+              `Step ${stepLabel(step.key)} has no document "${body.documentCode}" to fill.`,
+              'documentCode',
+            );
+          }
+          if (!stepOpen) {
+            throw validationFailed(
+              `Step ${stepLabel(step.key)} is not open, so its documents can't be filled now.`,
+              'stepKey',
+            );
+          }
+          const access = accessOf(
+            actorOf(assignee),
+            documentResource(await factsOf(tx, env), step, type, []),
+          );
+          if (access.level !== 'full' || !access.drafts) {
+            throw validationFailed(
+              `${assignee.name} can't open ${type.name} on this project. Add them to the project team first, or ask for a document instead.`,
+              'assigneeId',
+            );
+          }
+          wantsDocumentTypeId = type.id;
+        }
         const [row] = await createTasks(tx, ctx.orgId, [
           {
             kind,
@@ -164,6 +321,8 @@ export const tasksRoutes = [
             subjectLabel: env?.project.code ?? null,
             dueOn: body.dueOn ?? null,
             firstDueOn: body.dueOn ?? null,
+            wants: body.wants,
+            wantsDocumentTypeId,
           },
         ]);
         const task = row as TaskRow;
@@ -179,6 +338,8 @@ export const tasksRoutes = [
             projectId: task.subjectId,
             stepKey: task.stepKey,
             viaAi: task.viaAi,
+            ...(task.wants !== 'nothing' && { wants: task.wants }),
+            ...(body.documentCode && { documentCode: body.documentCode }),
             ...(ctx.proposal && { proposalId: ctx.proposal.id, chatId: ctx.proposal.chatId }),
           },
         });
@@ -187,29 +348,93 @@ export const tasksRoutes = [
           type: 'task.created',
           payload: { taskId: task.id, kind, assigneeId: task.assigneeId, given: true },
         });
-        const warnings =
-          kind === 'request'
-            ? [
-                `${assignee.name} isn't someone you assign work to, so this goes as a request they can accept or decline.`,
-              ]
-            : [];
+        if (kind === 'request') {
+          warnings.unshift(
+            `${assignee.name} isn't someone you assign work to, so this goes as a request they can accept or decline.`,
+          );
+        }
         return {
           saved: !query.preview,
           task: await presentTask(tx, ctx.orgId, task, deps.now()),
+          step: step ? { key: step.key, name: step.name } : null,
           warnings,
         };
       }),
     {
-      describe: ({ task, warnings }) => ({
+      describe: ({ task, step, warnings }) => ({
         summary: `${
           task.kind === 'own'
             ? 'Add to my tasks'
             : task.kind === 'request'
               ? `Ask ${task.assignee?.name ?? 'them'}`
               : `Assign to ${task.assignee?.name ?? 'them'}`
-        }: ${task.title}${task.dueOn ? `, due ${shortDate(task.dueOn)}` : ''}${whereOf(task)}`,
+        }: ${task.title}${task.dueOn ? `, due ${shortDate(task.dueOn)}` : ''}${whereOf(
+          task,
+          step?.name,
+        )}${
+          task.wants === 'document'
+            ? '. They come back with a document, kept as a source of the step'
+            : task.wants === 'entries'
+              ? `. They fill entries in ${task.wantsDocument?.name ?? 'the document'}`
+              : ''
+        }`,
         effects: { ...noEffects(warnings), tasks: [previewTaskOf(task)] },
         notified: task.kind !== 'own' && task.assignee ? [task.assignee] : [],
+      }),
+    },
+  ),
+
+  implement(
+    reopenTaskEndpoint,
+    ({ deps, ctx, actor, params, body }) =>
+      change(deps.db, ctx, async (tx, log) => {
+        const task = await findTask(tx, ctx.orgId, params.id, { forUpdate: true });
+        if (!task) throw notFound('task');
+        assertCanAccess('tasks.reopen', actor, task);
+        if (!isGiven(task)) {
+          throw validationFailed('Only work you gave or asked someone for can be reopened.');
+        }
+        if (task.status !== 'done') {
+          throw validationFailed('Only finished work can be reopened.');
+        }
+        const today = dateOfInstant(deps.now());
+        if (body.dueOn && body.dueOn < today) {
+          throw validationFailed('That date has passed.', 'dueOn');
+        }
+        if (!body.dueOn && reopenNeedsDate(task.dueOn, today)) {
+          throw validationFailed('Its date has passed: say when it should be done now.', 'dueOn');
+        }
+        const updated = await reopenTask(tx, task, body.dueOn ?? task.dueOn, deps.now());
+        await addTaskNote(
+          tx,
+          ctx.orgId,
+          { taskId: task.id, kind: 'reopened', body: body.comment, authorId: actor.userId },
+          deps.now(),
+        );
+        log.audit({
+          action: 'task.reopened',
+          recordType: 'task',
+          recordId: task.id,
+          before: { status: task.status, dueOn: task.dueOn },
+          after: { status: updated.status, dueOn: updated.dueOn },
+          reason: body.comment,
+        });
+        // Off the project's activity feed, like the giving of it: the words are content.
+        log.event({
+          type: 'task.reopened',
+          payload: { taskId: task.id, assigneeId: task.assigneeId },
+        });
+        return presentTask(tx, ctx.orgId, updated, deps.now());
+      }),
+    {
+      describe: (task, { body }) => ({
+        summary: `Reopen ${task.assignee?.name ?? 'their'}${
+          task.assignee ? "'s" : ''
+        } task: ${task.title}${task.dueOn ? `, now due ${shortDate(task.dueOn)}` : ''}${whereOf(
+          task,
+        )}, because "${body.comment}"`,
+        effects: noEffects(),
+        notified: task.assignee ? [task.assignee] : [],
       }),
     },
   ),

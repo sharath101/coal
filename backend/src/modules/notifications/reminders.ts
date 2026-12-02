@@ -3,7 +3,8 @@ import type { Tx } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
 import { getRuns } from '../process/service';
 import { loadCalendar, loadSettings } from '../schedule/calendar';
-import { activeTasksOf, activeTasksOfStep, type TaskRow } from '../tasks/service';
+import { activeTasksOf, activeTasksOfStep, isGiven, type TaskRow } from '../tasks/service';
+import { taskLink } from './subscriptions';
 import { findActiveUsersByRole, findUsersByIds, type UserRow } from '../users/service';
 import { holdersOf, nextUp, projectContext, type ProjectContext } from './audience';
 import { notify, renderMessage, shortDate, stepVars, type NewNotification } from './service';
@@ -130,8 +131,114 @@ export async function runReminders(
         );
       }
     }
+    out.push(...(await givenWorkReminders(tx, orgId, tasks, { cal, today, settings })));
     return notify(tx, orgId, out);
   });
+}
+
+/**
+ * Work given by hand, or asked for (P140): the person is reminded before its date, and they and
+ * whoever gave it are told on the day and on the first late day. It isn't the route's work, so
+ * the words are COAL's own and nothing goes up the ladder ⚠ (W25).
+ */
+async function givenWorkReminders(
+  tx: Tx,
+  orgId: string,
+  tasks: TaskRow[],
+  o: {
+    cal: Parameters<typeof workingDaysBetween>[0];
+    today: string;
+    settings: { reminderBeforeWorkingDays: number };
+  },
+): Promise<NewNotification[]> {
+  const due = tasks.filter((t) => isGiven(t) && t.status === 'open' && t.dueOn && t.assigneeId);
+  if (due.length === 0) return [];
+  // Work on a project that is on hold, dropped or finished waits with it.
+  const projectIds = [
+    ...new Set(
+      due.flatMap((t) => (t.subjectType === 'project' && t.subjectId ? [t.subjectId] : [])),
+    ),
+  ];
+  const running = new Map<string, boolean>();
+  for (const id of projectIds) {
+    const ctx = await projectContext(tx, orgId, id);
+    const run = ctx ? (await getRuns(tx, orgId, [ctx.runId])).get(ctx.runId) : undefined;
+    running.set(id, run?.status === 'active');
+  }
+  const people = await findUsersByIds(tx, orgId, [
+    ...new Set(due.flatMap((t) => [t.assigneeId, t.assignedBy].filter((x): x is string => !!x))),
+  ]);
+  const nameOf = new Map(people.map((p) => [p.id, p.name]));
+  const out: NewNotification[] = [];
+  for (const task of due) {
+    if (task.subjectType === 'project' && task.subjectId && !running.get(task.subjectId)) continue;
+    const dueOn = task.dueOn as string;
+    const untilDue = workingDaysBetween(o.cal, o.today, dueOn);
+    const assigneeId = task.assigneeId as string;
+    const giverId = task.assignedBy && task.assignedBy !== assigneeId ? task.assignedBy : null;
+    const who = nameOf.get(assigneeId) ?? 'Someone';
+    const where = task.subjectLabel ? ` on ${task.subjectLabel}` : '';
+    const base = {
+      kind: 'reminder' as const,
+      link: taskLink(task, '/tasks'),
+      projectId: task.subjectId,
+      stepKey: task.stepKey,
+    };
+    const tell = (
+      userId: string,
+      key: string,
+      title: string,
+      body: string,
+      link: string = base.link,
+    ) =>
+      out.push({
+        ...base,
+        link,
+        userId,
+        eventType: `reminder.given_${key}`,
+        title,
+        body,
+        dedupeKey: `given-${key}:${dueOn}:${task.id}`,
+      });
+    if (untilDue > 0 && untilDue <= o.settings.reminderBeforeWorkingDays) {
+      tell(
+        assigneeId,
+        'soon',
+        `Due soon: ${task.title}`,
+        `This is due ${shortDate(dueOn)}${where}.`,
+      );
+    }
+    if (untilDue === 0) {
+      tell(assigneeId, 'today', `Due today: ${task.title}`, `This is due today${where}.`);
+      if (giverId) {
+        tell(
+          giverId,
+          'today',
+          `Due today: ${task.title}`,
+          `${who} has this${where}, and it is due today.`,
+          taskLink(task, '/tasks?scope=sent'),
+        );
+      }
+    }
+    if (untilDue < 0) {
+      tell(
+        assigneeId,
+        'late',
+        `Late: ${task.title}`,
+        `This was due ${shortDate(dueOn)}${where}. When you finish it, say why it is late.`,
+      );
+      if (giverId) {
+        tell(
+          giverId,
+          'late',
+          `Late: ${task.title}`,
+          `${who} has not finished this${where}. It was due ${shortDate(dueOn)}.`,
+          taskLink(task, '/tasks?scope=sent'),
+        );
+      }
+    }
+  }
+  return out;
 }
 
 type Build = (

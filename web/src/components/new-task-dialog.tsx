@@ -1,6 +1,6 @@
 'use client';
 
-import { createTask, type CreateTaskBody } from '@coal/shared';
+import { createTask, needsDueDate, type CreateTaskBody } from '@coal/shared';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
@@ -53,13 +53,20 @@ function NewTaskForm({ onDone }: { onDone: () => void }) {
   const draft: CreateTaskBody = {
     title: title.trim().length >= 3 ? title : 'A new task',
     body,
+    wants: 'nothing',
     ...(assigneeId && { assigneeId }),
   };
-  // What it would become, from the server's own rule.
+  // What it would become, from the server's own rule. Work for someone else needs a date, and
+  // what it becomes doesn't depend on which, so the preview asks with today's until one is chosen.
   const preview = useQuery({
     queryKey: ['task-preview', assigneeId],
-    queryFn: () => api(createTask, { query: { preview: 'true' }, body: draft }),
+    queryFn: () =>
+      api(createTask, {
+        query: { preview: 'true' },
+        body: { ...draft, ...(assigneeId && { dueOn: dueOn || todayIst() }) },
+      }),
   });
+  const dateMissing = needsDueDate(!!assigneeId) && !dueOn;
   const save = useMutation({
     mutationFn: () =>
       api(createTask, {
@@ -125,6 +132,7 @@ function NewTaskForm({ onDone }: { onDone: () => void }) {
             type="date"
             min={todayIst()}
             value={dueOn}
+            required={needsDueDate(!!assigneeId)}
             onChange={(e) => setDueOn(e.target.value)}
           />
         </div>
@@ -140,7 +148,7 @@ function NewTaskForm({ onDone }: { onDone: () => void }) {
       )}
       <ProblemMessage error={save.error} />
       <div className="flex gap-2">
-        <Button type="submit" disabled={save.isPending || title.trim().length < 3}>
+        <Button type="submit" disabled={save.isPending || title.trim().length < 3 || dateMissing}>
           {t('send')}
         </Button>
         <Button type="button" variant="ghost" onClick={onDone}>

@@ -15,6 +15,7 @@ import {
   type ProjectSummary,
   type RouteView,
   type StepKey,
+  type GivenTask,
   type StepView,
 } from '@coal/shared';
 import type { Executor } from '../../core/db/client';
@@ -23,13 +24,19 @@ import { listProjectEvents } from '../events/service';
 import { currentSteps, getRuns, stepHistory, versionsByIds } from '../process/service';
 import { loadCalendar } from '../schedule/calendar';
 import { MILESTONE_ROLES, nextMilestones, presentMilestones } from '../schedule/milestones';
-import { activeTasksOfRun, presentTasks, signOffWaits } from '../tasks/service';
+import {
+  activeTasksOfRun,
+  givenTasksOfProject,
+  presentTasks,
+  signOffWaits,
+} from '../tasks/service';
 import { findUsersByIds, present } from '../users/service';
 import type { Env } from './actions';
 import { documentNeedsOfSteps } from '../documents/needs';
 import { documentsByStep } from '../templates/service';
 import { visibleDocuments } from '../documents/service';
-import { canSeeProjectContent, may, viewerOf } from './env';
+import { canAccess } from '../permissions';
+import { canSeeProjectContent, may, scopeOf, viewerOf } from './env';
 import { activeMembers, type ProjectRow } from './projects';
 import { roleName } from './routing';
 import { listProductLines } from './service';
@@ -195,6 +202,47 @@ export async function presentRoute(
   const approverName = new Map(approvers.map((u) => [u.id, u.name]));
 
   const seesContent = canSeeProjectContent(env);
+  // Work people gave at each step (P140). Its words are content: people outside the project see
+  // who has it, its date and its state, as they do for the rest of the project's status.
+  const givenRows = await givenTasksOfProject(ex, env.orgId, env.project.id);
+  const given = await presentTasks(ex, env.orgId, givenRows, now);
+  const givenByStep = new Map<string, GivenTask[]>();
+  const me = env.actor.userId;
+  for (const t of given) {
+    if (!t.stepKey || (t.kind !== 'work' && t.kind !== 'request')) continue;
+    const mine = t.assignee?.id === me;
+    const gaveIt = t.assignedBy?.id === me;
+    const words = seesContent || mine || gaveIt;
+    givenByStep.set(t.stepKey, [
+      ...(givenByStep.get(t.stepKey) ?? []),
+      {
+        id: t.id,
+        title: words ? t.title : 'Task',
+        body: words ? t.body : '',
+        kind: t.kind,
+        status: t.status,
+        assignee: t.assignee,
+        assignedBy: t.assignedBy,
+        viaAi: t.viaAi,
+        dueOn: t.dueOn,
+        daysLate: t.daysLate,
+        doneAt: t.doneAt,
+        wants: t.wants,
+        wantsDocument: words ? t.wantsDocument : null,
+        returned: words ? t.returned : [],
+        notes: words ? t.notes : [],
+        pendingRequest: t.request?.state === 'pending',
+        wordsHidden: !words,
+        can: {
+          done: mine && t.status === 'open',
+          reopen: gaveIt && !mine && t.status === 'done',
+        },
+      },
+    ]);
+  }
+  const mayGive =
+    state.status === 'active' &&
+    canAccess('tasks.create', env.actor, { project: scopeOf(env) }).allowed;
   const steps: StepView[] = route.steps.map((step) => {
     const s = state.steps[step.key] as (typeof state.steps)[string];
     const a = stepActions(route, state, step.key);
@@ -261,6 +309,7 @@ export async function presentRoute(
         assignee: t.assignee,
         queueRole: t.queueRole,
       })),
+      givenTasks: givenByStep.get(step.key) ?? [],
       plannedStart: dates?.plannedStart ?? null,
       plannedEnd: dates?.plannedEnd ?? null,
       forecastEnd: dates?.forecastEnd ?? null,
@@ -282,6 +331,7 @@ export async function presentRoute(
           !withSigners.remindedToday &&
           state.status === 'active' &&
           may(env, 'steps.remind', step.doers),
+        giveTask: mayGive && unfinished,
       },
     };
   });

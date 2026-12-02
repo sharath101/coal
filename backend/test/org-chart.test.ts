@@ -284,6 +284,8 @@ describe('who reports to whom', () => {
           w.call('POST', '/tasks?preview=true', as, {
             title: 'Check the drawing',
             assigneeId: w.who[to]!.user.id,
+            // Work for someone else always has a date (P140).
+            dueOn: new Date(Date.now() + 7 * 24 * 3_600_000).toISOString().slice(0, 10),
           }),
         )
       ).task.kind;

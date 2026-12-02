@@ -95,6 +95,7 @@ import {
 } from '../schemas/projects';
 import {
   acceptTask,
+  reopenTask,
   claimTask,
   createTask,
   declineTask,
@@ -179,6 +180,7 @@ export const ENDPOINTS = [
   reassignTask,
   createTask,
   acceptTask,
+  reopenTask,
   declineTask,
   listDocumentTypes,
   listTemplates,

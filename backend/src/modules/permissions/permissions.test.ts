@@ -65,6 +65,7 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'tasks.reassign': ['vp', 'rd_head', 'rd_lead'],
   'tasks.create': SIGNED_IN,
   'tasks.answer': SIGNED_IN,
+  'tasks.reopen': SIGNED_IN,
   'documentTypes.read': SIGNED_IN,
   'documentTypes.write': ['vp', 'rd_head'],
   'templates.read': SIGNED_IN,
@@ -344,6 +345,13 @@ describe('task rules', () => {
       'queued for my role': false,
       'queued for another role': false,
       'given by me to someone else': false,
+    },
+    'tasks.reopen': {
+      'my task': false,
+      "someone else's task": false,
+      'queued for my role': false,
+      'queued for another role': false,
+      'given by me to someone else': true,
     },
     'tasks.claim': {
       'my task': false,

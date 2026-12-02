@@ -413,6 +413,7 @@
     "PDF_UNAVAILABLE": "The PDF couldn't be made just now. Try again in a moment.",
     "FILE_NOT_SCANNED": "This file hasn't been checked for viruses yet. Try again in a moment.",
     "DEVIATION_REQUIRED": "This is past its due date. Record why it is late, and the new date, first.",
+    "REASON_NEEDED": "This is past its due date. Say in a few words why it is late, then mark it done.",
     "DOCUMENTS_NEEDED": "This step's documents aren't ready, so it can't be submitted yet:",
     "UPLOAD_NOT_ALLOWED": "That file can't be uploaded. Check its type and size.",
     "UPLOAD_INCOMPLETE": "The file wasn't fully uploaded. Try again.",

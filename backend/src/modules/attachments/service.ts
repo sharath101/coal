@@ -10,7 +10,7 @@ import { assertUsableEvidence, findFiles, present, type FileRow } from '../files
 import { assertMay, canSeeProjectContent, loadEnv } from '../rnd/env';
 import type { Env } from '../rnd/actions';
 import { findProjectByRun } from '../rnd/projects';
-import { findTask } from '../tasks/service';
+import { findTask, tasksByIds } from '../tasks/service';
 import { findUsersByIds } from '../users/service';
 import { attachments, sources } from './tables';
 
@@ -64,7 +64,12 @@ async function resolveTarget(
   }
   if (!input.taskId) return { stepKey: null, documentId: null, taskId: null };
   const task = await findTask(tx, ctx.orgId, input.taskId);
-  if (!task || task.runId !== env.loaded.run.id) {
+  // The route's own task of this run, or work someone gave on this project (P140).
+  const ofProject =
+    !!task &&
+    (task.runId === env.loaded.run.id ||
+      (task.subjectType === 'project' && task.subjectId === env.project.id));
+  if (!task || !ofProject) {
     throw validationFailed('There is no such task.', 'taskId');
   }
   return { stepKey: task.stepKey, documentId: null, taskId: task.id };
@@ -174,8 +179,13 @@ async function presentSources(
     orgId,
     rows.map((r) => r.addedBy),
   );
+  const tasks = await tasksByIds(
+    ex,
+    rows.flatMap((r) => (r.taskId ? [r.taskId] : [])),
+  );
   return rows.map((r) => {
     const file = r.fileId ? files.get(r.fileId) : undefined;
+    const task = r.taskId ? tasks.get(r.taskId) : undefined;
     return {
       id: r.id,
       kind: r.kind,
@@ -184,6 +194,7 @@ async function presentSources(
       file: file ? present(file) : null,
       note: r.note,
       target: targetOf(r),
+      task: task ? { id: task.id, title: task.title } : null,
       researchResultId: r.researchResultId,
       addedBy: personOf(names, r.addedBy),
       addedAt: r.createdAt.toISOString(),

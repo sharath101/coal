@@ -16,6 +16,8 @@ let t: TestApp;
 let w: World;
 const ai = new ScriptedAi();
 const clock = { now: new Date() };
+/** Work for someone else always has a date (P140). */
+const SOON = dateOfInstant(new Date(Date.now() + 7 * 24 * 3_600_000));
 let annexId: string;
 let projectId: string;
 
@@ -520,7 +522,9 @@ describe('what the AI may do', () => {
         tool: 'propose',
         input: {
           title: 'Ask Dev to rerun the FEA',
-          actions: [{ endpoint: 'tasks.create', body: { title, assigneeId: id('designer') } }],
+          actions: [
+            { endpoint: 'tasks.create', body: { title, assigneeId: id('designer'), dueOn: SOON } },
+          ],
         },
       },
       { say: 'I have prepared a card for you to check.' },
@@ -569,7 +573,7 @@ describe('what the AI may do', () => {
     const chat = await newChat('head');
     const title = fresh('Check the pin gauge');
     const action = (assigneeId: string) => [
-      { endpoint: 'tasks.create', body: { title, assigneeId } },
+      { endpoint: 'tasks.create', body: { title, assigneeId, dueOn: SOON } },
     ];
     ai.reply(
       {
@@ -587,15 +591,19 @@ describe('what the AI may do', () => {
     );
     const second = await send(chat, 'head', 'Make it Asha instead');
     // The model was told which card is waiting, and what it would do.
-    expect(ai.turns.at(-1)!.system).toContain(
-      `Card ${cardId} (version 1): Ask Dev to check the gauge. It would: Assign to Dev Example: ${title}.`,
+    expect(ai.turns.at(-1)!.system).toMatch(
+      new RegExp(
+        `Card ${cardId} \\(version 1\\): Ask Dev to check the gauge\\. It would: Assign to Dev Example: ${title}, due \\d+ \\w{3}\\.`,
+      ),
     );
     expect(second.body.message.parts.filter((p: any) => p.type === 'card')).toEqual([
       { type: 'card', proposalId: cardId },
     ]);
     const detail = await ok(call('GET', `/ai/chats/${chat}`, 'head'));
     expect(detail.proposals).toMatchObject([{ id: cardId, version: 2, status: 'pending' }]);
-    expect(detail.proposals[0].preview.actions[0].summary).toBe(`Assign to Asha Example: ${title}`);
+    expect(detail.proposals[0].preview.actions[0].summary).toMatch(
+      new RegExp(`^Assign to Asha Example: ${title}, due \\d+ \\w{3}$`),
+    );
 
     const confirmed = await t.app.inject({
       method: 'POST',
