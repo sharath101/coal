@@ -72,7 +72,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Tasks at a step:** anyone working on a project gives tasks at one of its steps. Work for someone else always has a due date, can ask for a document (kept as a source of the step, which the assistant reads) or for entries of one of the step's documents, is finished with a reason when late, and can be reopened by whoever gave it ([P140](./decisions.md), [P141](./decisions.md), [P142](./decisions.md)).
 - **Templates:** a template for a document is Jayon's Word form as it is, kept in COAL's template library and added in the document's row; the AI uses the approved one every time (D15, P109).
 - **Signing:** Face ID or fingerprint passkeys, with the device PIN as fallback (D4), built last (D16). A confirmed click until then.
-- **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now; a temporary demo admin who moves between people (D5, [P113](./decisions.md)).
+- **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now. One admin sets COAL up and sees none of what it holds ([P149](./decisions.md)); for the demo it also moves between people, which is temporary (D5, [P113](./decisions.md)).
 - **Visibility:** project status visible to everyone (D6).
 - **Dashboard:** numbers first: My work for everyone, then what the person oversees; each role's page is a view, a list of cards, that never decides what a person may see (D7, [P147](./decisions.md), [P148](./decisions.md)).
 - **Regulatory:** reference only until we have the full picture (D8).

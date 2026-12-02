@@ -72,9 +72,9 @@ const Env = z.object({
   TEMPLATE_FILLING: flag.default(false),
   /**
    * Demo only, to be removed before the hand-off (docs/roles-and-access.md#switching-people-for-the-demo).
-   * On, an admin account can take the place of anyone, in one click, without signing out. Off (the
-   * default), there is no way to switch: the admin account can't sign in, and a session that was
-   * reached by switching ends.
+   * On, the admin account can take the place of anyone, in one click, without signing out. Off (the
+   * default), there is no way to switch: a session that was reached by switching ends, and the
+   * admin only sets COAL up (P149).
    */
   ADMIN_SWITCHING: flag.default(false),
   /** Gotenberg turns the filled Word files into PDFs. */

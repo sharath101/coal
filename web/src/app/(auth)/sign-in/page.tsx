@@ -31,8 +31,8 @@ export default function SignInPage() {
     onSuccess: ({ user }) => {
       // The sign-in answer lacks what only `GET /me` adds (what is switched on, the demo switcher), so the app asks again.
       queryClient.clear();
-      // The admin has no work of their own: they start where the people are.
-      router.replace(user.role.key === 'admin' ? '/people' : '/dashboard');
+      // The admin has no work of their own: they start in the set-up area.
+      router.replace(user.role.key === 'admin' ? '/setup' : '/dashboard');
     },
   });
 

@@ -87,7 +87,7 @@ COAL starts with R&D (about 60 people) and will grow to the whole company (about
 - **Before other departments join:**
   - real company sign-in, including a way in for employees without a company email;
   - the org chart kept by Jayon (it is in COAL as drawn, from the catalogue, for now);
-  - a real admin role ([roadmap.md](./roadmap.md#after-the-first-release)); the demo admin that moves between people is removed first ([P113](./decisions.md)).
+  - more for the admin to set up: accounts, the chart, the settings ([roadmap.md](./roadmap.md#after-the-first-release)). The admin role is here ([P149](./decisions.md)); the demo's moving between people is removed first ([P113](./decisions.md)).
 
 **When the stack would change**
 

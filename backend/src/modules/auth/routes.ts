@@ -65,7 +65,7 @@ export const authRoutes = [
           'There is no account with that name. Check the spelling, or create one.',
         );
       }
-      if (user.status !== 'active' || (user.roleKey === 'admin' && !deps.config.adminSwitching)) {
+      if (user.status !== 'active') {
         throw new AppError(403, 'NOT_ALLOWED', 'This account is switched off.');
       }
       const session = await change(deps.db, ctx, async (tx, log) => {

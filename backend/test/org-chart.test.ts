@@ -8,7 +8,7 @@ import { users } from '../src/modules/users/tables';
 import { createTestApp, productLineId, sessionCookie, signUp, type TestApp } from './helpers';
 import { createWorld, type World } from './world';
 
-/** Jayon's org chart: the seats of each position, who reports to whom, and the demo admin (docs/roles-and-access.md#the-org-chart). */
+/** Jayon's org chart: the seats of each position, who reports to whom, and the admin (docs/roles-and-access.md#the-org-chart). */
 
 describe('seats', () => {
   let t: TestApp;
@@ -301,7 +301,7 @@ describe('who reports to whom', () => {
   });
 });
 
-describe('the demo admin', () => {
+describe('the admin', () => {
   let t: TestApp;
   let off: TestApp;
   beforeAll(async () => {
@@ -427,11 +427,8 @@ describe('the demo admin', () => {
     expect(res.statusCode).toBe(403);
   });
 
-  it('is gone when the setting is off: no admin sign-in, no switching, and switched sessions end', async () => {
-    const refused = await post(off, '/auth/sign-in', null, { name: 'Admin' });
-    expect(refused.statusCode).toBe(403);
-
-    // The same sessions, read with the setting off, are no longer anyone.
+  it('cannot switch when the setting is off, and switched sessions end', async () => {
+    // The same sessions, read with the setting off: a switched one is no longer anyone.
     const orgId = t.deps.config.orgId;
     const adminCookie = await signIn(t, 'Admin');
     const veraCookie = sessionCookie(
@@ -444,12 +441,49 @@ describe('the demo admin', () => {
       });
       expect(resolved === null, `switching ${String(switching)}`).toBe(!switching);
     }
-    // The admin's own session is no one either, with it off.
-    expect(
-      await resolveSession(t.deps.db, orgId, token(await signIn(t, 'Admin')), {
-        adminSwitching: false,
-      }),
-    ).toBeNull();
+    // The admin's own session stays, but nobody is behind it to switch from.
+    const plain = await resolveSession(t.deps.db, orgId, token(await signIn(t, 'Admin')), {
+      adminSwitching: false,
+    });
+    expect(plain?.actor).toMatchObject({ roleKey: 'admin', switcherId: null });
+  });
+
+  it('signs in with the setting off, to set COAL up, and sees none of what COAL holds', async () => {
+    const cookie = await signIn(off, 'Admin');
+    const get = (url: string) =>
+      off.app.inject({ method: 'GET', url: `/api/v1${url}`, headers: { cookie } });
+    expect(await me(off, cookie)).toMatchObject({ name: 'Admin', switcher: null });
+    expect((await me(off, cookie)).role.key).toBe('admin');
+
+    for (const url of [
+      '/projects',
+      '/widgets',
+      '/widgets/pipeline',
+      '/users',
+      '/org-chart',
+      '/tasks',
+      '/notifications',
+      '/search?q=plate',
+      '/ai/chats',
+      '/document-types',
+      '/stream',
+    ]) {
+      const res = await get(url);
+      expect(res.statusCode, url).toBe(403);
+      expect(res.json().code, url).toBe('NOT_ALLOWED');
+    }
+    // Nor can it change its own account, so it can't move itself into a seat on the chart.
+    const moved = await off.app.inject({
+      method: 'PATCH',
+      url: '/api/v1/me',
+      headers: { cookie },
+      payload: { positionKey: 'pme_staff' },
+    });
+    expect(moved.statusCode).toBe(403);
+    expect((await post(off, '/auth/switch', cookie, { userId: 'anyone' })).statusCode).toBe(403);
+    // What anyone may read stays open, and it can sign out.
+    expect((await get('/roles')).statusCode).toBe(200);
+    expect((await post(off, '/auth/sign-out', cookie)).statusCode).toBeLessThan(300);
   });
 
   it('is not offered in the sign-up form, with the setting on or off', async () => {

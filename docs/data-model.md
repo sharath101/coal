@@ -71,7 +71,7 @@ In words:
 |---|---|---|
 | `departments` | Jayon's departments: R&D first, and the ones R&D works with (Quality Assurance, Quality Control, Production, Marketing) | code, name, sort_order |
 | `roles` | Every role: what a person may do on the route ([roles-and-access.md](./roles-and-access.md#roles)) | key, name, department_id (empty for the Board and the VP, who sit above departments), sort_order |
-| `positions` | The boxes of Jayon's org chart ([roles-and-access.md](./roles-and-access.md#the-org-chart)) | key, title, role_key (the role it holds), reports_to_key (the position above it), per_product_line (seats are counted for each line), seats (empty: no limit), self_service (false for the demo admin), sort_order |
+| `positions` | The boxes of Jayon's org chart ([roles-and-access.md](./roles-and-access.md#the-org-chart)) | key, title, role_key (the role it holds), reports_to_key (the position above it), per_product_line (seats are counted for each line), seats (empty: no limit), self_service (false for the admin), sort_order |
 | `users` | Everyone with an account | name (unique, case-insensitive), role_key (the role of their position), position_key (their box on the chart; empty only for an account made before positions, until the loader places it), product_line_id (Leads and design engineers), status |
 | `sessions` | Sign-in sessions | user_id, token_hash (SHA-256 of the token), device, expires_at, revoked_at, switched_by_id (the demo admin who started it by switching, [P113](./decisions.md); temporary) |
 

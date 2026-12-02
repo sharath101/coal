@@ -14,12 +14,15 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const me = useMe();
   const signedOut = me.error instanceof ApiError && me.error.code === 'NOT_SIGNED_IN';
+  // The admin has no working pages: theirs is the set-up area (docs/roles-and-access.md#the-admin).
+  const admin = me.data?.role.key === 'admin';
 
   useEffect(() => {
     if (signedOut) router.replace('/sign-in');
-  }, [signedOut, router]);
+    else if (admin) router.replace('/setup');
+  }, [signedOut, admin, router]);
 
-  if (me.data) {
+  if (me.data && !admin) {
     return (
       <div className="flex min-h-[calc(100vh-2rem)] flex-col">
         <LiveUpdates key={me.data.id} />

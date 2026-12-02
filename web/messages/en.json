@@ -78,6 +78,11 @@
     "switchText": "You will see COAL as {name}, {title}. Everything you do is done as them, until you switch again.",
     "switch": "Switch"
   },
+  "setup": {
+    "title": "Set-up",
+    "intro": "This is where COAL is set up for the people who use it. Nothing here shows a project, a task or a document.",
+    "nothingYet": "There is nothing to set up yet. The Dashboards page comes here."
+  },
   "dashboard": {
     "title": "Dashboard",
     "greetingMorning": "Good morning, {name}",

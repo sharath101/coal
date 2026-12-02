@@ -27,7 +27,8 @@ export function useSwitchPerson(me: MeView, onSwitched?: () => void) {
       // Nothing cached belongs to the next person: everything is emptied and fetched again, in place.
       await queryClient.resetQueries();
       onSwitched?.();
-      if (user.id === me.switcher?.id) router.push('/people');
+      // Back as the admin: to the set-up area, the admin's only pages.
+      if (user.id === me.switcher?.id) router.push('/setup');
     },
   });
 }

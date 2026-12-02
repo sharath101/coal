@@ -58,7 +58,8 @@ export const ROLES: RoleSeed[] = [
   { key: 'quality_control', name: 'Quality Control', department: 'QC' },
   { key: 'production', name: 'Production', department: 'PROD' },
   { key: 'marketing', name: 'Marketing', department: 'MKT' },
-  // The demo admin: only switches between people, and has no part in the route (P113).
+  // The admin sets COAL up for people and has no part in the route (P149). For the demo it also
+  // switches between people (P113).
   { key: 'admin', name: 'Admin', department: null },
 ];
 

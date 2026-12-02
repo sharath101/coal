@@ -51,9 +51,31 @@ interface Rule<R> {
 const allow: Decision = { allowed: true };
 const deny = (...whoCan: string[]): Decision => ({ allowed: false, code: 'NOT_ALLOWED', whoCan });
 
+const notSignedIn: Decision = {
+  allowed: false,
+  code: 'NOT_SIGNED_IN',
+  whoCan: ['Anyone signed in'],
+};
+
+/**
+ * The admin sets COAL up for the people who use it, and sees none of what it holds (P149,
+ * docs/roles-and-access.md#the-admin).
+ */
+const isAdmin = (actor: Actor): boolean => actor.roleKey === 'admin';
+
 const anyone = (): Decision => allow;
-const signedIn = (actor: Actor | null): Decision =>
-  actor ? allow : { allowed: false, code: 'NOT_SIGNED_IN', whoCan: ['Anyone signed in'] };
+
+/** Any session, the admin's too. Only for knowing who I am and signing out. */
+const anySession = (actor: Actor | null): Decision => (actor ? allow : notSignedIn);
+
+/**
+ * Someone signed in to work in COAL: any session but the admin's. Every rule built on this
+ * refuses the admin, so a new endpoint does too unless its rule says otherwise.
+ */
+const signedIn = (actor: Actor | null): Decision => {
+  if (!actor) return notSignedIn;
+  return isAdmin(actor) ? deny('The people who work in COAL') : allow;
+};
 
 /** Only the person who uploaded a file may finish its upload. */
 const uploaderOnly = (actor: Actor, file: FileResource): Decision =>
@@ -71,18 +93,25 @@ const roleNames = (keys: string[]) =>
 
 /** Demo only (P113): an admin is behind this session, because switching is on and they started it. */
 const adminBehindSession = (actor: Actor | null): Decision => {
-  const signed = signedIn(actor);
-  if (!signed.allowed) return signed;
-  return (actor as Actor).switcherId ? allow : deny('The demo admin');
+  if (!actor) return notSignedIn;
+  return actor.switcherId ? allow : deny('The demo admin');
+};
+
+/**
+ * Demo only (P113): the people who work in COAL, and an admin while switching is on, because the
+ * switcher lists everyone from the chart. Without switching, the admin doesn't see the chart.
+ */
+const staffOrSwitcher = (actor: Actor | null): Decision => {
+  if (!actor) return notSignedIn;
+  return !isAdmin(actor) || actor.switcherId ? allow : deny('The people who work in COAL');
 };
 
 /** Endpoint rule: signed in, with one of these roles. */
 const onlyRoles =
   (...keys: string[]) =>
   (actor: Actor | null): Decision => {
-    const signed = signedIn(actor);
-    if (!signed.allowed) return signed;
-    return keys.includes((actor as Actor).roleKey) ? allow : deny(...roleNames(keys));
+    if (!actor) return notSignedIn;
+    return keys.includes(actor.roleKey) ? allow : deny(...roleNames(keys));
   };
 
 /**
@@ -412,15 +441,15 @@ const ownRun = (actor: Actor, r: ResearchRunResource): Decision =>
 export const RULES = {
   'auth.signUp': { endpoint: anyone },
   'auth.signIn': { endpoint: anyone },
-  'auth.signOut': { endpoint: signedIn },
+  'auth.signOut': { endpoint: anySession },
   // Demo only (P113): the admin behind this session, while switching is on.
   'auth.switch': { endpoint: adminBehindSession },
-  'me.read': { endpoint: signedIn },
+  'me.read': { endpoint: anySession },
   'me.update': { endpoint: signedIn },
   'users.read': { endpoint: signedIn },
   'org.read': { endpoint: anyone },
-  // Who reports to whom and who holds each position is open to everyone signed in.
-  'org.chart': { endpoint: signedIn },
+  // Who reports to whom and who holds each position is open to everyone who works in COAL.
+  'org.chart': { endpoint: staffOrSwitcher },
   'rnd.productLines.read': { endpoint: anyone },
   'files.upload': { endpoint: signedIn, resource: uploaderOnly },
   'files.read': { endpoint: signedIn, resource: uploaderOrRecord },

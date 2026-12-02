@@ -16,6 +16,7 @@
     "openapi": "tsx src/scripts/openapi.ts",
     "templates:import": "tsx src/scripts/import-templates.ts",
     "seed:demo": "tsx src/scripts/seed-demo.ts",
+    "admin:create": "tsx src/scripts/create-admin.ts",
     "ai:reports": "tsx src/scripts/ai-reports.ts"
   },
   "dependencies": {

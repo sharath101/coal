@@ -108,13 +108,11 @@ for (const [key, [name, positionKey, line]] of Object.entries(PEOPLE) as [
   ids.set(key, res.json().user.id);
 }
 
-// The demo's admin, who moves between these people without signing out. Only while the setting
-// is on, and gone with it before the hand-off (docs/roles-and-access.md#switching-people-for-the-demo).
-if (runtime.deps.config.adminSwitching) {
-  await runtime.deps.db.transaction((tx) =>
-    createUser(tx, orgId, { name: 'Admin', positionKey: 'admin' }, { reserved: true }),
-  );
-}
+// The admin, who sets COAL up (docs/roles-and-access.md#the-admin). While the demo's setting is on
+// it also moves between these people without signing out (#switching-people-for-the-demo).
+await runtime.deps.db.transaction((tx) =>
+  createUser(tx, orgId, { name: 'Admin', positionKey: 'admin' }, { reserved: true }),
+);
 
 const today = () => dateOfInstant(runtime.deps.now());
 const on = (offset: number) => addCalendarDays(dateOfInstant(new Date()), offset);
@@ -276,7 +274,7 @@ const worked = await recomputeAll(runtime.deps, orgId);
 await new OutboxDispatcher(runtime.deps.db, SUBSCRIPTIONS).drain();
 for (const key of Object.keys(PEOPLE) as Key[]) await call('POST', '/notifications/read-all', key);
 console.log(
-  `Made ${Object.keys(PEOPLE).length} people${runtime.deps.config.adminSwitching ? ' and the admin' : ''} and 3 projects (${worked} schedules worked out).`,
+  `Made ${Object.keys(PEOPLE).length} people and the admin and 3 projects (${worked} schedules worked out).`,
 );
 console.log(
   'Sign in by name: ' +
@@ -285,7 +283,7 @@ console.log(
       .join(', ') +
     (runtime.deps.config.adminSwitching
       ? '. Sign in as Admin to move between everyone without signing out.'
-      : '. Set ADMIN_SWITCHING=true and seed again to have the demo admin.'),
+      : '. Sign in as Admin to set COAL up; set ADMIN_SWITCHING=true to also move between people.'),
 );
 console.log(`Dates today: ${today()}`);
 await app.close();

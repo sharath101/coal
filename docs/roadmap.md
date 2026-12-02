@@ -17,7 +17,7 @@ This roadmap gives an **order, not dates**. Madhav's effort estimates and costs 
 
 | Area | In the first release | Doc |
 |---|---|---|
-| Accounts | Sign up by name and position on Jayon's R&D chart, with seats; sign in by name (placeholder); a temporary admin for the demo only | [roles-and-access.md](./roles-and-access.md#accounts-for-now) |
+| Accounts | Sign up by name and position on Jayon's R&D chart, with seats; sign in by name (placeholder); an admin who sets COAL up, and for the demo moves between people | [roles-and-access.md](./roles-and-access.md#accounts-for-now) |
 | The route | All 28 steps, checkpoints, prerequisites (recorded by hand), step 15's two paths, sending work back, hold and drop | [workflow.md](./workflow.md) |
 | Tasks | Tasks from the route; assigning work, requests, role queues, comments | [roles-and-access.md](./roles-and-access.md#assigning-work-and-making-requests) |
 | Access | Status visible to everyone; content need-to-know; one permission module with tests | [roles-and-access.md](./roles-and-access.md#how-access-is-enforced) |
@@ -118,7 +118,7 @@ The likely next steps. Their order is decided as we learn, mostly by what the fi
 
 1. **Real sign-in and admin:**
    - company sign-in, with a way in for employees without a company email;
-   - a real admin role (the demo admin is removed first);
+   - more for the admin to set up (accounts, the chart, the settings); the role itself and its first page are here ([P149](./decisions.md)), and the demo's switching is removed first;
    - the org chart kept by Jayon, rather than from the catalogue;
    - several roles per person.
 
@@ -152,7 +152,7 @@ Everything deliberately left out of the first release, and why:
 
 | Item | Why not now | Noted in |
 |---|---|---|
-| Real authentication, a real admin role, an org chart kept by Jayon, several roles per person | Not decided yet; name-only accounts and the chart as drawn let us build everything else | [roles-and-access.md](./roles-and-access.md#later) |
+| Real authentication, an org chart kept by Jayon, several roles per person | Not decided yet; name-only accounts and the chart as drawn let us build everything else | [roles-and-access.md](./roles-and-access.md#later) |
 | Step modules (materials, design, prototypes, QC, machines, costing, testing, trials, regulatory, transfer) | Need Jayon's real documents and answers; designing from guesses creates rework | [data-model.md](./data-model.md#not-modelled-yet-on-purpose) |
 | Regulatory gates beyond hand-recorded prerequisites | Need the full picture, Jayon's agreement and legal advice | [regulatory-notes.md](./regulatory-notes.md) |
 | Sealed PDFs, Aadhaar eSign or DSC, identity checks and e-signature agreements | Only matter for official records, which need real sign-in first | [documents-and-signing.md](./documents-and-signing.md#later) |

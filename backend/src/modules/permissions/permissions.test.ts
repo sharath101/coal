@@ -23,19 +23,23 @@ import {
 type Who = string;
 const ROLE_KEYS: Who[] = ROLES.map((r) => r.key);
 const EVERYONE: Who[] = ['anonymous', ...ROLE_KEYS];
-const SIGNED_IN: Who[] = ROLE_KEYS;
+/** Any session, the admin's too: only for knowing who I am and signing out. */
+const ANY_SESSION: Who[] = ROLE_KEYS;
+/** The people who work in COAL: everyone signed in but the admin, who only sets it up (P149). */
+const SIGNED_IN: Who[] = ROLE_KEYS.filter((key) => key !== 'admin');
 
 const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'auth.signUp': EVERYONE,
   'auth.signIn': EVERYONE,
-  'auth.signOut': SIGNED_IN,
+  'auth.signOut': ANY_SESSION,
   // Demo only (P113): only the admin behind a session can switch.
   'auth.switch': ['admin'],
-  'me.read': SIGNED_IN,
+  'me.read': ANY_SESSION,
   'me.update': SIGNED_IN,
   'users.read': SIGNED_IN,
   'org.read': EVERYONE,
-  'org.chart': SIGNED_IN,
+  // Demo only (P113): an admin who can switch reads the chart, to list the people.
+  'org.chart': [...SIGNED_IN, 'admin'],
   'rnd.productLines.read': EVERYONE,
   'files.upload': SIGNED_IN,
   'files.read': SIGNED_IN,
@@ -145,9 +149,10 @@ const SCOPED = [
 const ANY_PROJECT: Who[] = ['board', 'vp', 'rd_head'];
 
 /** Record-level rules: for each case, which roles are allowed. */
+// A record rule is asked only after its endpoint's rule, which already refuses the admin (P149).
 const RESOURCE_TABLE = {
-  'files.upload': { 'own upload': SIGNED_IN, "someone else's upload": [] as Who[] },
-  'files.read': { 'own file': SIGNED_IN, "someone else's file": [] as Who[] },
+  'files.upload': { 'own upload': ANY_SESSION, "someone else's upload": [] as Who[] },
+  'files.read': { 'own file': ANY_SESSION, "someone else's file": [] as Who[] },
 } as const;
 
 /** A person in a role, in the first position of that role unless a test says otherwise. */
@@ -194,6 +199,32 @@ describe('permission table', () => {
     const actor = actorFor(who) as Actor;
     const uploadedBy = name.startsWith('own') ? actor.userId : 'someone-else';
     expect(canAccess(permission, actor, { uploadedBy }).allowed).toBe(expected);
+  });
+
+  it('refuses the admin everything but who they are, signing out and what anyone may read', () => {
+    // Without the demo's switching, an admin has no switcher behind the session.
+    const admin: Actor = { ...actorIn('admin'), switcherId: null };
+    const open = (Object.keys(ENDPOINT_TABLE) as PermissionKey[]).filter(
+      (permission) => canUse(permission, admin).allowed,
+    );
+    expect(open.sort()).toEqual(
+      [
+        'auth.signIn',
+        'auth.signOut',
+        'auth.signUp',
+        'me.read',
+        'org.read',
+        'rnd.productLines.read',
+      ].sort(),
+    );
+    // Not even its own account: an admin can't move itself into a seat on the chart.
+    expect(canUse('me.update', admin).allowed).toBe(false);
+    // With switching on, the same admin may only also switch, and read the chart to pick from.
+    const demo = actorIn('admin');
+    const more = (Object.keys(ENDPOINT_TABLE) as PermissionKey[]).filter(
+      (permission) => canUse(permission, demo).allowed && !open.includes(permission),
+    );
+    expect(more.sort()).toEqual(['auth.switch', 'org.chart']);
   });
 
   it('names who can when it refuses, without revealing content', () => {

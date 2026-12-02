@@ -58,11 +58,12 @@
 | A5 | Who can create a project: only the VP, or the R&D Head too? | Only the VP | VP |
 | A6 | Will outside parties (labs, vendors, surgeons) get accounts or single-use links? | No access for now; R&D Ops or DARD upload what they send | R&D Head |
 | A7 | Must a person accept a task assigned to them, or only a request? | Only requests need accepting | Founders |
-| A8 | Which authentication method (company Microsoft or Google sign-in, email codes) and how admin works | Name-only placeholder; no admin, except the temporary demo admin that is removed before the hand-off ([P113](./decisions.md)) | Founders |
+| A8 | Which authentication method (company Microsoft or Google sign-in, email codes)? *How admin works is answered in part: an admin role that sets COAL up and sees none of its content ([P149](./decisions.md))* | Name-only placeholder, for the admin too | Founders |
 | A9 | When other departments join, does everyone in Jayon see the status of every R&D project (D6), or only R&D and the people involved? | Everyone in COAL, which is R&D and the people it works with for now | VP |
 | A10 | How will employees without a company email (for example on the shop floor) sign in, once real sign-in comes? | Not needed until real sign-in | Founders, Jayon IT |
 | A11 | Who keeps the source library, and who may research? | The VP, the R&D Head and the R&D Leads keep it; those three and R&D Ops (the people of steps 0, 1 and 2) research. Design engineers may want literature at steps 7 and 8 later | R&D Head |
 | A12 | On the org chart ([P111](./decisions.md)): is the CEO a Board position alongside the MD? How many operations analysts are there? What route work, if any, do graphics designers and the FEA expert do? May a design engineer claim a queued task of another product line, as now? Does AM join R&D's chart? | The CEO is a second Board seat; one analyst; graphics designers get only the work they are given; the FEA expert shares the AEMS role with the metallurgy expert; yes; AM is left out | R&D Head, VP |
+| A13 | Who at Jayon is the admin, and is one enough? How is the account made and handed over once sign-in is real? May the admin see anything of the work (project names, people), to set it up well? | One admin seat, made by a command on the computer that runs COAL; sees nothing of the work ([P149](./decisions.md)) | Founders |
 
 ## Documents and signing
 

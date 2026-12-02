@@ -96,10 +96,10 @@ It makes 29 made-up people, one for each seat the chart's headcount fills, and t
 
 ## Before the hand-off
 
-The admin that moves between people is for the demo only ([P113](./decisions.md)). Before COAL goes to Jayon:
+Moving between people is for the demo only ([P113](./decisions.md)). The admin account itself stays: it sets COAL up ([P149](./decisions.md)). Before COAL goes to Jayon:
 
-1. Remove `ADMIN_SWITCHING` from `backend` (or set it to `false`) and redeploy. The admin can no longer sign in, `POST /auth/switch` refuses everyone, and any session reached by switching stops working.
-2. Take the demo code out: `POST /auth/switch` and its permission, `sessions.switched_by_id`, the `admin` role and position, `PersonSwitcher` and the switch on the People page, and `ADMIN_SWITCHING` itself. They are listed in P113.
+1. Remove `ADMIN_SWITCHING` from `backend` (or set it to `false`) and redeploy. `POST /auth/switch` refuses everyone, any session reached by switching stops working, and the admin only sets COAL up.
+2. Take the demo code out: `POST /auth/switch` and its permission, `sessions.switched_by_id`, `Actor.switcherId`, the admin's reading of the org chart, `PersonSwitcher` and the switch on the People page, and `ADMIN_SWITCHING` itself. They are listed in P113. The `admin` role and position stay.
 3. Empty the database of made-up data ([starting again](#starting-again)) before anyone enters real data.
 
 ## Starting again

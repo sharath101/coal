@@ -43,8 +43,9 @@ export async function endSession(tx: Tx, orgId: string, sessionId: string) {
 }
 
 /**
- * The person behind a session token. `adminSwitching` is the demo's setting: off, the admin can't
- * be signed in, and a session reached by switching no longer counts (P113).
+ * The person behind a session token. `adminSwitching` is the demo's setting: off, a session
+ * reached by switching no longer counts, and nobody is a switcher (P113). The admin signs in
+ * either way: setting COAL up is their job, switching is only the demo's (P149).
  */
 export async function resolveSession(
   db: Db,
@@ -70,7 +71,7 @@ export async function resolveSession(
   if (!session) return null;
   const user = await findUser(db, orgId, session.userId);
   if (!user || user.status !== 'active') return null;
-  if (!options.adminSwitching && (user.roleKey === 'admin' || session.switchedById)) return null;
+  if (!options.adminSwitching && session.switchedById) return null;
   let switcherId: string | null = null;
   if (options.adminSwitching) {
     if (user.roleKey === 'admin') switcherId = user.id;

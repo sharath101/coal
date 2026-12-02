@@ -44,12 +44,12 @@ This is the first-release endpoint list. The generated OpenAPI spec is the exact
 | Endpoint | Purpose | Tier |
 |---|---|---|
 | `POST /auth/sign-up` | Create an account: name and a position (a product line for a position counted by line). A position with no seat left is refused with `409 POSITION_FULL`. Returns a session. **Placeholder** ([roles-and-access.md](./roles-and-access.md#accounts-for-now)) | — |
-| `POST /auth/sign-in` | Sign in by name, in any case. **Placeholder** | — |
+| `POST /auth/sign-in` | Sign in by name, in any case. The admin signs in the same way, and then reaches only `GET /me`, sign-out and the set-up endpoints ([roles-and-access.md](./roles-and-access.md#the-admin)). **Placeholder** | — |
 | `POST /auth/switch` | **Demo only, temporary** ([P113](./decisions.md)): the admin takes another person's place, or goes back to the admin. Ends the session and starts one for that person. Only from a session an admin started, and only while `ADMIN_SWITCHING` is on; audited as `session.switched`. Never the AI's | — |
 | `POST /auth/sign-out` | End the session | — |
 | `GET /me` | My profile, position, role and product line, who I report to (`reportsTo`), `features` (what is switched on or set: `templateFilling`, which is parked and off by default ([P109](./decisions.md)), `chatUploadMaxBytes`, the largest file the AI chat takes, from `AI_UPLOAD_MAX_MB`, and `aiWeb`, whether the assistant can look things up on the web here) and `switcher` (the admin behind the session, when there is one) | read |
 | `PATCH /me` | Change my name, position or product line (a full position is refused with `409 POSITION_FULL`; only until there is real sign-in) | — |
-| `GET /users`, `GET /users/{id}` | The people directory. It leaves out the demo admin | read |
+| `GET /users`, `GET /users/{id}` | The people directory. It leaves out the admin | read |
 | `GET /org-chart` | Every position on Jayon's chart, who reports to whom, and who holds each ([roles-and-access.md](./roles-and-access.md#the-org-chart)) | read |
 | `GET /roles` | Departments, roles and the positions people may choose, with whether each still has a seat (no names), for the sign-up form. Public | read |
 | `GET /product-lines` | R&D's product lines, for the sign-up form. Public | read |

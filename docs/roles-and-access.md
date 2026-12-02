@@ -26,7 +26,7 @@
 | `quality_control` | Quality Control | Outside R&D: receives the QC documents at transfer |
 | `production` | Production | Outside R&D: lends machines, receives the transfer, signs the handover checklist |
 | `marketing` | Marketing | Outside R&D: takes the survey forms to surgeons |
-| `admin` | Admin | The demo admin: only moves between people, and has no part in the route. Temporary ([P113](./decisions.md)); see [Switching people for the demo](#switching-people-for-the-demo) |
+| `admin` | Admin | Sets COAL up for the people who use it, and sees none of what it holds: [The admin](#the-admin). For the demo it also moves between people ([Switching people for the demo](#switching-people-for-the-demo)) |
 
 A **role** is what a person may do on the route. Who someone is on Jayon's org chart is their **position**, below, which holds one role.
 
@@ -80,7 +80,7 @@ COAL starts with the simplest possible accounts, so we can build and demo everyt
 - **Create an account:** enter your name and choose your position from a dropdown. A Lead or a design engineer also chooses their product line. A position with no seat left can't be chosen. Names must be unique (case doesn't matter).
 - **Sign in:** enter your name. If an account with that name exists, you are in.
 - **Signing documents:** for now, a signature is a confirmed click by the right person. In the last block you will register Face ID or a fingerprint on your device the first time you sign ([documents-and-signing.md](./documents-and-signing.md#signing-with-face-id-or-fingerprint)).
-- **No admin for now,** except the temporary demo admin ([below](#switching-people-for-the-demo)). You can change your own name, position and product line from your profile; a full position can't be taken.
+- **One admin,** who sets COAL up and can't be made at sign-up ([below](#the-admin)). You can change your own name, position and product line from your profile; a full position can't be taken.
 - **One position, and so one role, per account** for now. Someone who needs two roles uses the more senior one ⚠.
 
 > **This is a placeholder, not security.** Anyone can sign in as anyone, so nothing in COAL counts as an official record yet, and signatures (a click now, passkeys later) don't prove who signed. COAL holds **made-up data only** until real sign-in exists.
@@ -225,15 +225,25 @@ When a step opens, the engine creates one task for each doer role on the step, p
 
 **Previews show gaps.** When a task would land in a queue, the preview at Go or at assignment says so ("No DARD user yet, so this goes to the DARD queue").
 
+## The admin
+
+The admin's job is to set COAL up for the people who use it ([P149](./decisions.md)). It is a role of its own, with one seat ⚠ ([A13](./open-questions.md#people-and-access)).
+
+- **What the admin does.** The set-up pages, at `/setup`. They are the admin's only pages: the admin has no Dashboard, no Workstation, no tasks.
+- **What the admin sees of COAL's content: nothing.** Every endpoint that people work with refuses the admin: projects and their status, tasks, documents, the directory, the chart, search, notifications, the widgets, the assistant. This is one rule, not a list: "signed in" in the permission module means "any session but the admin's", so a new endpoint refuses the admin unless its rule says otherwise. The admin can read who they are, sign out, and what anyone may read without signing in (the roles, the product lines). They can't change their own account, so they can't move themselves into a seat on the chart.
+- **The admin isn't a colleague.** They don't appear in the directory, the chart, search, teams or the sign-up form.
+- **Making the account.** `pnpm --filter @coal/backend admin:create "<name>"`, on the computer that runs COAL; `seed:demo` makes one called *Admin*. Never at sign-up.
+- **It is a placeholder like everyone's sign-in.** With name-only sign-in anyone who knows the admin's name can sign in as them, as for every account today, so COAL holds made-up data only until real sign-in ([Accounts, for now](#accounts-for-now), [A8](./open-questions.md#people-and-access)).
+
 ## Switching people for the demo
 
-**Temporary, and gone before the hand-off ([P113](./decisions.md)).** For the demo, an **admin** account moves between people without signing out, so one person can show what the VP, the Head and a designer each see.
+**Temporary, and gone before the hand-off ([P113](./decisions.md)).** For the demo, the **admin** account can also move between people without signing out, so one person can show what the VP, the Head and a designer each see. The admin role stays; only this switching goes.
 
-- **Who and how.** Sign in as *Admin* (made by `seed:demo`). A circle at the top of every page opens a list of everyone: one click takes that person's place, and the list stays there, so the admin can go from Vera to Hari to Mira, and back to the admin. The People page does the same by clicking a name, and asks first.
+- **Who and how.** Sign in as *Admin* (made by `seed:demo`). A circle at the top of every page, the set-up pages too, opens a list of everyone: one click takes that person's place, and the list stays there, so the admin can go from Vera to Hari to Mira, and back to the admin. Once the admin is someone, the People page does the same by clicking a name, and asks first.
 - **Only from an admin's session.** The circle appears only in a session an admin started by signing in or switching. Signing out and signing in by name gives an ordinary session with no circle, and `POST /auth/switch` refuses it.
 - **As the person.** After a switch everything is done as that person, with their role and their checks: the admin has no powers of their own on the route. The switch is recorded in the audit trail under the admin (`session.switched`). The AI can never switch ([api.md](./api.md#accounts-and-profile)).
-- **The admin isn't a colleague.** They don't appear in the directory, the chart, search, teams or the sign-up form, and have no tasks.
-- **One setting turns it off:** `ADMIN_SWITCHING` (off unless set). Off, the admin account can't sign in, nothing can switch, and a session reached by switching no longer counts. The code stays small and in one place (`auth/routes.ts`, `resolveSession`, `PersonSwitcher`, the People page's switch), so it can be removed at the hand-off ([demo-hosting.md](./demo-hosting.md#before-the-hand-off)).
+- **The chart, for the list.** While switching is on, the admin may read the org chart, since the list of people comes from it. Without it they can't.
+- **One setting turns it off:** `ADMIN_SWITCHING` (off unless set). Off, nothing can switch, a session reached by switching no longer counts, and the admin only sets COAL up. The code stays small and in one place (`auth/routes.ts`, `resolveSession`, `PersonSwitcher`, the People page's switch), so it can be removed at the hand-off ([demo-hosting.md](./demo-hosting.md#before-the-hand-off)).
 - **It is a placeholder like name-only sign-in.** Real sign-in comes first ([A8](./open-questions.md#people-and-access)); nothing like this exists then.
 
 ## How access is enforced
@@ -254,7 +264,7 @@ These are planned but deliberately left out until we know more ([roadmap.md](./r
 
 - **Identity and administration:**
   - real authentication (company sign-in), with a way in for employees without a company email;
-  - a real admin role (the demo admin is temporary: [above](#switching-people-for-the-demo));
+  - more for the admin to set up: people's accounts, the org chart, the settings (the role itself is here: [above](#the-admin));
   - the org chart kept up to date by Jayon (today it is the chart as drawn in the catalogue);
   - several roles per person.
 
