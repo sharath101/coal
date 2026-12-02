@@ -1,10 +1,13 @@
 import {
   addCalendarDays,
   groupByLine,
+  type CardSize,
   type DateKey,
   type ScheduleSettings,
   type Tone,
+  type WidgetBreakdown,
   type WidgetData,
+  type WidgetOpens,
   type WidgetRow,
   type WorkCalendar,
 } from '@coal/shared';
@@ -21,6 +24,8 @@ export interface WidgetContext {
   cal: WorkCalendar;
   settings: ScheduleSettings;
   view: 'compact' | 'expanded';
+  /** The size of the card that asks, in the compact view; null where none is given. */
+  size: CardSize | null;
   tab: string | null;
   filters: {
     project?: string | undefined;
@@ -33,14 +38,26 @@ export interface WidgetContext {
   };
 }
 
-export type WidgetBody = Omit<WidgetData, 'key' | 'view' | 'asOf'>;
+export type WidgetBody = Omit<WidgetData, 'key' | 'view' | 'asOf' | 'breakdown'> & {
+  breakdown?: WidgetBreakdown | null;
+};
 export type WidgetHandler = (w: WidgetContext) => Promise<WidgetBody>;
 
-/** How many rows the compact card shows, and the most an expanded view returns. */
+/**
+ * How many rows a card shows, and the most an expanded view returns. A card of numbers carries one
+ * row, the line under its numbers; a board carries every row it can, since it draws them small.
+ */
 export const COMPACT_ROWS = 5;
+export const BOARD_ROWS = 60;
 export const EXPANDED_ROWS = 100;
 export const rowLimit = (w: WidgetContext, compact = COMPACT_ROWS) =>
-  w.view === 'compact' ? compact : EXPANDED_ROWS;
+  w.view === 'expanded'
+    ? EXPANDED_ROWS
+    : w.size === 'number'
+      ? 1
+      : w.size === 'board'
+        ? BOARD_ROWS
+        : compact;
 
 export function row(r: Partial<WidgetRow> & { id: string; title: string }): WidgetRow {
   return {
@@ -68,11 +85,13 @@ export const groupedByLine = (rows: WidgetRow[]): WidgetRow[] =>
     (g) => g.items,
   );
 
-export const count = (key: string, value: number | null, tone: Tone = 'neutral') => ({
-  key,
-  value,
-  tone,
-});
+/** A headline number. `opens` is the panel it leads to when it is not the widget's own, unfiltered. */
+export const count = (
+  key: string,
+  value: number | null,
+  tone: Tone = 'neutral',
+  opens: WidgetOpens | null = null,
+) => ({ key, value, tone, opens });
 
 /** The Sunday that ends this week (a Sunday is its own week's end). */
 export function weekEnd(today: DateKey): DateKey {

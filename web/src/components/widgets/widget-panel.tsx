@@ -19,14 +19,14 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '@/lib/api';
 import { formatTime } from '@/lib/format';
 import { queryKeys, useWidget, type WidgetInfo } from '@/lib/queries';
-import { AskAiButton } from '@/components/widgets/widget-card';
+import { AskAiButton } from '@/components/widgets/ask-ai-button';
 import { Cell } from '@/components/widgets/cells';
 import { CountStats, useWidgetText } from '@/components/widgets/count-stats';
 import { groupRows, subtitleOf } from '@/components/widgets/group-rows';
 import { RowActions, rowHasActions } from '@/components/widgets/row-actions';
 import { WidgetFilters } from '@/components/widgets/widget-filters';
 import { RowBadges } from '@/components/widgets/widget-parts';
-import { QUESTION_TITLE, type PanelState } from '@/components/widgets/panel-state';
+import type { PanelState } from '@/components/widgets/panel-state';
 
 interface Props {
   info: WidgetInfo;
@@ -60,7 +60,7 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
   const t = useTranslations('widgets');
   const tDashboard = useTranslations('dashboard');
   const { name } = useWidgetText(info.key);
-  const question = tDashboard(QUESTION_TITLE[info.question]);
+  const band = tDashboard(`band.${info.band}`);
   const queryClient = useQueryClient();
   const widget = useWidget(info.key, { view: 'expanded', tab: state.tab, filters: state.filters });
   const data = widget.data;
@@ -196,10 +196,11 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
           <div className="min-w-0 flex-1">
             <DialogTitle className="truncate text-xl font-bold">{name}</DialogTitle>
             <DialogDescription className="truncate text-xs text-muted-foreground">
-              {question}
+              {band}
             </DialogDescription>
           </div>
-          <AskAiButton widgetKey={info.key} />
+          {/* My work has no panel, so every widget that opens here can be asked about. */}
+          {info.key !== 'my-work' && <AskAiButton widgetKey={info.key} />}
           <DialogClose asChild>
             <Button variant="ghost" size="icon-sm" aria-label={t('close')}>
               <X aria-hidden />
@@ -208,7 +209,14 @@ export function WidgetPanel({ info, state, onChange, onClose }: Props) {
         </header>
 
         <div className="grid flex-1 content-start gap-5 overflow-y-auto p-4 sm:p-6">
-          {data && <CountStats widget={info.key} counts={data.counts} size="sm" />}
+          {data && (
+            <CountStats
+              widget={info.key}
+              counts={data.counts}
+              size="sm"
+              percent={info.unit === 'percent'}
+            />
+          )}
           <WidgetFilters
             info={info}
             filters={state.filters}

@@ -262,12 +262,15 @@ describe('who reports to whom', () => {
   });
 
   it('offers team workload to a manager, with the people who report to them', async () => {
-    const layout = async (as: string) => (await w.ok(w.call('GET', '/widgets', as))).layout;
+    const layout = async (as: string) =>
+      ((await w.ok(w.call('GET', '/widgets', as))).cards as any[]).map((c) => c.widget);
     expect(await layout('dard')).toContain('team-workload');
     expect(await layout('ops')).toContain('team-workload');
     expect(await layout('pme')).toContain('team-workload');
     expect(await layout('designer')).not.toContain('team-workload');
     expect(await layout('md')).not.toContain('team-workload');
+    // The Board sees department totals, never people: the widget itself refuses them.
+    expect((await w.call('GET', '/widgets/team-workload', 'md')).status).toBe(403);
 
     const workload = await w.ok(w.call('GET', '/widgets/team-workload?view=expanded', 'dard'));
     expect(workload.rows.map((r: any) => r.title)).toEqual(['Quin Example']);

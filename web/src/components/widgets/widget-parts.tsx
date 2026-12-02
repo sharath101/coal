@@ -22,6 +22,14 @@ export const TONE_META: Record<Tone, string> = {
   danger: 'font-medium text-bad-foreground',
 };
 
+/** The fill of one part of a bar, by tone. */
+export const TONE_FILL: Record<Tone, string> = {
+  neutral: 'bg-border',
+  good: 'bg-emerald-600',
+  warning: 'bg-amber-500',
+  danger: 'bg-red-600',
+};
+
 const TONE_PILL = { neutral: 'neutral', good: 'good', warning: 'waiting', danger: 'bad' } as const;
 
 export function RowBadges({ badges }: { badges: WidgetRow['badges'] }) {

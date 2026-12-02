@@ -87,12 +87,13 @@
     "summaryLate": "{late, plural, one {# task is late.} other {# tasks are late.}}",
     "summaryWaiting": "{waiting, plural, one {# signature is waiting} other {# signatures are waiting}} for you.",
     "summaryClear": "Nothing is late, and nothing is waiting for your signature.",
-    "needsMe": "What needs me now?",
-    "coming": "What's coming?",
-    "howWeAreDoing": "How are we doing?",
-    "empty": "There are no widgets for your role yet.",
-    "documentsTitle": "Documents",
-    "documentsText": "Every document a project makes, step by step: whether it is needed, its form, and who prepares, reviews and signs it."
+    "empty": "There is nothing on your Dashboard yet.",
+    "summaryOffTrack": "{count, plural, one {# project is off track.} other {# projects are off track.}}",
+    "band": {
+      "work": "My work",
+      "oversee": "What I oversee",
+      "more": "Coming up, and how it is going"
+    }
   },
   "workstation": {
     "title": "Workstation",
@@ -1292,6 +1293,17 @@
     "step": "Step {key}",
     "stageOf": "Stage {stage} of 6",
     "moreRows": "{count, plural, one {# more. Open the widget to see it.} other {# more. Open the widget to see them.}}",
+    "workMore": "{count, plural, one {And # more.} other {And # more.}}",
+    "nextUp": "Next up",
+    "oldest": "{count, plural, =0 {asked today} one {oldest # day} other {oldest # days}}",
+    "workKind": {
+      "task": "Task",
+      "signature": "Sign"
+    },
+    "needsAttention": "Needs attention",
+    "allOnTrack": "Every project is on track.",
+    "projectCount": "{count, plural, one {# project} other {# projects}}",
+    "chip": "{code} · Stage {stage} · {health}",
     "showing": "Showing {shown} of {total}",
     "rowCount": "{count, plural, =0 {Nothing to show} one {# row} other {# rows}}",
     "updated": "Updated {when}",
@@ -1299,18 +1311,20 @@
     "lateIntro": "This task is past its due date, so it can't be marked done until you say why. Record it, and the task is marked done straight after.",
     "actionsHeader": "Actions",
     "names": {
+      "my-work": "My work",
       "my-tasks": "My tasks",
       "waiting-signature": "Waiting for my signature",
       "coming-up": "Coming up",
       "upcoming-checkpoints": "Upcoming checkpoints",
       "my-projects": "My projects",
-      "pipeline": "R&D pipeline",
+      "pipeline": "R&D today",
       "delays-risks": "Delays and risks",
-      "team-workload": "Team workload",
+      "team-workload": "My team",
       "how-its-going": "How it's going",
       "messages": "Messages and activity"
     },
     "itemHeader": {
+      "my-work": "Work",
       "my-tasks": "Task",
       "waiting-signature": "Document",
       "coming-up": "Step",
@@ -1323,6 +1337,7 @@
       "messages": "Message"
     },
     "empty": {
+      "my-work": "Nothing is waiting for you right now.",
       "my-tasks": "Nothing is waiting for you right now.",
       "waiting-signature": "Nothing is waiting for your signature.",
       "coming-up": "None of your steps are due to open soon.",
@@ -1335,6 +1350,13 @@
       "messages": "No messages yet."
     },
     "counts": {
+      "my-work": {
+        "late": "Late",
+        "dueThisWeek": "Due this week",
+        "toSign": "To sign",
+        "oldestDays": "Oldest, in days",
+        "toConfirm": "To confirm"
+      },
       "my-tasks": {
         "overdue": "Overdue",
         "dueThisWeek": "Due this week"
@@ -1359,6 +1381,11 @@
         "amber": "At risk"
       },
       "pipeline": {
+        "projects": "Projects",
+        "onTrack": "On track",
+        "atRisk": "At risk",
+        "offTrack": "Off track",
+        "lateMilestones": "Late milestones",
         "stage1": "Stage 1",
         "stage2": "Stage 2",
         "stage3": "Stage 3",

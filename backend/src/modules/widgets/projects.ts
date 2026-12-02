@@ -4,10 +4,13 @@ import {
   dateOfInstant,
   directInputs,
   FINISHED_STATUSES,
+  HealthReason,
   OPEN_STATUSES,
+  type Tone,
+  type WidgetBreakdown,
 } from '@coal/shared';
 import { roleName } from '../rnd/routing';
-import { nextMilestones, type EvaluatedMilestone } from '../schedule/milestones';
+import { evaluateRuns, nextMilestones, type EvaluatedMilestone } from '../schedule/milestones';
 import {
   count,
   healthTone,
@@ -18,6 +21,7 @@ import {
   type WidgetBody,
   type WidgetContext,
 } from './context';
+import { isRunning } from './delays';
 import { loadPortfolio, type PortfolioProject } from './portfolio';
 
 const isFinished = (status: string | undefined) => FINISHED_STATUSES.includes(status as never);
@@ -25,7 +29,7 @@ const isFinished = (status: string | undefined) => FINISHED_STATUSES.includes(st
 const matchesProject = (w: WidgetContext, p: PortfolioProject) =>
   !w.filters.project || p.project.id === w.filters.project || p.project.code === w.filters.project;
 
-/** W4: the next checkpoint of each running project, with whether its inputs are ready. */
+/** The next checkpoint of each running project, with whether its inputs are ready. */
 export async function upcomingCheckpoints(w: WidgetContext): Promise<WidgetBody> {
   const portfolio = await loadPortfolio(w.deps.db, w.ctx.orgId);
   const items: { at: string; late: boolean; r: ReturnType<typeof row> }[] = [];
@@ -92,6 +96,8 @@ const projectRow = (p: PortfolioProject, w: WidgetContext, milestone?: Evaluated
       .filter((d): d is string => !!d)
       .sort()[0] ?? null;
   const status = p.run.status === 'active' ? [] : [{ label: p.run.status.replace('_', ' ') }];
+  // Why it is amber or red, as stored with its health: the first reason is the gravest.
+  const reason = HealthReason.safeParse(p.run.healthReasons[0]).data;
   return row({
     id: p.project.id,
     title: `${p.project.code} · ${p.project.name}`,
@@ -108,9 +114,14 @@ const projectRow = (p: PortfolioProject, w: WidgetContext, milestone?: Evaluated
           : []),
     ],
     cells: {
+      code: p.project.code,
       line: p.line.code,
       stage: p.run.stage,
       health: p.run.health,
+      reason: reason?.code ?? null,
+      reasonStep: reason?.step ?? null,
+      reasonMilestone: reason?.milestone ?? null,
+      reasonDays: reason?.days ?? null,
       next,
       ...(milestone && { milestone: milestone.title, milestoneDue: milestone.row.targetDate }),
       steps: open.map(([k]) => k).join(', '),
@@ -136,7 +147,7 @@ function daysInStage(p: PortfolioProject, w: WidgetContext): number | null {
 
 const HEALTH_ORDER: Record<string, number> = { red: 0, amber: 1, green: 2 };
 
-/** W5: the projects I am on, or lead. */
+/** The projects I am on, or lead. */
 export async function myProjects(w: WidgetContext): Promise<WidgetBody> {
   const portfolio = await loadPortfolio(w.deps.db, w.ctx.orgId);
   const mine = portfolio.filter(
@@ -175,34 +186,107 @@ export async function myProjects(w: WidgetContext): Promise<WidgetBody> {
   };
 }
 
-/** W6: every project: by stage and product line, and how each is doing. */
+const HEALTH_PARTS: readonly { key: string; health: string; tone: Tone }[] = [
+  { key: 'onTrack', health: 'green', tone: 'good' },
+  { key: 'atRisk', health: 'amber', tone: 'warning' },
+  { key: 'offTrack', health: 'red', tone: 'danger' },
+];
+
+/** The projects of each product line by health, the lines in the order of their names. */
+function healthByLine(projects: PortfolioProject[]): WidgetBreakdown {
+  const lines = new Map<string, { name: string; projects: PortfolioProject[] }>();
+  for (const p of projects) {
+    const line = lines.get(p.line.id) ?? { name: p.line.name, projects: [] };
+    line.projects.push(p);
+    lines.set(p.line.id, line);
+  }
+  return [...lines.entries()]
+    .sort(([, a], [, b]) => a.name.localeCompare(b.name))
+    .map(([key, line]) => ({
+      key,
+      name: line.name,
+      parts: HEALTH_PARTS.map((part) => ({
+        key: part.key,
+        value: line.projects.filter((p) => p.run.health === part.health).length,
+        tone: part.tone,
+      })),
+    }));
+}
+
+/**
+ * Every project, and how each is doing. The card is about the projects that are running: how many
+ * are on track, at risk and off track, the same by product line, and the worst first, each with
+ * why. The panel lists every project, with how many are in each stage.
+ */
 export async function pipeline(w: WidgetContext): Promise<WidgetBody> {
   const portfolio = await loadPortfolio(w.deps.db, w.ctx.orgId);
   const f = w.filters;
-  const shown = portfolio
+  const narrowed = portfolio
     .filter((p) => !f.line || p.line.code === f.line || p.line.id === f.line)
-    .filter((p) => !f.stage || String(p.run.stage) === f.stage)
-    .filter((p) => !f.health || p.run.health === f.health);
+    .filter((p) => !f.stage || String(p.run.stage) === f.stage);
+  const shown = narrowed.filter((p) => !f.health || p.run.health === f.health);
   shown.sort(
     (a, b) =>
       (HEALTH_ORDER[a.run.health ?? 'green'] ?? 3) - (HEALTH_ORDER[b.run.health ?? 'green'] ?? 3) ||
       (a.run.forecastLaunch ?? '').localeCompare(b.run.forecastLaunch ?? ''),
   );
-  const running = portfolio.filter((p) => ['active', 'on_hold'].includes(p.run.status));
-  const stageCounts = [1, 2, 3, 4, 5, 6].map((s) =>
-    count(`stage${s}`, running.filter((p) => p.run.stage === s).length),
+
+  if (w.view === 'expanded') {
+    const running = portfolio.filter(isRunning);
+    const red = running.filter((p) => p.run.health === 'red').length;
+    const amber = running.filter((p) => p.run.health === 'amber').length;
+    return {
+      counts: [
+        ...[1, 2, 3, 4, 5, 6].map((s) =>
+          count(`stage${s}`, running.filter((p) => p.run.stage === s).length),
+        ),
+        count('red', red, red > 0 ? 'danger' : 'neutral'),
+        count('amber', amber, amber > 0 ? 'warning' : 'neutral'),
+      ],
+      tabs: [],
+      tab: null,
+      total: shown.length,
+      rows: shown.slice(0, rowLimit(w)).map((p) => projectRow(p, w)),
+    };
+  }
+
+  // The card: the running projects its line and stage leave. Its numbers follow what it is
+  // narrowed to, so a card for one line never shows another line's count.
+  const running = narrowed.filter(isRunning);
+  const rows = shown.filter(isRunning);
+  const of = (health: string) => running.filter((p) => p.run.health === health).length;
+  const narrowing = { ...(f.line && { line: f.line }), ...(f.stage && { stage: f.stage }) };
+  const milestones = await evaluateRuns(
+    w.deps.db,
+    w.ctx.orgId,
+    running.map((p) => ({ runId: p.run.id, route: p.route })),
+    w.now,
   );
-  const red = running.filter((p) => p.run.health === 'red').length;
-  const amber = running.filter((p) => p.run.health === 'amber').length;
+  const lateMilestones = [...milestones.values()].flat().filter((m) => m.status === 'late').length;
   return {
     counts: [
-      ...stageCounts,
-      count('red', red, red > 0 ? 'danger' : 'neutral'),
-      count('amber', amber, amber > 0 ? 'warning' : 'neutral'),
+      count('projects', running.length),
+      count('onTrack', of('green'), 'neutral', {
+        widget: 'pipeline',
+        filters: { ...narrowing, health: 'green' },
+      }),
+      count('atRisk', of('amber'), of('amber') > 0 ? 'warning' : 'neutral', {
+        widget: 'pipeline',
+        filters: { ...narrowing, health: 'amber' },
+      }),
+      count('offTrack', of('red'), of('red') > 0 ? 'danger' : 'neutral', {
+        widget: 'pipeline',
+        filters: { ...narrowing, health: 'red' },
+      }),
+      count('lateMilestones', lateMilestones, lateMilestones > 0 ? 'danger' : 'neutral', {
+        widget: 'delays-risks',
+        ...(f.line && { filters: { line: f.line } }),
+      }),
     ],
+    breakdown: healthByLine(running),
     tabs: [],
     tab: null,
-    total: shown.length,
-    rows: shown.slice(0, rowLimit(w)).map((p) => projectRow(p, w)),
+    total: rows.length,
+    rows: rows.slice(0, rowLimit(w)).map((p) => projectRow(p, w)),
   };
 }

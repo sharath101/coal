@@ -1,6 +1,6 @@
 import {
   SEARCH_TYPES,
-  WIDGET_KEYS,
+  DETAIL_WIDGET_KEYS,
   compareVersions,
   createDocument,
   createProposal,
@@ -787,9 +787,9 @@ const TOOLS: AiToolDef[] = [
   aiTool({
     name: 'get_widget',
     endpoint: getWidget,
-    description: `One Dashboard widget's numbers and rows, as the person sees it. Keys: ${WIDGET_KEYS.join(', ')}.`,
+    description: `One Dashboard widget's numbers and rows, as the person sees it. Keys: ${DETAIL_WIDGET_KEYS.join(', ')}.`,
     input: z.object({
-      key: z.enum(WIDGET_KEYS),
+      key: z.enum(DETAIL_WIDGET_KEYS),
       tab: z.string().max(40).optional(),
       expanded: z.boolean().default(false),
     }),

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
-import { WIDGET_KEYS, WIDGETS } from '../widgets/definitions';
+import { BANDS, CARD_SIZES, WIDGET_KEYS, WIDGETS } from '../widgets/definitions';
 import { Id, Timestamp } from './common';
 
 export const Tone = z.enum(['neutral', 'good', 'warning', 'danger']);
@@ -37,12 +37,35 @@ export const WidgetRow = z.object({
 });
 export type WidgetRow = z.infer<typeof WidgetRow>;
 
+/** Where a number leads: a widget's panel, on a tab and with filters already set. */
+export const WidgetOpens = z.object({
+  widget: z.enum(WIDGET_KEYS),
+  tab: z.string().optional(),
+  filters: z.record(z.string(), z.string()).optional(),
+});
+export type WidgetOpens = z.infer<typeof WidgetOpens>;
+
 export const WidgetCount = z.object({
   key: z.string(),
   /** Null where there is nothing to measure yet, such as a rate with no finished tasks. */
   value: z.number().nullable(),
   tone: Tone,
+  /** The panel this number opens when pressed; null where it opens its own widget, unfiltered. */
+  opens: WidgetOpens.nullable(),
 });
+
+/**
+ * A widget's rows counted by group and by part, for a bar: the projects of each product line by
+ * health. Null where the widget has none.
+ */
+export const WidgetBreakdown = z.array(
+  z.object({
+    key: z.string(),
+    name: z.string(),
+    parts: z.array(z.object({ key: z.string(), value: z.number().int(), tone: Tone })),
+  }),
+);
+export type WidgetBreakdown = z.infer<typeof WidgetBreakdown>;
 
 export const WidgetData = z.object({
   key: z.enum(WIDGET_KEYS),
@@ -56,25 +79,49 @@ export const WidgetData = z.object({
   tab: z.string().nullable(),
   /** Rows in the tab before the limit. */
   total: z.number().int(),
+  breakdown: WidgetBreakdown.nullable(),
 });
 export type WidgetData = z.infer<typeof WidgetData>;
 
 export const WidgetInfo = z.object({
   key: z.enum(WIDGET_KEYS),
-  no: z.string(),
   title: z.string(),
-  question: z.enum(['needs_me', 'coming', 'how']),
+  band: z.enum(BANDS),
+  sizes: z.array(z.enum(CARD_SIZES)),
+  pinned: z.boolean(),
+  unit: z.enum(['percent']).nullable(),
   tabs: z.array(z.string()),
   filters: z.array(z.string()),
   columns: z.array(z.string()),
+  compactCells: z.array(z.string()),
   actions: z.array(z.string()),
   refreshOn: z.array(z.string()),
 });
+
+/** The filters a card can carry: the ones that narrow a subject without naming a project. */
+export const PRESET_FILTERS = ['line', 'stage', 'health', 'due', 'kind'] as const;
+export type PresetFilter = (typeof PRESET_FILTERS)[number];
+
+/**
+ * A card on a Dashboard: one widget at a size, under its own name where it has one, and narrowed
+ * to a tab and filters where it shows only part of the widget (docs/dashboard-views.md#views).
+ */
+export const PlacedCard = z.object({
+  id: z.string().min(1).max(60),
+  widget: z.enum(WIDGET_KEYS),
+  size: z.enum(CARD_SIZES),
+  title: z.string().trim().min(1).max(60).optional(),
+  tab: z.string().max(40).optional(),
+  filters: z.partialRecord(z.enum(PRESET_FILTERS), z.string().max(80)).optional(),
+});
+export type PlacedCard = z.infer<typeof PlacedCard>;
 
 export const WidgetKeyParams = z.object({ key: z.enum(WIDGET_KEYS) });
 
 export const WidgetQuery = z.object({
   view: z.enum(['compact', 'expanded']).default('compact'),
+  /** The size of the card that asks, in the compact view: it sets how many rows come back. */
+  size: z.enum(CARD_SIZES).optional(),
   tab: z.string().max(40).optional(),
   'filter[project]': z.string().max(80).optional(),
   'filter[step]': z.string().max(10).optional(),
@@ -89,11 +136,11 @@ export const listWidgets = defineEndpoint({
   id: 'widgets.list',
   method: 'GET',
   path: '/widgets',
-  summary: 'The widgets I can use, and my layout: the keys in order',
+  summary: 'My Dashboard: its cards in order, and the widgets I can open',
   auth: 'session',
   permission: 'widgets.read',
   aiTier: 'read',
-  response: z.object({ layout: z.array(z.enum(WIDGET_KEYS)), widgets: z.array(WidgetInfo) }),
+  response: z.object({ cards: z.array(PlacedCard), widgets: z.array(WidgetInfo) }),
 });
 
 export const getWidget = defineEndpoint({
@@ -113,12 +160,15 @@ export const getWidget = defineEndpoint({
 /** The definitions as the API lists them. */
 export const WIDGET_INFOS = WIDGETS.map((w) => ({
   key: w.key,
-  no: w.no,
   title: w.title,
-  question: w.question,
+  band: w.band,
+  sizes: [...w.sizes],
+  pinned: w.pinned ?? false,
+  unit: w.unit ?? null,
   tabs: [...w.tabs],
   filters: [...w.filters],
   columns: [...w.columns],
+  compactCells: [...w.compactCells],
   actions: [...w.actions],
   refreshOn: [...w.refreshOn],
 }));

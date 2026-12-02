@@ -32,55 +32,88 @@ const today = () => dateOfInstant(clock());
 const fresh = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`;
 const rowsOf = (data: any) => data.rows as any[];
 
-describe('the widget list', () => {
-  it('gives each role its own layout, from the plan', async () => {
-    const layout = async (as: string) => (await ok(call('GET', '/widgets', as))).layout;
-    expect(await layout('vp')).toEqual([
-      'waiting-signature',
-      'my-tasks',
-      'pipeline',
-      'delays-risks',
-      'upcoming-checkpoints',
-      'team-workload',
-      'how-its-going',
-      'messages',
+describe('my Dashboard', () => {
+  const page = async (as: string) => ok(call('GET', '/widgets', as));
+  const cards = async (as: string) =>
+    ((await page(as)).cards as any[]).map((c) => `${c.widget}:${c.size}`);
+
+  it('gives each role the cards of its view, My work first', async () => {
+    expect(await cards('vp')).toEqual([
+      'my-work:list',
+      'pipeline:list',
+      'delays-risks:number',
+      'upcoming-checkpoints:number',
+      'how-its-going:number',
     ]);
-    expect(await layout('md')).toEqual([
-      'waiting-signature',
-      'pipeline',
-      'delays-risks',
-      'upcoming-checkpoints',
-      'how-its-going',
+    expect(await cards('md')).toEqual(await cards('vp'));
+    expect(await cards('head')).toEqual([
+      'my-work:list',
+      'pipeline:board',
+      'team-workload:number',
+      'delays-risks:number',
+      'upcoming-checkpoints:number',
+      'coming-up:number',
+      'how-its-going:number',
     ]);
-    expect(await layout('lead')).toContain('team-workload');
-    expect(await layout('designer')).toEqual([
-      'my-tasks',
-      'waiting-signature',
-      'coming-up',
-      'my-projects',
-      'messages',
-      'how-its-going',
+    expect(await cards('lead')).toEqual([
+      'my-work:list',
+      'my-projects:list',
+      'team-workload:number',
+      'upcoming-checkpoints:number',
+      'coming-up:number',
+      'how-its-going:number',
     ]);
-    expect(await layout('outsider')).toEqual(['my-tasks', 'waiting-signature', 'messages']);
+    expect(await cards('outsider')).toEqual(['my-work:list']);
   });
 
-  it('lists the widgets with their tabs, filters and columns', async () => {
-    const { widgets } = await ok(call('GET', '/widgets', 'vp'));
-    expect(widgets.map((x: any) => x.no)).toEqual(WIDGETS.map((x) => x.no));
+  it('leaves a card off the page of someone its widget has nothing for', async () => {
+    // The team view has the team card; a designer has nobody below them.
+    expect(await cards('designer')).toEqual([
+      'my-work:list',
+      'my-projects:list',
+      'coming-up:number',
+      'how-its-going:number',
+    ]);
+  });
+
+  it('lists the widgets a person may open, whether or not a card of theirs shows them', async () => {
+    const { widgets } = await page('designer');
+    const keys = widgets.map((x: any) => x.key);
+    // Status is open to everyone, so every project's health can be opened from any page.
+    expect(keys).toEqual(expect.arrayContaining(['my-tasks', 'pipeline', 'messages']));
+    expect(keys).not.toContain('team-workload');
+    expect(widgets.every((x: any) => WIDGETS.some((d) => d.key === x.key))).toBe(true);
     const delays = widgets.find((x: any) => x.key === 'delays-risks');
     expect(delays.tabs).toEqual(['delays', 'deviations']);
-    // Team workload is for people with people below them.
-    const designer = (await ok(call('GET', '/widgets', 'designer'))).widgets.map((x: any) => x.key);
-    expect(designer).not.toContain('team-workload');
+    expect(delays.band).toBe('oversee');
+    expect(widgets.find((x: any) => x.key === 'my-work').pinned).toBe(true);
   });
 
-  it('needs a session, and refuses a widget the role may not use, naming who can', async () => {
+  it('needs a session, and refuses a widget that has nothing for the person, saying who it is for', async () => {
     expect((await call('GET', '/widgets', null)).status).toBe(401);
     expect((await call('GET', '/widgets/my-tasks', null)).status).toBe(401);
     const refused = await call('GET', '/widgets/team-workload', 'designer');
     expect(refused.status).toBe(403);
-    expect(refused.body.whoCan).toEqual(['VP', 'R&D Head', 'R&D Lead']);
+    expect(refused.body.whoCan).toEqual(['Anyone with people reporting to them']);
     expect((await call('GET', '/widgets/nope', 'vp')).status).toBe(400);
+  });
+
+  it('says where each number leads, and only to a tab and filters that exist', async () => {
+    for (const as of ['vp', 'head', 'lead', 'designer']) {
+      for (const definition of WIDGETS) {
+        const res = await call('GET', `/widgets/${definition.key}`, as);
+        if (res.status === 403) continue;
+        for (const c of res.body.counts as any[]) {
+          if (!c.opens) continue;
+          const target = WIDGETS.find((d) => d.key === c.opens.widget);
+          expect(target, `${definition.key}.${c.key}`).toBeDefined();
+          if (c.opens.tab) expect(target?.tabs).toContain(c.opens.tab);
+          for (const name of Object.keys(c.opens.filters ?? {})) {
+            expect(target?.filters, `${definition.key}.${c.key}`).toContain(name);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -206,6 +239,67 @@ describe('what needs me now', () => {
   });
 });
 
+describe('my work', () => {
+  it('counts what the widgets behind its numbers count, for everyone', async () => {
+    daysAhead = 0;
+    const id = await w.go(fresh('My work'));
+    await w.attach(id, '2');
+    await ok(call('POST', `/projects/${id}/steps/2/submit`, 'ops'));
+    daysAhead = 40;
+    for (const as of ['ops', 'vp', 'head', 'lead', 'designer', 'outsider']) {
+      const work = await widget('my-work', as);
+      const tasks = await widget('my-tasks', as);
+      const signatures = await widget('waiting-signature', as);
+      const delays = await widget('delays-risks', as);
+      expect(countOf(work, 'late'), as).toBe(countOf(tasks, 'overdue'));
+      expect(countOf(work, 'dueThisWeek'), as).toBe(countOf(tasks, 'dueThisWeek'));
+      expect(countOf(work, 'toSign'), as).toBe(countOf(signatures, 'waiting'));
+      expect(countOf(work, 'oldestDays'), as).toBe(countOf(signatures, 'oldestDays'));
+      expect(countOf(work, 'toConfirm'), as).toBe(countOf(delays, 'toReview'));
+    }
+    daysAhead = 0;
+  });
+
+  it('lists my tasks and my signatures together, the earliest due first', async () => {
+    daysAhead = 0;
+    const id = await w.go(fresh('Next up'));
+    await w.attach(id, '2');
+    await ok(call('POST', `/projects/${id}/steps/2/submit`, 'ops'));
+    daysAhead = 40;
+    const work = await widget('my-work', 'vp');
+    expect(countOf(work, 'toSign')).toBeGreaterThan(0);
+    const rows = rowsOf(work);
+    expect(rows.length).toBeLessThanOrEqual(5);
+    expect(rows.every((r) => ['task', 'signature'].includes(r.cells.what))).toBe(true);
+    expect(rows.some((r) => r.cells.what === 'signature')).toBe(true);
+    const dues = rows.map((r) => r.cells.due ?? '9999-12-31');
+    expect(dues).toEqual([...dues].sort());
+    // One list: the rows aren't put under product lines.
+    expect(rows.every((r) => r.group === null)).toBe(true);
+    expect(work.total).toBeGreaterThanOrEqual(rows.length);
+
+    // Each number opens the widget it comes from, where the number stands.
+    const opens = Object.fromEntries(work.counts.map((c: any) => [c.key, c.opens]));
+    expect(opens).toEqual({
+      late: { widget: 'my-tasks', filters: { due: 'overdue' } },
+      dueThisWeek: { widget: 'my-tasks', filters: { due: 'week' } },
+      toSign: { widget: 'waiting-signature' },
+      oldestDays: { widget: 'waiting-signature' },
+      toConfirm: { widget: 'delays-risks', tab: 'deviations' },
+    });
+    daysAhead = 0;
+  });
+
+  it('lets a card show one tab of a widget', async () => {
+    expect((await widget('my-tasks', 'ops')).tab).toBeNull();
+    const waiting = await widget('my-tasks', 'ops', '&tab=waiting');
+    expect(waiting.tab).toBe('waiting');
+    expect(rowsOf(waiting).every((r) => r.cells.status === 'waiting')).toBe(true);
+    expect((await widget('delays-risks', 'head', '&tab=deviations')).tab).toBe('deviations');
+    expect((await widget('delays-risks', 'head')).tab).toBeNull();
+  });
+});
+
 describe("what's coming", () => {
   it('lists the steps of mine that will open, and what each waits for', async () => {
     const id = await w.go(fresh('Coming'));
@@ -267,7 +361,40 @@ describe('how we are doing', () => {
       tone: 'good',
     });
     expect(row.cells.steps).toContain('1');
-    expect(countOf(await widget('pipeline', 'vp'), 'stage1')).toBeGreaterThan(0);
+    expect(countOf(all, 'stage1')).toBeGreaterThan(0);
+
+    // The card counts the running projects by health, and the same for each product line.
+    const card = await widget('pipeline', 'vp');
+    const running = countOf(card, 'projects');
+    expect(running).toBeGreaterThan(0);
+    for (const key of ['onTrack', 'atRisk', 'offTrack']) {
+      const byLine = (card.breakdown as any[]).flatMap((g) => g.parts).filter((x) => x.key === key);
+      expect(byLine.reduce((sum, x) => sum + x.value, 0)).toBe(countOf(card, key));
+    }
+    expect((card.breakdown as any[]).map((g) => g.name)).toContain('Spine');
+    expect(card.counts.find((c: any) => c.key === 'offTrack').opens).toEqual({
+      widget: 'pipeline',
+      filters: { health: 'red' },
+    });
+    // A card for one line counts that line only, and its numbers open the panel on that line.
+    const trauma = await widget('pipeline', 'vp', '&filter[line]=TRM');
+    expect(countOf(trauma, 'projects')).toBeLessThan(running);
+    expect((trauma.breakdown as any[]).every((g) => g.name === 'Trauma')).toBe(true);
+    expect(trauma.counts.find((c: any) => c.key === 'atRisk').opens.filters).toEqual({
+      line: 'TRM',
+      health: 'amber',
+    });
+    // A board carries every running project, small; a card of numbers one line.
+    const board = rowsOf(await widget('pipeline', 'vp', '&size=board'));
+    expect(board.find((r) => r.ref.projectId === id).cells).toMatchObject({
+      code: expect.stringMatching(/^SPN-/),
+      stage: 1,
+      health: 'green',
+      reason: null,
+    });
+    expect(rowsOf(await widget('pipeline', 'vp', '&size=number')).length).toBeLessThanOrEqual(1);
+    // Other widgets have no bar.
+    expect((await widget('my-projects', 'lead')).breakdown).toBeNull();
 
     expect(
       rowsOf(await expanded('pipeline', 'vp', '&filter[line]=TRM')).some(

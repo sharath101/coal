@@ -22,6 +22,7 @@ export * from './schemas/search';
 export * from './schemas/ai';
 export * from './schemas/research';
 export * from './widgets/definitions';
+export * from './widgets/views';
 export * from './rules/names';
 export * from './rules/files';
 export * from './rules/templates';

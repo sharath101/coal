@@ -23,7 +23,7 @@ This roadmap gives an **order, not dates**. Madhav's effort estimates and costs 
 | Access | Status visible to everyone; content need-to-know; one permission module with tests | [roles-and-access.md](./roles-and-access.md#how-access-is-enforced) |
 | Documents | The template library, with each step's templates as they're provided (stages 1 and 2 first); uploads where there's no template yet; versions; PDFs; pictures and sources; virus scanning | [documents-and-signing.md](./documents-and-signing.md#the-template-library) |
 | Signing | Signature rows; step sign-off records; signed decisions; audit trail. Signing is a confirmed click until the last block adds Face ID or fingerprint passkeys on the website (D16) | [documents-and-signing.md](./documents-and-signing.md#signature-rows) |
-| Dashboard | The widget framework; widgets W1 to W10; the project page; dates, forecast, reminders, deviations; each project's milestones; in-app notifications | [dashboard.md](./dashboard.md) |
+| Dashboard | The widget framework and the first widgets; the project page; dates, forecast, reminders, deviations; each project's milestones; in-app notifications | [dashboard.md](./dashboard.md) |
 | Workstation and AI | Chat by project on the website, built channel-neutral for WhatsApp later; the five AI features, only when asked; action cards; Claude behind one gateway | [workstation-and-ai.md](./workstation-and-ai.md) |
 | Platform | Backend, website and shared code, built to grow to all of Jayon; local setup; simple demo hosting when needed | [architecture.md](./architecture.md) |
 
@@ -61,9 +61,9 @@ Each block depends on the ones before it. Within a block, the work can run side 
    - The forecast and health: each step's planned and forecast dates, the forecast launch, step and project health, worked out after every change and nightly.
    - Deviations: reason, cause and new date; a late step or task can't be closed without one; the next role up confirms or corrects; the named cause shown only to those allowed; a "rework" deviation on every send-back.
    - Notifications and live updates: work messages written from the route's templates; reminders and escalation each morning; the bell; a live stream of hints.
-   - The widget framework and W1 to W10 with each role's default layout and expanded views; the measures (on-time rate, days per task, sign-off turnaround, rework rate, open load); the project page's health, dates and Timeline tab.
+   - The widget framework and the first ten widgets with each role's default layout and expanded views (since replaced by the numbers-first page and views, [P147](./decisions.md)); the measures (on-time rate, days per task, sign-off turnaround, rework rate, open load); the project page's health, dates and Timeline tab.
    - `seed:demo` makes a Dashboard worth looking at in local work.
-   - Left for later: the weekly digest of the exception list (with email), @mentions (with comments on steps), days per stage against plan and trend charts (with daily snapshots), personal layouts, and editing the settings and the calendar on a page (today: rows in `settings` and `work_calendar`).
+   - Left for later: the weekly digest of the exception list (with email), @mentions (with comments on steps), days per stage against plan and trend charts (with daily snapshots), and editing the settings and the calendar on a page (today: rows in `settings` and `work_calendar`).
 5. **Workstation and AI** ✅ in ten parts:
    - **5a. Groundwork** ✅ `POST /tasks` (own tasks, assignments and requests by the org chart, [P111](./decisions.md)) with accept and decline, and a "Given by me" list; proposals (action cards) with preview, edit, confirm, `PREVIEW_CHANGED` and expiry; `GET /search` over projects, documents, tasks and people.
    - **5b. The AI gateway and chat** ✅ the provider adapter (Anthropic; the Copilot SDK on one laptop for now, D19; a scripted stand-in for tests), the AI tables, the tools tied to the tiers, layered instructions, budgets and logging, chats streamed over Server-Sent Events.
@@ -109,7 +109,7 @@ From here the work is not a planned block. It is a run of changes, large and sma
 - **Where each change is recorded:** its decision in [decisions.md](./decisions.md), and the doc of its area, in the same change ([README.md](./README.md#keeping-the-docs-up-to-date)). This roadmap does not list every change.
 - **A problem with the assistant** gets an entry and a guard first ([ai-issues.md](./ai-issues.md)).
 - **A change to a step's documents** is made on the [Documents page](./documents-page.md), not in code. A change to the route itself is a new version file ([workflow.md](./workflow.md#the-route-in-brief)).
-- **Who sees what is settled last.** Each person's view (what every role may see) is designed with Jayon in a final discussion ([P139](./decisions.md)). Until then the access rules stay as they are ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)), and screens don't label what is restricted.
+- **Who sees what is settled last.** What every role may see of a project's content is designed with Jayon in a final discussion ([P139](./decisions.md)). What is on each role's Dashboard is not part of that any more: it is a view, kept as data ([P147](./decisions.md), [dashboard-views.md](./dashboard-views.md#views)). Until then the access rules stay as they are ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)), and screens don't label what is restricted.
 - **What is still planned keeps its place:** passkey signing (block 6, not built, last by D16), then the steps [after the first release](#after-the-first-release).
 
 ## After the first release
@@ -162,7 +162,7 @@ Everything deliberately left out of the first release, and why:
 | Meeting minutes, outside-document reader, vector search, a patents connector | Useful, but not needed to prove the base | [workstation-and-ai.md](./workstation-and-ai.md#later) |
 | SolidWorks and ERP connectors, shop-floor tablets, machine data | Need Jayon's IT details and the step modules first | [archive/PLAN.md §5.5, §5.6](./archive/PLAN.md#55-cad-the-solidworks-connector) |
 | WhatsApp chat and alerts | After the first release. The chat is built channel-neutral, so WhatsApp is a new channel, not a rebuild | [workstation-and-ai.md](./workstation-and-ai.md#channels) |
-| More widgets, trends, personal layouts, email digest | Come with the data they need | [dashboard.md](./dashboard.md#later) |
+| More widgets, trends, email digest | Come with the data they need | [dashboard.md](./dashboard.md#later) |
 | Cost estimates and durations | Not needed to start building; Madhav's figures are archived | [archive/PLAN.md, Part 10](./archive/PLAN.md#part-10--hosting-and-running-cost) |
 | The mobile app and push notifications | Decided: web first; the app comes in a later phase (D12) | [decisions.md](./decisions.md) |
 | The web domain and production hosting | Decided at the end; local and simple demo hosting until then (D13) | [architecture.md](./architecture.md#environments-and-hosting) |

@@ -297,11 +297,26 @@ export function useRefreshWork() {
 /** What picks a widget's data: the card (compact) or the panel (expanded), a tab and filters. */
 export type WidgetInfo = EndpointOutput<typeof listWidgets>['widgets'][number];
 
+export type PlacedCard = EndpointOutput<typeof listWidgets>['cards'][number];
+
 export interface WidgetParams {
   view: 'compact' | 'expanded';
-  tab?: string | null;
-  filters?: Partial<Record<WidgetFilter, string>>;
+  /** The size of the card that asks, in the compact view: it sets how many rows come back. */
+  size?: PlacedCard['size'] | undefined;
+  tab?: string | null | undefined;
+  filters?: Partial<Record<WidgetFilter, string>> | undefined;
 }
+
+/**
+ * What a card asks its widget for. Anything else that reads a card's numbers (the greeting) asks
+ * the same way, so both share one request and can't disagree.
+ */
+export const cardParams = (card: PlacedCard): WidgetParams => ({
+  view: 'compact',
+  size: card.size,
+  tab: card.tab ?? null,
+  filters: card.filters ?? {},
+});
 
 export const WIDGET_FILTERS = [
   'project',
@@ -314,7 +329,7 @@ export const WIDGET_FILTERS = [
 ] as const;
 export type WidgetFilter = (typeof WIDGET_FILTERS)[number];
 
-/** The widgets I may use, in my layout's order. Changes only with my role. */
+/** My Dashboard: its cards in order, and the widgets I may open. Changes only with my role's view. */
 export const useWidgetLayout = () =>
   useQuery({ queryKey: [...queryKeys.widgets, 'layout'], queryFn: () => api(listWidgets) });
 
@@ -324,12 +339,13 @@ export function useWidget(key: WidgetKey, params: WidgetParams, enabled = true) 
     string,
   ][];
   return useQuery({
-    queryKey: [...queryKeys.widget(key), params.view, params.tab ?? '', filters],
+    queryKey: [...queryKeys.widget(key), params.view, params.size ?? '', params.tab ?? '', filters],
     queryFn: () =>
       api(getWidget, {
         params: { key },
         query: {
           view: params.view,
+          ...(params.size && { size: params.size }),
           ...(params.tab && { tab: params.tab }),
           ...Object.fromEntries(filters.map(([name, value]) => [`filter[${name}]`, value])),
         },

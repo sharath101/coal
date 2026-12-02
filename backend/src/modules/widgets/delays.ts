@@ -14,11 +14,28 @@ import {
   type WidgetBody,
   type WidgetContext,
 } from './context';
-import { loadPortfolio } from './portfolio';
+import { loadPortfolio, type PortfolioProject } from './portfolio';
 import { waitingOnText } from './tasks';
 
 /**
- * W7: late and at-risk steps and milestones, with the reason and the cause. The sentence of
+ * The delay reasons this person can confirm now, on these runs. Delays and risks and My work both
+ * count from here, so their numbers are the same.
+ */
+export async function reasonsToConfirm(w: WidgetContext, runIds: string[]): Promise<number> {
+  const { rows } = await listDeviationRows(w.deps.db, w.ctx.orgId, {
+    limit: 100,
+    runIds,
+    state: 'review',
+  });
+  const presented = await presentDeviations(w.deps.db, w.ctx.orgId, w.actor, rows);
+  return presented.filter((d) => d.can.review).length;
+}
+
+/** The projects whose delays count: the ones that are running or on hold. */
+export const isRunning = (p: PortfolioProject) => ['active', 'on_hold'].includes(p.run.status);
+
+/**
+ * Late and at-risk steps and milestones, with the reason and the cause. The sentence of
  * explanation and the named cause show only to those allowed (docs/roles-and-access.md#content-is-need-to-know);
  * everyone sees the category, the role and the dates, because that is status.
  */
@@ -27,7 +44,7 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
   const portfolio = await loadPortfolio(w.deps.db, orgId);
   const line = w.filters.line;
   const shown = portfolio
-    .filter((p) => ['active', 'on_hold'].includes(p.run.status))
+    .filter(isRunning)
     .filter((p) => !line || p.line.code === line || p.line.id === line)
     .filter(
       (p) =>
@@ -172,9 +189,10 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
   });
   const devs = await presentDeviations(w.deps.db, orgId, w.actor, devRows);
   const groupOfProject = new Map(portfolio.map((p) => [p.project.id, lineGroup(p.line)]));
-  const toReview = devs.filter((d) => d.can.review).length;
+  const toReview = await reasonsToConfirm(w, runIds);
 
-  const tab = w.view === 'expanded' && w.tab === 'deviations' ? 'deviations' : 'delays';
+  // A card may show one tab; the panel opens on the delays.
+  const tab = w.tab === 'deviations' ? 'deviations' : 'delays';
   const rows =
     tab === 'deviations'
       ? devs.map((d) =>
@@ -212,7 +230,10 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
       count('overdue', overdueCount, overdueCount > 0 ? 'danger' : 'neutral'),
       count('atRisk', atRiskCount, atRiskCount > 0 ? 'warning' : 'neutral'),
       count('lateMilestones', lateMilestones, lateMilestones > 0 ? 'danger' : 'neutral'),
-      count('toReview', toReview, toReview > 0 ? 'warning' : 'neutral'),
+      count('toReview', toReview, toReview > 0 ? 'warning' : 'neutral', {
+        widget: 'delays-risks',
+        tab: 'deviations',
+      }),
     ],
     tabs:
       w.view === 'expanded'
@@ -221,7 +242,7 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
             { key: 'deviations', count: devs.length },
           ]
         : [],
-    tab: w.view === 'expanded' ? tab : null,
+    tab: w.view === 'expanded' || w.tab ? tab : null,
     total: rows.length,
     rows: rows.slice(0, rowLimit(w, 3)),
   };

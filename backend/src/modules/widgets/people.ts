@@ -49,7 +49,7 @@ async function peopleBelow(w: WidgetContext): Promise<UserRow[]> {
   return everyone.filter((u) => isAbove(me, personOf(u), onMyLine.has(u.id)));
 }
 
-/** W8: open and overdue tasks of each person below me, by when they fall due. */
+/** Open and overdue tasks of each person below me, by when they fall due. */
 export async function teamWorkload(w: WidgetContext): Promise<WidgetBody> {
   const people = await peopleBelow(w);
   const tasks = await activeTasksOf(
@@ -121,7 +121,7 @@ interface PersonMeasures {
   overdue: number;
 }
 
-/** W9: my measures, and those of each person below me (the Board sees department totals). */
+/** My measures, and those of each person below me (the Board sees department totals). */
 export async function howItsGoing(w: WidgetContext): Promise<WidgetBody> {
   const { orgId } = w.ctx;
   const board = w.actor.roleKey === 'board';

@@ -3,7 +3,7 @@ import { defineEndpoint } from '../api/contract';
 import { StepKey } from '../process/definition';
 import { MAX_CHAT_FILES } from '../rules/files';
 import { WEB_LIMITS, WEB_SOURCE_KINDS } from '../rules/web';
-import { WIDGET_KEYS } from '../widgets/definitions';
+import { DETAIL_WIDGET_KEYS } from '../widgets/definitions';
 import { Id, IdParams, PageQuery, Timestamp, pageOf } from './common';
 import { Preview } from './projects';
 import { Proposal } from './proposals';
@@ -14,7 +14,8 @@ export const ChatContext = z.object({
   stepKey: StepKey.optional(),
   documentId: Id.optional(),
   taskId: Id.optional(),
-  widgetKey: z.enum(WIDGET_KEYS).optional(),
+  // A chat is about a widget that opens as a panel; My work has none.
+  widgetKey: z.enum(DETAIL_WIDGET_KEYS).optional(),
 });
 export type ChatContext = z.infer<typeof ChatContext>;
 

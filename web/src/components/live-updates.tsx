@@ -16,7 +16,7 @@ const SCHEDULE_WIDGETS = [
   'coming-up',
   'upcoming-checkpoints',
 ];
-const DUE_DATE_WIDGETS = ['my-tasks', 'team-workload'];
+const DUE_DATE_WIDGETS = ['my-work', 'my-tasks', 'team-workload'];
 
 /**
  * One live stream for the signed-in app (docs/architecture.md#events-and-live-updates). It sends

@@ -1,13 +1,5 @@
-import { WIDGET_KEYS, type WidgetKey } from '@coal/shared';
-import { WIDGET_FILTERS, type WidgetFilter } from '@/lib/queries';
-
-/** The three questions the Dashboard answers, in this order (docs/dashboard.md), and their texts. */
-export const QUESTIONS = ['needs_me', 'coming', 'how'] as const;
-export const QUESTION_TITLE = {
-  needs_me: 'needsMe',
-  coming: 'coming',
-  how: 'howWeAreDoing',
-} as const;
+import { WIDGET_KEYS, type WidgetKey, type WidgetOpens } from '@coal/shared';
+import { WIDGET_FILTERS, type PlacedCard, type WidgetFilter } from '@/lib/queries';
 
 /** What the open panel shows. It lives in the URL, so a panel can be linked to and Back closes it. */
 export interface PanelState {
@@ -40,3 +32,20 @@ export function panelHref(state: PanelState): string {
   }
   return `/dashboard?${params.toString()}`;
 }
+
+/** The panel a number leads to: a widget, on a tab and with filters already set. */
+export function panelOf(opens: WidgetOpens): PanelState {
+  const filters: PanelState['filters'] = {};
+  for (const name of WIDGET_FILTERS) {
+    const value = opens.filters?.[name];
+    if (value) filters[name] = value;
+  }
+  return { key: opens.widget, tab: opens.tab ?? null, filters };
+}
+
+/** The panel a card opens: its widget, as the card narrows it. */
+export const panelOfCard = (card: PlacedCard): PanelState => ({
+  key: card.widget,
+  tab: card.tab ?? null,
+  filters: { ...card.filters },
+});

@@ -43,7 +43,7 @@ A **template** is Jayon's own Word form, **as it is**. The founders provide a fo
 
 ### Adding a template
 
-Only the **VP** and the **R&D Head** add and approve templates ⚠ (S6). They do it in the document's row on the [Documents page](./documents-page.md), which is linked from a button on the Projects page for everyone, and from the Dashboard for them (it is rarely changed, so it is not in the top bar). A row has a form when the page says the document is made from one.
+Only the **VP** and the **R&D Head** add and approve templates ⚠ (S6). They do it in the document's row on the [Documents page](./documents-page.md), which is linked from a button on the Projects page and from a step's documents, for everyone (it is rarely changed, so it is not in the top bar or on the Dashboard, [P147](./decisions.md)). A row has a form when the page says the document is made from one.
 
 1. **Upload.** In the document's row, **Add new document** opens a box: attach the Word (`.docx`) file and give the reason (asked for whenever the document already has a file).
 2. **Check.** COAL refuses the file, listing every problem, unless:

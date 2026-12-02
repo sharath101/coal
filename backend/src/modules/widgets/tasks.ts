@@ -1,10 +1,13 @@
 import {
   addCalendarDays,
+  addWorkingDays,
   calendarDaysBetween,
   dateOfInstant,
   directInputs,
   FINISHED_STATUSES,
+  type DateKey,
   type SignOffWait,
+  type WidgetRow,
 } from '@coal/shared';
 import { listWaiting } from '../documents/service';
 import { linesOfProjectIds } from '../rnd/service';
@@ -41,7 +44,7 @@ export const waitingOnText = (wait: SignOffWait) =>
 type Lines = Map<string, { id: string; name: string }>;
 
 /** The product lines of the projects these tasks belong to. */
-const linesOfTasks = (w: WidgetContext, tasks: TaskRow[]): Promise<Lines> =>
+export const linesOfTasks = (w: WidgetContext, tasks: TaskRow[]): Promise<Lines> =>
   linesOfProjectIds(
     w.deps.db,
     w.ctx.orgId,
@@ -69,26 +72,112 @@ function matchesFilters(w: WidgetContext, t: TaskRow): boolean {
   return true;
 }
 
-/** W1: the tasks assigned to me, with what is overdue and due this week. */
-export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
-  const { orgId } = w.ctx;
-  const [active, done] = await Promise.all([
-    activeTasksOf(w.deps.db, orgId, [w.actor.userId]),
-    w.view === 'expanded' && w.tab === 'done'
-      ? recentDoneTasks(w.deps.db, orgId, w.actor.userId, 50)
-      : Promise.resolve([] as TaskRow[]),
-  ]);
-  // Signatures are on their own widget.
+/**
+ * My tasks that are not signatures, and which of them are late or due this week. My tasks and My
+ * work both count from here, so their numbers are the same.
+ */
+export function taskLoad(w: WidgetContext, active: TaskRow[]) {
+  // Signatures are counted on their own.
   const mine = active.filter((t) => t.kind !== 'sign');
   // A task waiting for the signer isn't late: the signature has its own due date.
   const running = mine.filter((t) => t.status !== 'waiting');
-  const overdue = running.filter((t) => t.dueOn && t.dueOn < w.today).length;
-  const thisWeek = running.filter(
-    (t) => t.dueOn && t.dueOn >= w.today && t.dueOn <= weekEnd(w.today),
-  ).length;
+  return {
+    mine,
+    running,
+    overdue: running.filter((t) => t.dueOn && t.dueOn < w.today),
+    thisWeek: running.filter((t) => t.dueOn && t.dueOn >= w.today && t.dueOn <= weekEnd(w.today)),
+  };
+}
+
+/** A task as a row: what it is, where, how late, and what its holder may do with it now. */
+export function taskRow(
+  w: WidgetContext,
+  t: TaskRow,
+  lines: Lines,
+  waits: Map<string, SignOffWait>,
+): WidgetRow {
+  const late =
+    t.status !== 'waiting' && t.dueOn && t.dueOn < w.today
+      ? calendarDaysBetween(t.dueOn, w.today)
+      : 0;
+  // A doer's task that waits shows who it waits on and how late they are, not the doer's own date.
+  const wait = t.status === 'waiting' && t.runStepId ? waits.get(t.runStepId) : undefined;
+  const tone = wait
+    ? wait.daysLate > 0
+      ? 'warning'
+      : 'neutral'
+    : t.status === 'done' || t.status === 'waiting'
+      ? 'neutral'
+      : dueTone(w, t.dueOn);
+  return row({
+    id: t.id,
+    title: t.title,
+    subtitle: t.subjectLabel,
+    link: t.subjectId ? projectLink(t.subjectId, t.stepKey) : null,
+    group: lineGroupOfTask(lines, t),
+    tone,
+    badges: wait
+      ? [
+          // Days late on this widget are calendar days, as for the person's own tasks.
+          wait.daysLate > 0 && wait.dueOn
+            ? {
+                label: `${wait.signer.name} ${calendarDaysBetween(wait.dueOn, w.today)}d late`,
+                tone: 'warning',
+              }
+            : { label: `With the ${wait.signer.name}`, tone: 'neutral' },
+        ]
+      : late > 0
+        ? [{ label: `${late}d late`, tone: 'danger' }]
+        : [],
+    cells: {
+      project: codeOf(t.subjectLabel),
+      step: t.stepKey,
+      kind: t.kind,
+      due: t.status === 'waiting' ? null : t.dueOn,
+      status: t.status,
+      waitingOn: wait ? waitingOnText(wait) : null,
+    },
+    // A step's task follows its step: it is handed in from the step ("open"), not here.
+    actions:
+      t.status === 'done'
+        ? ['open']
+        : followsStep(t)
+          ? t.status === 'waiting'
+            ? wait && !wait.remindedToday
+              ? ['remind', 'open']
+              : ['open']
+            : ['more_time', 'open']
+          : ['done', 'more_time', 'open'],
+    ref: {
+      taskId: t.id,
+      ...(t.subjectId && { projectId: t.subjectId }),
+      ...(t.stepKey && { stepKey: t.stepKey }),
+    },
+  });
+}
+
+/** The tasks assigned to me, with what is overdue and due this week. */
+export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
+  const { orgId } = w.ctx;
+  // A card may show one tab; the panel opens on To do.
+  const tab =
+    w.tab && TASK_TABS.includes(w.tab as never) ? w.tab : w.view === 'expanded' ? 'todo' : null;
+  const [active, done] = await Promise.all([
+    activeTasksOf(w.deps.db, orgId, [w.actor.userId]),
+    tab === 'done'
+      ? recentDoneTasks(w.deps.db, orgId, w.actor.userId, 50)
+      : Promise.resolve([] as TaskRow[]),
+  ]);
+  const { mine, running, overdue, thisWeek } = taskLoad(w, active);
   const counts = [
-    count('overdue', overdue, overdue > 0 ? 'danger' : 'neutral'),
-    count('dueThisWeek', thisWeek, thisWeek > 0 ? 'warning' : 'neutral'),
+    count('overdue', overdue.length, overdue.length > 0 ? 'danger' : 'neutral', {
+      widget: 'my-tasks',
+      filters: { due: 'overdue' },
+    }),
+    count('dueThisWeek', thisWeek.length, thisWeek.length > 0 ? 'warning' : 'neutral', {
+      widget: 'my-tasks',
+      filters: { due: 'week' },
+    }),
   ];
 
   // A task is under way from the moment I have it: there is no "not started" (P138).
@@ -97,8 +186,6 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
     key,
     count: key === 'done' ? 0 : mine.filter((t) => tabOf(t) === key).length,
   }));
-  const tab =
-    w.view === 'expanded' ? (w.tab && TASK_TABS.includes(w.tab as never) ? w.tab : 'todo') : null;
   // My own work first; what waits on a signer comes after it.
   const source =
     tab === 'done'
@@ -109,7 +196,6 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
   const filtered = source.filter((t) => matchesFilters(w, t));
   const shown = filtered.slice(0, rowLimit(w));
   const lines = await linesOfTasks(w, shown);
-  // A doer's task that waits shows who it waits on and how late they are, not the doer's own date.
   const waits = await signOffWaits(
     w.deps.db,
     orgId,
@@ -122,106 +208,65 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
     tabs: w.view === 'expanded' ? tabs : [],
     tab,
     total: filtered.length,
-    rows: shown.map((t) => {
-      const late =
-        t.status !== 'waiting' && t.dueOn && t.dueOn < w.today
-          ? calendarDaysBetween(t.dueOn, w.today)
-          : 0;
-      const wait = t.status === 'waiting' && t.runStepId ? waits.get(t.runStepId) : undefined;
-      const tone = wait
-        ? wait.daysLate > 0
-          ? 'warning'
-          : 'neutral'
-        : t.status === 'done' || t.status === 'waiting'
-          ? 'neutral'
-          : dueTone(w, t.dueOn);
-      return row({
-        id: t.id,
-        title: t.title,
-        subtitle: t.subjectLabel,
-        link: t.subjectId ? projectLink(t.subjectId, t.stepKey) : null,
-        group: lineGroupOfTask(lines, t),
-        tone,
-        badges: wait
-          ? [
-              // Days late on this widget are calendar days, as for the person's own tasks.
-              wait.daysLate > 0 && wait.dueOn
-                ? {
-                    label: `${wait.signer.name} ${calendarDaysBetween(wait.dueOn, w.today)}d late`,
-                    tone: 'warning',
-                  }
-                : { label: `With the ${wait.signer.name}`, tone: 'neutral' },
-            ]
-          : late > 0
-            ? [{ label: `${late}d late`, tone: 'danger' }]
-            : [],
-        cells: {
-          project: codeOf(t.subjectLabel),
-          step: t.stepKey,
-          kind: t.kind,
-          due: t.status === 'waiting' ? null : t.dueOn,
-          status: t.status,
-          waitingOn: wait ? waitingOnText(wait) : null,
-        },
-        // A step's task follows its step: it is handed in from the step ("open"), not here.
-        actions:
-          t.status === 'done'
-            ? ['open']
-            : followsStep(t)
-              ? t.status === 'waiting'
-                ? wait && !wait.remindedToday
-                  ? ['remind', 'open']
-                  : ['open']
-                : ['more_time', 'open']
-              : ['done', 'more_time', 'open'],
-        ref: {
-          taskId: t.id,
-          ...(t.subjectId && { projectId: t.subjectId }),
-          ...(t.stepKey && { stepKey: t.stepKey }),
-        },
-      });
-    }),
+    rows: shown.map((t) => taskRow(w, t, lines, waits)),
   };
 }
 
-/** W2: what waits for my signature: document rows and step sign-offs. */
-export async function waitingSignature(w: WidgetContext): Promise<WidgetBody> {
-  const { orgId } = w.ctx;
-  const [documents, active] = await Promise.all([
-    listWaiting(w.deps, w.ctx, w.actor),
-    activeTasksOf(w.deps.db, orgId, [w.actor.userId]),
-  ]);
+/** One thing that waits for my signature, with when it was asked for and when it is due. */
+export interface SignatureItem {
+  at: DateKey;
+  /** A step sign-off's own date; a document row's is the signature window after it was asked for. */
+  due: DateKey | null;
+  project: string;
+  code: string;
+  row: WidgetRow;
+}
+
+/**
+ * What waits for my signature, oldest first: document rows and step sign-offs. Waiting for my
+ * signature and My work both count from here, so their numbers are the same.
+ */
+export async function signatureItems(
+  w: WidgetContext,
+  active: TaskRow[],
+): Promise<{ items: SignatureItem[]; lateSignOffs: number }> {
+  const documents = await listWaiting(w.deps, w.ctx, w.actor);
   const signOffs = active.filter((t) => t.kind === 'sign');
   const lines = await linesOfTasks(w, signOffs);
-  const rows = [
-    ...documents.map((d) => ({
-      at: dateOfInstant(new Date(d.requestedAt)),
-      project: d.project.id,
-      code: d.project.code,
-      r: row({
-        id: d.id,
-        title: `${d.number} · ${d.title}`,
-        subtitle: `${d.project.code} · step ${d.stepKey}`,
-        link: `/projects/${d.project.id}/documents/${d.documentId}`,
-        group: lineGroup(d.productLine),
-        tone: 'neutral',
-        badges: [{ label: d.meaning, tone: 'neutral' }],
-        cells: {
-          project: d.project.code,
-          what: 'Document',
-          row: d.meaning,
-          waiting: calendarDaysBetween(dateOfInstant(new Date(d.requestedAt)), w.today),
-          due: null,
-        },
-        actions: ['sign', 'return', 'open'],
-        ref: { requestId: d.id, projectId: d.project.id, stepKey: d.stepKey },
-      }),
-    })),
+  const items: SignatureItem[] = [
+    ...documents.map((d) => {
+      const at = dateOfInstant(new Date(d.requestedAt));
+      return {
+        at,
+        due: addWorkingDays(w.cal, at, w.settings.signatureDueWorkingDays),
+        project: d.project.id,
+        code: d.project.code,
+        row: row({
+          id: d.id,
+          title: `${d.number} · ${d.title}`,
+          subtitle: `${d.project.code} · step ${d.stepKey}`,
+          link: `/projects/${d.project.id}/documents/${d.documentId}`,
+          group: lineGroup(d.productLine),
+          tone: 'neutral',
+          badges: [{ label: d.meaning, tone: 'neutral' }],
+          cells: {
+            project: d.project.code,
+            what: 'Document',
+            row: d.meaning,
+            waiting: calendarDaysBetween(at, w.today),
+            due: null,
+          },
+          actions: ['sign', 'return', 'open'],
+          ref: { requestId: d.id, projectId: d.project.id, stepKey: d.stepKey },
+        }),
+      };
+    }),
     ...signOffs.map((t) => ({
       at: dateOfInstant(t.createdAt),
+      due: t.dueOn,
       project: t.subjectId ?? '',
       code: codeOf(t.subjectLabel),
-      r: row({
+      row: row({
         id: t.id,
         title: t.title,
         subtitle: t.subjectLabel,
@@ -244,14 +289,25 @@ export async function waitingSignature(w: WidgetContext): Promise<WidgetBody> {
         },
       }),
     })),
-  ]
-    .filter(
-      (x) => !w.filters.project || x.project === w.filters.project || x.code === w.filters.project,
-    )
-    .sort((a, b) => a.at.localeCompare(b.at));
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  return {
+    items,
+    lateSignOffs: signOffs.filter((t) => t.dueOn && t.dueOn < w.today).length,
+  };
+}
 
-  const oldest = rows[0] ? calendarDaysBetween(rows[0].at, w.today) : 0;
-  const lateSignOffs = signOffs.filter((t) => t.dueOn && t.dueOn < w.today).length;
+/** How long the oldest of these has waited, in days. */
+export const oldestWait = (w: WidgetContext, items: SignatureItem[]) =>
+  items[0] ? calendarDaysBetween(items[0].at, w.today) : 0;
+
+/** What waits for my signature: document rows and step sign-offs. */
+export async function waitingSignature(w: WidgetContext): Promise<WidgetBody> {
+  const active = await activeTasksOf(w.deps.db, w.ctx.orgId, [w.actor.userId]);
+  const { items, lateSignOffs } = await signatureItems(w, active);
+  const rows = items.filter(
+    (x) => !w.filters.project || x.project === w.filters.project || x.code === w.filters.project,
+  );
+  const oldest = oldestWait(w, rows);
   return {
     counts: [
       count('waiting', rows.length, rows.length > 0 ? 'warning' : 'neutral'),
@@ -261,11 +317,11 @@ export async function waitingSignature(w: WidgetContext): Promise<WidgetBody> {
     tabs: [],
     tab: null,
     total: rows.length,
-    rows: rows.slice(0, rowLimit(w, 3)).map((x) => x.r),
+    rows: rows.slice(0, rowLimit(w, 3)).map((x) => x.row),
   };
 }
 
-/** W3: the steps of mine that will open soon, and what each waits for. */
+/** The steps of mine that will open soon, and what each waits for. */
 export async function comingUp(w: WidgetContext): Promise<WidgetBody> {
   const portfolio = await loadPortfolio(w.deps.db, w.ctx.orgId);
   const items: { at: string; r: ReturnType<typeof row> }[] = [];

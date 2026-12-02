@@ -3,7 +3,11 @@
  * mobile app, draw the same thing. Each department's module adds its own the same way.
  */
 
-export const WIDGET_KEYS = [
+/**
+ * The detail widgets: each opens as a panel with its own tabs, filters and table, and each can be
+ * placed on a page as a card. The assistant reads these.
+ */
+export const DETAIL_WIDGET_KEYS = [
   'my-tasks',
   'waiting-signature',
   'coming-up',
@@ -15,9 +19,31 @@ export const WIDGET_KEYS = [
   'how-its-going',
   'messages',
 ] as const;
+
+/** Every widget: My work, which opens every page, and the detail widgets behind its numbers. */
+export const WIDGET_KEYS = ['my-work', ...DETAIL_WIDGET_KEYS] as const;
 export type WidgetKey = (typeof WIDGET_KEYS)[number];
 
-export type Question = 'needs_me' | 'coming' | 'how';
+/**
+ * Where a card sits on the page (docs/dashboard.md#the-page): the work that waits for me, what I
+ * oversee, and the quiet row under them.
+ */
+export const BANDS = ['work', 'oversee', 'more'] as const;
+export type Band = (typeof BANDS)[number];
+
+/**
+ * Who a widget has something to say to. A card whose widget does not match the viewer is left off
+ * their page. It is not access: every widget counts only what the viewer may see.
+ */
+export const AUDIENCES = ['everyone', 'has_people_below'] as const;
+export type Audience = (typeof AUDIENCES)[number];
+
+/**
+ * How much of a widget a card shows: its numbers and one line (`number`), its numbers and a few
+ * rows (`list`), or a wide card with a bar and every row of each group (`board`).
+ */
+export const CARD_SIZES = ['number', 'list', 'board'] as const;
+export type CardSize = (typeof CARD_SIZES)[number];
 
 /** What can be done to a row in an expanded view. The website shows the ones it has. */
 export type WidgetAction =
@@ -25,16 +51,21 @@ export type WidgetAction =
 
 export interface WidgetDefinition {
   key: WidgetKey;
-  /** The number in docs/dashboard.md. */
-  no: string;
   title: string;
-  question: Question;
-  /** Only these roles may use it. Absent: everyone. */
-  availableTo?: readonly string[];
+  band: Band;
+  audience: Audience;
+  /** The sizes a card of it may take; the first is the usual one. */
+  sizes: readonly CardSize[];
+  /** Always first on every page, and never taken off it: nobody's own work can be hidden. */
+  pinned?: true;
+  /** Its numbers are percentages. */
+  unit?: 'percent';
   tabs: readonly string[];
   filters: readonly string[];
   /** The expanded table's columns, as keys of each row's `cells`. */
   columns: readonly string[];
+  /** The cells a card shows under a row: the date or number that matters most. */
+  compactCells: readonly string[];
   actions: readonly WidgetAction[];
   /** Events that make the widget refresh itself. */
   refreshOn: readonly string[];
@@ -76,13 +107,43 @@ const MILESTONE_EVENTS = [
 
 export const WIDGETS: readonly WidgetDefinition[] = [
   {
+    key: 'my-work',
+    title: 'My work',
+    band: 'work',
+    audience: 'everyone',
+    sizes: ['list'],
+    pinned: true,
+    tabs: [],
+    filters: [],
+    columns: ['what', 'project', 'due'],
+    compactCells: ['due'],
+    actions: ['open'],
+    // Everything that moves a task, a signature or a delay reason waiting for me.
+    refreshOn: [
+      ...TASK_EVENTS,
+      ...STEP_EVENTS,
+      'timeline.changed',
+      'deviation.recorded',
+      'deviation.reviewed',
+      'signature.requested',
+      'signature.signed',
+      'signature.returned',
+      'signature.reminded',
+      'document.submitted',
+      'document.approved',
+      'document.returned',
+    ],
+  },
+  {
     key: 'my-tasks',
-    no: 'W1',
     title: 'My tasks',
-    question: 'needs_me',
+    band: 'work',
+    audience: 'everyone',
+    sizes: ['list', 'number'],
     tabs: ['todo', 'waiting', 'done'],
     filters: ['project', 'step', 'kind', 'due'],
     columns: ['project', 'step', 'kind', 'due', 'status', 'waitingOn'],
+    compactCells: ['due', 'waitingOn'],
     actions: ['done', 'more_time', 'remind', 'open'],
     refreshOn: [
       ...TASK_EVENTS,
@@ -94,12 +155,14 @@ export const WIDGETS: readonly WidgetDefinition[] = [
   },
   {
     key: 'waiting-signature',
-    no: 'W2',
     title: 'Waiting for my signature',
-    question: 'needs_me',
+    band: 'work',
+    audience: 'everyone',
+    sizes: ['list', 'number'],
     tabs: [],
     filters: ['project'],
     columns: ['project', 'what', 'row', 'waiting', 'due'],
+    compactCells: ['row', 'waiting'],
     actions: ['sign', 'return', 'open'],
     refreshOn: [
       ...STEP_EVENTS,
@@ -113,90 +176,106 @@ export const WIDGETS: readonly WidgetDefinition[] = [
   },
   {
     key: 'coming-up',
-    no: 'W3',
     title: 'Coming up',
-    question: 'coming',
+    band: 'more',
+    audience: 'everyone',
+    sizes: ['number', 'list'],
     tabs: [],
     filters: ['project'],
     columns: ['project', 'step', 'starts', 'waitsFor'],
+    compactCells: ['starts'],
     actions: ['open'],
     refreshOn: [...STEP_EVENTS, ...SCHEDULE_EVENTS],
   },
   {
     key: 'upcoming-checkpoints',
-    no: 'W4',
     title: 'Upcoming checkpoints',
-    question: 'coming',
+    band: 'more',
+    audience: 'everyone',
+    sizes: ['number', 'list'],
     tabs: [],
     filters: ['project'],
     columns: ['project', 'step', 'date', 'inputs', 'signer'],
+    compactCells: ['date'],
     actions: ['open'],
     refreshOn: [...STEP_EVENTS, ...SCHEDULE_EVENTS],
   },
   {
     key: 'my-projects',
-    no: 'W5',
     title: 'My projects',
-    question: 'how',
+    band: 'oversee',
+    audience: 'everyone',
+    sizes: ['list', 'number'],
     tabs: [],
     filters: [],
     columns: ['line', 'stage', 'health', 'next', 'milestone', 'milestoneDue'],
+    compactCells: ['next', 'milestone', 'milestoneDue'],
     actions: ['open'],
     refreshOn: [...STEP_EVENTS, ...SCHEDULE_EVENTS, ...MILESTONE_EVENTS, 'project.created'],
   },
   {
     key: 'pipeline',
-    no: 'W6',
-    title: 'R&D pipeline',
-    question: 'how',
+    title: 'R&D today',
+    band: 'oversee',
+    audience: 'everyone',
+    sizes: ['list', 'board', 'number'],
     tabs: [],
     filters: ['line', 'stage', 'health'],
     columns: ['line', 'stage', 'steps', 'lead', 'daysInStage', 'health', 'launch'],
+    compactCells: ['launch'],
     actions: ['open'],
     refreshOn: [...STEP_EVENTS, ...SCHEDULE_EVENTS, 'project.created', 'project.held'],
   },
   {
     key: 'delays-risks',
-    no: 'W7',
     title: 'Delays and risks',
-    question: 'how',
+    band: 'oversee',
+    audience: 'everyone',
+    sizes: ['list', 'number'],
     tabs: ['delays', 'deviations'],
     filters: ['project', 'line'],
     columns: ['project', 'step', 'owner', 'planned', 'forecast', 'daysLate', 'reason', 'cause'],
+    compactCells: ['forecast'],
     actions: ['open'],
     refreshOn: [...SCHEDULE_EVENTS, ...STEP_EVENTS, ...MILESTONE_EVENTS],
   },
   {
     key: 'team-workload',
-    no: 'W8',
-    title: 'Team workload',
-    question: 'how',
-    availableTo: ['vp', 'rd_head', 'rd_lead'],
+    title: 'My team',
+    band: 'oversee',
+    audience: 'has_people_below',
+    sizes: ['number', 'list'],
     tabs: [],
     filters: ['project'],
     columns: ['role', 'open', 'overdue', 'thisWeek', 'nextWeek', 'later'],
+    compactCells: ['open', 'overdue'],
     actions: ['reassign'],
     refreshOn: [...TASK_EVENTS, 'timeline.changed'],
   },
   {
     key: 'how-its-going',
-    no: 'W9',
     title: "How it's going",
-    question: 'how',
+    band: 'more',
+    audience: 'everyone',
+    sizes: ['number', 'list'],
+    unit: 'percent',
     tabs: [],
     filters: [],
     columns: ['role', 'onTime', 'daysPerTask', 'signTurnaround', 'rework', 'openLoad', 'overdue'],
+    compactCells: ['onTime'],
     actions: [],
     refreshOn: [...TASK_EVENTS, ...STEP_EVENTS, 'deviation.recorded'],
   },
   {
     key: 'messages',
-    no: 'W10',
     title: 'Messages and activity',
-    question: 'needs_me',
+    band: 'work',
+    audience: 'everyone',
+    sizes: ['list', 'number'],
     tabs: ['all', 'unread'],
     filters: [],
     columns: ['when', 'kind'],
+    compactCells: ['when'],
     actions: ['mark_read', 'open'],
     refreshOn: ['notification'],
   },
@@ -204,62 +283,3 @@ export const WIDGETS: readonly WidgetDefinition[] = [
 
 export const widgetByKey = (key: string): WidgetDefinition | undefined =>
   WIDGETS.find((w) => w.key === key);
-
-/** Each role's default layout, in order (docs/dashboard.md#default-layouts). */
-export const DEFAULT_LAYOUTS: Readonly<Record<string, readonly WidgetKey[]>> = {
-  board: ['waiting-signature', 'pipeline', 'delays-risks', 'upcoming-checkpoints', 'how-its-going'],
-  vp: [
-    'waiting-signature',
-    'my-tasks',
-    'pipeline',
-    'delays-risks',
-    'upcoming-checkpoints',
-    'team-workload',
-    'how-its-going',
-    'messages',
-  ],
-  rd_head: [
-    'waiting-signature',
-    'my-tasks',
-    'delays-risks',
-    'pipeline',
-    'upcoming-checkpoints',
-    'team-workload',
-    'how-its-going',
-    'messages',
-  ],
-  rd_lead: [
-    'my-tasks',
-    'waiting-signature',
-    'my-projects',
-    'delays-risks',
-    'upcoming-checkpoints',
-    'team-workload',
-    'coming-up',
-    'how-its-going',
-    'messages',
-  ],
-};
-
-const TEAM_LAYOUT: readonly WidgetKey[] = [
-  'my-tasks',
-  'waiting-signature',
-  'coming-up',
-  'my-projects',
-  'messages',
-  'how-its-going',
-];
-const OUTSIDE_LAYOUT: readonly WidgetKey[] = ['my-tasks', 'waiting-signature', 'messages'];
-const OUTSIDE_ROLES = ['company_qa', 'quality_control', 'production', 'marketing'];
-
-export function layoutFor(roleKey: string): WidgetKey[] {
-  const layout = DEFAULT_LAYOUTS[roleKey];
-  if (layout) return [...layout];
-  return [...(OUTSIDE_ROLES.includes(roleKey) ? OUTSIDE_LAYOUT : TEAM_LAYOUT)];
-}
-
-export function mayUseWidget(roleKey: string, key: string): boolean {
-  const def = widgetByKey(key);
-  if (!def) return false;
-  return !def.availableTo || def.availableTo.includes(roleKey);
-}

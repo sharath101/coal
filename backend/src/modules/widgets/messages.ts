@@ -9,7 +9,7 @@ const TONES: Record<string, Tone> = {
   work_message: 'neutral',
 };
 
-/** W10: my latest work messages and notifications. */
+/** My latest work messages and notifications. */
 export async function messages(w: WidgetContext): Promise<WidgetBody> {
   const unreadOnly = w.view === 'expanded' && w.tab === 'unread';
   const page = await listNotifications(w.deps.db, w.ctx.orgId, w.actor.userId, {

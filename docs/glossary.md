@@ -70,7 +70,9 @@
 | **Web assistant** | A separate model turn that searches and reads public pages for COAL's assistant. It sees only one **web brief**, never COAL's records, and reports back with the page for each statement |
 | **Web brief** | What COAL's assistant asks the web assistant: one question in general words and the facts that would answer it. The only thing that leaves COAL in a web lookup, checked by code first |
 | **Web lookup** | One look on the web: a web brief, the web assistant's searches and pages, and its report as COAL shaped it. Allowed while the chat's **Web switch** is on; after one, the chat only prepares action cards |
-| **Widget** | A Dashboard card that expands into a full view. Defined in `shared/`; every widget returns counts and rows in one shape |
+| **Widget** | One subject COAL counts and lists on the Dashboard (my tasks, the projects, the delays), with a panel that shows it in full. Defined in `shared/`; every widget returns counts and rows in one shape |
+| **Card** | A widget placed on a Dashboard at a size (`number`, `list` or `board`) |
+| **View** | A named, ordered list of cards. Each role has one ([dashboard-views.md](./dashboard-views.md#views)) |
 | **Work message** | A notification written from the route's template for the event, for example "Your part on SPN-26-004: step 1…". Never carries comments or reasons |
 | **Working day** | Monday to Friday, except the holidays and worked Saturdays in the working calendar |
 | **Workstation** | Each person's chat page, organised by project, where they work with the AI |
