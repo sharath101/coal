@@ -1,10 +1,11 @@
 'use client';
 
 import type { ActionDetail, WebRef } from '@coal/shared';
-import { Globe } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Globe, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { Pill } from '@/components/status-badge';
 import { cn } from '@/lib/utils';
 
 export const isWebAddress = (url: string) => /^https?:\/\//i.test(url);
@@ -46,28 +47,55 @@ export function WebLink({
 export function WebLookupView({ lookup }: { lookup: WebRef }) {
   const t = useTranslations('workstation.web');
   return (
-    <details className="well px-3.5 py-2.5 text-xs">
-      <summary className="cursor-pointer text-muted-foreground select-none">
-        <Globe className="mr-1.5 inline size-3.5 align-text-bottom" aria-hidden />
-        {t('looked', { question: lookup.question })}
-        {lookup.status !== 'done' && (
-          <span className="ml-1.5 text-destructive">{t(`status.${lookup.status}`)}</span>
-        )}
+    <details className="group/web well text-[13px]">
+      <summary className="flex cursor-pointer list-none items-center gap-3 rounded-xl p-3 transition-colors duration-200 outline-none select-none hover:bg-accent/70 focus-visible:ring-[3px] focus-visible:ring-ring/30">
+        <span
+          aria-hidden
+          className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-info text-primary"
+        >
+          <Globe className="size-4" />
+        </span>
+        <span className="grid min-w-0 flex-1 gap-0.5">
+          <span className="flex flex-wrap items-center gap-2 font-semibold">
+            {t('heading')}
+            {lookup.status !== 'done' && (
+              <Pill tone={lookup.status === 'failed' ? 'bad' : 'waiting'}>
+                {t(`status.${lookup.status}`)}
+              </Pill>
+            )}
+          </span>
+          <span className="truncate text-muted-foreground">{lookup.question}</span>
+        </span>
+        <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">
+          {t('summary', { searches: lookup.searches.length, pages: lookup.pages.length })}
+        </span>
+        <ChevronRight
+          aria-hidden
+          className="size-4 shrink-0 text-muted-foreground transition-[rotate] duration-200 group-open/web:rotate-90"
+        />
       </summary>
-      <div className="mt-3 grid gap-3">
-        <section className="grid gap-1">
-          <h4 className="font-medium">{t('sent')}</h4>
-          <p className="text-muted-foreground">{t('sentNote')}</p>
-          <p>{lookup.question}</p>
-          <ul className="grid list-disc gap-0.5 pl-4">
-            {lookup.lookFor.map((item) => (
-              <li key={item}>{item}</li>
-            ))}
-          </ul>
-          {lookup.sites.length > 0 && <p>{t('sites', { sites: lookup.sites.join(', ') })}</p>}
+      <div className="grid gap-4 border-t px-3.5 py-3.5">
+        <section className="grid gap-1.5">
+          <h4 className="group-label">{t('sent')}</h4>
+          <p className="text-xs text-muted-foreground">{t('sentNote')}</p>
+          <div className="inlay grid gap-1 p-3">
+            <p className="font-medium">{lookup.question}</p>
+            {lookup.lookFor.length > 0 && (
+              <ul className="grid list-disc gap-0.5 pl-4 text-muted-foreground marker:text-primary/60">
+                {lookup.lookFor.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            )}
+            {lookup.sites.length > 0 && (
+              <p className="text-muted-foreground">
+                {t('sites', { sites: lookup.sites.join(', ') })}
+              </p>
+            )}
+          </div>
         </section>
-        <section className="grid gap-1">
-          <h4 className="font-medium">{t('searches')}</h4>
+        <section className="grid gap-1.5">
+          <h4 className="group-label">{t('searches')}</h4>
           {lookup.searches.length === 0 ? (
             <p className="text-muted-foreground">{t('noSearches')}</p>
           ) : (
@@ -75,33 +103,47 @@ export function WebLookupView({ lookup }: { lookup: WebRef }) {
               {lookup.searches.map((search) => (
                 <li
                   key={search}
-                  className="rounded-md bg-card px-2 py-0.5 font-mono shadow-[0_0_0_1px_var(--border)]"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-card py-1 pr-3 pl-2 text-xs shadow-[0_0_0_1px_var(--border)]"
                 >
+                  <Search aria-hidden className="size-3 text-muted-foreground" />
                   {search}
                 </li>
               ))}
             </ul>
           )}
         </section>
-        <section className="grid gap-1">
-          <h4 className="font-medium">{t('pages')}</h4>
+        <section className="grid gap-1.5">
+          <h4 className="group-label">{t('pages')}</h4>
           {lookup.pages.length === 0 ? (
             <p className="text-muted-foreground">{t('noPages')}</p>
           ) : (
-            <ul className="grid gap-1">
+            <ul className="grid gap-1.5">
               {lookup.pages.map((page) => (
-                <li key={page.url} className="grid">
+                <li key={page.url}>
                   <WebLink
                     href={page.url}
-                    className="font-medium underline-offset-2 hover:underline"
+                    className="group/page inlay flex items-center gap-3 p-2.5 transition-shadow duration-200 outline-none hover:shadow-[0_0_0_1px_rgb(14_26_43/0.16),0_4px_12px_-6px_rgb(14_26_43/0.2)] focus-visible:ring-[3px] focus-visible:ring-ring/30"
                   >
-                    {page.title}
+                    {/* The first letter of the site, as its picture. */}
+                    <span
+                      aria-hidden
+                      className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-background font-heading text-xs font-bold text-muted-foreground uppercase"
+                    >
+                      {(page.site || page.title).replace(/^www\./, '').charAt(0)}
+                    </span>
+                    <span className="grid min-w-0 flex-1">
+                      <span className="truncate font-medium">{page.title}</span>
+                      <span className="truncate text-xs text-muted-foreground">
+                        {[page.site, page.date, page.read ? t('readInFull') : null]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                    </span>
+                    <ArrowUpRight
+                      aria-hidden
+                      className="size-3.5 shrink-0 text-primary opacity-0 transition-opacity duration-200 group-hover/page:opacity-100 group-focus-visible/page:opacity-100"
+                    />
                   </WebLink>
-                  <span className="text-muted-foreground">
-                    {[page.site, page.date, page.read ? t('readInFull') : null]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </span>
                 </li>
               ))}
             </ul>

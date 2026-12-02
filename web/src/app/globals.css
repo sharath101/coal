@@ -99,6 +99,16 @@
   /* A soft ring that leaves the assistant's mark, and the dots that say it is working. */
   --animate-halo: halo 2.8s ease-out infinite;
   --animate-dot: dot 1.2s ease-in-out infinite;
+  /* What the assistant is doing, each in its own way: a dot circling the globe, a magnifier
+     moving over the records, a line running down a page, a pen writing, a pile being gone
+     through; and the bar under a look on the web. */
+  --animate-orbit: orbit 1.6s linear infinite;
+  --animate-sweep: sweep 1.4s ease-in-out infinite;
+  --animate-scan: scan 1.1s ease-in-out infinite alternate;
+  --animate-write: write 0.7s ease-in-out infinite alternate;
+  --animate-breathe: breathe 0.8s ease-in-out infinite alternate;
+  --animate-slide: slide 1.4s ease-in-out infinite;
+  --animate-twinkle: twinkle 1.1s ease-in-out infinite alternate;
 
   @keyframes rise {
     from {
@@ -126,6 +136,69 @@
     100% {
       opacity: 0;
       scale: 1.55;
+    }
+  }
+  @keyframes orbit {
+    to {
+      rotate: 360deg;
+    }
+  }
+  @keyframes sweep {
+    0%,
+    100% {
+      translate: -1.5px -1px;
+    }
+    33% {
+      translate: 1.5px -1px;
+    }
+    66% {
+      translate: 0 1.5px;
+    }
+  }
+  @keyframes scan {
+    from {
+      translate: 0 -6px;
+      opacity: 0.4;
+    }
+    to {
+      translate: 0 6px;
+      opacity: 1;
+    }
+  }
+  @keyframes write {
+    from {
+      translate: -1.5px 1px;
+      rotate: -8deg;
+    }
+    to {
+      translate: 1.5px -1px;
+      rotate: 4deg;
+    }
+  }
+  @keyframes breathe {
+    from {
+      scale: 0.9;
+    }
+    to {
+      scale: 1.15;
+    }
+  }
+  @keyframes twinkle {
+    from {
+      scale: 0.82;
+      rotate: -10deg;
+    }
+    to {
+      scale: 1.12;
+      rotate: 8deg;
+    }
+  }
+  @keyframes slide {
+    from {
+      translate: -110% 0;
+    }
+    to {
+      translate: 310% 0;
     }
   }
   @keyframes dot {
@@ -165,6 +238,47 @@
 /* A white box inside a well: a small form that opens within a pale box. */
 @utility inlay {
   @apply rounded-xl bg-card shadow-[0_0_0_1px_rgb(14_26_43/0.08)];
+}
+
+/* Words that are still being worked on: a light runs through them. */
+@utility text-shimmer {
+  background-image: linear-gradient(
+    100deg,
+    var(--muted-foreground) 0%,
+    var(--muted-foreground) 38%,
+    var(--primary) 50%,
+    var(--muted-foreground) 62%,
+    var(--muted-foreground) 100%
+  );
+  background-size: 250% 100%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  color: transparent;
+  animation: shimmer 2s linear infinite;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: -150% 0;
+  }
+}
+
+/* A pale line where words are about to be: the same light runs through it. */
+@utility skeleton-line {
+  display: block;
+  border-radius: 9999px;
+  background-image: linear-gradient(
+    100deg,
+    var(--muted) 0%,
+    var(--muted) 35%,
+    color-mix(in srgb, var(--primary) 16%, var(--muted)) 50%,
+    var(--muted) 65%,
+    var(--muted) 100%
+  );
+  background-size: 250% 100%;
+  animation: shimmer 1.8s linear infinite;
 }
 
 /* What a list says when it has nothing to show. */

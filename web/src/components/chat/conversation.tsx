@@ -14,14 +14,20 @@ import {
   type MessagePart,
 } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { ChevronRight, Globe, Loader2, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Globe, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 import { ActionCard } from '@/components/chat/action-card';
+import {
+  ActivityLines,
+  AssistantMark,
+  LiveActivity,
+  type LiveStep,
+} from '@/components/chat/activity';
 import { Composer, FileIcon } from '@/components/chat/composer';
 import { ContextBox } from '@/components/chat/context-box';
 import { MessageText } from '@/components/chat/message-text';
-import { AssistantMark, Welcome, WorkingDots } from '@/components/chat/welcome';
+import { Welcome } from '@/components/chat/welcome';
 import { WebLookupView } from '@/components/chat/web-lookup';
 import { DraftCard, IdeaCard } from '@/components/chat/writing-cards';
 import { ProblemMessage } from '@/components/problem-message';
@@ -35,20 +41,18 @@ import { queryKeys, useChat, useMe } from '@/lib/queries';
 import { pinKind, type Pin } from '@/lib/workstation';
 import { cn } from '@/lib/utils';
 
-interface Activity {
-  id: string;
-  label: string;
-  state: 'start' | 'done' | 'error';
-}
-
 /** A reply being written: what is known so far. */
 interface Live {
+  /** The chat the reply belongs to: none until a new chat's first message has made it. */
+  chatId: string | null;
+  /** Sent from a new chat, and the page has not moved to the chat it made yet. */
+  fresh: boolean;
   text: string;
   files: { id: string; name: string }[];
   /** Once saved, the person's message is in the chat too: shown once, from here. */
   userId?: string;
   reply: string;
-  activity: Activity[];
+  activity: LiveStep[];
 }
 
 const streamError = (code: string, detail: string) =>
@@ -59,29 +63,6 @@ const streamError = (code: string, detail: string) =>
     code: code as ErrorCode,
     detail,
   });
-
-/** What the assistant looked at, one line, opening to the list. */
-function ActivityLines({ items }: { items: { label: string; ok: boolean }[] }) {
-  const t = useTranslations('workstation.activity');
-  return (
-    <details className="group/looked text-xs text-muted-foreground">
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-full bg-background py-1 pr-3 pl-2 font-medium transition-colors duration-200 outline-none select-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/30">
-        <ChevronRight
-          aria-hidden
-          className="size-3.5 transition-[rotate] duration-200 group-open/looked:rotate-90"
-        />
-        {t('looked', { count: items.length })}
-      </summary>
-      <ul className="mt-2 grid gap-0.5 pl-3">
-        {items.map((item, i) => (
-          <li key={i} className={cn(!item.ok && 'text-destructive')}>
-            {item.label}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
 
 /**
  * Thumbs up or down on a reply. A thumbs down opens a small box that asks what was wrong: those
@@ -316,7 +297,7 @@ export function Conversation({
   const chat = useChat(chatId);
   const me = useMe();
   const [input, setInput] = useState(chatId ? '' : say);
-  const [live, setLive] = useState<Live | null>(null);
+  const [replying, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<unknown>(null);
   const [attached, setAttached] = useState<{ id: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -331,39 +312,52 @@ export function Conversation({
   const sending = useRef(false);
 
   // Another chat was opened: start clean. (A chat made by sending keeps its words, and a new chat
-  // opened with something to say keeps what it was given.)
+  // opened with something to say keeps what it was given.) A reply still being made stays with
+  // its own chat: it goes on there, and is shown again when the person comes back to it.
   const shown = useRef(chatId);
+  const replyingIn = useRef<string | null>(null);
   useEffect(() => {
     idRef.current = chatId;
     const another = shown.current !== chatId;
     shown.current = chatId;
-    if (!sending.current && another) {
-      setLive(null);
-      setError(null);
-      setInput('');
-      setAttached([]);
-    }
+    if (!another) return;
+    // The page has moved: a reply sent from a new chat now belongs to the chat it made, only.
+    setLive((l) => (l?.fresh ? { ...l, fresh: false } : l));
+    const itsOwnChat = sending.current && chatId !== null && chatId === replyingIn.current;
+    if (itsOwnChat) return;
+    if (!sending.current) setLive(null);
+    setError(null);
+    setInput('');
+    setAttached([]);
   }, [chatId]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [chat.data?.messages.length, live?.reply, live?.activity.length]);
+  }, [chat.data?.messages.length, replying?.reply, replying?.activity.length, chatId]);
 
   const send = async (text: string) => {
+    // One reply at a time: while one is being made, in this chat or another, nothing is sent.
+    if (sending.current) return;
     setError(null);
     const files = attached;
     setAttached([]);
-    setLive({ text, files, reply: '', activity: [] });
+    let id = idRef.current;
+    setLive({ chatId: id, fresh: id === null, text, files, reply: '', activity: [] });
+    replyingIn.current = id;
     const controller = new AbortController();
     abortRef.current = controller;
     sending.current = true;
     let started = false;
+    // Whether the person is still looking at the chat this reply belongs to.
+    const here = () => idRef.current === id;
     try {
-      let id = idRef.current;
       if (!id) {
         const created = await api(createChat, { body: { context: pin } });
         id = created.id;
-        idRef.current = id;
-        onChatCreated(id);
+        const made = id;
+        idRef.current = made;
+        replyingIn.current = made;
+        setLive((l) => l && { ...l, chatId: made });
+        onChatCreated(made);
         void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
       }
       for await (const event of streamReply(
@@ -391,7 +385,10 @@ export function Conversation({
                     ? l.activity.map((a) =>
                         a.id === event.id ? { ...a, state: event.state, label: event.label } : a,
                       )
-                    : [...l.activity, { id: event.id, label: event.label, state: event.state }],
+                    : [
+                        ...l.activity,
+                        { id: event.id, tool: event.tool, label: event.label, state: event.state },
+                      ],
                 },
             );
             break;
@@ -402,35 +399,34 @@ export function Conversation({
             void queryClient.invalidateQueries({ queryKey: queryKeys.chat(id) });
             break;
           case 'done':
-            onSelectMessage(event.message.id);
+            if (here()) onSelectMessage(event.message.id);
             break;
           case 'title':
             void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
             break;
           case 'error':
-            setError(streamError(event.code, event.detail));
+            if (here()) setError(streamError(event.code, event.detail));
             break;
         }
       }
     } catch (e) {
-      if (!controller.signal.aborted) setError(e);
+      if (!controller.signal.aborted && here()) setError(e);
     } finally {
       // A message that was refused before it was saved goes back into the box.
-      if (!started) {
+      if (!started && here()) {
         setInput((current) => current || text);
         setAttached((current) => (current.length > 0 ? current : files));
       }
-      if (idRef.current) {
-        await queryClient.invalidateQueries({ queryKey: queryKeys.chat(idRef.current) });
-      }
+      if (id) await queryClient.invalidateQueries({ queryKey: queryKeys.chat(id) });
       sending.current = false;
+      replyingIn.current = null;
       abortRef.current = null;
       setLive(null);
     }
   };
 
   const stop = () => {
-    const id = idRef.current;
+    const id = replyingIn.current ?? idRef.current;
     const controller = abortRef.current;
     if (!id) return;
     // The reply is kept as far as it got; if the server can't be told, closing the stream stops it.
@@ -465,6 +461,9 @@ export function Conversation({
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
+  // The reply being made, where it belongs; in any other chat it is not shown.
+  const live = replying && (replying.fresh || replying.chatId === chatId) ? replying : null;
+  const busyElsewhere = replying !== null && live === null;
   const messages = (chat.data?.messages ?? []).filter((m) => m.id !== live?.userId);
   const empty = messages.length === 0 && !live;
   // A chat that is still arriving shows nothing; only a chat with nothing said shows the welcome.
@@ -528,32 +527,10 @@ export function Conversation({
               <>
                 <UserMessage text={live.text} files={live.files} />
                 <article className="flex gap-3" aria-label={t('message.assistant')}>
-                  <AssistantMark />
-                  <div className="grid min-w-0 flex-1 gap-2.5">
-                    {live.activity.length > 0 && (
-                      <ul className="grid gap-0.5 text-xs text-muted-foreground">
-                        {live.activity.map((a) => (
-                          <li key={a.id} className="flex items-center gap-1.5">
-                            {a.state === 'start' && (
-                              <Loader2 className="size-3 animate-spin" aria-hidden />
-                            )}
-                            <span className={cn(a.state === 'error' && 'text-destructive')}>
-                              {a.label}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {live.reply ? (
-                      <MessageText text={live.reply} streaming />
-                    ) : (
-                      live.activity.every((a) => a.state !== 'start') && (
-                        <p className="flex h-8 items-center gap-2.5 text-[13px] text-muted-foreground">
-                          <WorkingDots />
-                          {t('message.working')}
-                        </p>
-                      )
-                    )}
+                  <AssistantMark active />
+                  <div className="grid min-w-0 flex-1 gap-3">
+                    <LiveActivity steps={live.activity} writing={!!live.reply} />
+                    {live.reply && <MessageText text={live.reply} streaming />}
                   </div>
                 </article>
               </>
@@ -572,6 +549,7 @@ export function Conversation({
             onSend={(text) => void send(text)}
             onStop={stop}
             replying={!!live}
+            busy={busyElsewhere}
             inputRef={inputRef}
             attached={attached}
             uploading={uploading}
@@ -582,7 +560,9 @@ export function Conversation({
               web: { on: webOn, onChange: (on: boolean) => setWebChoice({ chatId, on }) },
             })}
           />
-          <p className="text-center text-xs text-muted-foreground">{t('composer.hint')}</p>
+          <p className="text-center text-xs text-muted-foreground">
+            {busyElsewhere ? t('composer.busyElsewhere') : t('composer.hint')}
+          </p>
         </div>
       </div>
     </div>

@@ -185,7 +185,8 @@
       "webOn": "Web on",
       "webOff": "Web off",
       "webOnHelp": "The assistant may look things up on the public web in this chat. Only its questions leave COAL, after COAL checks them, and you see each one. Click to switch it off.",
-      "webOffHelp": "The assistant won't look anything up on the web in this chat. Click to switch it on."
+      "webOffHelp": "The assistant won't look anything up on the web in this chat. Click to switch it on.",
+      "busyElsewhere": "The assistant is still answering in another chat. You can send here once it has finished."
     },
     "commands": {
       "title": "Commands",
@@ -226,7 +227,6 @@
     "message": {
       "you": "You",
       "assistant": "Assistant",
-      "working": "Working…",
       "stopped": "Stopped",
       "helped": "This helped",
       "didntHelp": "This didn't help",
@@ -239,10 +239,55 @@
       "sources": "{count, plural, one {# source} other {# sources}}"
     },
     "activity": {
-      "looked": "Looked at {count, plural, one {# thing} other {# things}}"
+      "through": "Looked through",
+      "phase": {
+        "thinking": "Thinking",
+        "looking": "Looking through COAL",
+        "reading": "Reading",
+        "preparing": "Preparing it for you",
+        "writing": "Thinking it through"
+      },
+      "tools": {
+        "search": "Search",
+        "my_tasks": "Tasks",
+        "list_projects": "Projects",
+        "get_project": "Project",
+        "get_route": "Route",
+        "get_step": "Step",
+        "get_timeline": "Dates",
+        "list_deviations": "Delays",
+        "list_documents": "Documents",
+        "list_sources": "Sources",
+        "read_source": "Source file",
+        "read_document": "Document",
+        "compare_versions": "Versions",
+        "active_template": "Template",
+        "find_person": "People",
+        "waiting_signatures": "Signatures",
+        "get_widget": "Dashboard",
+        "list_document_types": "Documents list",
+        "list_research_sources": "Source library",
+        "ask_web": "Web",
+        "read_attachment": "Attached file",
+        "read_sample": "Attached document",
+        "prepare_template": "Template",
+        "list_product_lines": "Product lines",
+        "preview_project": "New project",
+        "start_draft": "Draft",
+        "save_draft": "Draft",
+        "start_form": "Form",
+        "read_form": "Form",
+        "fill_form": "Form",
+        "create_my_task": "Task",
+        "propose": "Card",
+        "revise_card": "Card"
+      },
+      "times": "×{count}"
     },
     "web": {
-      "looked": "Looked on the web: {question}",
+      "heading": "Looked on the web",
+      "looking": "Looking on the web",
+      "summary": "{searches, plural, one {# search} other {# searches}} · {pages, plural, one {# page} other {# pages}}",
       "status": {
         "done": "Done",
         "partial": "Cut short: incomplete",

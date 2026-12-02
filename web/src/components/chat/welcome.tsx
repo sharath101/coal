@@ -93,30 +93,3 @@ export function Welcome({
     </div>
   );
 }
-
-/** The assistant's mark beside each of its replies. */
-export function AssistantMark() {
-  return (
-    <span
-      aria-hidden
-      className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-info text-primary"
-    >
-      <Sparkles className="size-4" />
-    </span>
-  );
-}
-
-/** Three dots that rise in turn while the assistant is working. */
-export function WorkingDots() {
-  return (
-    <span aria-hidden className="inline-flex items-center gap-1">
-      {[0, 1, 2].map((i) => (
-        <span
-          key={i}
-          className="size-1.5 animate-dot rounded-full bg-primary"
-          style={{ animationDelay: `${i * 160}ms` }}
-        />
-      ))}
-    </span>
-  );
-}

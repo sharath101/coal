@@ -61,6 +61,8 @@ interface Props {
   onSend: (text: string) => void;
   onStop: () => void;
   replying: boolean;
+  /** The assistant is answering in another chat, so nothing can be sent here yet. */
+  busy?: boolean;
   inputRef: RefObject<HTMLTextAreaElement | null>;
   /** Files attached to the message about to be sent: documents and pictures. */
   attached: { id: string; name: string }[];
@@ -80,6 +82,7 @@ export function Composer({
   onSend,
   onStop,
   replying,
+  busy = false,
   inputRef,
   attached,
   uploading,
@@ -158,7 +161,7 @@ export function Composer({
   };
   const submit = () => {
     const text = value.trim();
-    if (!text || replying || uploading) return;
+    if (!text || replying || busy || uploading) return;
     onChange('');
     onSend(text);
   };
@@ -357,7 +360,7 @@ export function Composer({
               type="button"
               size="icon-sm"
               className="rounded-full"
-              disabled={!value.trim() || uploading}
+              disabled={!value.trim() || uploading || busy}
               onClick={submit}
               title={t('composer.send')}
             >

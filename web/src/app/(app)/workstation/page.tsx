@@ -84,8 +84,10 @@ function Workstation() {
 
   const show = (which: Pane) => cn(pane === which ? 'flex' : 'hidden', 'lg:flex');
 
+  // On a computer the page is exactly as tall as the window (`lg:flex-none` keeps that height
+  // whatever is inside), so a long chat scrolls in its panel and the message box stays in view.
   return (
-    <div className="flex min-h-0 flex-1 flex-col lg:h-[calc(100dvh-6rem)]">
+    <div className="flex min-h-0 flex-1 flex-col lg:h-[calc(100dvh-6rem)] lg:flex-none">
       <nav
         aria-label={t('panes')}
         className="m-2 grid grid-cols-3 gap-1 rounded-xl bg-secondary p-1 lg:hidden"

@@ -5,6 +5,7 @@ import { BookOpenText, ExternalLink, Globe } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
+import { StepList } from '@/components/chat/activity';
 import { WebLink } from '@/components/chat/web-lookup';
 
 const TYPES = [
@@ -137,11 +138,7 @@ export function SourcesPane({
       {looked.length > 0 && (
         <section className="grid gap-2">
           <h3 className="group-label">{t('looked')}</h3>
-          <ul className="grid gap-0.5 text-xs text-muted-foreground">
-            {looked.map((item, i) => (
-              <li key={i}>{item.label}</li>
-            ))}
-          </ul>
+          <StepList items={looked} />
         </section>
       )}
     </div>
