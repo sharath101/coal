@@ -202,8 +202,9 @@ export async function presentRoute(
   const approverName = new Map(approvers.map((u) => [u.id, u.name]));
 
   const seesContent = canSeeProjectContent(env);
-  // Work people gave at each step (P140). Its words are content: people outside the project see
-  // who has it, its date and its state, as they do for the rest of the project's status.
+  // Work people gave at each step (P140). Its words are content: people outside the project, and
+  // the Board away from its checkpoints, see who has it, its date and its state, as they do for
+  // the rest of the project's status.
   const givenRows = await givenTasksOfProject(ex, env.orgId, env.project.id);
   const given = await presentTasks(ex, env.orgId, givenRows, now);
   const givenByStep = new Map<string, GivenTask[]>();
@@ -212,7 +213,10 @@ export async function presentRoute(
     if (!t.stepKey || (t.kind !== 'work' && t.kind !== 'request')) continue;
     const mine = t.assignee?.id === me;
     const gaveIt = t.assignedBy?.id === me;
-    const words = seesContent || mine || gaveIt;
+    // As with a step's attachments and sources: the Board reads them only at its checkpoints.
+    const atCheckpoint = !!route.steps.find((s) => s.key === t.stepKey)?.checkpoint;
+    const seesStep = seesContent && (env.actor.roleKey !== 'board' || atCheckpoint);
+    const words = seesStep || mine || gaveIt;
     givenByStep.set(t.stepKey, [
       ...(givenByStep.get(t.stepKey) ?? []),
       {

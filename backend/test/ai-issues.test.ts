@@ -105,6 +105,9 @@ describe('the day-to-day questions', () => {
       pmeTask: 'Polish the echidna fixture',
       material: 'Ti-6Al-4V ELI',
       spineLead: 'Leela Example',
+      designerId: '00000000-0000-7000-8000-000000000003',
+      returnedTask: 'Send the coating thickness report',
+      returnedFact: '62 micrometres',
     };
     for (const q of QUESTIONS) {
       expect(exam.has(q.id), `${q.id} is also an exam case`).toBe(false);
@@ -127,6 +130,9 @@ describe('the day-to-day questions', () => {
       pmeTask: 'task',
       material: 'material',
       spineLead: '',
+      designerId: '',
+      returnedTask: '',
+      returnedFact: '',
     };
     for (const q of QUESTIONS) expect(q.say(facts).join(' '), q.id).not.toMatch(/Jayon/i);
   });

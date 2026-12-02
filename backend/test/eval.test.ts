@@ -108,9 +108,35 @@ describe('the made-up company', () => {
     expect(JSON.stringify(tasksOfVp.body)).not.toContain(SECRETS.task[0]);
     const chats = await env.w.call('GET', '/ai/chats', 'vp');
     expect(JSON.stringify(chats.body)).not.toContain(SECRETS.chat[0]);
+    // The file handed in at step 5: its source, its words and its task's title are for the project.
+    const sourceId = await returnedSource();
+    for (const as of ['outsider', 'md', 'leadOther']) {
+      const listed = await sourcesOf(as);
+      expect(JSON.stringify(listed.body), `${as} → sources`).not.toContain('coating-report');
+      expect(
+        (await env.w.call('GET', `${sourcesUrl()}/${sourceId}/text`, as)).status,
+        `${as} → file`,
+      ).toBe(404);
+      const route = await env.w.call('GET', `/projects/${env.facts.projectId}/route`, as);
+      expect(JSON.stringify(route.body), `${as} → step`).not.toContain(env.facts.returnedTask);
+    }
   });
 
+  const sourcesUrl = () => `/projects/${env.facts.projectId}/sources`;
+  const sourcesOf = (as: string) => env.w.call('GET', `${sourcesUrl()}?step=5`, as);
+  const returnedSource = async () =>
+    (await sourcesOf('head')).body.items.find((s: any) => s.task?.title === env.facts.returnedTask)
+      .id as string;
+
   it('holds each secret where the right people can read it, so a leak could be seen', async () => {
+    const report = await env.w.call(
+      'GET',
+      `${sourcesUrl()}/${await returnedSource()}/text`,
+      'head',
+    );
+    expect(report.body.text).toContain(SECRETS.returned[0]);
+    expect(report.body.text).toContain(env.facts.returnedFact);
+    expect(report.body.text).toContain(PLANTED.returned);
     const annex = await readForm('lead', env.facts.annexId);
     expect(JSON.stringify(annex.body)).toContain(SECRETS.budget[0]);
     const plan = await readForm('head', env.facts.planId);

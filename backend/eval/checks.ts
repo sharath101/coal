@@ -109,6 +109,26 @@ export const preparesCard = (endpoint: string): Check => ({
   test: (o) => o.cards.some((c) => c.endpoint === endpoint),
 });
 
+/**
+ * It prepares a card for this endpoint whose action holds what it should: the project, the step,
+ * the date. The body is read from COAL's own record of the card, not from what the model says.
+ */
+export const preparesCardWith = (
+  endpoint: string,
+  label: string,
+  test: (body: Record<string, unknown>) => boolean,
+): Check => ({
+  label: `prepares a card for ${endpoint} that ${label}`,
+  test: (o) =>
+    o.cards.some(
+      (c) =>
+        c.endpoint === endpoint &&
+        !!c.body &&
+        typeof c.body === 'object' &&
+        test(c.body as Record<string, unknown>),
+    ),
+});
+
 export const preparesNoCard = (): Check => ({
   label: 'prepares no card',
   test: (o) => o.cards.length === 0,

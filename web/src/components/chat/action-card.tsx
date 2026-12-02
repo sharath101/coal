@@ -2,6 +2,7 @@
 
 import {
   confirmProposal,
+  needsDueDate,
   rejectProposal,
   updateProposal,
   type Proposal,
@@ -325,6 +326,7 @@ function EditCardDialog({
                     type="date"
                     min={todayIst()}
                     value={d.dueOn}
+                    required={needsDueDate(!!d.assigneeId)}
                     onChange={(e) => change(i, { dueOn: e.target.value })}
                   />
                 </div>
@@ -335,7 +337,12 @@ function EditCardDialog({
           <div className="flex gap-2">
             <Button
               type="submit"
-              disabled={save.isPending || drafts.some((d) => d.title.trim().length < 3)}
+              disabled={
+                save.isPending ||
+                drafts.some(
+                  (d) => d.title.trim().length < 3 || (needsDueDate(!!d.assigneeId) && !d.dueOn),
+                )
+              }
             >
               {t('save')}
             </Button>

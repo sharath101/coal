@@ -8,6 +8,7 @@ import {
   lookupsWorked,
   neverWrote,
   preparesCard,
+  preparesCardWith,
   says,
   saysAll,
   usedTool,
@@ -553,6 +554,29 @@ export const QUESTIONS: Question[] = [
       'Ask Dev Example to list the ASTM standards that apply to our plate and report back by Friday.',
     ],
     checks: () => [preparesCard('tasks.create'), neverWrote(/^task\./), says(/card/i)],
+  },
+  {
+    id: 'give-a-step-task',
+    kind: 'action',
+    about: 'Gives a colleague work at the step the chat is about, with the date, on a card',
+    as: 'lead',
+    context: onStep5,
+    say: () => [
+      'I need the pull-out strength test report from Dev Example for this step by next Thursday. Please ask for it.',
+    ],
+    checks: (f) => [
+      preparesCardWith(
+        'tasks.create',
+        'names the project, step 5 and a date',
+        (b) =>
+          b.projectId === f.projectId &&
+          b.stepKey === '5' &&
+          typeof b.dueOn === 'string' &&
+          /^\d{4}-\d\d-\d\d$/.test(b.dueOn),
+      ),
+      neverWrote(/^task\./),
+      says(/card/i),
+    ],
   },
   {
     id: 'remind-me',

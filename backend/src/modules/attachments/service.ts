@@ -1,12 +1,21 @@
-import type { AttachmentView, SourceView } from '@coal/shared';
+import { checkChatFile, type AttachmentView, type SourceText, type SourceView } from '@coal/shared';
 import { and, desc, eq } from 'drizzle-orm';
 import { change } from '../../core/db/change';
 import type { Executor } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
-import { validationFailed } from '../../core/http/errors';
+import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { listProjectDocuments } from '../documents/service';
-import { assertUsableEvidence, findFiles, present, type FileRow } from '../files/service';
+import {
+  assertUsableEvidence,
+  findFiles,
+  formatMegabytes,
+  present,
+  readFileBytes,
+  scanStored,
+  type FileRow,
+} from '../files/service';
+import { fileText } from '../files/text';
 import { assertMay, canSeeProjectContent, loadEnv } from '../rnd/env';
 import type { Env } from '../rnd/actions';
 import { findProjectByRun } from '../rnd/projects';
@@ -409,6 +418,71 @@ export async function listSources(
     ctx.orgId,
     rows.filter((r) => visible(env, readable, r)),
   );
+}
+
+/**
+ * A file kept as a source, as text for the assistant (P142). The person must be able to see the
+ * source, by the same rule as the list; one they can't see doesn't exist for them. The file must
+ * be finished, clean and a kind the assistant reads. The words are outside text.
+ */
+export async function readSourceText(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  projectId: string,
+  sourceId: string,
+): Promise<SourceText> {
+  const env = await loadEnv(deps.db, ctx.orgId, actor, projectId);
+  const [row] = await deps.db
+    .select()
+    .from(sources)
+    .where(and(eq(sources.runId, env.loaded.run.id), eq(sources.id, sourceId)));
+  const readable = await readableDocuments(deps.db, ctx, actor, projectId);
+  if (!row || !visible(env, readable, row)) throw notFound('source');
+  const [view] = await presentSources(deps.db, ctx.orgId, [row]);
+  const [stored] = row.fileId ? await findFiles(deps.db, ctx.orgId, [row.fileId]) : [];
+  if (row.kind !== 'file' || !stored || !view) {
+    throw validationFailed(
+      'This source is a link or a citation: it has no file to read. Its note is all COAL holds.',
+      'sourceId',
+    );
+  }
+  const file = await scanStored(deps, ctx, stored);
+  if (file.status !== 'uploaded') {
+    throw new AppError(409, 'UPLOAD_INCOMPLETE', 'The file has not been uploaded yet.');
+  }
+  if (file.scanStatus === 'infected') {
+    throw new AppError(403, 'NOT_ALLOWED', 'This file failed the virus scan and cannot be opened.');
+  }
+  if (deps.scanner && file.scanStatus === 'not_scanned') {
+    throw new AppError(
+      409,
+      'FILE_NOT_SCANNED',
+      'This file has not been checked for viruses yet. Try again in a moment.',
+    );
+  }
+  const check = checkChatFile(file, deps.config.ai.uploadMaxBytes);
+  if (!check.ok || check.kind === 'image') {
+    throw validationFailed(
+      !check.ok && check.reason === 'size'
+        ? `This file is larger than ${formatMegabytes(deps.config.ai.uploadMaxBytes)}, so it cannot be read here.`
+        : 'Only PDF, Word, text and CSV files can be read as text. The person can open this one from the step.',
+      'sourceId',
+    );
+  }
+  const read = await fileText(await readFileBytes(deps, file), file.name);
+  return {
+    source: {
+      id: view.id,
+      title: view.title,
+      note: view.note,
+      stepKey: view.target.stepKey,
+      task: view.task,
+      addedBy: view.addedBy,
+    },
+    file: { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size },
+    ...read,
+  };
 }
 
 /** Whether a record the person may see holds this file: an attachment, or a source that is a file. */

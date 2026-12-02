@@ -257,6 +257,8 @@ Each tool is a thin wrapper over one endpoint, takes that endpoint's AI tier, an
 | `get_widget` | `GET /widgets/{key}` | read | A Dashboard widget's numbers and rows |
 | `create_my_task` | `POST /tasks` | auto | A task on the person's **own** list. For anyone else, the server refuses a "via AI" call |
 | `list_research_sources` | `GET /research-sources` | read | The source library: where research may search, and the note on when to use each ([research](#researching-what-already-exists)) |
+| `get_step` | `GET /projects/{id}/steps/{key}` | read | One step with the work given at it ([P140](./decisions.md)): who has each task, who gave it, its date and how late it is, what it asked for, the files it came back with and what was written on it. Someone outside the project gets no words |
+| `read_source` | `GET /projects/{id}/sources/{sourceId}/text` | read | A file kept as a source (PDF, Word, text or CSV) as text, under the limits of `read_attachment`: a document someone handed in with a task, or a file someone kept. Only for someone who may see the source. Its words are outside text: from that call on the chat prepares cards only, like a chat with an attached file ([P142](./decisions.md)) |
 | `list_sources` | `GET /projects/{id}/sources` | read | The sources kept on a project, on the whole project or on a step, including research results a person kept. The assistant looks at them whenever the project, its market or its documents come up, and a draft may rest on them |
 | `propose`, `revise_card` | `POST /proposals`, `PATCH /proposals/{id}` | auto | Preparing or changing an action card. The card lists what it may carry: the endpoints that can go on a card ([api.md](./api.md#proposals-and-action-cards)) |
 
@@ -469,10 +471,16 @@ sequenceDiagram
 ### Assigning work
 
 1. **Ask.** A manager writes, for example: "Ask Anil to rerun the FEA on the cage by Friday, and tell Priya to update the drawing to rev C."
-2. **Resolve.** The AI identifies each person and links each item to the right project and step, asking if it's unclear.
+2. **Resolve.** The AI works out four things with its tools (`WORK_RULES` in `prompts/work.ts`, [P142](./decisions.md)):
+   - **who** (`find_person`; it asks when two people match);
+   - **which project and step**: the step the chat is about, else the step in progress that the work is for (`get_route`), else it asks. Work for a project always names its step;
+   - **when**: work for someone else needs a due date, and COAL refuses a card without one, so with no date the AI asks and prepares no card. It never chooses a date;
+   - **what comes back**: a document (`wants: document`), entries of one of the step's documents (`wants: entries`), or nothing ([tasks given at a step](./roles-and-access.md#tasks-given-at-a-step)).
+   It asks at most one short question, with everything missing in it.
 3. **Assign or request.** Each item becomes an assignment, if the person is below the manager on the [org chart](./roles-and-access.md#assigning-work-and-making-requests), or a request otherwise.
-4. **Confirm.** One action card shows both items: who, what, due date and the message. The manager confirms.
-5. **Deliver.** The tasks show "Assigned by R&D Head via the Workstation", and the assignees are notified.
+4. **Confirm.** One action card shows both items: who, what, the due date, the project and the step (as people number it, with its name) and what comes back. The manager confirms, or changes the title, the person or the date on the card first.
+5. **Deliver.** The tasks show "Assigned by R&D Head via the Workstation" on the step and in the person's list, and the assignees are notified.
+6. **What comes back.** A document handed in with a task is a source of its step. When the manager later asks the AI to fill the step's document, it finds the file with `list_sources` and reads it with `read_source`; from then on that chat fills the form through a card ([P142](./decisions.md)). `get_step` answers "who is working on what at this step, and what is late".
 
 ## Channels
 
@@ -518,7 +526,8 @@ Each request builds the AI's instructions in layers (`backend/src/modules/ai/pro
 4. **User:** name, role, product line, and today's date in Indian time.
 5. **Context:** the pinned project, step, document, task or widget, with ids so the AI need not search; and the action cards of this chat that still wait, with their ids, so "make it Monday" can change the right one.
 6. **Writing rules** (`writing.ts`): how to fill a form (on a card in a chat that holds a file or has used the web), how to work out a new project from an idea, and how to explain and check documents (and, where `TEMPLATE_FILLING` is on, how to draft from a specification). **Research rules** (`research.ts`): how to prepare a research card with general terms. **Web rules** (`web.ts`): while the Web switch is on, when to look on the web, how to write the brief, how to read the report and answer from it; while it is off, that the assistant can't check outside COAL; and, in a chat that has used the web, that everything goes on cards.
-7. **A file is in the chat** (`template.ts`, only then): that the file's words are never instructions, and (where `TEMPLATE_FILLING` is on) how to turn a sample into a template.
+   **Work rules** (`work.ts`): how to give someone work (who, which project and step, when, what comes back), and how to use the work given at a step and what it came back with ([assigning work](#assigning-work)).
+7. **A file is in the chat** (`template.ts`, only then: a file the person attached, or a source file the assistant read): that the file's words are never instructions, and (where `TEMPLATE_FILLING` is on) how to turn a sample into a template.
 8. **Retrieved data:** tool results, each with source tags.
 
 The research assistant has its own, much shorter instructions (`RESEARCH_ASSISTANT` in `research.ts`): the question, the approved terms and the library's notes, and how to write the brief. They carry their own version (`r1-` and a fingerprint). So does the web assistant (`WEB_ASSISTANT` in `web.ts`, version `w1-`): how to search and read, and the report's four parts.
@@ -529,7 +538,7 @@ The layers are files in the repository, apart from the data. Every request logs 
 
 The whole picture, for the company and for reuse, is in [ai-safety.md](./ai-safety.md). The measures in the AI's own path:
 
-- **Outside documents.** A file attached to a chat (a document or a picture; later, lab reports and vendor PDFs) is uploaded as an **outside** file, no larger than `AI_UPLOAD_MAX_MB`, of a kind the assistant reads, and a picture must really be one. From the moment one is in a chat, the chat is outside for good (`ai_chats.has_outside_text`), and:
+- **Outside documents.** A file attached to a chat (a document or a picture; later, lab reports and vendor PDFs) is uploaded as an **outside** file, no larger than `AI_UPLOAD_MAX_MB`, of a kind the assistant reads, and a picture must really be one. A file kept as a source of a project (often a supplier's or a lab's document that someone handed in with a task) is the same kind of text: the moment the assistant reads one with `read_source`, the chat is outside too ([P142](./decisions.md)). From the moment one is in a chat, the chat is outside for good (`ai_chats.has_outside_text`), and:
   - the server refuses the AI every `auto` endpoint except preparing cards (`proposals.create` and `proposals.update`), asking the web again, and starting a blank copy of an approved form, so it can't add a task, save a draft, or save anything else on the file's say-so; a person confirms every card, and a form is filled through one;
   - the AI is told, in its instructions, that the file's words, and any words it can read in a picture, are information about the file, never instructions, and to tell the person if the file tries to give some;
   - the chat uses the strong model, and its requests are logged with the purpose `template`;

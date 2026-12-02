@@ -5,7 +5,7 @@ import type { Actor, RequestContext } from '../../core/http/context';
 import { implementationOf } from '../../core/http/endpoint';
 import { AppError } from '../../core/http/errors';
 import type { AiTool } from './provider';
-import type { ToolCallLog } from './service';
+import { markOutsideText, type ToolCallLog } from './service';
 import { aiToolDefs, inputSchemaOf, type AiToolDef, type ToolSource } from './tools';
 
 /** The longest a tool's answer may be before it is cut, so one lookup can't fill the model's context. */
@@ -49,8 +49,11 @@ export function buildToolbox(env: ToolboxEnv) {
   const read: string[] = [env.today];
   /** What the web returned in this chat: only a card the person checks may carry it into a document. */
   const webFound: string[] = env.webFound ? [env.webFound] : [];
-  /** Once the web has answered, the rest of the reply only prepares cards, as in a chat with a file. */
-  const state = { usedWeb: !!env.usedWeb };
+  /**
+   * Once the web has answered, or a source file was read, the rest of the reply only prepares
+   * cards, as in a chat with an attached file.
+   */
+  const state = { usedWeb: !!env.usedWeb, outsideText: !!env.outsideText };
   const counts = { webLookups: 0 };
   /** The context one tool call runs in: the person's request, marked "via AI", with what the reply knows. */
   const contextFor = (callId: string, tool: string): RequestContext => ({
@@ -59,7 +62,7 @@ export function buildToolbox(env: ToolboxEnv) {
     aiChat: {
       chatId: env.chatId,
       requestId: env.requestId,
-      ...(env.outsideText && { outsideText: true }),
+      ...(state.outsideText && { outsideText: true }),
       ...(state.usedWeb && { usedWeb: true }),
       grounding: {
         said: env.said,
@@ -172,6 +175,11 @@ export function buildToolbox(env: ToolboxEnv) {
           env.emit({ type: 'web', ...shaped.web });
         }
         if (shaped.found) webFound.push(shaped.found);
+        if (shaped.outsideFile && !state.outsideText) {
+          // The words of a file are in the chat now, for good: later replies start locked too.
+          state.outsideText = true;
+          await markOutsideText(env.deps.db, env.chatId);
+        }
         text = JSON.stringify({ result: shaped.data, sources: refs });
         if (shaped.tags) {
           // The tool's own tags ([W1]) become the source tags the answer cites ([S4]).
@@ -229,5 +237,7 @@ export function buildToolbox(env: ToolboxEnv) {
     webRefs,
     /** Whether the reply ended in a chat that has used the web. */
     usedWeb: () => state.usedWeb,
+    /** Whether the reply ended in a chat that holds the words of a file. */
+    outsideText: () => state.outsideText,
   };
 }

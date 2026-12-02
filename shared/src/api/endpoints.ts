@@ -36,6 +36,7 @@ import {
   listAttachments,
   createSource,
   listSources,
+  readSourceText,
 } from '../schemas/attachments';
 import {
   compareVersions,
@@ -209,6 +210,7 @@ export const ENDPOINTS = [
   listAttachments,
   createSource,
   listSources,
+  readSourceText,
   listResearchSources,
   createResearchSource,
   updateResearchSource,

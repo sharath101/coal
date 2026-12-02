@@ -4,6 +4,7 @@ import {
   type ChatStreamEvent,
   type Citation,
   type MessagePart,
+  stepLabel,
 } from '@coal/shared';
 import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
@@ -12,7 +13,7 @@ import { newId } from '../../core/db/columns';
 import { getRole } from '../org/service';
 import { proposalsOfChat } from '../proposals/service';
 import type { FileRow } from '../files/service';
-import { listLatestVersions } from '../process/service';
+import { listLatestVersions, loadRun } from '../process/service';
 import { findProject } from '../rnd/projects';
 import { getProductLine } from '../rnd/service';
 import { documentNamesByStep } from '../templates/service';
@@ -88,11 +89,19 @@ async function contextLines(
   context: ChatRow['context'],
 ): Promise<string[]> {
   const lines: string[] = [];
-  if (context.projectId) {
-    const project = await findProject(deps.db, orgId, context.projectId);
-    if (project) lines.push(`Project ${project.code} · ${project.name} (id ${project.id})`);
+  const project = context.projectId ? await findProject(deps.db, orgId, context.projectId) : null;
+  if (project) lines.push(`Project ${project.code} · ${project.name} (id ${project.id})`);
+  if (context.stepKey) {
+    // As a person reads it (step C is step 0, P118), with the key the tools take.
+    const name = project
+      ? (await loadRun(deps.db, orgId, project.processRunId)).route.steps.find(
+          (s) => s.key === context.stepKey,
+        )?.name
+      : undefined;
+    lines.push(
+      `Step ${stepLabel(context.stepKey)}${name ? ` · ${name}` : ''} of that project (stepKey "${context.stepKey}")`,
+    );
   }
-  if (context.stepKey) lines.push(`Step ${context.stepKey} of that project`);
   if (context.documentId) lines.push(`Document (id ${context.documentId})`);
   if (context.taskId) lines.push(`Task (id ${context.taskId})`);
   if (context.widgetKey) lines.push(`Dashboard widget ${context.widgetKey}`);

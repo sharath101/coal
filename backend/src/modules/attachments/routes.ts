@@ -3,6 +3,7 @@ import {
   createSource as createSourceEndpoint,
   listAttachments as listAttachmentsEndpoint,
   listSources as listSourcesEndpoint,
+  readSourceText as readSourceTextEndpoint,
 } from '@coal/shared';
 import { implement } from '../../core/http/endpoint';
 import * as service from './service';
@@ -20,4 +21,7 @@ export const attachmentsRoutes = [
   implement(listSourcesEndpoint, async ({ deps, ctx, actor, params, query }) => ({
     items: await service.listSources(deps, ctx, actor, params.id, query),
   })),
+  implement(readSourceTextEndpoint, ({ deps, ctx, actor, params }) =>
+    service.readSourceText(deps, ctx, actor, params.id, params.sourceId),
+  ),
 ];

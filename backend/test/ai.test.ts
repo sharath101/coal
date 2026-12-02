@@ -259,7 +259,8 @@ describe('a reply', () => {
     expect(turn.system).toContain(`Today is ${dateOfInstant(clock.now)} (Indian time).`);
     expect(turn.system).toMatch(/In the R&D route, R&D Lead does: .*\n.*signs off: /);
     expect(turn.system).toMatch(/Project SPN-\d\d-\d+ · Quokka spine plate \(id /);
-    expect(turn.system).toContain('Step 5 of that project');
+    // The step as a person reads it, with its name and the key the tools take.
+    expect(turn.system).toMatch(/Step 5 · [^\n]+ of that project \(stepKey "5"\)/);
     expect(turn.system).toContain('Every fact you state');
     expect(turn.tools.map((x) => x.name)).toEqual(aiToolDefs().map((x) => x.name));
     // The title is asked of the cheaper model, with no tools.

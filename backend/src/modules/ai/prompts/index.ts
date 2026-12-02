@@ -6,6 +6,7 @@ import { RESEARCH_RULES } from './research';
 import { roleSummary } from './role';
 import { OUTSIDE_TEXT_RULES, SAMPLE_RULES } from './template';
 import { WEB_CHAT_RULES, WEB_OFF_RULES, webRules } from './web';
+import { WORK_RULES } from './work';
 import { DRAFTING_RULES, FORM_RULES, WRITING_RULES } from './writing';
 
 /**
@@ -19,6 +20,7 @@ export const PROMPT_VERSION = `v1-${createHash('sha256')
       DRAFTING_RULES +
       FORM_RULES +
       WRITING_RULES +
+      WORK_RULES +
       RESEARCH_RULES +
       webRules(0) +
       WEB_OFF_RULES +
@@ -84,6 +86,7 @@ export function buildInstructions(i: InstructionInputs): string {
     i.templateFilling ? DRAFTING_RULES : '',
     FORM_RULES,
     WRITING_RULES,
+    WORK_RULES,
     RESEARCH_RULES,
     i.web === 'on' ? webRules(i.webLookups ?? 2) : i.web === 'off' ? WEB_OFF_RULES : '',
     i.usedWeb ? WEB_CHAT_RULES : '',
