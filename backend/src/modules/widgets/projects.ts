@@ -250,10 +250,10 @@ export async function pipeline(w: WidgetContext): Promise<WidgetBody> {
     };
   }
 
-  // The card: the running projects its line and stage leave. Its numbers follow what it is
-  // narrowed to, so a card for one line never shows another line's count.
-  const running = narrowed.filter(isRunning);
-  const rows = shown.filter(isRunning);
+  // The card: the running projects its filters leave. Its numbers follow what it is narrowed to,
+  // so a card for one line, or for the projects off track, never shows a count of the others.
+  const running = shown.filter(isRunning);
+  const rows = running;
   const of = (health: string) => running.filter((p) => p.run.health === health).length;
   const narrowing = { ...(f.line && { line: f.line }), ...(f.stage && { stage: f.stage }) };
   const milestones = await evaluateRuns(

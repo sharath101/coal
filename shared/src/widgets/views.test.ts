@@ -42,14 +42,32 @@ describe('a card', () => {
   });
 
   it('may only be narrowed by a tab and filters its widget has', () => {
-    expect(cardProblem(card({ widget: 'delays-risks', tab: 'deviations' }))).toBeNull();
-    expect(cardProblem(card({ widget: 'delays-risks', tab: 'done' }))).toBe('tab_not_offered');
-    expect(cardProblem(card({ widget: 'pipeline', filters: { line: 'SPN', health: 'red' } }))).toBe(
-      null,
-    );
-    expect(cardProblem(card({ widget: 'my-projects', filters: { line: 'SPN' } }))).toBe(
+    const named = (c: Parameters<typeof card>[0]) => card({ title: 'A made card', ...c });
+    expect(cardProblem(named({ widget: 'delays-risks', tab: 'deviations' }))).toBeNull();
+    expect(cardProblem(named({ widget: 'delays-risks', tab: 'done' }))).toBe('tab_not_offered');
+    expect(
+      cardProblem(named({ widget: 'pipeline', filters: { line: 'SPN', health: 'red' } })),
+    ).toBeNull();
+    expect(cardProblem(named({ widget: 'my-projects', filters: { line: 'SPN' } }))).toBe(
       'filter_not_offered',
     );
+    // A filter takes only the values people can pick in the panel.
+    expect(cardProblem(named({ widget: 'pipeline', filters: { health: 'purple' } }))).toBe(
+      'filter_value_unknown',
+    );
+    expect(cardProblem(named({ widget: 'my-tasks', filters: { due: 'overdue' } }))).toBeNull();
+    expect(cardProblem(named({ widget: 'my-tasks', filters: { kind: 'chores' } }))).toBe(
+      'filter_value_unknown',
+    );
+  });
+
+  it('that shows only part of its widget has a name of its own', () => {
+    const spine = card({ widget: 'pipeline', filters: { line: 'SPN' } });
+    expect(cardProblem(spine)).toBe('narrowed_needs_name');
+    expect(cardProblem({ ...spine, title: 'Spine projects' })).toBeNull();
+    expect(cardProblem(card({ widget: 'my-tasks', tab: 'waiting' }))).toBe('narrowed_needs_name');
+    // A whole widget may have its own name too, or keep the widget's.
+    expect(cardProblem(card({ widget: 'pipeline', title: 'All of R&D' }))).toBeNull();
   });
 
   it('never names a project or a step, even where the widget filters by one', () => {
@@ -73,8 +91,18 @@ describe('a view', () => {
   });
 
   it('has no two cards with one id, but may show a widget twice', () => {
-    const spine = card({ widget: 'pipeline', id: 'spine', filters: { line: 'SPN' } });
-    const trauma = card({ widget: 'pipeline', id: 'trauma', filters: { line: 'TRM' } });
+    const spine = card({
+      widget: 'pipeline',
+      id: 'spine',
+      title: 'Spine',
+      filters: { line: 'SPN' },
+    });
+    const trauma = card({
+      widget: 'pipeline',
+      id: 'trauma',
+      title: 'Trauma',
+      filters: { line: 'TRM' },
+    });
     expect(viewProblem([card({ widget: 'my-work' }), spine, trauma])).toBeNull();
     expect(viewProblem([card({ widget: 'my-work' }), spine, { ...trauma, id: 'spine' }])).toBe(
       'duplicate_card',

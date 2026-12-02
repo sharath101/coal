@@ -21,6 +21,7 @@ import type { AppDeps } from '../../core/deps';
 import type { RequestContext } from '../../core/http/context';
 import { notFound, validationFailed } from '../../core/http/errors';
 import { listRoles } from '../org/service';
+import { listProductLines } from '../rnd/service';
 import { listActiveUsers } from '../users/service';
 import { dashboardViewRoles, dashboardViews } from './tables';
 
@@ -157,14 +158,24 @@ const PROBLEM_TEXT: Record<ViewProblem, string> = {
   size_not_offered: "One of the cards has a size its widget doesn't come in.",
   tab_not_offered: "One of the cards shows a tab its widget doesn't have.",
   filter_not_offered: "One of the cards is narrowed by something its widget doesn't offer.",
+  filter_value_unknown: "One of the cards is narrowed to something that doesn't exist.",
+  narrowed_needs_name:
+    'A card that shows only part of a widget needs a name that says what it shows.',
   pinned_as_it_is: "My work is the same for everyone: it keeps its name and isn't narrowed.",
   duplicate_card: 'Two of the cards are the same card.',
   pinned_missing: "My work comes first on every Dashboard and can't be taken off.",
 };
 
-function checkCards(cards: PlacedCard[]) {
+async function checkCards(tx: Tx, orgId: string, cards: PlacedCard[]) {
   const problem = viewProblem(cards);
   if (problem) throw validationFailed(PROBLEM_TEXT[problem], 'cards');
+  // A card for one product line names one of Jayon's, by its code.
+  const lines = cards.flatMap((card) => (card.filters?.line ? [card.filters.line] : []));
+  if (lines.length === 0) return;
+  const known = new Set((await listProductLines(tx, orgId)).map((line) => line.code));
+  if (!lines.every((code) => known.has(code))) {
+    throw validationFailed(PROBLEM_TEXT.filter_value_unknown, 'cards');
+  }
 }
 
 async function checkName(tx: Tx, orgId: string, name: string, exceptId: string | null) {
@@ -244,7 +255,7 @@ export async function createView(
 ): Promise<DashboardView> {
   const { orgId } = ctx;
   return change(deps.db, ctx, async (tx, log) => {
-    checkCards(body.cards);
+    await checkCards(tx, orgId, body.cards);
     await checkName(tx, orgId, body.name, null);
     await checkRoles(tx, orgId, body.roles);
     const [row] = await tx
@@ -302,7 +313,7 @@ export async function updateView(
     const cards = body.cards ?? found.cards;
     // A view being taken off the list is not checked: whatever is wrong with it no longer matters.
     if (!retiredAt) {
-      checkCards(cards);
+      await checkCards(tx, orgId, cards);
       await checkName(tx, orgId, name, id);
     }
     const [updated] = await tx

@@ -7,7 +7,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/confirm-dialog';
-import { DashboardViewDialog, useCardName } from '@/components/dashboard-view-dialog';
+import { DashboardViewDialog, useCardName, useNarrowing } from '@/components/dashboard-view-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { Pill } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +25,7 @@ export default function DashboardsPage() {
   const queryClient = useQueryClient();
   const setup = useDashboardSetup();
   const cardName = useCardName();
+  const narrowing = useNarrowing();
   /** The view being changed; `'new'` while one is being added. */
   const [editing, setEditing] = useState<DashboardView | 'new' | null>(null);
   const [puttingBack, setPuttingBack] = useState<DashboardView | null>(null);
@@ -99,7 +100,7 @@ export default function DashboardsPage() {
                     <span className="text-xs text-muted-foreground">{index + 1}</span>
                     {cardName(card)}
                     <span className="text-xs font-normal text-muted-foreground">
-                      {t(`size.${card.size}`)}
+                      {[...narrowing(card), t(`size.${card.size}`)].join(' · ')}
                     </span>
                   </li>
                 ))}

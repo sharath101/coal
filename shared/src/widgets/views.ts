@@ -3,6 +3,7 @@
  * role has one. A view says what is shown; it never decides what a person may see, which every
  * widget works out for itself.
  */
+import { TASK_KINDS } from '../rules/tasks';
 import { PRESET_FILTERS, type PlacedCard, type PresetFilter } from '../schemas/widgets';
 import { WIDGETS, widgetByKey, type CardSize, type WidgetKey } from './definitions';
 
@@ -98,11 +99,29 @@ export type CardProblem =
   | 'size_not_offered'
   | 'tab_not_offered'
   | 'filter_not_offered'
+  | 'filter_value_unknown'
+  | 'narrowed_needs_name'
   | 'pinned_as_it_is';
 
 /**
+ * What a card's filter may be set to. A product line is one of Jayon's, which only the backend
+ * knows, so it is checked there.
+ */
+export const PRESET_VALUES: Readonly<Partial<Record<PresetFilter, readonly string[]>>> = {
+  stage: ['1', '2', '3', '4', '5', '6'],
+  health: ['green', 'amber', 'red'],
+  due: ['overdue', 'week', 'later', 'none'],
+  kind: TASK_KINDS,
+};
+
+/** Does the card show only part of its widget: one tab, or what its filters leave? */
+export const isNarrowed = (c: Pick<PlacedCard, 'tab' | 'filters'>): boolean =>
+  c.tab !== undefined || Object.keys(c.filters ?? {}).length > 0;
+
+/**
  * What is wrong with a card, or null. A card may only use what its widget offers: one of its
- * sizes, one of its tabs, and those of its filters that narrow without naming a project.
+ * sizes, one of its tabs, and those of its filters that narrow without naming a project. A card
+ * that shows only part of its widget has a name of its own, so its name says what it shows.
  */
 export function cardProblem(c: PlacedCard): CardProblem | null {
   const widget = widgetByKey(c.widget);
@@ -117,6 +136,11 @@ export function cardProblem(c: PlacedCard): CardProblem | null {
   const offered = (f: string) =>
     widget.filters.includes(f) && PRESET_FILTERS.includes(f as PresetFilter);
   if (!filters.every(offered)) return 'filter_not_offered';
+  for (const [name, value] of Object.entries(c.filters ?? {})) {
+    const values = PRESET_VALUES[name as PresetFilter];
+    if (values && !values.includes(value)) return 'filter_value_unknown';
+  }
+  if (isNarrowed(c) && !c.title) return 'narrowed_needs_name';
   return null;
 }
 

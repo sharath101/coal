@@ -1,6 +1,6 @@
 'use client';
 
-import type { WidgetData } from '@coal/shared';
+import { isNarrowed, type WidgetData } from '@coal/shared';
 import { useTranslations } from 'next-intl';
 import { hourIst, todayInWords } from '@/lib/format';
 import { cardParams, useWidget, useWidgetLayout } from '@/lib/queries';
@@ -19,7 +19,8 @@ export function DashboardGreeting({ name }: { name: string }) {
   const layout = useWidgetLayout();
   const cards = layout.data?.cards ?? [];
   const workCard = cards.find((c) => c.widget === 'my-work');
-  const projectsCard = cards.find((c) => c.widget === 'pipeline');
+  // The card of every project, not one narrowed to a line: the sentence is about all of them.
+  const projectsCard = cards.find((c) => c.widget === 'pipeline' && !isNarrowed(c));
   const work = useWidget(
     'my-work',
     workCard ? cardParams(workCard) : { view: 'compact' },

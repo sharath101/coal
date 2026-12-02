@@ -1,5 +1,6 @@
 'use client';
 
+import { isNarrowed } from '@coal/shared';
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { ProblemMessage } from '@/components/problem-message';
@@ -25,7 +26,7 @@ export function NumberCard({ info, card, onOpen }: CardProps) {
   const widget = useWidget(info.key, cardParams(card));
   const data = widget.data;
   const row = data?.rows[0];
-  const narrowed = card.tab !== undefined || Object.keys(card.filters ?? {}).length > 0;
+  const narrowed = isNarrowed(card);
   const cells = row ? info.compactCells.filter((column) => (row.cells[column] ?? '') !== '') : [];
 
   return (

@@ -11,7 +11,8 @@ const TONES: Record<string, Tone> = {
 
 /** My latest work messages and notifications. */
 export async function messages(w: WidgetContext): Promise<WidgetBody> {
-  const unreadOnly = w.view === 'expanded' && w.tab === 'unread';
+  // A card may show the unread ones only; the panel opens on all of them.
+  const unreadOnly = w.tab === 'unread';
   const page = await listNotifications(w.deps.db, w.ctx.orgId, w.actor.userId, {
     limit: rowLimit(w),
     unreadOnly,
@@ -25,7 +26,7 @@ export async function messages(w: WidgetContext): Promise<WidgetBody> {
             { key: 'unread', count: page.unread },
           ]
         : [],
-    tab: w.view === 'expanded' ? (unreadOnly ? 'unread' : 'all') : null,
+    tab: w.view === 'expanded' || w.tab ? (unreadOnly ? 'unread' : 'all') : null,
     total: page.items.length,
     rows: page.items.map((n) =>
       row({

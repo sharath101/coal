@@ -19,20 +19,24 @@ const DUE = ['overdue', 'week', 'later', 'none'] as const;
 const STAGES = ['1', '2', '3', '4', '5', '6'] as const;
 const HEALTH = ['green', 'amber', 'red'] as const;
 
-/** The filters a widget offers, as small selects and a text box. A change goes to the URL. */
+/**
+ * The filters a widget offers, as small selects and a text box. In a panel a change goes to the
+ * URL; on the Dashboards page the same controls narrow a card.
+ */
 export function WidgetFilters({
   info,
   filters,
   onChange,
 }: {
-  info: WidgetInfo;
+  info: Pick<WidgetInfo, 'filters'>;
   filters: Filters;
   onChange: (next: Filters) => void;
 }) {
   const t = useTranslations('widgets');
   const tTask = useTranslations('tasks');
   const tHealth = useTranslations('health');
-  const projects = useProjectOptions();
+  // The projects are fetched only where a project can be picked: the admin sees none.
+  const projects = useProjectOptions(info.filters.includes('project'));
   const lines = useProductLines();
   if (info.filters.length === 0) return null;
 

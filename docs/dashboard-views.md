@@ -15,7 +15,9 @@ A **widget** is one subject COAL counts and lists; a **card** is a widget placed
 | `list` | The numbers and the top few rows |
 | `board` | A wide card: the numbers, a bar for each group, and every row of each group as a small chip |
 
-A card on a view is `{ id, widget, size, title?, tab?, filters? }`. It may only use what its widget offers: one of its sizes, one of its tabs, and those of its filters that narrow without naming a project (`line`, `stage`, `health`, `due`, `kind`). `cardProblem` and `viewProblem` in `shared/` (`widgets/views.ts`) check it.
+A card on a view is `{ id, widget, size, title?, tab?, filters? }`. It may only use what its widget offers: one of its sizes, one of its tabs, and those of its filters that narrow without naming a project (`line`, `stage`, `health`, `due`, `kind`), set to a value people can pick in the panel. A card that shows only part of its widget (a tab, or what its filters leave) has a name of its own. `cardProblem` and `viewProblem` in `shared/` (`widgets/views.ts`) check it; the backend also checks that a product line is one of Jayon's.
+
+A card that shows part of its widget shows **one number**: how many rows that part has, the same count as the panel it opens. So its number always fits its name. The projects card is the one exception: its own numbers and bars follow its filters, so a card for Spine counts Spine.
 
 ## A widget's definition
 
@@ -97,6 +99,7 @@ At `/setup/dashboards`, for the [admin](./roles-and-access.md#the-admin) only. I
 
 - **The list.** Each Dashboard with the roles that get it, how many people that is, and its cards in order with their sizes. The default one is marked "Everyone else".
 - **Change.** Its name, the roles that get it, and its cards: add a card from COAL's widgets, set its size, move it up or down, take it off. My work stays first and can't be taken off. A role that is ticked leaves the Dashboard it had; a role that is unticked goes back to the default one.
+- **Make a card.** "Add a card" asks what it is about, one of COAL's widgets, and then lets the admin show only part of it, with the same choices people have in that widget's panel (a product line, a stage, health, what is late, a kind of task, one of its tabs), pick its size, and name it: *Spine projects off track* as a number, *Trauma delays* as a list, *Late tasks* as a number. A card that shows only part must be named. There is no other way to make a card: no choosing of tables, columns or sums ([P151](./decisions.md)). What COAL doesn't count yet (budgets, prototypes) needs a new widget, which is a developer's work.
 - **Add a Dashboard,** or **take one off the list** (its roles go back to the default; it can be put back). Nothing is ever deleted.
 - **Saving asks first** ([P107](./decisions.md)), and says how many people have that Dashboard. They see the change at once: open Dashboards are told to fetch their cards again.
 - **It can't show anyone what they may not see.** The page only arranges cards. A card may use only what its widget offers, checked on the page and again in the backend (`viewProblem`); a card whose widget has nothing for a person is left off their page; and every widget still counts only what its viewer may see.

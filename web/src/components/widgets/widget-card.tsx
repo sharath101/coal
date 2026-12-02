@@ -1,5 +1,6 @@
 'use client';
 
+import { isNarrowed } from '@coal/shared';
 import { ArrowUpRight } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { ProblemMessage } from '@/components/problem-message';
@@ -52,15 +53,22 @@ export function WidgetCard({ info, card, onOpen }: CardProps) {
       )}
       {data && (
         <div className="grid animate-rise gap-4">
-          {data.counts.length > 0 && (
-            <div className="px-3.5">
-              <CountStats
-                widget={info.key}
-                counts={data.counts}
-                percent={info.unit === 'percent'}
-                onOpen={(opens) => onOpen(opens ? panelOf(opens) : panelOfCard(card))}
-              />
-            </div>
+          {isNarrowed(card) ? (
+            // A card that shows part of its widget has one number: how much that part holds.
+            <p className="px-3.5 font-heading text-[28px] leading-none font-bold tracking-tight">
+              {data.total}
+            </p>
+          ) : (
+            data.counts.length > 0 && (
+              <div className="px-3.5">
+                <CountStats
+                  widget={info.key}
+                  counts={data.counts}
+                  percent={info.unit === 'percent'}
+                  onOpen={(opens) => onOpen(opens ? panelOf(opens) : panelOfCard(card))}
+                />
+              </div>
+            )
           )}
           {data.rows.length === 0 ? (
             <p className="well mx-1 px-4 py-6 text-center text-sm text-muted-foreground">

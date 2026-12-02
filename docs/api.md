@@ -268,7 +268,7 @@ For the admin only ([roles-and-access.md](./roles-and-access.md#the-admin)). Nob
 |---|---|---|
 | `GET /dashboards` | The Dashboards as they are set up: each view with its cards and the roles that get it, every role with how many people hold it, and the widgets a card can be made of ([dashboard-views.md](./dashboard-views.md#the-dashboards-page)) | — |
 | `POST /dashboards` | Add a Dashboard: a name, its cards in order, and the roles that get it | never |
-| `PATCH /dashboards/{id}` | Change its name, its cards or its roles, or take it off the list (`retired`) and put it back. The cards are checked: only what each widget offers, My work first. The default view can't be taken off. Everyone who has the view sees the change at once | never |
+| `PATCH /dashboards/{id}` | Change its name, its cards or its roles, or take it off the list (`retired`) and put it back. The cards are checked: only what each widget offers (its sizes, its tabs, its filters that don't name a project, with real values), a name of its own for a card that shows only part of a widget, and My work first. The default view can't be taken off. Everyone who has the view sees the change at once | never |
 
 ## Events
 

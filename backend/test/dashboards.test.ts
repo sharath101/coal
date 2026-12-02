@@ -213,6 +213,86 @@ describe('changing a view', () => {
   });
 });
 
+describe("a card made from one of COAL's subjects", () => {
+  const made = (more: object) => ({
+    id: 'made',
+    widget: 'pipeline',
+    size: 'number',
+    title: 'Spine projects on track',
+    filters: { line: 'SPN', health: 'green' },
+    ...more,
+  });
+
+  it('is a widget narrowed by its own filters, under a name of its own', async () => {
+    await w.go(`Made card ${Math.random().toString(36).slice(2, 7)}`);
+    const leadership = await viewNamed('Leadership');
+    const res = await asAdmin('PATCH', `/dashboards/${leadership.id}`, {
+      cards: [...leadership.cards, made({})],
+    });
+    expect(res.status).toBe(200);
+    const mine = (await w.ok(w.call('GET', '/widgets', 'vp'))).cards.find(
+      (c: any) => c.id === 'made',
+    );
+    expect(mine).toEqual(made({}));
+
+    // Its number is how many rows the narrowed widget has: the same as the panel it opens.
+    const query = '&filter[line]=SPN&filter[health]=green';
+    const number = await w.ok(w.call('GET', `/widgets/pipeline?size=number${query}`, 'vp'));
+    const panel = await w.ok(w.call('GET', `/widgets/pipeline?view=expanded${query}`, 'vp'));
+    expect(number.total).toBeGreaterThan(0);
+    expect(number.total).toBe(panel.total);
+    expect(number.rows).toHaveLength(1);
+    // The widget's own numbers follow the narrowing too, so they never disagree with the name.
+    const countOf = (key: string) => number.counts.find((c: any) => c.key === key).value;
+    expect(countOf('projects')).toBe(number.total);
+    expect(countOf('onTrack')).toBe(number.total);
+    expect(countOf('atRisk') + countOf('offTrack')).toBe(0);
+    expect(number.breakdown.map((g: any) => g.name)).toEqual(['Spine']);
+    await asAdmin('PATCH', `/dashboards/${leadership.id}`, { cards: leadership.cards });
+  });
+
+  it('may show one tab of a widget', async () => {
+    const lead = await viewNamed('Lead');
+    const waiting = {
+      id: 'waiting',
+      widget: 'my-tasks',
+      size: 'list',
+      title: 'With the signers',
+      tab: 'waiting',
+    };
+    const unread = {
+      id: 'unread',
+      widget: 'messages',
+      size: 'number',
+      title: 'Unread',
+      tab: 'unread',
+    };
+    const res = await asAdmin('PATCH', `/dashboards/${lead.id}`, {
+      cards: [...lead.cards, waiting, unread],
+    });
+    expect(res.status).toBe(200);
+    expect(
+      (await w.ok(w.call('GET', '/widgets/messages?size=number&tab=unread', 'lead'))).tab,
+    ).toBe('unread');
+    await asAdmin('PATCH', `/dashboards/${lead.id}`, { cards: lead.cards });
+  });
+
+  it('is refused when it is narrowed to something that does not exist, or has no name', async () => {
+    const lead = await viewNamed('Lead');
+    const bad = async (more: object) =>
+      asAdmin('PATCH', `/dashboards/${lead.id}`, { cards: [...lead.cards, made(more)] });
+    expect((await bad({ filters: { health: 'purple' } })).status).toBe(400);
+    expect((await bad({ filters: { line: 'XXX' } })).status).toBe(400);
+    expect((await bad({ filters: { stage: '9' } })).status).toBe(400);
+    const unnamed = await bad({ title: undefined });
+    expect(unnamed.status).toBe(400);
+    expect(unnamed.body.detail).toMatch(/needs a name/);
+    // A card never names a project: the admin sees none.
+    expect((await bad({ filters: { project: 'SPN-26-001' } })).status).toBe(400);
+    expect((await viewNamed('Lead')).cards).toEqual(lead.cards);
+  });
+});
+
 describe('who may set Dashboards up', () => {
   it('is the admin alone: nobody who works in COAL, and nobody signed out', async () => {
     for (const as of ['vp', 'head', 'designer', 'outsider']) {

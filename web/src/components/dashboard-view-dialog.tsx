@@ -2,6 +2,7 @@
 
 import {
   createDashboard,
+  isNarrowed,
   updateDashboard,
   viewProblem,
   type CardSize,
@@ -21,14 +22,46 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
+import { WidgetFilters, type Filters } from '@/components/widgets/widget-filters';
 import { api } from '@/lib/api';
-import { queryKeys } from '@/lib/queries';
+import { queryKeys, useProductLines } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 /** What a card is called on the set-up pages: its own name, or its widget's. */
 export function useCardName() {
   const t = useTranslations('widgets');
   return (card: Pick<PlacedCard, 'widget' | 'title'>) => card.title ?? t(`names.${card.widget}`);
+}
+
+/**
+ * What a card is narrowed to, in words: its tab, and each filter's value as people read it in the
+ * panel ("Spine", "Off track"). Empty for a card that shows its whole widget.
+ */
+export function useNarrowing() {
+  const t = useTranslations('widgets');
+  const tTask = useTranslations('tasks');
+  const tHealth = useTranslations('health');
+  const lines = useProductLines();
+  return (card: Pick<PlacedCard, 'tab' | 'filters'>): string[] => [
+    ...(card.tab ? [t(`tabs.${card.tab}` as never)] : []),
+    ...Object.entries(card.filters ?? {}).map(([name, value]) => {
+      if (name === 'line') return lines.data?.find((l) => l.code === value)?.name ?? value;
+      if (name === 'stage') return t('stageOf', { stage: Number(value) });
+      if (name === 'health') return tHealth(value as never);
+      if (name === 'due') return t(`filters.dueOptions.${value}` as never);
+      if (name === 'kind') return tTask(`kind.${value}` as never);
+      return value;
+    }),
+  ];
+}
+
+/** The card being made: one of COAL's subjects, what it is narrowed to, its size and its name. */
+interface Making {
+  widget: string;
+  size: CardSize;
+  tab: string;
+  filters: Filters;
+  title: string;
 }
 
 /** An id no other card of the view has: the widget's key, numbered when the widget is there twice. */
@@ -60,9 +93,11 @@ export function DashboardViewDialog({
 }) {
   const t = useTranslations('setup.dashboards');
   const tConfirm = useTranslations('confirm.dashboardView');
+  const tWidgets = useTranslations('widgets');
   const id = useId();
   const queryClient = useQueryClient();
   const cardName = useCardName();
+  const narrowing = useNarrowing();
   const widgetOf = (key: string) => setup.widgets.find((w) => w.key === key) as CatalogueWidget;
   const pinned = setup.widgets.filter((w) => w.pinned);
 
@@ -72,7 +107,7 @@ export function DashboardViewDialog({
     // A new Dashboard starts with the card every Dashboard has.
     view?.cards ?? pinned.map((w) => ({ id: w.key, widget: w.key, size: w.sizes[0] as CardSize })),
   );
-  const [adding, setAdding] = useState('');
+  const [making, setMaking] = useState<Making | null>(null);
   const [confirming, setConfirming] = useState<'save' | 'remove' | null>(null);
 
   const done = async () => {
@@ -104,13 +139,32 @@ export function DashboardViewDialog({
       next.splice(index + by, 0, card as PlacedCard);
       return next;
     });
+  const startMaking = (key: string) =>
+    setMaking(
+      key
+        ? { widget: key, size: widgetOf(key).sizes[0] as CardSize, tab: '', filters: {}, title: '' }
+        : null,
+    );
+  // The card as it would be added: only what was set, so a whole widget stays a plain card.
+  const madeCard = (m: Making, all: PlacedCard[]): PlacedCard => {
+    const widget = widgetOf(m.widget);
+    const filters = Object.fromEntries(Object.entries(m.filters).filter(([, value]) => value));
+    return {
+      id: newCardId(all, widget.key),
+      widget: widget.key,
+      size: m.size,
+      ...(m.title.trim() && { title: m.title.trim() }),
+      ...(m.tab && { tab: m.tab }),
+      ...(Object.keys(filters).length > 0 && { filters }),
+    };
+  };
+  const draft = making ? madeCard(making, cards) : null;
+  // A card that shows only part of a widget needs a name that says what it shows.
+  const needsName = !!draft && isNarrowed(draft) && !draft.title;
   const add = () => {
-    const widget = widgetOf(adding);
-    setCards((all) => [
-      ...all,
-      { id: newCardId(all, widget.key), widget: widget.key, size: widget.sizes[0] as CardSize },
-    ]);
-    setAdding('');
+    if (!making || needsName) return;
+    setCards((all) => [...all, madeCard(making, all)]);
+    setMaking(null);
   };
 
   // The view every other role has now, to say where a role comes from when it is ticked.
@@ -197,6 +251,14 @@ export function DashboardViewDialog({
                           {t('cardPinned')}
                         </span>
                       )}
+                      {isNarrowed(card) && (
+                        <span className="block text-xs font-normal text-muted-foreground">
+                          {t('cardOf', {
+                            widget: cardName({ widget: card.widget }),
+                            narrowing: narrowing(card).join(' · '),
+                          })}
+                        </span>
+                      )}
                     </span>
                     {widget.sizes.length > 1 && (
                       <select
@@ -258,14 +320,14 @@ export function DashboardViewDialog({
                 );
               })}
             </ol>
-            <div className="flex flex-wrap items-end gap-2">
-              <div className="grid min-w-0 flex-1 gap-2">
+            <div className="well grid gap-3 p-3.5">
+              <div className="grid gap-2">
                 <Label htmlFor={`${id}-add`}>{t('addCard')}</Label>
                 <select
                   id={`${id}-add`}
                   className={selectClass}
-                  value={adding}
-                  onChange={(e) => setAdding(e.target.value)}
+                  value={making?.widget ?? ''}
+                  onChange={(e) => startMaking(e.target.value)}
                 >
                   <option value="">{t('pickCard')}</option>
                   {setup.widgets
@@ -277,14 +339,89 @@ export function DashboardViewDialog({
                     ))}
                 </select>
               </div>
-              <Button type="button" variant="outline" disabled={!adding} onClick={add}>
-                <Plus aria-hidden />
-                {t('addCardYes')}
-              </Button>
+              {making && (
+                <div className="inlay grid gap-4 p-3.5">
+                  {(widgetOf(making.widget).tabs.length > 0 ||
+                    widgetOf(making.widget).filters.length > 0) && (
+                    <div className="grid gap-2">
+                      <p className="text-sm font-medium">{t('narrow')}</p>
+                      <p className="text-xs text-muted-foreground">{t('narrowHelp')}</p>
+                      <div className="flex flex-wrap items-end gap-3">
+                        {widgetOf(making.widget).tabs.length > 0 && (
+                          <div className="grid w-40 gap-1">
+                            <Label htmlFor={`${id}-tab`} className="text-xs text-muted-foreground">
+                              {t('fieldTab')}
+                            </Label>
+                            <select
+                              id={`${id}-tab`}
+                              className={selectClass}
+                              value={making.tab}
+                              onChange={(e) => setMaking({ ...making, tab: e.target.value })}
+                            >
+                              <option value="">{t('tabAll')}</option>
+                              {widgetOf(making.widget).tabs.map((tab) => (
+                                <option key={tab} value={tab}>
+                                  {tWidgets(`tabs.${tab}` as never)}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                        <WidgetFilters
+                          info={{ filters: widgetOf(making.widget).filters }}
+                          filters={making.filters}
+                          onChange={(filters) => setMaking({ ...making, filters })}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+                    <div className="grid gap-2">
+                      <Label htmlFor={`${id}-title`}>{t('fieldCardName')}</Label>
+                      <Input
+                        id={`${id}-title`}
+                        value={making.title}
+                        maxLength={60}
+                        placeholder={cardName({ widget: making.widget as PlacedCard['widget'] })}
+                        onChange={(e) => setMaking({ ...making, title: e.target.value })}
+                      />
+                    </div>
+                    {widgetOf(making.widget).sizes.length > 1 && (
+                      <div className="grid gap-2">
+                        <Label htmlFor={`${id}-size`}>{t('fieldSize')}</Label>
+                        <select
+                          id={`${id}-size`}
+                          className={selectClass}
+                          value={making.size}
+                          onChange={(e) =>
+                            setMaking({ ...making, size: e.target.value as CardSize })
+                          }
+                        >
+                          {widgetOf(making.widget).sizes.map((size) => (
+                            <option key={size} value={size}>
+                              {t(`size.${size}`)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </div>
+                  {needsName && <p className="text-xs text-muted-foreground">{t('nameNeeded')}</p>}
+                  {widgetOf(making.widget).audience === 'has_people_below' && (
+                    <p className="text-xs text-muted-foreground">{t('audienceNote')}</p>
+                  )}
+                  <div className="flex gap-2">
+                    <Button type="button" variant="outline" disabled={needsName} onClick={add}>
+                      <Plus aria-hidden />
+                      {t('addCardYes')}
+                    </Button>
+                    <Button type="button" variant="ghost" onClick={() => setMaking(null)}>
+                      {t('cancel')}
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
-            {adding && widgetOf(adding).audience === 'has_people_below' && (
-              <p className="text-xs text-muted-foreground">{t('audienceNote')}</p>
-            )}
           </fieldset>
 
           <ProblemMessage error={save.error ?? remove.error} />

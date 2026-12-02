@@ -363,10 +363,11 @@ export function useWidget(key: WidgetKey, params: WidgetParams, enabled = true) 
 }
 
 /** Every project, for a project filter. Up to 100 until the list has search. */
-export const useProjectOptions = () =>
+export const useProjectOptions = (enabled = true) =>
   useQuery({
     queryKey: queryKeys.projectOptions,
     queryFn: async () => (await api(listProjects, { query: { limit: 100 } })).items,
+    enabled,
   });
 
 export const useTimeline = (id: string) =>
