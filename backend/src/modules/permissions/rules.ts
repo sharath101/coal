@@ -107,6 +107,22 @@ const inRoles = (actor: Actor, scope: RoleScope): Decision => {
   return inScope(actor, scope) ? allow : deny('Members of this project');
 };
 
+/**
+ * A document's writers: the roles that prepare it, and anyone who holds open work that asks them
+ * to fill entries of it at that step (P141). The second still needs the project's scope, and may
+ * save drafts only: creating and submitting the document stay with its preparers.
+ */
+export interface WriteScope extends RoleScope {
+  /** The people asked to fill entries of this document, while their task is open. */
+  fillerIds?: string[];
+}
+
+const mayWriteDocument = (actor: Actor, scope: WriteScope): Decision => {
+  const byRole = inRoles(actor, scope);
+  if (byRole.allowed) return byRole;
+  return scope.fillerIds?.includes(actor.userId) && inScope(actor, scope) ? allow : byRole;
+};
+
 const ownTask = (actor: Actor, task: TaskResource): Decision =>
   task.assigneeId === actor.userId ? allow : deny('The person it is assigned to');
 
@@ -450,7 +466,8 @@ export const RULES = {
   'documents.list': { endpoint: signedIn },
   'documents.read': { endpoint: signedIn, resource: documentReadable },
   'documents.create': { endpoint: signedIn, resource: inRoles },
-  'documents.write': { endpoint: signedIn, resource: inRoles },
+  // The preparers, or someone asked to fill its entries while that task is open (P141).
+  'documents.write': { endpoint: signedIn, resource: mayWriteDocument },
   'documents.submit': { endpoint: signedIn, resource: inRoles },
   'signatures.read': { endpoint: signedIn },
   'signatures.sign': { endpoint: signedIn, resource: mayReachRequest },

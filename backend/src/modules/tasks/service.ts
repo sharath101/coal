@@ -383,6 +383,37 @@ export async function openEntryTaskHolders(
   return rows.flatMap((r) => (r.assigneeId ? [{ taskId: r.id, userId: r.assigneeId }] : []));
 }
 
+/** The documents one person is asked to fill entries of on a project, while that work is open (P141). */
+export async function openEntryTasksOf(
+  ex: Executor,
+  projectId: string,
+  userId: string,
+): Promise<{ taskId: string; stepKey: string; documentTypeId: string }[]> {
+  const rows = await ex
+    .select({
+      id: tasks.id,
+      stepKey: tasks.stepKey,
+      documentTypeId: tasks.wantsDocumentTypeId,
+    })
+    .from(tasks)
+    .where(
+      and(
+        eq(tasks.subjectType, 'project'),
+        eq(tasks.subjectId, projectId),
+        eq(tasks.assigneeId, userId),
+        eq(tasks.wants, 'entries'),
+        eq(tasks.status, 'open'),
+        GIVEN,
+        or(eq(tasks.kind, 'work'), isNotNull(tasks.acceptedAt)),
+      ),
+    );
+  return rows.flatMap((r) =>
+    r.stepKey && r.documentTypeId
+      ? [{ taskId: r.id, stepKey: r.stepKey, documentTypeId: r.documentTypeId }]
+      : [],
+  );
+}
+
 /** Opens finished work again, with a date. The first due date stays, so it still counts against it. */
 export async function reopenTask(
   tx: Tx,

@@ -49,7 +49,8 @@ import {
 } from '../templates/service';
 import { fillParts, formOutline } from '../templates/sample-docx';
 import { actorOf, findActiveUsersByRole } from '../users/service';
-import { assertMay, loadEnv, viewerOf } from '../rnd/env';
+import { assertMay, loadEnv, may, viewerOf } from '../rnd/env';
+import { openEntryTaskHolders } from '../tasks/service';
 import { activeMembers, findProjectByRun } from '../rnd/projects';
 import { listProductLines } from '../rnd/service';
 import type { Env } from '../rnd/actions';
@@ -167,6 +168,23 @@ async function fullAccess(ex: Executor, o: Opened): Promise<Access> {
 
 /** Who may change and submit this document: the roles its kind names, among the step's doers. */
 const preparersOf = (o: Opened) => documentPreparers(o.type.preparedBy, o.step.doers);
+
+/**
+ * Refuses unless the person may save a version of this document: one of its preparers, or someone
+ * holding open work that asks them to fill entries of it at this step (P141). Returns that task
+ * when it is the reason, for the audit trail.
+ */
+async function assertMayWrite(ex: Executor, o: Opened): Promise<string | null> {
+  const holders = await openEntryTaskHolders(ex, o.env.project.id, o.step.key, o.type.id);
+  assertMay(
+    o.env,
+    'documents.write',
+    preparersOf(o),
+    holders.map((h) => h.userId),
+  );
+  if (may(o.env, 'documents.write', preparersOf(o))) return null;
+  return holders.find((h) => h.userId === o.env.actor.userId)?.taskId ?? null;
+}
 
 const documentsWorking = (o: Opened) => isWorking(o.env.loaded.state);
 
@@ -524,7 +542,7 @@ export async function saveVersion(
 ): Promise<DocumentDetail> {
   return change(deps.db, ctx, async (tx, log) => {
     const o = await openDocument(tx, ctx, actor, id, { forUpdate: true });
-    assertMay(o.env, 'documents.write', preparersOf(o));
+    const underTaskId = await assertMayWrite(tx, o);
     await fullAccess(tx, o);
     if (o.type.kind === 'record') {
       throw new AppError(409, 'DOCUMENT_LOCKED', 'COAL makes this record; it cannot be edited.');
@@ -625,7 +643,14 @@ export async function saveVersion(
       action: 'document.version_saved',
       recordType: 'document_version',
       recordId: version.id,
-      after: { number: o.doc.number, versionNo, contentSha256, pdfSha256: pdf?.sha256 ?? null },
+      after: {
+        number: o.doc.number,
+        versionNo,
+        contentSha256,
+        pdfSha256: pdf?.sha256 ?? null,
+        // Saved by someone asked to fill its entries, not one of its preparers (P141).
+        ...(underTaskId && { underTaskId }),
+      },
     });
     log.event({
       type: 'document.version_saved',
@@ -727,7 +752,7 @@ export async function fillForm(
 ): Promise<DocumentDetail> {
   return change(deps.db, ctx, async (tx, log) => {
     const o = await openDocument(tx, ctx, actor, id, { forUpdate: true });
-    assertMay(o.env, 'documents.write', preparersOf(o));
+    const underTaskId = await assertMayWrite(tx, o);
     await fullAccess(tx, o);
     if (o.type.kind === 'record') {
       throw new AppError(409, 'DOCUMENT_LOCKED', 'COAL makes this record; it cannot be edited.');
@@ -836,6 +861,7 @@ export async function fillForm(
         contentSha256: stored.sha256,
         pdfSha256: pdf.sha256,
         filledParts: input.fills.length,
+        ...(underTaskId && { underTaskId }),
       },
     });
     log.event({

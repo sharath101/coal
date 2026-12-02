@@ -22,6 +22,7 @@ import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { insertTaskSources } from '../attachments/store';
 import { taskHasDeviation } from '../deviations/store';
 import { accessOf, documentResource } from '../documents/access';
+import { documentsOfRun } from '../documents/store';
 import { assertUsableEvidence } from '../files/service';
 import { shortDate } from '../notifications/service';
 import { assertCanAccess } from '../permissions';
@@ -303,6 +304,14 @@ export const tasksRoutes = [
             throw validationFailed(
               `${assignee.name} can't open ${type.name} on this project. Add them to the project team first, or ask for a document instead.`,
               'assigneeId',
+            );
+          }
+          const started = (await documentsOfRun(tx, ctx.orgId, env.loaded.run.id, step.key)).some(
+            (d) => d.documentTypeId === type.id,
+          );
+          if (!started) {
+            warnings.push(
+              `${type.name} has not been started on this step yet. Whoever prepares it starts it; then ${assignee.name} can fill it.`,
             );
           }
           wantsDocumentTypeId = type.id;

@@ -4,7 +4,7 @@ import type { Executor } from '../../core/db/client';
 import type { ProjectFacts } from '../documents/facts';
 import type { Viewer } from '../documents/views';
 import { loadRun } from '../process/service';
-import { countOpenCorrectiveActions } from '../tasks/service';
+import { countOpenCorrectiveActions, openEntryTasksOf } from '../tasks/service';
 import { assertCanAccess, canAccess, canSeeContent } from '../permissions';
 import type { ResourceOf } from '../permissions/rules';
 import type { Env } from './actions';
@@ -61,20 +61,33 @@ export type ScopedPermission =
   | 'timeline.plan'
   | 'timeline.change';
 
-const resourceFor = (env: Env, roles: string[]) =>
-  ({ ...scopeOf(env), roles }) as ResourceOf<ScopedPermission>;
+/** `fillerIds`: the people asked to fill entries of the document (only `documents.write` reads it, P141). */
+const resourceFor = (env: Env, roles: string[], fillerIds: string[] = []) =>
+  ({ ...scopeOf(env), roles, fillerIds }) as ResourceOf<ScopedPermission>;
 
 /** May this person do it now, given the roles the route allows? An empty list: nobody. */
-export function may(env: Env, permission: ScopedPermission, roles: string[]): boolean {
-  return roles.length > 0 && canAccess(permission, env.actor, resourceFor(env, roles)).allowed;
+export function may(
+  env: Env,
+  permission: ScopedPermission,
+  roles: string[],
+  fillerIds: string[] = [],
+): boolean {
+  return (
+    roles.length > 0 && canAccess(permission, env.actor, resourceFor(env, roles, fillerIds)).allowed
+  );
 }
 
 /**
  * Refuses, naming who can, unless the person is in one of the roles. An empty list passes:
  * nothing is allowed at all then, and the engine explains why (for example, a step with no signer).
  */
-export function assertMay(env: Env, permission: ScopedPermission, roles: string[]): void {
-  if (roles.length > 0) assertCanAccess(permission, env.actor, resourceFor(env, roles));
+export function assertMay(
+  env: Env,
+  permission: ScopedPermission,
+  roles: string[],
+  fillerIds: string[] = [],
+): void {
+  if (roles.length > 0) assertCanAccess(permission, env.actor, resourceFor(env, roles, fillerIds));
 }
 
 /** What the documents module needs to know about the project. */
@@ -98,11 +111,17 @@ export async function factsOf(ex: Executor, env: Env): Promise<ProjectFacts> {
 
 /** Who is looking at the project's documents, for the documents module. */
 export async function viewerOf(ex: Executor, env: Env): Promise<Viewer> {
+  // The documents this person was asked to fill entries of, while that work is open (P141).
+  const asked = await openEntryTasksOf(ex, env.project.id, env.actor.userId);
+  const fills = new Set(asked.map((t) => `${t.stepKey}:${t.documentTypeId}`));
   return {
     actor: env.actor,
     facts: await factsOf(ex, env),
     route: env.loaded.route,
     state: env.loaded.state,
     mayWork: (doers) => may(env, 'documents.write', doers),
+    mayFill: (stepKey, documentTypeId, doers) =>
+      fills.has(`${stepKey}:${documentTypeId}`) &&
+      may(env, 'documents.write', doers, [env.actor.userId]),
   };
 }

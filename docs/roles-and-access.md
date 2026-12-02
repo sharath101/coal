@@ -144,6 +144,7 @@ Everyone with an account can see the **status** of every project. For now, that 
 |---|---|
 | Create a project (Go), and see what Go would do for a concept (`POST /projects/preview`, which the assistant may use) | VP ⚠. Go itself is never the assistant's |
 | Make or change a step's documents (save versions, submit them for signing) | The document's preparers, while the step is open and the project is running: the roles its row on the Documents page names among the step's doers, or whoever does the step when it names none ([documents-page.md](./documents-page.md#who-prepares-reviews-and-signs)) |
+| Save a draft of a document I was asked to fill entries of | The person holding that task, while it is open and they are in the project's scope. Never making or submitting the document ([P141](./decisions.md), [documents-and-signing.md](./documents-and-signing.md#filling-entries-for-someone-else)) |
 | Read the Documents page (each step's documents, whether it needs them, who prepares, reviews and signs them) | Everyone |
 | Add, change or take off a row of the Documents page | VP or R&D Head ⚠ (S6). It holds for every project at once ([documents-page.md](./documents-page.md#changing-a-row)). The assistant can't: it reads the list and points to the page |
 | Submit a step (nobody starts one: it is in progress once it opens) | Any doer of the step, and the project team where the route names it |

@@ -309,6 +309,49 @@ describe('project-scoped rules', () => {
   });
 });
 
+describe('writing a document under an entries task (P141)', () => {
+  // The step is done by the Lead; the document is prepared by whoever does the step.
+  const scope = (memberIds: string[], fillerIds: string[]) => ({
+    productLineId: 'line-spine',
+    memberIds,
+    roles: ['rd_lead'],
+    fillerIds,
+  });
+  const OUTSIDE_ANY_PROJECT = ROLE_KEYS.filter((who) => !ANY_PROJECT.includes(who));
+
+  it.each(ROLE_KEYS)('lets %s save a draft when asked to fill it, within the project', (who) => {
+    const actor = actorIn(who, { line: 'line-spine' });
+    const asked = canAccess('documents.write', actor, scope([actor.userId], [actor.userId]));
+    expect(asked.allowed, `${who} on the team, asked`).toBe(true);
+  });
+
+  it.each(ROLE_KEYS)('refuses %s who was not asked, unless they prepare it', (who) => {
+    const actor = actorIn(who, { line: 'line-spine' });
+    const notAsked = canAccess('documents.write', actor, scope([actor.userId], ['someone-else']));
+    expect(notAsked.allowed, who).toBe(who === 'rd_lead');
+    if (!notAsked.allowed && notAsked.code === 'NOT_ALLOWED') {
+      expect(notAsked.whoCan.length).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(OUTSIDE_ANY_PROJECT)('refuses %s who was asked but is outside the project', (who) => {
+    // A Lead of another line, or anyone not on the team: the task alone opens nothing.
+    const actor = actorIn(who, { line: 'line-trauma' });
+    const outside = canAccess('documents.write', actor, scope([], [actor.userId]));
+    expect(outside.allowed, who).toBe(false);
+  });
+
+  it('opens nothing else: making and submitting the document stay with its preparers', () => {
+    const actor = actorIn('qc_inspector');
+    for (const permission of ['documents.create', 'documents.submit'] as const) {
+      expect(
+        canAccess(permission, actor, scope([actor.userId], [actor.userId])).allowed,
+        permission,
+      ).toBe(false);
+    }
+  });
+});
+
 describe('task rules', () => {
   const taskFor = (who: Who, kind: string) => {
     const other = who === 'pme' ? 'dard' : 'pme';

@@ -5,7 +5,7 @@ import { OutboxDispatcher } from '../src/modules/events/dispatcher';
 import { SUBSCRIPTIONS } from '../src/modules/events/subscriptions';
 import { runReminders } from '../src/modules/notifications/reminders';
 import { createTestApp, type TestApp } from './helpers';
-import { createWorld, type World } from './world';
+import { PEOPLE, createWorld, type World } from './world';
 
 /**
  * Work given at a step of a project (P140): it always has a date, it can ask for a document or
@@ -132,6 +132,8 @@ describe('giving work at a step', () => {
       }),
     );
     expect(asked.task).toMatchObject({ wants: 'entries', wantsDocument: { code: document.code } });
+    // Nobody has started the document, so there is nothing to fill yet: the giver is told.
+    expect(asked.warnings.join(' ')).toMatch(/has not been started on this step yet/);
   });
 
   it('shows on the step, with its words kept from people outside the project', async () => {
@@ -477,6 +479,145 @@ describe('the step and its given work', () => {
     );
     await ok(call('POST', `/projects/${projectId}/drop`, 'vp', { reason: 'The market moved' }));
     expect((await ok(call('GET', `/tasks/${made.task.id}`, 'lead'))).status).toBe('cancelled');
+  });
+});
+
+describe('filling entries for someone else (P141)', () => {
+  const COOKIE: Record<string, string> = {
+    vp: 'vp',
+    rd_head: 'head',
+    rd_lead: 'lead',
+    design_engineer: 'designer',
+    aems: 'aems',
+    pme: 'pme',
+    rd_ops: 'ops',
+    dard: 'dard',
+    qc_inspector: 'qc',
+  };
+  const TEAM = ['qc', 'dard', 'pme', 'designer', 'ops'];
+
+  /** A document on an open step, made by one of its preparers, and a team member who doesn't prepare it. */
+  async function setting(name: string) {
+    const { projectId, fillStep, document } = await project(name);
+    const step = await w.stepOf(projectId, fillStep);
+    const roles = [
+      ...step.doers.map((d: any) => d.key),
+      ...step.documents
+        .find((d: any) => d.code === document.code)
+        .preparedBy.map((r: any) => r.key),
+    ] as string[];
+    expect(roles).not.toContain('team');
+    const preparer = COOKIE[
+      step.documents.find((d: any) => d.code === document.code).preparedBy[0].key
+    ] as string;
+    const helper = TEAM.find((as) => !roles.includes(PEOPLE[as]![1])) as string;
+    const make = async (project: string) => {
+      const fileId = await w.upload(preparer, `${document.code}.pdf`, pdf(`first ${project}`));
+      return (
+        await ok(
+          call('POST', `/projects/${project}/documents`, preparer, {
+            stepKey: fillStep,
+            documentType: document.code,
+            fileId,
+          }),
+        )
+      ).id as string;
+    };
+    return { projectId, step: fillStep, code: document.code, preparer, helper, make };
+  }
+  const save = async (as: string, documentId: string, words: string) =>
+    call('POST', `/documents/${documentId}/versions`, as, {
+      fileId: await w.upload(as, 'filled.pdf', pdf(words)),
+    });
+
+  it('lets the person save drafts of that one document while their task is open, and nothing else', async () => {
+    clock.now = START;
+    const s = await setting('Entries');
+    const documentId = await s.make(s.projectId);
+    // Without a task they may read it, not write it.
+    expect((await save(s.helper, documentId, 'too early')).status).toBe(403);
+    expect((await ok(call('GET', `/documents/${documentId}`, s.helper))).can).toMatchObject({
+      edit: false,
+    });
+
+    const asked = await ok(
+      give('lead', {
+        title: fresh('Fill the material rows'),
+        assigneeId: id(s.helper),
+        dueOn: day(3),
+        projectId: s.projectId,
+        stepKey: s.step,
+        wants: 'entries',
+        documentCode: s.code,
+      }),
+    );
+    expect(asked.task.kind).toBe('work');
+    // Now they may save a draft, and the page says so; submitting stays with the preparer.
+    expect((await ok(call('GET', `/documents/${documentId}`, s.helper))).can).toMatchObject({
+      edit: true,
+      submit: false,
+    });
+    const saved = await save(s.helper, documentId, 'material rows filled');
+    expect(saved.status).toBe(201);
+    const versionNo = saved.body.latestVersionNo as number;
+    expect(versionNo).toBe(2);
+    expect(
+      (await call('POST', `/documents/${documentId}/versions/${versionNo}/submit`, s.helper))
+        .status,
+    ).toBe(403);
+    // They can't make a new document on the step.
+    const another = await call('POST', `/projects/${s.projectId}/documents`, s.helper, {
+      stepKey: s.step,
+      documentType: s.code,
+      fileId: await w.upload(s.helper, 'mine.pdf', pdf('mine')),
+    });
+    expect(another.status).toBe(403);
+    // Nor write the same kind of document on another project.
+    const other = await setting('Entries elsewhere');
+    const otherDocument = await other.make(other.projectId);
+    expect((await save(s.helper, otherDocument, 'not asked')).status).toBe(403);
+    // The preparer still may, and still submits.
+    expect((await save(s.preparer, documentId, 'checked')).status).toBe(201);
+
+    // The trail says whose task it was saved under.
+    const { auditEvents } = await import('../src/modules/audit/tables');
+    const { eq } = await import('drizzle-orm');
+    const entries = await t.deps.db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.action, 'document.version_saved'));
+    expect(
+      entries.some(
+        (e) => (e.after as any)?.underTaskId === asked.task.id && (e.after as any)?.versionNo === 2,
+      ),
+    ).toBe(true);
+
+    // Done, the door closes.
+    await ok(done(s.helper, asked.task.id));
+    expect((await save(s.helper, documentId, 'after done')).status).toBe(403);
+  });
+
+  it('counts a request only once the person has taken it on', async () => {
+    clock.now = START;
+    const s = await setting('Asked');
+    const documentId = await s.make(s.projectId);
+    // One team member asks another: a request, not an assignment.
+    const giver = s.helper === 'designer' ? 'qc' : 'designer';
+    const asked = await ok(
+      give(giver, {
+        title: fresh('Fill the test rows'),
+        assigneeId: id(s.helper),
+        dueOn: day(3),
+        projectId: s.projectId,
+        stepKey: s.step,
+        wants: 'entries',
+        documentCode: s.code,
+      }),
+    );
+    expect(asked.task.kind).toBe('request');
+    expect((await save(s.helper, documentId, 'not accepted yet')).status).toBe(403);
+    await ok(call('POST', `/tasks/${asked.task.id}/accept`, s.helper));
+    expect((await save(s.helper, documentId, 'accepted')).status).toBe(201);
   });
 });
 

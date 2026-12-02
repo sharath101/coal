@@ -76,6 +76,17 @@ A document made this way is an ordinary Word document with the same versions, ha
 
 Documents made earlier from a template's fields (before filling was parked) keep working as they are.
 
+### Filling entries for someone else
+
+One person prepares a document and stays responsible for it. When they need part of it from someone else, they give that person a task at the step that asks for **entries** of the document, with a due date ([roles-and-access.md](./roles-and-access.md#tasks-given-at-a-step), [P141](./decisions.md)).
+
+- **What the person may do.** While the task is open (a request: once they accept it), they may save a new draft of that one document: with the assistant, or by uploading the Word file. Each draft records who saved it, and the audit entry names the task.
+- **What they may not.** Make the document, submit it for signing, or write any other document. The preparer does those.
+- **Who can be asked.** Only someone who can already open the document in draft, so the task never widens who reads it. For anyone else, add them to the project team first, or ask for a document instead.
+- **Which entries.** The task says them in words. A form's entries have no fixed names in COAL ⚠ ([W27](./open-questions.md#workflow)).
+- **When it ends.** When the task is marked done, or when the step is handed in and the document is locked.
+- **Not started yet.** If nobody has started the document, the giver is told: its preparer starts it, then the person fills it.
+
 ### Sample templates
 
 COAL ships **made-up sample templates** for the seven documents it started with as forms ([the starting list](./documents-page.md#the-starting-list)), so the whole flow can be tried before Jayon's forms arrive. The backend loads them into the local database when it starts, and `templates:import --samples` loads them anywhere. They are ordinary forms with plain layouts and made-up wording (their `{placeholders}` are emptied in the blank form); Jayon's forms replace them as new versions.

@@ -38,6 +38,11 @@ export interface Viewer {
   state: RunState;
   /** May the person do the document action on a step whose doers are these roles? */
   mayWork(doers: string[]): boolean;
+  /**
+   * Was the person asked to fill entries of this kind of document at this step, in work that is
+   * still open (P141)? They may then save drafts of it, and nothing else.
+   */
+  mayFill(stepKey: string, documentTypeId: string, doers: string[]): boolean;
 }
 
 const stepOpen = (v: Viewer, key: string) => stepActions(v.route, v.state, key).submit;
@@ -130,7 +135,9 @@ function summarise(v: Viewer, l: Loaded, doc: DocumentRow): DocumentSummary | nu
   if (seen.length === 0) return null;
   const shown = seen[0] as VersionRow;
   const full = access.level === 'full';
-  const open = stepOpen(v, doc.stepKey) && v.mayWork(preparersOf(v, doc.stepKey, type));
+  const preparers = preparersOf(v, doc.stepKey, type);
+  const prepares = v.mayWork(preparers);
+  const open = stepOpen(v, doc.stepKey) && (prepares || v.mayFill(doc.stepKey, type.id, preparers));
   const editable = full && open && type.kind !== 'record' && latest.status !== 'in_review';
   const approved = all.find((x) => x.status === 'approved');
   return {
@@ -156,7 +163,8 @@ function summarise(v: Viewer, l: Loaded, doc: DocumentRow): DocumentSummary | nu
     restricted: !full,
     createdBy: person(l.people, doc.createdBy),
     updatedAt: doc.updatedAt.toISOString(),
-    can: { edit: editable, submit: editable && latest.status === 'draft' },
+    // Someone filling entries for the preparer saves drafts; submitting stays with the preparer.
+    can: { edit: editable, submit: editable && prepares && latest.status === 'draft' },
   };
 }
 
