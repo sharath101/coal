@@ -27,6 +27,7 @@ import { ProblemMessage } from '@/components/problem-message';
 import { RemindSigners, SignOffWaitText } from '@/components/remind-signers';
 import { DocumentStatusBadge, StepStatusBadge } from '@/components/status-badge';
 import { StepDocuments } from '@/components/step-documents';
+import { StepTasks } from '@/components/step-tasks';
 import { selectClass } from '@/components/ui/select-class';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -396,6 +397,8 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
           )}
 
           {step.iteration > 1 && <EarlierIterations projectId={projectId} step={step} />}
+
+          <StepTasks projectId={projectId} step={step} documents={documents} />
 
           <StepDocuments
             projectId={projectId}

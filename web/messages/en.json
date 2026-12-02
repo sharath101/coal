@@ -688,7 +688,7 @@
     "fieldBody": "Details (optional)",
     "fieldPerson": "For",
     "me": "Me",
-    "fieldDue": "Due (optional)",
+    "fieldDue": "Due",
     "becomesOwn": "This goes on your own task list.",
     "becomesWork": "This is assigned to {name}.",
     "becomesRequest": "This goes to {name} as a request.",
@@ -719,7 +719,26 @@
     "signatureLine": "Version {version} · {meaning} · Project {project} · Step {step} · since {when}",
     "followsStepNote": "Part of step {key}: start it and submit it for sign-off from the step. This task closes when the step is signed off.",
     "followsStepWaiting": "With the signer for step {key}. This task closes when the step is signed off.",
-    "followsStepSign": "Sign this off from step {key}. The task closes when you have signed."
+    "followsStepSign": "Sign this off from step {key}. The task closes when you have signed.",
+    "fieldDueOptional": "Due (optional)",
+    "newAtStepTitle": "Add a task at step {step}",
+    "newAtStepIntro": "Ask someone for what this step needs. They see it in their tasks, and it stays on the step until it is done.",
+    "forStep": "For step {step} · {name}",
+    "wantsLegend": "What should come back?",
+    "wants": {
+      "nothing": "Nothing: just the work",
+      "document": "A document",
+      "entries": "Entries filled in one of this step’s documents"
+    },
+    "wantsHint": {
+      "nothing": "They mark it done when it is finished.",
+      "document": "They hand in a file when they mark it done. It is kept with this step’s sources, where the assistant can read it.",
+      "entries": "They write into the document while the task is open. Say which entries in the details. Whoever prepares the document still submits it."
+    },
+    "wantsDocument": "Which document",
+    "asksDocument": "Asks for a document",
+    "asksEntries": "Asks for entries in {name}",
+    "reopen": "Reopen"
   },
   "signOffWait": {
     "with": "With the {role} since {since}.",
@@ -1583,5 +1602,46 @@
     "replaced": "Replaced",
     "useAgain": "Use this one again",
     "close": "Close"
+  },
+  "stepTasks": {
+    "heading": "Tasks",
+    "add": "Add task",
+    "none": "No tasks have been given at this step.",
+    "doneCount": "{count, plural, one {# done} other {# done}}",
+    "stateOpen": "Open",
+    "stateDone": "Done",
+    "due": "Due {date}",
+    "doneOn": "Done {when}",
+    "late": "{count, plural, one {# day late} other {# days late}}",
+    "from": "From {name}",
+    "fromViaAi": "From {name}, prepared in the Workstation",
+    "notAnswered": "Not accepted yet",
+    "wantsDocument": "Asks for a document",
+    "wantsEntries": "Asks for entries in {name}",
+    "openDocument": "Open the document",
+    "cameBackWith": "Came back with",
+    "note": {
+      "done": "{name}:",
+      "late": "Why it was late, from {name}:",
+      "reopened": "Reopened by {name}:"
+    },
+    "markDone": "Mark done",
+    "reopen": "Reopen",
+    "cancel": "Cancel",
+    "doneTitle": "Mark this task done?",
+    "doneText": "“{title}” is closed as finished, and whoever gave it is told.",
+    "doneEntries": "This task asked you to fill entries in {name}. Check they are saved before you confirm.",
+    "doneFile": "The document it asks for",
+    "doneFileOptional": "A file to hand in (optional)",
+    "doneFileHint": "Up to {max} files. They are kept with the step’s sources.",
+    "doneNote": "A note for whoever gave it (optional)",
+    "doneLate": "This was due {date}. Why is it late?",
+    "doneYes": "Yes, mark done",
+    "reopenTitle": "Reopen this task?",
+    "reopenText": "“{title}” goes back to {name} as open work, and they are told.",
+    "reopenComment": "What is still needed?",
+    "reopenDue": "New due date",
+    "reopenDueKeep": "Due {date}. Choose a new date only to change it.",
+    "reopenYes": "Yes, reopen"
   }
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { acceptTask, claimTask, declineTask, updateTask, type Task } from '@coal/shared';
+import { acceptTask, claimTask, declineTask, stepLabel, updateTask, type Task } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -11,6 +11,7 @@ import { ProblemMessage } from '@/components/problem-message';
 import { RemindSigners, SignOffWaitText } from '@/components/remind-signers';
 import { Pill } from '@/components/status-badge';
 import { TaskConfirm, type TaskAction } from '@/components/task-confirm';
+import { TaskDoneDialog, TaskReopenDialog } from '@/components/task-dialogs';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
@@ -36,6 +37,8 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
   const [deviation, setDeviation] = useState<'late' | 'time' | null>(null);
   const [declining, setDeclining] = useState(false);
   const [confirming, setConfirming] = useState<TaskAction | null>(null);
+  // Work someone gave is finished in its own box (a file, a note, why it is late), and reopened by its giver.
+  const [box, setBox] = useState<'done' | 'reopen' | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.tasks });
   const claim = useMutation({
     mutationFn: () => api(claimTask, { params: { id: task.id } }),
@@ -99,7 +102,7 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
               </Link>
             )}
             {task.subject && ' · '}
-            {task.stepKey && <>{t('step', { key: task.stepKey })} · </>}
+            {task.stepKey && <>{t('step', { key: stepLabel(task.stepKey) })} · </>}
             {t(`kind.${task.kind}`)}
             {queued && task.queueRole && <> · {t('queueFor', { role: task.queueRole.name })}</>}
             {(!open || task.status === 'waiting') && <> · {t(`status.${task.status}`)}</>}
@@ -119,6 +122,13 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
           {!sent && task.assignedBy && (
             <span className="text-xs text-muted-foreground">
               {t(task.viaAi ? 'fromViaAi' : 'from', { name: task.assignedBy.name })}
+            </span>
+          )}
+          {task.wants !== 'nothing' && (
+            <span className="text-xs text-muted-foreground">
+              {task.wants === 'document'
+                ? t('asksDocument')
+                : t('asksEntries', { name: task.wantsDocument?.name ?? '' })}
             </span>
           )}
           {task.request?.declineReason && (
@@ -146,7 +156,7 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
                   : task.status === 'waiting'
                     ? 'followsStepWaiting'
                     : 'followsStepNote',
-                { key: task.stepKey ?? '' },
+                { key: stepLabel(task.stepKey ?? '') },
               )}
             </span>
           )}
@@ -156,6 +166,11 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
             </span>
           )}
         </div>
+        {sent && task.given && task.status === 'done' && (
+          <Button size="sm" variant="outline" onClick={() => setBox('reopen')}>
+            {t('reopen')}
+          </Button>
+        )}
         {!sent && (
           <div className="flex shrink-0 flex-wrap gap-2">
             <AskAiLink
@@ -205,7 +220,7 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
                     <Link
                       href={`/projects/${task.subject.id}?step=${encodeURIComponent(task.stepKey)}`}
                     >
-                      {t('openStep', { key: task.stepKey })}
+                      {t('openStep', { key: stepLabel(task.stepKey) })}
                     </Link>
                   </Button>
                 )}
@@ -223,7 +238,11 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
                     {t('moreTime')}
                   </Button>
                 )}
-                <Button size="sm" onClick={() => setConfirming('done')} disabled={busy}>
+                <Button
+                  size="sm"
+                  onClick={() => (task.given ? setBox('done') : setConfirming('done'))}
+                  disabled={busy}
+                >
                   {t('done')}
                 </Button>
               </>
@@ -250,6 +269,17 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
         }}
       />
       <DeclineDialog task={task} open={declining} onOpenChange={setDeclining} />
+      {box === 'done' && (
+        <TaskDoneDialog task={task} open onOpenChange={(next) => !next && setBox(null)} />
+      )}
+      {box === 'reopen' && (
+        <TaskReopenDialog
+          task={task}
+          assignee={task.assignee?.name ?? ''}
+          open
+          onOpenChange={(next) => !next && setBox(null)}
+        />
+      )}
     </li>
   );
 }
