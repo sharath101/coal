@@ -4,7 +4,6 @@ import type { ChatMessage } from '@coal/shared';
 import { BookOpenText, ExternalLink, Globe } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import type { ReactNode } from 'react';
 import { StepList } from '@/components/chat/activity';
 import { WebLink } from '@/components/chat/web-lookup';
 
@@ -28,21 +27,14 @@ const isKnownType = (type: string): type is (typeof TYPES)[number] =>
  * The right-hand pane: the records the selected reply rests on, with the passage each gave, and
  * what the assistant looked at (docs/workstation-and-ai.md#the-workstation).
  */
-export function SourcesPane({
-  message,
-  preview,
-}: {
-  message: ChatMessage | undefined;
-  /** A PDF to look at (a template's sample, or a draft), shown above the sources. */
-  preview?: { title: string; node: ReactNode } | undefined;
-}) {
+export function SourcesPane({ message }: { message: ChatMessage | undefined }) {
   const t = useTranslations('workstation.sources');
   const citations = (message?.parts ?? []).flatMap((p) => (p.type === 'text' ? p.citations : []));
   const records = citations.filter((c) => c.type !== 'web');
   const fromWeb = citations.filter((c) => c.type === 'web');
   const looked = (message?.parts ?? []).flatMap((p) => (p.type === 'activity' ? p.items : []));
 
-  if (!preview && (!message || (citations.length === 0 && looked.length === 0))) {
+  if (!message || (citations.length === 0 && looked.length === 0)) {
     return (
       <div className="m-auto grid max-w-52 justify-items-center gap-3 py-8 text-center">
         <span
@@ -57,13 +49,6 @@ export function SourcesPane({
   }
   return (
     <div className="grid gap-5">
-      {preview && (
-        <section className="grid gap-2">
-          <h3 className="group-label">{t('preview')}</h3>
-          <p className="text-sm font-medium">{preview.title}</p>
-          {preview.node}
-        </section>
-      )}
       <section className="grid gap-2">
         <h3 className="group-label">{t('title')}</h3>
         {records.length === 0 && fromWeb.length === 0 ? (

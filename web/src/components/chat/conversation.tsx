@@ -166,7 +166,6 @@ function AssistantMessage({
   selected,
   onSelect,
   onAskChange,
-  onPreview,
 }: {
   message: ChatMessage;
   chat: ChatDetail;
@@ -174,7 +173,6 @@ function AssistantMessage({
   selected: boolean;
   onSelect: () => void;
   onAskChange: (title: string) => void;
-  onPreview: (key: string) => void;
 }) {
   const t = useTranslations('workstation.message');
   const sources = citationsOf(message);
@@ -196,15 +194,7 @@ function AssistantMessage({
           }
           if (part.type === 'file') return null;
           if (part.type === 'web') return <WebLookupView key={i} lookup={part} />;
-          if (part.type === 'draft') {
-            return (
-              <DraftCard
-                key={i}
-                draft={part}
-                onPreview={() => onPreview(`draft:${part.documentId}:${part.versionNo}`)}
-              />
-            );
-          }
+          if (part.type === 'draft') return <DraftCard key={i} draft={part} />;
           if (part.type === 'idea') return <IdeaCard key={i} idea={part} />;
           const proposal = chat.proposals.find((p) => p.id === part.proposalId);
           return proposal ? (
@@ -213,7 +203,6 @@ function AssistantMessage({
               proposal={proposal}
               chatId={chat.id}
               onAskChange={onAskChange}
-              onShowSample={(fileId) => onPreview(`file:${fileId}`)}
               webPages={webPages}
             />
           ) : null;
@@ -277,8 +266,6 @@ interface Props {
   onSelectMessage: (id: string) => void;
   /** Show the sources of the reply picked, on a screen where they are a tab of their own. */
   onShowSources: () => void;
-  /** Show a template's sample PDF, or a draft, in the right-hand pane. */
-  onPreview: (key: string) => void;
 }
 
 /** The conversation: messages, the reply as it is written, action cards, and the message box. */
@@ -291,7 +278,6 @@ export function Conversation({
   selectedMessageId,
   onSelectMessage,
   onShowSources,
-  onPreview,
 }: Props) {
   const t = useTranslations('workstation');
   const queryClient = useQueryClient();
@@ -524,7 +510,6 @@ export function Conversation({
                       onShowSources();
                     }}
                     onAskChange={askToChange}
-                    onPreview={onPreview}
                   />
                 ),
               )}

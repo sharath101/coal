@@ -58,15 +58,12 @@ export function ActionCard({
   proposal,
   chatId,
   onAskChange,
-  onShowSample,
   webPages = [],
 }: {
   proposal: Proposal;
   chatId: string;
   /** For a card that can't be edited on screen: the assistant changes it when asked. */
   onAskChange: (title: string) => void;
-  /** A template card's sample PDF is shown in the right-hand pane. */
-  onShowSample?: (fileId: string) => void;
   /** The web pages the chat's answers cited: what a card prepared after a look on the web may rest on. */
   webPages?: { url: string; title: string }[];
 }) {
@@ -147,16 +144,7 @@ export function ActionCard({
               </p>
             ))}
             {action.effects.steps.length > 0 && <PreviewPanel preview={action.effects} />}
-            {action.detail?.kind === 'template' && (
-              <TemplateDetailView
-                detail={action.detail}
-                onShowSample={() =>
-                  action.detail?.kind === 'template' &&
-                  action.detail.sampleFileId &&
-                  onShowSample?.(action.detail.sampleFileId)
-                }
-              />
-            )}
+            {action.detail?.kind === 'template' && <TemplateDetailView detail={action.detail} />}
             {action.detail?.kind === 'research' && <ResearchDetailView detail={action.detail} />}
             {action.detail?.kind === 'fill' && <FillDetailView detail={action.detail} />}
             {action.notified.length > 0 && (

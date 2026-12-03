@@ -624,8 +624,7 @@
         "sample": "Attached file",
         "attachment": "Attached file",
         "source": "Kept source"
-      },
-      "preview": "Preview"
+      }
     },
     "card": {
       "label": "Action card",
@@ -700,7 +699,6 @@
         },
         "showSample": "Look at the sample PDF",
         "sampleNote": "Made from made-up data, so you can see the layout.",
-        "loadingSample": "Loading the sample…",
         "draftNote": "Saved as a draft. Approve it in its row on the Documents page when you are happy with it.",
         "editTitle": "Edit the template",
         "editIntro": "Change the words of the template: its name, who signs and each section. Checking happens again. To move a field or a section in the document, ask the assistant.",
@@ -736,7 +734,8 @@
       "gaps": "Still missing: {list}",
       "note": "Saved for you to read and edit. Nothing is submitted: that is yours to do.",
       "preview": "Preview",
-      "open": "Open and edit"
+      "goToStep": "Go to step {step} in the project",
+      "goToProject": "Go to the project"
     },
     "idea": {
       "label": "New project",
@@ -1616,6 +1615,12 @@
       "placeholder": "For example: finishing a long report today",
       "send": "Send request"
     }
+  },
+  "pdf": {
+    "loading": "Loading the document…",
+    "none": "There is no PDF of this yet.",
+    "download": "Download",
+    "close": "Close"
   },
   "lineGroup": {
     "none": "Not on a project"

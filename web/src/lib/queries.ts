@@ -273,10 +273,15 @@ export const useSources = (id: string) =>
   });
 
 /** A document with one version in full: the latest, or `version`. */
-export const useDocument = (id: string, version: number | null) =>
+export const useDocument = (
+  id: string,
+  version: number | null,
+  { enabled = true }: { enabled?: boolean } = {},
+) =>
   useQuery({
     queryKey: queryKeys.document(id, version),
     queryFn: () => api(getDocument, { params: { id }, query: version ? { version } : {} }),
+    enabled,
     // Keeps the page on screen while another version loads.
     placeholderData: keepPreviousData,
     retry: false,

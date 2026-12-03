@@ -364,7 +364,7 @@ describe('the assistant fills a form', () => {
     expect(read.parts.some((p: string) => p.includes('Describe the clinical need'))).toBe(true);
     expect(JSON.parse(ai.results.at(-1)!).result).toMatchObject({ version: 2, status: 'draft' });
     expect(parts(reply.message, 'draft')).toEqual([
-      expect.objectContaining({ documentId: id, versionNo: 2, projectId }),
+      expect.objectContaining({ documentId: id, versionNo: 2, projectId, stepKey: '1' }),
     ]);
     const doc = await ok(call('GET', `/documents/${id}`, 'lead'));
     expect(doc.current).toMatchObject({ versionNo: 2, viaAi: true, hasPdf: true });

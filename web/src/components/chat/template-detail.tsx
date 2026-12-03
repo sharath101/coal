@@ -13,9 +13,10 @@ import {
   type Proposal,
   type ProposalAction,
 } from '@coal/shared';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
+import { PdfPreviewDialog } from '@/components/pdf-preview-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { selectClass } from '@/components/ui/select-class';
 import { Button } from '@/components/ui/button';
@@ -47,58 +48,10 @@ type SourceMessage =
 /** Message keys can't hold dots, so `project.code` is `project_code`. */
 const sourceKey = (from: string) => from.replace('.', '_') as SourceMessage;
 
-/**
- * A short-lived link is fetched and the PDF shown inline, as a local file with its own type, because
- * storage links ask the browser to download (the same way a document's PDF is opened).
- */
-export function PdfFrame({
-  cacheKey,
-  getUrl,
-  title,
-}: {
-  cacheKey: string;
-  getUrl: () => Promise<string | null>;
-  title: string;
-}) {
-  const t = useTranslations('workstation.card.template');
-  const pdf = useQuery({
-    queryKey: ['pdf-preview', cacheKey],
-    queryFn: async () => {
-      const url = await getUrl();
-      if (!url) return null;
-      const response = await fetch(url);
-      if (!response.ok) return url;
-      return URL.createObjectURL(new Blob([await response.blob()], { type: 'application/pdf' }));
-    },
-    staleTime: Infinity,
-  });
-  if (pdf.isPending) return <p className="text-xs text-muted-foreground">{t('loadingSample')}</p>;
-  if (!pdf.data) return <ProblemMessage error={pdf.error} />;
-  return (
-    <iframe src={pdf.data} title={title} className="h-[70vh] min-h-96 w-full rounded-xl border" />
-  );
-}
-
-/** The sample PDF of a template, made from made-up data. */
-export function SamplePdf({ fileId, title }: { fileId: string; title: string }) {
-  return (
-    <PdfFrame
-      cacheKey={`file:${fileId}`}
-      title={title}
-      getUrl={async () => (await api(getFileLink, { params: { id: fileId } })).url}
-    />
-  );
-}
-
 /** The template a card would add: its sections, who signs, and the sample PDF. */
-export function TemplateDetailView({
-  detail,
-  onShowSample,
-}: {
-  detail: TemplateInfo;
-  onShowSample?: () => void;
-}) {
+export function TemplateDetailView({ detail }: { detail: TemplateInfo }) {
   const t = useTranslations('workstation.card.template');
+  const [sample, setSample] = useState(false);
   const signed = (detail.signatureRows as SignatureMeaning[])
     .map((row) => {
       const who =
@@ -164,10 +117,20 @@ export function TemplateDetailView({
       </ol>
       {detail.sampleFileId && (
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="button" size="sm" variant="outline" onClick={onShowSample}>
+          <Button type="button" size="sm" variant="outline" onClick={() => setSample(true)}>
             {t('showSample')}
           </Button>
           <span className="text-xs text-muted-foreground">{t('sampleNote')}</span>
+          <PdfPreviewDialog
+            open={sample}
+            onOpenChange={setSample}
+            title={detail.name}
+            subtitle={t('sampleNote')}
+            cacheKey={`file:${detail.sampleFileId}`}
+            getUrl={async () =>
+              (await api(getFileLink, { params: { id: detail.sampleFileId as string } })).url
+            }
+          />
         </div>
       )}
       <p className="text-xs text-muted-foreground">{t('draftNote')}</p>

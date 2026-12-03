@@ -90,7 +90,13 @@ describe('drafting a document with the assistant', () => {
     const saved = JSON.parse(ai.results.at(-1)!).result;
     expect(saved).toMatchObject({ version: 2, status: 'draft', writtenByAssistant: ['purpose'] });
     expect(parts(reply.message, 'draft')).toEqual([
-      expect.objectContaining({ documentId: id, versionNo: 2, projectId, gaps: expect.any(Array) }),
+      expect.objectContaining({
+        documentId: id,
+        versionNo: 2,
+        projectId,
+        stepKey: '1',
+        gaps: expect.any(Array),
+      }),
     ]);
 
     let doc = await ok(call('GET', `/documents/${id}`, 'lead'));

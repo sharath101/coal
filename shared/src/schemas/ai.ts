@@ -57,6 +57,8 @@ export const DraftRef = z.object({
   versionNo: z.number().int(),
   title: z.string(),
   projectId: Id,
+  /** The step the document belongs to, where the card's second button goes. Older drafts have none. */
+  stepKey: StepKey.optional(),
   /** What the template still needs: required sections and fields left empty. */
   gaps: z.array(z.string()),
 });

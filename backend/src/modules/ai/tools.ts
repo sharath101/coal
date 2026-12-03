@@ -1171,6 +1171,7 @@ const TOOLS: AiToolDef[] = [
           versionNo: version,
           title: d.title,
           projectId: d.projectId,
+          stepKey: d.stepKey,
           gaps,
         },
       };
@@ -1279,6 +1280,7 @@ const TOOLS: AiToolDef[] = [
           versionNo: version,
           title: d.title,
           projectId: d.projectId,
+          stepKey: d.stepKey,
           gaps: [],
         },
       };

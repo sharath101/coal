@@ -1,31 +1,28 @@
 'use client';
 
-import { getVersionLinks, type DraftRef, type IdeaRef } from '@coal/shared';
-import { FileText, FolderPlus } from 'lucide-react';
+import { getVersionLinks, stepLabel, type DraftRef, type IdeaRef } from '@coal/shared';
+import { Eye, FileText, FolderPlus } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { PdfFrame } from '@/components/chat/template-detail';
+import { useState } from 'react';
+import { PdfPreviewDialog } from '@/components/pdf-preview-dialog';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
-import { useProductLines } from '@/lib/queries';
+import { useDocument, useProductLines } from '@/lib/queries';
 
-/** The PDF of one version of a document, for the right-hand pane. */
-export function DraftPdf({ draft }: { draft: DraftRef }) {
-  return (
-    <PdfFrame
-      cacheKey={`draft:${draft.documentId}:${draft.versionNo}`}
-      title={draft.title}
-      getUrl={async () =>
-        (await api(getVersionLinks, { params: { id: draft.documentId, n: draft.versionNo } })).pdf
-          ?.url ?? null
-      }
-    />
-  );
-}
-
-/** A draft the assistant saved: what it is, what is still missing, and a way to read and edit it. */
-export function DraftCard({ draft, onPreview }: { draft: DraftRef; onPreview: () => void }) {
+/**
+ * A draft the assistant saved: what it is and what is still missing. **Preview** opens the draft
+ * in a large box over the chat; the other button goes to the document's step in the project,
+ * where it is worked on and handed in (P156).
+ */
+export function DraftCard({ draft }: { draft: DraftRef }) {
   const t = useTranslations('workstation.draft');
+  const [previewing, setPreviewing] = useState(false);
+  // Drafts saved before the card carried its step: the document says which step it is.
+  const document = useDocument(draft.documentId, null, { enabled: !draft.stepKey });
+  const stepKey = draft.stepKey ?? document.data?.stepKey;
+  const links = () =>
+    api(getVersionLinks, { params: { id: draft.documentId, n: draft.versionNo } });
   return (
     <section
       aria-label={t('label')}
@@ -48,15 +45,34 @@ export function DraftCard({ draft, onPreview }: { draft: DraftRef; onPreview: ()
       )}
       <p className="text-xs text-muted-foreground">{t('note')}</p>
       <footer className="flex flex-wrap gap-2">
-        <Button size="sm" onClick={onPreview} variant="outline">
+        <Button size="sm" variant="outline" onClick={() => setPreviewing(true)}>
+          <Eye aria-hidden />
           {t('preview')}
         </Button>
         <Button size="sm" asChild>
-          <Link href={`/projects/${draft.projectId}/documents/${draft.documentId}`}>
-            {t('open')}
+          <Link
+            href={
+              stepKey
+                ? `/projects/${draft.projectId}?step=${encodeURIComponent(stepKey)}`
+                : `/projects/${draft.projectId}`
+            }
+          >
+            {stepKey ? t('goToStep', { step: stepLabel(stepKey) }) : t('goToProject')}
           </Link>
         </Button>
       </footer>
+      <PdfPreviewDialog
+        open={previewing}
+        onOpenChange={setPreviewing}
+        title={draft.title}
+        subtitle={t('version', { no: draft.versionNo })}
+        cacheKey={`draft:${draft.documentId}:${draft.versionNo}`}
+        getUrl={async () => (await links()).pdf?.url ?? null}
+        getDownloadUrl={async () => {
+          const found = await links();
+          return (found.file ?? found.pdf)?.url ?? null;
+        }}
+      />
     </section>
   );
 }
