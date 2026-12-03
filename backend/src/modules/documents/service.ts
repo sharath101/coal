@@ -1068,9 +1068,16 @@ export async function submitVersion(
     );
     const described = await describeRows(tx, ctx.orgId, rows, actor, o.viewer.facts);
 
-    const requests = await openRows(tx, ctx.orgId, version.id, rows);
+    const requests = await openRows(tx, ctx.orgId, version.id, rows, deps.now());
     const prepared = requests.find((r) => r.meaning === 'prepared') as RequestRow;
-    const { complete } = await signRow(tx, ctx.orgId, version, prepared, signerOf(actor));
+    const { complete } = await signRow(
+      tx,
+      ctx.orgId,
+      version,
+      prepared,
+      signerOf(actor),
+      deps.now(),
+    );
     log.audit({
       action: 'document.submitted',
       recordType: 'document_version',
@@ -1190,7 +1197,14 @@ export async function signRequest(
         'You prepared this version, so someone else must approve it.',
       );
     }
-    const { signedRow, complete } = await signRow(tx, ctx.orgId, version, request, signerOf(actor));
+    const { signedRow, complete } = await signRow(
+      tx,
+      ctx.orgId,
+      version,
+      request,
+      signerOf(actor),
+      deps.now(),
+    );
     const projectId = o.viewer.facts.projectId;
     log.audit({
       action: 'signature.signed',
@@ -1266,6 +1280,7 @@ export async function returnRequest(
       { request, by: signerOf(actor), comment },
       o.step.key,
       o.viewer.facts.projectId,
+      deps.now(),
     );
     return {
       saved: true,

@@ -266,9 +266,9 @@ export async function onStepSubmitted(h: HookContext, s: SubmittedStep): Promise
     { signer: s.step.signer, boardSigners: s.step.all_must_sign ? s.signers : [] },
     signerOf(h.actor),
   );
-  const requests = await openRows(tx, facts.orgId, version.id, plan);
+  const requests = await openRows(tx, facts.orgId, version.id, plan, deps.now());
   const prepared = requests.find((r) => r.meaning === 'prepared') as RequestRow;
-  await signRow(tx, facts.orgId, version, prepared, signerOf(h.actor));
+  await signRow(tx, facts.orgId, version, prepared, signerOf(h.actor), deps.now());
 
   if (created) {
     h.log.audit({
@@ -335,7 +335,7 @@ export async function onStepSigned(
   const mine =
     pending.find((r) => r.assigneeId === by.userId) ?? pending.find((r) => !r.assigneeId);
   if (!mine) return;
-  const { complete } = await signRow(h.tx, h.facts.orgId, open.version, mine, by);
+  const { complete } = await signRow(h.tx, h.facts.orgId, open.version, mine, by, h.deps.now());
   h.log.audit({
     action: 'signature.signed',
     recordType: 'document_version',
@@ -380,6 +380,7 @@ export async function onStepReturned(
     },
     stepKey,
     h.facts.projectId,
+    h.deps.now(),
   );
 }
 
@@ -418,6 +419,7 @@ export async function onStepReset(
         { request: null, by: null, comment: 'The step was sent back.' },
         stepKey,
         facts.projectId,
+        h.deps.now(),
       );
     }
     if (isRecord) continue;
@@ -471,14 +473,19 @@ export async function signDecision(h: HookContext, decision: DecisionRow): Promi
       decidedBy: decision.decidedBy,
     }),
   );
-  await insertSignature(h.tx, h.facts.orgId, {
-    request: null,
-    subject: { type: 'decision', id: decision.id, contentSha256, pdfSha256: null },
-    signer: signerOf(h.actor),
-    meaning: 'decision',
-    decision: decision.value,
-    reason: decision.reason,
-  });
+  await insertSignature(
+    h.tx,
+    h.facts.orgId,
+    {
+      request: null,
+      subject: { type: 'decision', id: decision.id, contentSha256, pdfSha256: null },
+      signer: signerOf(h.actor),
+      meaning: 'decision',
+      decision: decision.value,
+      reason: decision.reason,
+    },
+    h.deps.now(),
+  );
   h.log.audit({
     action: 'signature.signed',
     recordType: 'decision',

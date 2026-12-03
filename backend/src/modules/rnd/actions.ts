@@ -175,6 +175,7 @@ async function makeTasks(
     tx,
     env.orgId,
     inputs.map(({ assigneeName: _name, ...task }) => task),
+    env.now ?? new Date(),
   );
   rows.forEach((row, index) => {
     const name = inputs[index]?.assigneeName ?? null;

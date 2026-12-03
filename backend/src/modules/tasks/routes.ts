@@ -316,24 +316,29 @@ export const tasksRoutes = [
           }
           wantsDocumentTypeId = type.id;
         }
-        const [row] = await createTasks(tx, ctx.orgId, [
-          {
-            kind,
-            title: body.title,
-            body: body.body,
-            assigneeId: assignee.id,
-            assignedBy: actor.userId,
-            viaAi: ctx.viaAi || !!ctx.proposal?.preparedByAi,
-            stepKey: body.stepKey ?? null,
-            subjectType: env ? 'project' : null,
-            subjectId: env?.project.id ?? null,
-            subjectLabel: env?.project.code ?? null,
-            dueOn: body.dueOn ?? null,
-            firstDueOn: body.dueOn ?? null,
-            wants: body.wants,
-            wantsDocumentTypeId,
-          },
-        ]);
+        const [row] = await createTasks(
+          tx,
+          ctx.orgId,
+          [
+            {
+              kind,
+              title: body.title,
+              body: body.body,
+              assigneeId: assignee.id,
+              assignedBy: actor.userId,
+              viaAi: ctx.viaAi || !!ctx.proposal?.preparedByAi,
+              stepKey: body.stepKey ?? null,
+              subjectType: env ? 'project' : null,
+              subjectId: env?.project.id ?? null,
+              subjectLabel: env?.project.code ?? null,
+              dueOn: body.dueOn ?? null,
+              firstDueOn: body.dueOn ?? null,
+              wants: body.wants,
+              wantsDocumentTypeId,
+            },
+          ],
+          deps.now(),
+        );
         const task = row as TaskRow;
         log.audit({
           action: 'task.created',

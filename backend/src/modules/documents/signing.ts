@@ -63,6 +63,7 @@ export async function openRows(
   orgId: string,
   versionId: string,
   rows: RowPlan[],
+  now: Date,
 ): Promise<RequestRow[]> {
   const values = rows.flatMap((row, index) =>
     (row.assigneeIds.length > 0 ? row.assigneeIds : [null]).map((assigneeId) => ({
@@ -73,6 +74,7 @@ export async function openRows(
       assigneeId,
       orderIndex: index,
       status: index === 0 ? ('pending' as const) : ('waiting' as const),
+      requestedAt: now,
     })),
   );
   return tx.insert(signatureRequests).values(values).returning();
@@ -85,7 +87,10 @@ export interface Subject {
   pdfSha256: string | null;
 }
 
-/** The one place a signature is written. Insert-only: a trigger refuses any change. */
+/**
+ * The one place a signature is written. Insert-only: a trigger refuses any change. `now` is the
+ * request's clock, as for every time below: the measures count how long a signature waited.
+ */
 export async function insertSignature(
   tx: Tx,
   orgId: string,
@@ -97,6 +102,7 @@ export async function insertSignature(
     decision?: string | null;
     reason?: string | null;
   },
+  now: Date,
 ) {
   const [row] = await tx
     .insert(signatures)
@@ -114,6 +120,7 @@ export async function insertSignature(
       meaning: input.meaning,
       decision: input.decision ?? null,
       reason: input.reason ?? null,
+      signedAt: now,
     })
     .returning();
   return row;
@@ -129,23 +136,29 @@ export async function signRow(
   version: VersionRow,
   request: RequestRow,
   signer: Signer,
+  now: Date,
 ): Promise<{ signedRow: boolean; complete: boolean }> {
-  await insertSignature(tx, orgId, {
-    request,
-    subject: {
-      type: 'document_version',
-      id: version.id,
-      contentSha256: version.contentSha256,
-      pdfSha256: version.pdfSha256,
+  await insertSignature(
+    tx,
+    orgId,
+    {
+      request,
+      subject: {
+        type: 'document_version',
+        id: version.id,
+        contentSha256: version.contentSha256,
+        pdfSha256: version.pdfSha256,
+      },
+      signer,
+      meaning: request.meaning,
     },
-    signer,
-    meaning: request.meaning,
-  });
+    now,
+  );
   await tx
     .update(signatureRequests)
     .set({
       status: 'signed',
-      completedAt: new Date(),
+      completedAt: now,
       assigneeId: request.assigneeId ?? signer.userId,
     })
     .where(eq(signatureRequests.id, request.id));
@@ -164,7 +177,7 @@ export async function signRow(
   const nextIndex = Math.min(...next.map((r) => r.orderIndex));
   await tx
     .update(signatureRequests)
-    .set({ status: 'pending', requestedAt: new Date() })
+    .set({ status: 'pending', requestedAt: now })
     .where(
       and(
         eq(signatureRequests.versionId, version.id),
@@ -222,10 +235,10 @@ export async function approveVersion(
 }
 
 /** Cancels every request still waiting or open on a version. */
-export async function cancelOpenRequests(tx: Tx, versionId: string): Promise<void> {
+export async function cancelOpenRequests(tx: Tx, versionId: string, now: Date): Promise<void> {
   await tx
     .update(signatureRequests)
-    .set({ status: 'cancelled', completedAt: new Date() })
+    .set({ status: 'cancelled', completedAt: now })
     .where(
       and(
         eq(signatureRequests.versionId, versionId),
@@ -243,19 +256,20 @@ export async function returnVersion(
   returned: { request: RequestRow | null; by: Signer | null; comment: string },
   stepKey: string,
   projectId: string,
+  now: Date,
 ): Promise<void> {
   if (returned.request) {
     await tx
       .update(signatureRequests)
       .set({
         status: 'returned',
-        completedAt: new Date(),
+        completedAt: now,
         returnedBy: returned.by?.userId ?? null,
         returnComment: returned.comment,
       })
       .where(eq(signatureRequests.id, returned.request.id));
   }
-  await cancelOpenRequests(tx, version.id);
+  await cancelOpenRequests(tx, version.id, now);
   await tx
     .update(documentVersions)
     .set({ status: 'returned' })

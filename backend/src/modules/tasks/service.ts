@@ -43,11 +43,17 @@ export type NewTask = Omit<
 const ACTIVE: TaskRow['status'][] = ['open', 'waiting'];
 const CLOSED: TaskRow['status'][] = ['done', 'declined', 'cancelled'];
 
-export async function createTasks(tx: Tx, orgId: string, input: NewTask[]): Promise<TaskRow[]> {
+/** `now` is the request's clock: the measures count from when a task was made. */
+export async function createTasks(
+  tx: Tx,
+  orgId: string,
+  input: NewTask[],
+  now: Date,
+): Promise<TaskRow[]> {
   if (input.length === 0) return [];
   return tx
     .insert(tasks)
-    .values(input.map((t) => ({ ...t, orgId })))
+    .values(input.map((t) => ({ ...t, orgId, createdAt: now, updatedAt: now })))
     .returning();
 }
 
