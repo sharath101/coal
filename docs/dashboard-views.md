@@ -63,19 +63,19 @@ interface WidgetDefinition {
 | **My team** (`team-workload`) | Oversee | People below me, their open and overdue tasks | Person by week; reassign (where allowed) |
 | **Upcoming checkpoints** | More | The next checkpoints (4, 12, 18, 23) | For each: whether its inputs are finished, and who signs |
 | **Coming up** | More | My steps that will open soon | Each with what it waits for ("Your part starts after step 5, expected 3 Feb") |
-| **How it's going** | More | My on-time rate, and my team's | The [measures](./dashboard.md#measures), for me and for each person below me |
+| **How it's going** | More | My on-time rate, and my team's | The [measures](./my-team.md#the-measures), for me and for each person below me |
 
 ## What each widget counts
 
 - **My tasks:** my assigned tasks (signatures are on their own widget). "This week" runs to the coming Sunday. Tabs: To do, Waiting (the step is with its signer: not late, [P69](./decisions.md)), Done (the last 50). A task is under way from the moment I have it ([P138](./decisions.md)). A waiting task shows **who it waits on** instead of its own date ("With the Board", or "Board 4d late" in amber), and offers **Remind them** ([P110](./decisions.md)). A step's task offers **More time** and **Open step**, not Mark done: it follows its step ([workflow.md](./workflow.md#starting-steps)). Mark done is for work given by hand, own tasks and corrective actions, and a late corrective action can't be marked done until its deviation is recorded.
-- **Waiting for my signature:** the document rows waiting for me, and the step sign-offs assigned to me, oldest first.
+- **Waiting for my signature:** the document rows waiting for me, and the step sign-offs assigned to me, oldest first. *Overdue* counts both kinds past their date: a step sign-off's own, a document row's signature window.
 - **R&D today:** every project; status, so open to everyone. The card counts the running ones, and follows its own filters, so a card for one line counts that line only.
 - **My projects:** the projects I'm on, and for a Lead their line's, each with the next milestone not reached yet, marked when it is late or at risk.
 - **Delays and risks:** every running project's overdue and at-risk steps, with the owner (the people holding the step's work tasks; once the step is handed in, the signers who have not signed yet, as "Board sign-off: Mira, Chet"), the dates, days late, and the reason and cause of the latest deviation. The cause shows by name only to those allowed; the sentence of explanation appears on the Deviations tab only for people in the project's scope ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). Late and at-risk milestones are listed with them, marked "Milestone", and counted apart.
-- **My team:** for anyone with people below them on the org chart (the Board, the VP, the Head, the Leads, the DARD Lead, the Asst. Managers). The open tasks of each person below me, by when they fall due. Who is below me is the chart's answer alone ([my-team.md](./my-team.md#who-is-in-my-team)): a Lead's people are their line's design engineers. Only the VP, the Head and the Leads can reassign from it.
+- **My team:** for anyone with people below them on the org chart (the Board, the VP, the Head, the Leads, the DARD Lead, the Asst. Managers). The open tasks of each person below me, by when they fall due; signatures are counted apart, as on My tasks. Who is below me is the chart's answer alone ([my-team.md](./my-team.md#who-is-in-my-team)): a Lead's people are their line's design engineers. Only the VP, the Head and the Leads can reassign from it.
 - **Upcoming checkpoints:** the next unfinished checkpoint of each running project. Status, so open to everyone.
 - **Coming up:** the steps of mine that are still locked, in projects I'm on (or lead): the step's doers include my role, or "the project team" and I'm on it.
-- **How it's going:** my measures, then each person below me.
+- **How it's going:** my [measures](./my-team.md#the-measures) over the last 90 days, then each person below me: the numbers of My team's shortest period, counted by the same code.
 - **Messages and activity:** my notifications, newest first.
 
 ## Views

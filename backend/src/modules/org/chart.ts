@@ -84,6 +84,8 @@ export function managersOf<P extends ChartPerson>(person: Placed, everyone: read
 
 /** Who reports to whom among these people (docs/my-team.md#who-is-in-my-team). */
 export interface ReportingLines<P extends ChartPerson> {
+  /** One of the people, by id. */
+  person(id: string): P | null;
   /** The people this person reports to. */
   managers(id: string): P[];
   /** The people who report to this person: the ones they manage. */
@@ -123,6 +125,7 @@ export function reportingLines<P extends ChartPerson>(everyone: readonly P[]): R
     return everyone.filter((p) => found.has(p.id)).map((p) => p.id);
   };
   return {
+    person: (id) => byId.get(id) ?? null,
     managers: (id) => people(managerIds.get(id) ?? []),
     reports: (id) => people(reportIds.get(id) ?? []),
     below: (id) => people(below(id)),

@@ -1,5 +1,6 @@
 import {
   addCalendarDays,
+  endOfWeek,
   groupByLine,
   type CardSize,
   type DateKey,
@@ -96,10 +97,7 @@ export const count = (
 ) => ({ key, value, tone, opens });
 
 /** The Sunday that ends this week (a Sunday is its own week's end). */
-export function weekEnd(today: DateKey): DateKey {
-  const weekday = new Date(`${today}T00:00:00Z`).getUTCDay();
-  return addCalendarDays(today, (7 - weekday) % 7);
-}
+export const weekEnd = endOfWeek;
 
 export const projectLink = (projectId: string, stepKey?: string | null) =>
   stepKey ? `/projects/${projectId}?step=${encodeURIComponent(stepKey)}` : `/projects/${projectId}`;

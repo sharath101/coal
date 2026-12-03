@@ -42,7 +42,7 @@ export const tasks = pgTable(
     declineReason: text('decline_reason'),
     /** When the doers handed the step in, while it waits for its signer: the measures stop the clock here. */
     handedInAt: timestamptz('handed_in_at'),
-    /** When it is due now, and when it was first due: the on-time rate counts the first (docs/dashboard.md#measures). */
+    /** When it is due now, and when it was first due: the on-time rate counts the first (docs/my-team.md#the-measures). */
     dueOn: date('due_on', { mode: 'string' }),
     firstDueOn: date('first_due_on', { mode: 'string' }),
     /**

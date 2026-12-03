@@ -8,30 +8,112 @@ export type VersionRow = typeof documentVersions.$inferSelect;
 export type RequestRow = typeof signatureRequests.$inferSelect;
 export type SignatureRow = typeof signatures.$inferSelect;
 
-/** How much of each person's submitted document work was returned, since a date (the rework rate). */
-export async function reworkCounts(
+/** A version someone submitted: they signed its Prepared row. */
+export interface SubmittedVersion {
+  userId: string;
+  versionId: string;
+  at: Date;
+  /** A signer sent it back with a comment. A step that was reset sends nothing back to anyone. */
+  returned: boolean;
+}
+
+/**
+ * The versions these people submitted since a date, and whether a signer sent each back: the
+ * "sent back" measure. It follows who signed Prepared, not who made the row, so a copy carried
+ * forward by whoever reset a step is not theirs (docs/my-team.md#the-measures).
+ */
+export async function submittedVersions(
   ex: Executor,
   orgId: string,
   userIds: string[],
   since: Date,
-): Promise<Map<string, { submitted: number; returned: number }>> {
-  if (userIds.length === 0) return new Map();
-  const rows = await ex
+): Promise<SubmittedVersion[]> {
+  if (userIds.length === 0) return [];
+  const prepared = await ex
     .select({
-      userId: documentVersions.createdBy,
-      submitted: sql<number>`count(*) filter (where ${documentVersions.status} <> 'draft')::int`,
-      returned: sql<number>`count(*) filter (where ${documentVersions.status} = 'returned')::int`,
+      userId: signatureRequests.assigneeId,
+      versionId: signatureRequests.versionId,
+      at: signatureRequests.completedAt,
     })
-    .from(documentVersions)
+    .from(signatureRequests)
     .where(
       and(
-        eq(documentVersions.orgId, orgId),
-        inArray(documentVersions.createdBy, userIds),
-        sql`${documentVersions.createdAt} >= ${since.toISOString()}::timestamptz`,
+        eq(signatureRequests.orgId, orgId),
+        eq(signatureRequests.meaning, 'prepared'),
+        eq(signatureRequests.status, 'signed'),
+        inArray(signatureRequests.assigneeId, userIds),
+        sql`${signatureRequests.completedAt} >= ${since.toISOString()}::timestamptz`,
       ),
-    )
-    .groupBy(documentVersions.createdBy);
-  return new Map(rows.map((r) => [r.userId, { submitted: r.submitted, returned: r.returned }]));
+    );
+  if (prepared.length === 0) return [];
+  const sentBack = await ex
+    .select({ versionId: signatureRequests.versionId })
+    .from(signatureRequests)
+    .where(
+      and(
+        inArray(signatureRequests.versionId, [...new Set(prepared.map((p) => p.versionId))]),
+        eq(signatureRequests.status, 'returned'),
+      ),
+    );
+  const returned = new Set(sentBack.map((r) => r.versionId));
+  return prepared.map((p) => ({
+    userId: p.userId as string,
+    versionId: p.versionId,
+    at: p.at as Date,
+    returned: returned.has(p.versionId),
+  }));
+}
+
+/** A signature someone was asked for and answered: they signed, or sent the work back. */
+export interface AnsweredRequest {
+  userId: string;
+  requestId: string;
+  versionId: string;
+  requestedAt: Date;
+  answeredAt: Date;
+  returned: boolean;
+}
+
+/**
+ * The signatures these people answered since a date, as reviewer or approver: document rows and
+ * step sign-offs alike, since a step's sign-off is a row of its record. A person's own Prepared
+ * row is their submitting, not an answer.
+ */
+export async function answeredRequests(
+  ex: Executor,
+  orgId: string,
+  userIds: string[],
+  since: Date,
+): Promise<AnsweredRequest[]> {
+  if (userIds.length === 0) return [];
+  const rows = await ex
+    .select()
+    .from(signatureRequests)
+    .where(
+      and(
+        eq(signatureRequests.orgId, orgId),
+        inArray(signatureRequests.meaning, ['reviewed', 'approved']),
+        sql`${signatureRequests.completedAt} >= ${since.toISOString()}::timestamptz`,
+        or(
+          and(
+            eq(signatureRequests.status, 'signed'),
+            inArray(signatureRequests.assigneeId, userIds),
+          ),
+          and(
+            eq(signatureRequests.status, 'returned'),
+            inArray(signatureRequests.returnedBy, userIds),
+          ),
+        ),
+      ),
+    );
+  return rows.map((r) => ({
+    userId: (r.status === 'returned' ? r.returnedBy : r.assigneeId) as string,
+    requestId: r.id,
+    versionId: r.versionId,
+    requestedAt: r.requestedAt,
+    answeredAt: r.completedAt as Date,
+    returned: r.status === 'returned',
+  }));
 }
 
 export async function findDocument(

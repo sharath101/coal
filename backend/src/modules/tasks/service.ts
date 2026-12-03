@@ -681,7 +681,7 @@ export async function activeTasksOf(
     .orderBy(tasks.dueOn, tasks.createdAt, tasks.id);
 }
 
-/** Tasks closed since a date, for the measures. */
+/** Tasks these people finished since a date, for the measures: every kind, signatures too. */
 export async function closedTasksSince(
   ex: Executor,
   orgId: string,
@@ -699,7 +699,31 @@ export async function closedTasksSince(
         inArray(tasks.assigneeId, userIds),
         sql`${tasks.doneAt} >= ${since.toISOString()}::timestamptz`,
       ),
+    )
+    .orderBy(desc(tasks.doneAt), desc(tasks.id));
+}
+
+/** Work given to these people that whoever gave it reopened since a date: it was not right the first time. */
+export async function reopenedSince(
+  ex: Executor,
+  orgId: string,
+  userIds: string[],
+  since: Date,
+): Promise<{ userId: string; taskId: string; at: Date }[]> {
+  if (userIds.length === 0) return [];
+  const rows = await ex
+    .select({ userId: tasks.assigneeId, taskId: tasks.id, at: taskNotes.createdAt })
+    .from(taskNotes)
+    .innerJoin(tasks, eq(tasks.id, taskNotes.taskId))
+    .where(
+      and(
+        eq(taskNotes.orgId, orgId),
+        eq(taskNotes.kind, 'reopened'),
+        inArray(tasks.assigneeId, userIds),
+        sql`${taskNotes.createdAt} >= ${since.toISOString()}::timestamptz`,
+      ),
     );
+  return rows.map((r) => ({ ...r, userId: r.userId as string }));
 }
 
 /** The tasks of one person closed lately, newest first (the Done tab). */

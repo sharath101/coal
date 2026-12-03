@@ -79,20 +79,15 @@ Content inside the page follows the access rules ([roles-and-access.md](./roles-
 
 ## Measures
 
-They measure the flow of work, not activity: no keystrokes, no screen time. Each person sees their own. Everyone with people below them on the org chart sees theirs ([my-team.md](./my-team.md#who-is-in-my-team)), with the reasons for any delay attached. A late task caused by a vendor shows that cause, and the person named can comment.
+They measure the flow of work, not activity: no keystrokes, no screen time. **The measures of people** (on time, late finishes, sent back, signing, what is open now) are defined in [my-team.md](./my-team.md#the-measures) and shown on My team, on a person's record and in How it's going. Each person sees their own. Everyone with people below them on the org chart sees theirs ([my-team.md](./my-team.md#who-is-in-my-team)), with the reasons for any delay attached. A late task caused by a vendor shows that cause, and the person named can comment.
 
 | Measure | Definition | Where it shows |
 |---|---|---|
-| On-time rate | Finished tasks done by their **first** due date ÷ finished tasks, over the last 90 days. A task counts as done when the doers handed the step in, not when the signer signed. Moving a date doesn't improve it. Signatures are measured below, not here | How it's going |
-| Days per task against plan | Working days from when a task opens to when it's done, and the days planned (to its first due date), on average | How it's going |
-| Sign-off turnaround | Working days from a signature request to the signature, on average | How it's going |
-| Rework rate | Share of this person's submitted document versions that were returned. *Work sent back by a step reset isn't counted yet* | How it's going |
-| Open load | Open tasks now, and how many are overdue | My team, How it's going |
 | Overdue steps | Project steps past their planned end and not yet approved | Delays and risks, project page |
 | Schedule slip | Forecast launch minus planned launch, in days, per project | Project page, R&D today |
 | Days per stage | Days since the stage's first step opened. *Against plan, and per stage, comes with the history snapshots* | R&D today |
 
-They are calculated live from tasks, signatures and deviations, so they work from day one. Trend charts need daily snapshots, which come later.
+They are calculated live from tasks, signatures and deviations, so they work from day one. Finished work is drawn month by month from the records ([my-team.md](./my-team.md#the-measures)); a trend of what stood open on a past day needs daily snapshots, which come later.
 
 ### Health
 

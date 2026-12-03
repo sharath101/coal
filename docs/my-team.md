@@ -20,3 +20,26 @@ The org chart decides, and nothing else ([P153](./decisions.md)).
 - **The admin** is nobody's colleague: in no team, with no team.
 
 One piece of code answers it: `reportingLines` in `backend/src/modules/org/chart.ts` (pure), loaded for the people who work in COAL now by `reportingLinesOf` in `users/service.ts`. The Dashboard's cards about people ([My team and How it's going](./dashboard-views.md#what-each-widget-counts)) ask the same code, so a card and a page never mean different people. `GET /me` says whether a person's box leads people (`hasTeam`).
+
+## The measures
+
+They measure the flow of work, not activity: no keystrokes, no screen time, no count of how often someone used the assistant ([P17](./decisions.md)). Each is counted from records that are already kept, so they work from the first day.
+
+| Measure | How it is counted |
+|---|---|
+| **Finished** | Tasks done in the period: work of the route, work given by hand, own tasks, corrective actions. Signatures are counted below, not here |
+| **On time** | Finished by the **first** due date ÷ finished with a due date, shown with what it is counted from ("9 of 11"). A task counts as done when the doers handed the step in, not when the signer signed. Moving a date doesn't improve it ([P56](./decisions.md)) |
+| **Late finishes** | Working days past the first due date, over the late ones: the average and the worst |
+| **Days per task against plan** | Working days from when a task opens to when it's done, and the days planned (to its first due date), on average |
+| **Now** | Open tasks; how many are late and how many working days the oldest is late; how many fall due by Sunday; how many are with their signer. Work that waits for its signer is never late ([P69](./decisions.md)) |
+| **Sent back** | The versions a person submitted (they signed Prepared) that a signer sent back with a comment, of the versions they submitted. A step returned by its signer counts through its sign-off record, against whoever handed it in. Beside it: work given by hand that whoever gave it reopened. *Work sent back by a step reset is nobody's, and isn't counted* |
+| **Signing** | The signatures a person answered as reviewer or approver, document rows and step sign-offs alike: how many, the working days each waited on average, and how many were answered inside the signature window (3 working days, a setting). Sending work back is an answer |
+| **Signatures waiting** | What waits for a person's signature now, how many are past their date (a step sign-off's own date, a document row's signature window), and how many days the oldest has waited |
+
+- **Periods.** The last 3, 6 or 12 months ⚠ ([A14](./open-questions.md#people-and-access)): 90, 180 and 365 days back from today. Work belongs to the period it was finished in. The period just before, of the same length, is counted the same way to compare with.
+- **Month by month.** Finished work falls into calendar months by the day it was done, so the months need no stored history. What can't be drawn this way is what stood open on a past day; that still needs daily snapshots ([dashboard.md](./dashboard.md#later)).
+- **A team's numbers are pooled.** The team's on-time rate is all its finished tasks together, not the average of its people's rates.
+- **Few tasks, no percentage.** Under 5 ⚠ ([A14](./open-questions.md#people-and-access)) the page shows the count alone ("2 of 3"). The Dashboard's card shows a percentage whatever it is counted from.
+- **No score, no ranking, no targets.** Roles are not comparable, and a single score gets gamed. Jayon has given no targets, so no percentage is coloured good or bad: only facts are red, such as work that is late now ⚠ ([A14](./open-questions.md#people-and-access)).
+
+Code: the pure rules are in `shared/src/rules/measures.ts`. `backend/src/modules/team/measures.ts` loads the records once (`loadFacts`: one query for each kind of record, whatever the number of people) and counts them for one person or for many (`periodOf`, `nowOf`). The Dashboard's cards ask the same functions, so a card and the page can't disagree.

@@ -28,6 +28,12 @@ export const addCalendarDays = (date: DateKey, days: number): DateKey =>
 export const calendarDaysBetween = (from: DateKey, to: DateKey): number =>
   Math.round((toUtcMs(to) - toUtcMs(from)) / DAY_MS);
 
+/** The Sunday that ends this date's week (a Sunday is its own week's end). */
+export function endOfWeek(date: DateKey): DateKey {
+  const weekday = new Date(toUtcMs(date)).getUTCDay();
+  return addCalendarDays(date, (7 - weekday) % 7);
+}
+
 export const maxDate = (dates: DateKey[]): DateKey | null =>
   dates.length === 0 ? null : dates.reduce((a, b) => (a >= b ? a : b));
 

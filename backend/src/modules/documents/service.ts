@@ -1329,10 +1329,26 @@ export async function listWaiting(
   ctx: RequestContext,
   actor: Actor,
 ): Promise<WaitingSignature[]> {
-  const pending = (await pendingRequests(deps.db, ctx.orgId)).filter(
-    (r) => r.assigneeId === actor.userId || (!r.assigneeId && r.roleKeys.includes(actor.roleKey)),
+  return (await waitingSignaturesOf(deps, ctx, [actor])).get(actor.userId) ?? [];
+}
+
+/**
+ * The document rows waiting for each of these people's signature, across the projects each may
+ * sign for: what `listWaiting` gives one person, for several at once (My team). A row anyone of a
+ * role may sign waits for each person of that role who may sign it.
+ */
+export async function waitingSignaturesOf(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actors: Actor[],
+): Promise<Map<string, WaitingSignature[]>> {
+  const out = new Map<string, WaitingSignature[]>(actors.map((a) => [a.userId, []]));
+  const mine = (actor: Actor, r: RequestRow) =>
+    r.assigneeId === actor.userId || (!r.assigneeId && r.roleKeys.includes(actor.roleKey));
+  const pending = (await pendingRequests(deps.db, ctx.orgId)).filter((r) =>
+    actors.some((a) => mine(a, r)),
   );
-  if (pending.length === 0) return [];
+  if (pending.length === 0) return out;
   const versions = await versionsById(
     deps.db,
     pending.map((r) => r.versionId),
@@ -1343,7 +1359,7 @@ export async function listWaiting(
     [...versions.values()].map((v) => v.documentId),
   );
   const lineById = new Map((await listProductLines(deps.db, ctx.orgId)).map((l) => [l.id, l]));
-  const out: WaitingSignature[] = [];
+  const signed = await signaturesOf(deps.db, 'document_version', [...versions.keys()]);
   const projects = new Map<string, Awaited<ReturnType<typeof findProjectByRun>>>();
   const teams = new Map<string, string[]>();
   for (const request of pending) {
@@ -1362,31 +1378,32 @@ export async function listWaiting(
     if (!project) continue;
     const line = lineById.get(project.productLineId);
     if (!line) continue;
-    const preparer = (await signaturesOf(deps.db, 'document_version', [version.id]))
-      .get(version.id)
-      ?.find((s) => s.meaning === 'prepared')?.userId;
-    if (request.meaning === 'approved' && preparer === actor.userId) continue;
+    const preparer = signed.get(version.id)?.find((s) => s.meaning === 'prepared')?.userId;
     if (doc.stepKey && (await isRecordDocument(deps, ctx, doc))) continue;
-    const allowed = canAccess('signatures.sign', actor, {
-      productLineId: project.productLineId,
-      memberIds: teams.get(doc.runId) ?? [],
-      roleKeys: request.roleKeys,
-      assigneeId: request.assigneeId,
-    });
-    if (!allowed.allowed) continue;
-    out.push({
-      id: request.id,
-      meaning: request.meaning,
-      documentId: doc.id,
-      number: doc.number,
-      title: doc.title,
-      versionNo: version.versionNo,
-      stepKey: doc.stepKey,
-      project: { id: project.id, code: project.code, name: project.name },
-      productLine: { id: line.id, name: line.name },
-      requestedAt: request.requestedAt.toISOString(),
-    });
-    if (out.length >= 100) break;
+    for (const actor of actors) {
+      const list = out.get(actor.userId) as WaitingSignature[];
+      if (!mine(actor, request) || list.length >= 100) continue;
+      if (request.meaning === 'approved' && preparer === actor.userId) continue;
+      const allowed = canAccess('signatures.sign', actor, {
+        productLineId: project.productLineId,
+        memberIds: teams.get(doc.runId) ?? [],
+        roleKeys: request.roleKeys,
+        assigneeId: request.assigneeId,
+      });
+      if (!allowed.allowed) continue;
+      list.push({
+        id: request.id,
+        meaning: request.meaning,
+        documentId: doc.id,
+        number: doc.number,
+        title: doc.title,
+        versionNo: version.versionNo,
+        stepKey: doc.stepKey,
+        project: { id: project.id, code: project.code, name: project.name },
+        productLine: { id: line.id, name: line.name },
+        requestedAt: request.requestedAt.toISOString(),
+      });
+    }
   }
   return out;
 }

@@ -5,6 +5,7 @@ import {
   dateOfInstant,
   directInputs,
   FINISHED_STATUSES,
+  signatureLoad,
   type DateKey,
   type SignOffWait,
   type WidgetRow,
@@ -229,7 +230,7 @@ export interface SignatureItem {
 export async function signatureItems(
   w: WidgetContext,
   active: TaskRow[],
-): Promise<{ items: SignatureItem[]; lateSignOffs: number }> {
+): Promise<{ items: SignatureItem[] }> {
   const documents = await listWaiting(w.deps, w.ctx, w.actor);
   const signOffs = active.filter((t) => t.kind === 'sign');
   const lines = await linesOfTasks(w, signOffs);
@@ -290,10 +291,7 @@ export async function signatureItems(
       }),
     })),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  return {
-    items,
-    lateSignOffs: signOffs.filter((t) => t.dueOn && t.dueOn < w.today).length,
-  };
+  return { items };
 }
 
 /** How long the oldest of these has waited, in days. */
@@ -303,21 +301,24 @@ export const oldestWait = (w: WidgetContext, items: SignatureItem[]) =>
 /** What waits for my signature: document rows and step sign-offs. */
 export async function waitingSignature(w: WidgetContext): Promise<WidgetBody> {
   const active = await activeTasksOf(w.deps.db, w.ctx.orgId, [w.actor.userId]);
-  const { items, lateSignOffs } = await signatureItems(w, active);
+  const { items } = await signatureItems(w, active);
   const mine = items.filter(
     (x) => !w.filters.project || x.project === w.filters.project || x.code === w.filters.project,
   );
   const oldest = oldestWait(w, mine);
-  // "Overdue" shows the step sign-offs past their date alone: what that number counts.
-  const rows =
-    w.filters.show === 'overdue'
-      ? mine.filter((x) => x.row.ref.taskId && x.due && x.due < w.today)
-      : mine;
+  // Past its date: a step sign-off's own, or a document row's signature window. Counted as My
+  // team counts a person's late signatures (`signatureLoad`).
+  const { late } = signatureLoad(
+    mine.map((x) => ({ askedOn: x.at, dueOn: x.due })),
+    w.today,
+  );
+  // "Overdue" shows the signatures past their date alone: what that number counts.
+  const rows = w.filters.show === 'overdue' ? mine.filter((x) => x.due && x.due < w.today) : mine;
   return {
     counts: [
       count('waiting', mine.length, mine.length > 0 ? 'warning' : 'neutral'),
       count('oldestDays', oldest, oldest > 3 ? 'warning' : 'neutral'),
-      count('overdue', lateSignOffs, lateSignOffs > 0 ? 'danger' : 'neutral', {
+      count('overdue', late, late > 0 ? 'danger' : 'neutral', {
         widget: 'waiting-signature',
         filters: { show: 'overdue' },
       }),
