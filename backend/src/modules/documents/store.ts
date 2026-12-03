@@ -313,6 +313,25 @@ export async function documentsById(
   return new Map(rows.map((r) => [r.id, r]));
 }
 
+/** Where each of these versions belongs: its document's project run, step and kind. No words. */
+export async function placesOfVersions(
+  ex: Executor,
+  ids: string[],
+): Promise<Map<string, { runId: string; stepKey: string; documentTypeId: string }>> {
+  if (ids.length === 0) return new Map();
+  const rows = await ex
+    .select({
+      versionId: documentVersions.id,
+      runId: documents.runId,
+      stepKey: documents.stepKey,
+      documentTypeId: documents.documentTypeId,
+    })
+    .from(documentVersions)
+    .innerJoin(documents, eq(documents.id, documentVersions.documentId))
+    .where(inArray(documentVersions.id, [...new Set(ids)]));
+  return new Map(rows.map(({ versionId, ...place }) => [versionId, place]));
+}
+
 export async function versionsById(ex: Executor, ids: string[]): Promise<Map<string, VersionRow>> {
   if (ids.length === 0) return new Map();
   const rows = await ex

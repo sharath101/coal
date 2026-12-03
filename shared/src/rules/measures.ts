@@ -179,7 +179,7 @@ export function signatureLoad(
 /** The periods My team can look over, in days back from today ⚠ (docs/open-questions.md, A14). */
 export const PERIOD_DAYS = { '3m': MEASURE_WINDOW_DAYS, '6m': 180, '12m': 365 } as const;
 export type MeasurePeriod = keyof typeof PERIOD_DAYS;
-export const MEASURE_PERIODS = Object.keys(PERIOD_DAYS) as MeasurePeriod[];
+export const MEASURE_PERIODS = ['3m', '6m', '12m'] as const satisfies readonly MeasurePeriod[];
 
 /** A stretch of days, both ends included. */
 export interface DateWindow {

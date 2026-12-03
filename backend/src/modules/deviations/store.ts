@@ -196,6 +196,16 @@ export async function listDeviationRows(
   };
 }
 
+/** The deviations recorded on these tasks, the newest first: why each was late. */
+export async function deviationsOfTasks(ex: Executor, taskIds: string[]): Promise<DeviationRow[]> {
+  if (taskIds.length === 0) return [];
+  return ex
+    .select()
+    .from(deviations)
+    .where(inArray(deviations.taskId, taskIds))
+    .orderBy(desc(msOf(deviations.createdAt)), desc(deviations.id));
+}
+
 /** The latest deviation of each of these steps, for the Delays widget's reason column. */
 export async function latestDeviationOfSteps(
   ex: Executor,

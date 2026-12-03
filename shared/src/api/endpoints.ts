@@ -12,6 +12,7 @@ import {
 } from '../schemas/notifications';
 import { changeDates, getTimeline, putPlan } from '../schemas/schedule';
 import { createDashboard, listDashboards, updateDashboard } from '../schemas/dashboards';
+import { getMyTeam, getTeamPerson, getTeamPersonWork } from '../schemas/team';
 import { getWidget, listWidgets } from '../schemas/widgets';
 import {
   confirmProposal,
@@ -235,6 +236,9 @@ export const ENDPOINTS = [
   listDashboards,
   createDashboard,
   updateDashboard,
+  getMyTeam,
+  getTeamPerson,
+  getTeamPersonWork,
   createProposal,
   listProposals,
   getProposal,

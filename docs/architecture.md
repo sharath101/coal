@@ -114,6 +114,7 @@ coal/
                       documents (documents, versions, PDFs, signature rows, step sign-off
                       records), attachments (attachments and sources), schedule (the working
                       calendar, settings, the plan and baseline, a project's milestones, forecast and health),
+                      team (My team: a person's measures and record, read from the other modules; no tables),
                       deviations (late work, its reviews and comments), notifications (work
                       messages, reminders, the live stream), widgets (the Dashboard's data),
                       proposals (action cards), search, ai (the gateway, tools, instructions,

@@ -43,3 +43,18 @@ They measure the flow of work, not activity: no keystrokes, no screen time, no c
 - **No score, no ranking, no targets.** Roles are not comparable, and a single score gets gamed. Jayon has given no targets, so no percentage is coloured good or bad: only facts are red, such as work that is late now ⚠ ([A14](./open-questions.md#people-and-access)).
 
 Code: the pure rules are in `shared/src/rules/measures.ts`. `backend/src/modules/team/measures.ts` loads the records once (`loadFacts`: one query for each kind of record, whatever the number of people) and counts them for one person or for many (`periodOf`, `nowOf`). The Dashboard's cards ask the same functions, so a card and the page can't disagree.
+
+## Who may open what
+
+- **A person's record is theirs, and their line of managers'.** The person, and anyone above them on the org chart: nobody beside them, nobody below, and no Lead who only runs them on a project. One rule decides it (`team.read` in `permissions/rules.ts`, on the pure `inLineBelow`), and a refusal names who can.
+- **A team is asked for by its head's record.** `GET /team?of=` gives the team of anyone whose record I may open, so going down the chart needs no rule of its own. Someone with nobody below gets an empty team, not a refusal.
+- **The rows behind a number show where and when, not what.** Each row has its project, its step, its dates, how late it was and the category of a delay, which everyone may see as a project's status. More than that follows the rules that are already there:
+  - **The words of a task** (its title, and the reason written when given work was finished late) show to whoever holds it, whoever gave it, and the people who may read its project's content; the Board at checkpoints only (`taskWordsVisible`, the rule the project page uses). The route's own work is named after its step, so its name always shows. A person's own task on no project is theirs alone: their manager sees that it exists and its dates.
+  - **A document is never named.** A row for a version that was signed or sent back says "Document" or "Step sign-off", the project and the step. Even that a document exists can be need-to-know (the budget annex), and the step is one press away for whoever may read it.
+  - **The name behind a delay** follows `causeNameVisible`: a manager who is not on the project sees that a person was named, not who.
+- **The assistant can't read any of it.** The endpoints have no tool. It still reads the two Dashboard cards about people as the person asking, which show the same numbers of the people below them.
+- **The admin sees none of it**, like everything else people work with.
+
+Endpoints: [api.md](./api.md#my-team). Code: `backend/src/modules/team/` (`service.ts`, `routes.ts`; no tables of its own), `shared/src/schemas/team.ts`. Tests: `backend/test/team.test.ts`, and the record cases in `permissions.test.ts`.
+
+**At Jayon's size.** A team view is about ten queries whatever the team's size, and the records are counted in memory. That suits R&D. For 800 people and a year of work, the period counts should move into the database (grouped by person and month) ⚠.

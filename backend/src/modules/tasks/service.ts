@@ -445,6 +445,18 @@ export async function addTaskNote(
   await tx.insert(taskNotes).values({ ...note, orgId, createdAt: now });
 }
 
+/** The reason written when each of these tasks was finished late (work given by hand). */
+export async function lateReasonsOf(ex: Executor, taskIds: string[]): Promise<Map<string, string>> {
+  if (taskIds.length === 0) return new Map();
+  const rows = await ex
+    .select({ taskId: taskNotes.taskId, body: taskNotes.body })
+    .from(taskNotes)
+    .where(and(inArray(taskNotes.taskId, taskIds), eq(taskNotes.kind, 'late')))
+    .orderBy(asc(msOf(taskNotes.createdAt)), asc(taskNotes.id));
+  // The latest reason of each task.
+  return new Map(rows.map((r) => [r.taskId, r.body]));
+}
+
 async function notesOfTasks(
   ex: Executor,
   orgId: string,

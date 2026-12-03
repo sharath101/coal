@@ -12,6 +12,7 @@ import {
   documentAccess,
   howToGive,
   isAbove,
+  taskWordsVisible,
   type DocumentResource,
   type Person,
 } from './rules';
@@ -100,6 +101,7 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'notifications.markRead': SIGNED_IN,
   'notifications.markAllRead': SIGNED_IN,
   'widgets.read': SIGNED_IN,
+  'team.read': SIGNED_IN,
   // Only the admin sets up what each role's Dashboard shows (P150).
   'dashboards.read': ['admin'],
   'dashboards.write': ['admin'],
@@ -909,6 +911,61 @@ describe('deviation and notification rules', () => {
     expect(above('pme_manager', 'ops_analyst')).toBe(false);
     expect(above('admin', 'vp')).toBe(false);
     expect(above('vp', 'admin')).toBe(false);
+  });
+
+  it('opens a person’s record on My team to them and to their line of managers only', () => {
+    const opens = (
+      actor: Actor,
+      positionKey: string,
+      line: string | null = null,
+      userId = 'user-5',
+    ) => canAccess('team.read', actor, { userId, person: placed(positionKey, line) }).allowed;
+    // Their own, whoever they are.
+    expect(opens(as('pme', 'user-5'), 'pme_staff')).toBe(true);
+    expect(opens(as('marketing', 'user-5'), 'marketing')).toBe(true);
+    // Up the chart: the Lead of their line, the Head, the VP, both Board members.
+    expect(opens(as('rd_lead', 'user-9', LINE), 'design_engineer', LINE)).toBe(true);
+    expect(opens(as('rd_lead', 'user-9', 'line-trauma'), 'design_engineer', LINE)).toBe(false);
+    expect(opens(as('rd_head', 'user-9'), 'design_engineer', LINE)).toBe(true);
+    expect(opens(as('vp', 'user-9'), 'qc_inspector')).toBe(true);
+    expect(opens(as('board', 'user-9'), 'qc_inspector')).toBe(true);
+    expect(opens(as('board', 'user-9', null, 'ceo'), 'vp')).toBe(true);
+    expect(opens(as('dard', 'user-9', null, 'dard_lead'), 'qc_inspector')).toBe(true);
+    // A Lead runs the R&D staff on their projects, and is not their manager.
+    expect(opens(as('rd_lead', 'user-9', LINE), 'pme_staff')).toBe(false);
+    expect(opens(as('rd_lead', 'user-9', LINE), 'dard_engineer')).toBe(false);
+    // Nobody looks up, sideways, or into a department that is on nobody's chart.
+    expect(opens(as('design_engineer', 'user-9', LINE), 'rd_lead', LINE)).toBe(false);
+    expect(opens(as('rd_lead', 'user-9', LINE), 'rd_lead', 'line-trauma')).toBe(false);
+    expect(opens(as('board', 'user-9'), 'board')).toBe(false);
+    expect(opens(as('board', 'user-9'), 'company_qa')).toBe(false);
+    expect(opens(as('vp', 'user-9'), 'production')).toBe(false);
+    const refusal = canAccess('team.read', as('qc_inspector', 'user-9'), {
+      userId: 'user-5',
+      person: placed('pme_staff'),
+    });
+    expect(refusal).toMatchObject({
+      allowed: false,
+      whoCan: ['The person themself', 'The people above them on the org chart'],
+    });
+  });
+
+  it('shows a task’s words to whoever holds or gave it, and otherwise only as content of its project', () => {
+    const task = { assigneeId: 'user-1', assignedBy: 'user-2' };
+    const inside = { seesContent: true, atCheckpoint: false };
+    expect(taskWordsVisible(as('pme', 'user-1'), task, null)).toBe(true);
+    expect(taskWordsVisible(as('rd_lead', 'user-2'), task, null)).toBe(true);
+    expect(taskWordsVisible(as('rd_head', 'user-9'), task, inside)).toBe(true);
+    expect(taskWordsVisible(as('rd_head', 'user-9'), task, { ...inside, seesContent: false })).toBe(
+      false,
+    );
+    // On no project, the words are nobody's but theirs.
+    expect(taskWordsVisible(as('rd_head', 'user-9'), task, null)).toBe(false);
+    // The Board reads a step's content only at its checkpoints.
+    expect(taskWordsVisible(as('board', 'user-9'), task, inside)).toBe(false);
+    expect(taskWordsVisible(as('board', 'user-9'), task, { ...inside, atCheckpoint: true })).toBe(
+      true,
+    );
   });
 
   it('puts a Lead above the R&D staff on their line projects, as the Lead runs them', () => {

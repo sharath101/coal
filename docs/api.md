@@ -184,6 +184,16 @@ Work given by hand (`POST /tasks`) isn't on the route's plan: no step closes, pa
 | `GET /stream` | Server-Sent Events. Hints only, never content: `{"type":"widgets","keys":[…]}` (fetch these widgets again) and `{"type":"notification"}`. Needs a session. *Not in the endpoint list or the OpenAPI file, because it isn't a request and response* | — |
 | `GET /search?q=&types=` | Projects, documents, tasks and people matching some words (PostgreSQL full-text search with English stemming, plus parts of codes and names). Each kind is filtered by its own rule: every project (status is open), documents the person may open in full (drafts only for the people who work on the project), their own tasks, queue and given work, and the people directory | read |
 
+### My team
+
+Reading only, and never the assistant's (`none`: it has no tool for them). The rule is one: a person's record is theirs and their line of managers' ([my-team.md](./my-team.md#who-may-open-what)).
+
+| Endpoint | Purpose | Tier |
+|---|---|---|
+| `GET /team?of=&period=3m\|6m\|12m` | My team, or the team of someone below me (`of`): `chain` (from me down to them), `totals` (everyone below them, pooled, with the period before and the most loaded person), `members` (the people who report to them, each with their own numbers and their team's), `attention` (people anywhere below with late work or late signatures, worst first, with the managers on the way) and `openSeats`. Empty for someone with nobody below | none |
+| `GET /team/people/{id}?period=` | One person's record: who they report to, where they stand `now`, the `current` period and the `previous` one, why late work was late (`lateReasons`), finished work by `months`, and their `projects` with health | none |
+| `GET /team/people/{id}/work?list=open\|late\|finished\|finishedLate\|sentBack\|signed\|signatures&period=` | The rows behind one number: where each belongs, its dates and how late it was, and the recorded reason of a delay. A task's `title` only for whoever may read it (`wordsHidden` otherwise); a document's title never | none |
+
 ### AI
 
 None of these is available to the AI as a tool (`—`), except reading an attachment and looking on the web: they are how a person talks to it. A chat belongs to the person who started it, whatever their role.

@@ -36,6 +36,7 @@ import { documentNeedsOfSteps } from '../documents/needs';
 import { documentsByStep } from '../templates/service';
 import { visibleDocuments } from '../documents/service';
 import { canAccess } from '../permissions';
+import { taskWordsVisible } from '../permissions/rules';
 import { canSeeProjectContent, may, scopeOf, viewerOf } from './env';
 import { activeMembers, type ProjectRow } from './projects';
 import { roleName } from './routing';
@@ -215,8 +216,11 @@ export async function presentRoute(
     const gaveIt = t.assignedBy?.id === me;
     // As with a step's attachments and sources: the Board reads them only at its checkpoints.
     const atCheckpoint = !!route.steps.find((s) => s.key === t.stepKey)?.checkpoint;
-    const seesStep = seesContent && (env.actor.roleKey !== 'board' || atCheckpoint);
-    const words = seesStep || mine || gaveIt;
+    const words = taskWordsVisible(
+      env.actor,
+      { assigneeId: t.assignee?.id ?? null, assignedBy: t.assignedBy?.id ?? null },
+      { seesContent, atCheckpoint },
+    );
     givenByStep.set(t.stepKey, [
       ...(givenByStep.get(t.stepKey) ?? []),
       {

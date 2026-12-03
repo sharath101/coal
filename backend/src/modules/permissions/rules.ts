@@ -1,7 +1,7 @@
 import type { PermissionKey } from '@coal/shared';
 import type { Actor } from '../../core/http/context';
 import { ROLES, positionSeed } from '../org/catalogue';
-import { inRnd, isAboveOnChart, positionAbove, type Placed } from '../org/chart';
+import { inLineBelow, inRnd, isAboveOnChart, positionAbove, type Placed } from '../org/chart';
 
 /**
  * The one permission module (docs/roles-and-access.md#how-access-is-enforced).
@@ -166,6 +166,22 @@ const taskReadable = (actor: Actor, task: TaskResource): Decision => {
   const own = ownTask(actor, task);
   return own.allowed ? own : queuedForMyRole(actor, task);
 };
+
+/**
+ * May this person read a task's words (its title, its text, what came back)? Whoever holds it and
+ * whoever gave it, always; anyone else only as content of its project: people in the project's
+ * scope, and the Board only at its checkpoints. Everyone else sees that the task exists, who has
+ * it and its dates (docs/roles-and-access.md#tasks-given-at-a-step).
+ */
+export function taskWordsVisible(
+  actor: Actor,
+  task: { assigneeId: string | null; assignedBy: string | null },
+  project: { seesContent: boolean; atCheckpoint: boolean } | null,
+): boolean {
+  if (task.assigneeId === actor.userId || task.assignedBy === actor.userId) return true;
+  if (!project?.seesContent) return false;
+  return actor.roleKey !== 'board' || project.atCheckpoint;
+}
 
 /** Work is reopened by the person who gave it or asked for it, never by the one who did it (P140). */
 const gaveTask = (actor: Actor, task: TaskResource): Decision =>
@@ -437,6 +453,22 @@ export interface ResearchRunResource {
 const ownRun = (actor: Actor, r: ResearchRunResource): Decision =>
   r.userId === actor.userId ? allow : deny('The person who ran it');
 
+/** A person, as My team asks about them. */
+export interface TeamPersonResource {
+  userId: string;
+  person: Person;
+}
+
+/**
+ * A person's record on My team is theirs, and their line of managers': anyone above them on the
+ * org chart, and nobody else (docs/my-team.md#who-may-open-what). A Lead running someone on a
+ * project is not their manager.
+ */
+const ownOrBelow = (actor: Actor, r: TeamPersonResource): Decision =>
+  r.userId === actor.userId || inLineBelow(actor, r.person)
+    ? allow
+    : deny('The person themself', 'The people above them on the org chart');
+
 export const RULES = {
   'auth.signUp': { endpoint: anyone },
   'auth.signIn': { endpoint: anyone },
@@ -516,6 +548,7 @@ export const RULES = {
   'notifications.markRead': { endpoint: signedIn, resource: ownNotification },
   'notifications.markAllRead': { endpoint: signedIn },
   'widgets.read': { endpoint: signedIn },
+  'team.read': { endpoint: signedIn, resource: ownOrBelow },
   // What each role's Dashboard shows is the admin's to set, and only the admin's (P149, P150).
   'dashboards.read': { endpoint: onlyRoles('admin') },
   'dashboards.write': { endpoint: onlyRoles('admin') },

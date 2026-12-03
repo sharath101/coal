@@ -62,6 +62,12 @@ export const startOfDay = (date: DateKey): Date => new Date(`${date}T00:00:00+05
 /** A window with no end: everything since a date. */
 export const since = (from: DateKey): DateWindow => ({ from, to: '9999-12-31' });
 
+/** The people to count for: one, a few, or a set of many. */
+export type People = readonly string[] | ReadonlySet<string>;
+const has = (people: People, id: string): boolean =>
+  Array.isArray(people) ? people.includes(id) : (people as ReadonlySet<string>).has(id);
+const each = (people: People): string[] => [...people];
+
 /** What the records say about some people: loaded once, then counted for one person or many. */
 export interface PeopleFacts {
   /** Finished tasks, the newest first. */
@@ -108,12 +114,12 @@ export const asClosed = (t: TaskRow): ClosedTask => ({
 });
 
 /** The finished tasks of these people that fall in a window, signatures apart. */
-export const finishedIn = (facts: PeopleFacts, userIds: readonly string[], window: DateWindow) =>
+export const finishedIn = (facts: PeopleFacts, userIds: People, window: DateWindow) =>
   facts.closed.filter(
     (t) =>
       t.kind !== 'sign' &&
       !!t.assigneeId &&
-      userIds.includes(t.assigneeId) &&
+      has(userIds, t.assigneeId) &&
       inWindow(asClosed(t).doneOn, window),
   );
 
@@ -121,11 +127,11 @@ export const finishedIn = (facts: PeopleFacts, userIds: readonly string[], windo
 export function periodOf(
   env: MeasureEnv,
   facts: PeopleFacts,
-  userIds: readonly string[],
+  userIds: People,
   window: DateWindow,
 ): PeriodMeasures {
   const mine = <T extends { userId: string }>(rows: T[]) =>
-    rows.filter((r) => userIds.includes(r.userId));
+    rows.filter((r) => has(userIds, r.userId));
   const on = (at: Date) => inWindow(dateOfInstant(at), window);
   const submitted = mine(facts.submitted).filter((v) => on(v.at));
   return {
@@ -163,14 +169,10 @@ export interface WaitingItem {
  * The signatures waiting for these people, the oldest first. A row anyone of a role may sign
  * waits for each of them, and is counted once for a team.
  */
-export function waitingFor(
-  env: MeasureEnv,
-  facts: PeopleFacts,
-  userIds: readonly string[],
-): WaitingItem[] {
+export function waitingFor(env: MeasureEnv, facts: PeopleFacts, userIds: People): WaitingItem[] {
   const items = new Map<string, WaitingItem>();
   for (const t of facts.active) {
-    if (t.kind !== 'sign' || !t.assigneeId || !userIds.includes(t.assigneeId)) continue;
+    if (t.kind !== 'sign' || !t.assigneeId || !has(userIds, t.assigneeId)) continue;
     items.set(t.id, {
       id: t.id,
       userId: t.assigneeId,
@@ -180,7 +182,7 @@ export function waitingFor(
       document: null,
     });
   }
-  for (const userId of userIds) {
+  for (const userId of each(userIds)) {
     for (const d of facts.waiting.get(userId) ?? []) {
       if (items.has(d.id)) continue;
       const askedOn = dateOfInstant(new Date(d.requestedAt));
@@ -198,15 +200,11 @@ export function waitingFor(
 }
 
 /** The open tasks of these people, signatures apart. */
-export const openOf = (facts: PeopleFacts, userIds: readonly string[]) =>
-  facts.active.filter((t) => t.kind !== 'sign' && !!t.assigneeId && userIds.includes(t.assigneeId));
+export const openOf = (facts: PeopleFacts, userIds: People) =>
+  facts.active.filter((t) => t.kind !== 'sign' && !!t.assigneeId && has(userIds, t.assigneeId));
 
 /** Where these people stand today: their open work, and the signatures waiting for them. */
-export function nowOf(
-  env: MeasureEnv,
-  facts: PeopleFacts,
-  userIds: readonly string[],
-): NowMeasures {
+export function nowOf(env: MeasureEnv, facts: PeopleFacts, userIds: People): NowMeasures {
   return {
     ...loadNow(env.cal, openOf(facts, userIds), env.today, endOfWeek(env.today)),
     signatures: signatureLoad(waitingFor(env, facts, userIds), env.today),

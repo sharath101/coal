@@ -461,6 +461,7 @@ describe('the admin', () => {
       '/widgets/pipeline',
       '/users',
       '/org-chart',
+      '/team',
       '/tasks',
       '/notifications',
       '/search?q=plate',

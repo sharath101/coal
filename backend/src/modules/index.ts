@@ -14,6 +14,7 @@ import { rndRoutes } from './rnd/routes';
 import { scheduleRoutes } from './schedule/routes';
 import { searchRoutes } from './search/routes';
 import { tasksRoutes } from './tasks/routes';
+import { teamRoutes } from './team/routes';
 import { templatesRoutes } from './templates/routes';
 import { usersRoutes } from './users/routes';
 import { widgetsRoutes } from './widgets/routes';
@@ -37,6 +38,7 @@ export const IMPLEMENTATIONS = [
   ...deviationsRoutes,
   ...notificationsRoutes,
   ...widgetsRoutes,
+  ...teamRoutes,
   ...proposalsRoutes,
   ...searchRoutes,
   ...aiRoutes,
