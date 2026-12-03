@@ -10,11 +10,9 @@ import {
   type ClosedTask,
 } from '@coal/shared';
 import { reworkCounts } from '../documents/store';
-import { isAbove } from '../permissions/rules';
 import { roleName } from '../rnd/routing';
 import { closedTasksSince, activeTasksOf, type TaskRow } from '../tasks/service';
-import { listActiveUsers, personOf, type UserRow } from '../users/service';
-import { loadPortfolio } from './portfolio';
+import { reportingLinesOf, type UserRow } from '../users/service';
 import {
   codeOf,
   count,
@@ -27,26 +25,12 @@ import {
 } from './context';
 
 /**
- * The people below this person on the org chart (docs/roles-and-access.md#assigning-work-and-making-requests).
- * A Lead's also include everyone in R&D on the projects of their product line, whom they run.
+ * Everyone below this person on the org chart: the people of My team
+ * (docs/my-team.md#who-is-in-my-team). The chart alone decides: a Lead's are their own line's
+ * people, not everyone on their projects.
  */
 async function peopleBelow(w: WidgetContext): Promise<UserRow[]> {
-  const everyone = await listActiveUsers(w.deps.db, w.ctx.orgId);
-  const me = {
-    roleKey: w.actor.roleKey,
-    positionKey: w.actor.positionKey,
-    productLineId: w.actor.productLineId,
-  };
-  let onMyLine = new Set<string>();
-  if (w.actor.roleKey === 'rd_lead') {
-    const portfolio = await loadPortfolio(w.deps.db, w.ctx.orgId);
-    onMyLine = new Set(
-      portfolio
-        .filter((p) => p.project.productLineId === w.actor.productLineId)
-        .flatMap((p) => p.memberIds),
-    );
-  }
-  return everyone.filter((u) => isAbove(me, personOf(u), onMyLine.has(u.id)));
+  return (await reportingLinesOf(w.deps.db, w.ctx.orgId)).below(w.actor.userId);
 }
 
 /** Open and overdue tasks of each person below me, by when they fall due. */
@@ -126,13 +110,11 @@ interface PersonMeasures {
   overdue: number;
 }
 
-/** My measures, and those of each person below me (the Board sees department totals). */
+/** My measures, and those of each person below me. */
 export async function howItsGoing(w: WidgetContext): Promise<WidgetBody> {
   const { orgId } = w.ctx;
-  const board = w.actor.roleKey === 'board';
   const below = await peopleBelow(w);
-  const includeMe = !board;
-  const ids = [...(includeMe ? [w.actor.userId] : []), ...below.map((u) => u.id)];
+  const ids = [w.actor.userId, ...below.map((u) => u.id)];
   const since = new Date(w.now.getTime() - MEASURE_WINDOW_DAYS * 86_400_000);
   const [closed, active, rework] = await Promise.all([
     closedTasksSince(w.deps.db, orgId, ids, since),
@@ -168,14 +150,7 @@ export async function howItsGoing(w: WidgetContext): Promise<WidgetBody> {
     };
   };
 
-  const toRow = (
-    id: string,
-    title: string,
-    role: string,
-    m: PersonMeasures,
-    you: boolean,
-    person = true,
-  ) =>
+  const toRow = (id: string, title: string, role: string, m: PersonMeasures, you: boolean) =>
     row({
       id,
       title,
@@ -191,38 +166,22 @@ export async function howItsGoing(w: WidgetContext): Promise<WidgetBody> {
         openLoad: m.open,
         overdue: m.overdue,
       },
-      ref: person ? { userId: id } : {},
+      ref: { userId: id },
     });
 
   const rows = [];
   const mine = measures([w.actor.userId]);
-  if (board) {
+  rows.push(toRow(w.actor.userId, w.actor.name, roleName(w.actor.roleKey), mine, true));
+  for (const person of below) {
     rows.push(
-      toRow(
-        'department',
-        'Department totals',
-        'R&D',
-        measures(below.map((u) => u.id)),
-        false,
-        false,
-      ),
+      toRow(person.id, person.name, roleName(person.roleKey), measures([person.id]), false),
     );
-  } else {
-    rows.push(toRow(w.actor.userId, w.actor.name, roleName(w.actor.roleKey), mine, true));
-    for (const person of below) {
-      rows.push(
-        toRow(person.id, person.name, roleName(person.roleKey), measures([person.id]), false),
-      );
-    }
   }
   const team = below.length > 0 ? measures(below.map((u) => u.id)) : null;
   return {
     counts: [
-      count(
-        board ? 'departmentOnTime' : 'myOnTime',
-        percent(board ? (team?.onTime ?? null) : mine.onTime),
-      ),
-      ...(!board && team ? [count('teamOnTime', percent(team.onTime))] : []),
+      count('myOnTime', percent(mine.onTime)),
+      ...(team ? [count('teamOnTime', percent(team.onTime))] : []),
     ],
     tabs: [],
     tab: null,

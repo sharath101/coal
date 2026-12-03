@@ -549,11 +549,18 @@ describe('how we are doing', () => {
     expect(ops.cells.open).toBeGreaterThan(0);
     expect(ops.actions).toEqual(['reassign']);
 
-    // A Lead sees the people on their product line's projects, below them.
+    // A Lead sees their own line's people: the chart decides, not who is on their projects (P153).
     const lead = rowsOf(await expanded('team-workload', 'lead')).map((r) => r.title);
-    expect(lead).toContain('Om Example');
+    expect(lead).toContain('Dev Example');
+    expect(lead).not.toContain('Om Example');
     expect(lead).not.toContain('Hari Example');
     expect(rowsOf(await expanded('team-workload', 'leadOther'))).toHaveLength(0);
+    // The Board is above the VP, and sees everyone under them by name; never the departments
+    // R&D works with, who are on nobody's chart.
+    const board = rowsOf(await expanded('team-workload', 'md')).map((r) => r.title);
+    expect(board).toEqual(expect.arrayContaining(['Vera Example', 'Hari Example', 'Dev Example']));
+    expect(board).not.toContain('Chet Example');
+    expect(board).not.toContain('Quinn Example');
     const filtered = await expanded('team-workload', 'vp', `&filter[project]=${id}`);
     expect(rowsOf(filtered).find((r) => r.title === 'Om Example').cells.open).toBeGreaterThan(0);
 
@@ -582,7 +589,7 @@ describe('how we are doing', () => {
     expect(vp.cells.signTurnaround).toBeGreaterThan(3);
   });
 
-  it('shows my measures, and my team’s; the Board sees department totals', async () => {
+  it('shows my measures, and those of the people below me', async () => {
     daysAhead = 0;
     const id = await w.go(fresh('Measures'));
     await w.finish(id, '2');
@@ -597,13 +604,16 @@ describe('how we are doing', () => {
     const lead = await expanded('how-its-going', 'lead');
     const people = rowsOf(lead).map((r) => r.title);
     expect(people[0]).toBe('Leela Example');
-    expect(people).toContain('Om Example');
+    expect(people).toContain('Dev Example');
+    expect(people).not.toContain('Om Example');
     expect(people).not.toContain('Hari Example');
     expect(lead.counts.find((c: any) => c.key === 'teamOnTime')).toBeTruthy();
 
+    // The Board sees its own row and the people below it, as anyone above does (P153).
     const board = await expanded('how-its-going', 'md');
-    expect(rowsOf(board).map((r) => r.title)).toEqual(['Department totals']);
-    expect(countOf(board, 'departmentOnTime')).toBeGreaterThanOrEqual(0);
+    expect(rowsOf(board)[0]).toMatchObject({ title: 'Mira Example', badges: [{ label: 'You' }] });
+    expect(rowsOf(board).map((r) => r.title)).toContain('Om Example');
+    expect(board.counts.find((c: any) => c.key === 'teamOnTime')).toBeTruthy();
 
     // A person with no finished work yet has nothing to measure.
     const designer = rowsOf(await expanded('how-its-going', 'designer'))[0];

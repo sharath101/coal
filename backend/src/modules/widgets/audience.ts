@@ -1,6 +1,6 @@
 import type { Audience } from '@coal/shared';
 import type { Actor } from '../../core/http/context';
-import { isManager } from '../org/chart';
+import { leadsPeople } from '../org/chart';
 
 /**
  * Does a widget have something to say to this person (docs/dashboard-views.md#views)? A card whose
@@ -9,8 +9,8 @@ import { isManager } from '../org/chart';
  */
 export function matchesAudience(actor: Actor, audience: Audience): boolean {
   if (audience === 'everyone') return true;
-  // People report to them on the org chart. The Board sees department totals, never people.
-  return actor.roleKey !== 'board' && isManager(actor.positionKey);
+  // People report to them on the org chart: the same test that puts My team among their pages.
+  return leadsPeople(actor.positionKey);
 }
 
 /** In words, for the refusal: who a widget of this audience is for. */

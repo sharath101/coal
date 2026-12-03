@@ -394,8 +394,8 @@ const mayCommentOnDeviation = (actor: Actor, r: DeviationCauseResource): Decisio
 
 /**
  * Who sees a deviation's cause by name (docs/roles-and-access.md#content-is-need-to-know): the VP
- * and the Head see everyone; a person sees themselves and the people below them on the chart, and a
- * Lead everyone of their line's projects; the Board sees no names.
+ * and the Head see everyone; a person sees themselves and the people below them on the chart (the
+ * Board as anyone else: P153), and a Lead everyone of their line's projects.
  */
 export function causeNameVisible(
   actor: Actor,
@@ -404,8 +404,7 @@ export function causeNameVisible(
   if (['vp', 'rd_head'].includes(actor.roleKey)) return true;
   if (cause.userId === null) return inScope(actor, cause);
   if (cause.userId === actor.userId) return true;
-  // The Board sees department totals, never a named person (A3).
-  if (actor.roleKey === 'board' || !cause.user) return false;
+  if (!cause.user) return false;
   const onLine = !!actor.productLineId && actor.productLineId === cause.productLineId;
   return inScope(actor, cause) && isAbove(actor, cause.user, onLine);
 }

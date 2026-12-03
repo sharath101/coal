@@ -990,6 +990,7 @@ describe('deviation and notification rules', () => {
     causeNameVisible(actor, { userId, user, ...scope });
 
   it('shows who caused a delay only to the VP, the Head, the people above them, and the person', () => {
+    // The Board is above everyone on the chart, and sees a name as anyone above does (P153).
     expect(named(as('vp', 'user-9'), 'user-5', staff)).toBe(true);
     expect(named(as('rd_head', 'user-9'), 'user-5', staff)).toBe(true);
     expect(named(as('rd_lead', 'user-9', LINE), 'user-5', staff)).toBe(true);
@@ -998,7 +999,7 @@ describe('deviation and notification rules', () => {
     expect(named(as('pme', 'user-5'), 'user-5', staff)).toBe(true);
     expect(named(as('pme', 'user-6'), 'user-5', staff)).toBe(false);
     expect(named(as('pme', 'user-1', null, 'pme_manager'), 'user-5', staff)).toBe(true);
-    expect(named(as('board', 'user-9'), 'user-5', staff)).toBe(false);
+    expect(named(as('board', 'user-9'), 'user-5', staff)).toBe(true);
     expect(named(as('company_qa', 'user-9'), 'user-5', staff)).toBe(false);
   });
 

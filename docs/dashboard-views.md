@@ -72,10 +72,10 @@ interface WidgetDefinition {
 - **R&D today:** every project; status, so open to everyone. The card counts the running ones, and follows its own filters, so a card for one line counts that line only.
 - **My projects:** the projects I'm on, and for a Lead their line's, each with the next milestone not reached yet, marked when it is late or at risk.
 - **Delays and risks:** every running project's overdue and at-risk steps, with the owner (the people holding the step's work tasks; once the step is handed in, the signers who have not signed yet, as "Board sign-off: Mira, Chet"), the dates, days late, and the reason and cause of the latest deviation. The cause shows by name only to those allowed; the sentence of explanation appears on the Deviations tab only for people in the project's scope ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). Late and at-risk milestones are listed with them, marked "Milestone", and counted apart.
-- **My team:** for anyone with people reporting to them on the org chart (the VP, the Head, the Leads, the DARD Lead, the Asst. Managers); never the Board, who see department totals. The open tasks of each person below me, by when they fall due. A Lead's people are those below them on the chart and everyone in R&D on their line's projects. Only the VP, the Head and the Leads can reassign from it.
+- **My team:** for anyone with people below them on the org chart (the Board, the VP, the Head, the Leads, the DARD Lead, the Asst. Managers). The open tasks of each person below me, by when they fall due. Who is below me is the chart's answer alone ([my-team.md](./my-team.md#who-is-in-my-team)): a Lead's people are their line's design engineers. Only the VP, the Head and the Leads can reassign from it.
 - **Upcoming checkpoints:** the next unfinished checkpoint of each running project. Status, so open to everyone.
 - **Coming up:** the steps of mine that are still locked, in projects I'm on (or lead): the step's doers include my role, or "the project team" and I'm on it.
-- **How it's going:** my measures, then each person below me. The Board sees department totals, not people.
+- **How it's going:** my measures, then each person below me.
 - **Messages and activity:** my notifications, newest first.
 
 ## Views
@@ -88,7 +88,7 @@ interface WidgetDefinition {
 | Team member | Everyone else in R&D, and any role not listed | My work · My projects (list) · My team · Coming up · How it's going |
 | Outside R&D | Company QA, Quality Control, Production, Marketing | My work |
 
-Cards with no size named are `number` cards. My team shows only to people with someone below them, so in the Team member view it appears for a manager (the DARD Lead, the Asst. Managers) and for nobody else.
+Cards with no size named are `number` cards. My team shows only to people whose box leads people, so in the Team member view it appears for a manager (the DARD Lead, the Asst. Managers) and for nobody else. No starting view of the Board's has it; the admin can add it.
 
 These are the views COAL **starts with** (`DEFAULT_VIEWS` and `VIEW_OF_ROLE` in `shared/src/widgets/views.ts`). They are data from then on: the admin changes them on the Dashboards page ([P150](./decisions.md)).
 

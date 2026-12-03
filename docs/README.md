@@ -84,6 +84,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [workflow.md](./workflow.md) | Jayon's R&D route: the 28 steps, who does and signs each one, when each starts, checkpoints, decisions, prerequisites, rework |
 | [roles-and-access.md](./roles-and-access.md) | Roles, accounts, project teams, who sees what, who can do what, assigning work, task routing, enforcement |
 | [dashboard.md](./dashboard.md) | The Dashboard page, My work, the project page, measures, health, deadlines and deviations, a project's milestones, notifications |
+| [my-team.md](./my-team.md) | My team: who is below whom, the page for people who manage people, a person's record, the measures of people |
 | [dashboard-views.md](./dashboard-views.md) | Widgets, cards and views: what each widget counts, the sizes of a card, the shape of a widget's data, the view each role starts with, and the Dashboards page where the admin keeps them |
 | [workstation-and-ai.md](./workstation-and-ai.md) | The Workstation, the AI's features, tiers and action cards, the main flows, channels (website, WhatsApp, app), AI providers, safety basics, AI tests |
 | [ai-safety.md](./ai-safety.md) | How the AI is kept safe, for the company and for reuse: the threats, every measure and where it lives, the exam that tests it, the day-to-day questions that show it is useful, what isn't covered, and a checklist for the next AI project |
@@ -111,6 +112,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | An API endpoint | [api.md](./api.md), plus the doc for its area |
 | A database table or migration | [data-model.md](./data-model.md), plus the doc for its area |
 | The Dashboard page, dates, a project's milestones, alerts or notifications | [dashboard.md](./dashboard.md) |
+| My team, a person's record, who is below whom, or how people are measured | [my-team.md](./my-team.md), then [roles-and-access.md](./roles-and-access.md#the-org-chart) |
 | A Dashboard widget, a card's size, or what a role's Dashboard shows | [dashboard-views.md](./dashboard-views.md), then [dashboard.md](./dashboard.md#widgets) |
 | The Workstation, the AI, a tool, a prompt or a chat channel | [workstation-and-ai.md](./workstation-and-ai.md) |
 | How a request is processed, step by step, and where it can stop | [workstation-and-ai.md § How a reply is made](./workstation-and-ai.md#how-a-reply-is-made) |

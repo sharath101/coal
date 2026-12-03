@@ -29,8 +29,15 @@ export type User = z.infer<typeof User>;
 export const Manager = z.object({ id: Id, name: z.string(), positionTitle: z.string() });
 export type Manager = z.infer<typeof Manager>;
 
-/** My own profile. `updatedAt` is the version to send back in If-Match when editing. */
-export const Me = User.extend({ updatedAt: Timestamp, reportsTo: Manager.nullable() });
+/**
+ * My own profile. `updatedAt` is the version to send back in If-Match when editing. `hasTeam` says
+ * my box leads people, so My team is among my pages (docs/my-team.md#who-is-in-my-team).
+ */
+export const Me = User.extend({
+  updatedAt: Timestamp,
+  reportsTo: Manager.nullable(),
+  hasTeam: z.boolean(),
+});
 export type Me = z.infer<typeof Me>;
 
 /** What is switched on or set in this deployment, so the website hides what is parked and knows its limits (docs/architecture.md). */

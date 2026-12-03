@@ -1473,8 +1473,7 @@
       },
       "how-its-going": {
         "myOnTime": "My on-time rate",
-        "teamOnTime": "My team's rate",
-        "departmentOnTime": "Department on-time rate"
+        "teamOnTime": "My team's rate"
       },
       "messages": {
         "unread": "Unread"

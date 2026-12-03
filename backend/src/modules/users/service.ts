@@ -12,7 +12,14 @@ import { isUniqueViolation } from '../../core/db/errors';
 import { containing } from '../../core/db/search';
 import { AppError, validationFailed } from '../../core/http/errors';
 import { firstPositionOfRole } from '../org/catalogue';
-import { positionAbove } from '../org/chart';
+import {
+  leadsPeople,
+  managersOf,
+  positionAbove,
+  reportingLines,
+  type ChartPerson,
+  type ReportingLines,
+} from '../org/chart';
 import { listPositions, listRoles, lockPosition, type PositionInfo } from '../org/service';
 import type { Person } from '../permissions/rules';
 import { getProductLine, listProductLines } from '../rnd/service';
@@ -96,22 +103,25 @@ async function managerOf(ex: Executor, orgId: string, row: UserRow, positionList
       ),
     )
     .orderBy(sql`lower(${users.name})`, asc(users.id));
-  const byKey = new Map(positionList.map((p) => [p.key, p]));
-  for (const key of chain) {
-    const holder = people.find(
-      (p) =>
-        p.positionKey === key &&
-        (!byKey.get(key)?.perProductLine || p.productLineId === row.productLineId),
-    );
-    if (holder) {
-      return {
-        id: holder.id,
-        name: holder.name,
-        positionTitle: byKey.get(key)?.title ?? key,
-      };
-    }
-  }
-  return null;
+  const [holder] = managersOf(placedOf(row), people.map(placedOf));
+  if (!holder) return null;
+  const title = positionList.find((p) => p.key === holder.positionKey)?.title;
+  return { id: holder.id, name: holder.name, positionTitle: title ?? holder.positionKey };
+}
+
+/** A person in their box on the chart. */
+export type PlacedUser = UserRow & ChartPerson;
+const placedOf = (row: UserRow): PlacedUser => ({ ...row, positionKey: positionOf(row) });
+
+/**
+ * Who reports to whom among the people who work in COAL now: the one answer to "the people below
+ * me" (docs/my-team.md#who-is-in-my-team), for My team and for the Dashboard's cards about people.
+ */
+export async function reportingLinesOf(
+  ex: Executor,
+  orgId: string,
+): Promise<ReportingLines<PlacedUser>> {
+  return reportingLines((await listActiveUsers(ex, orgId)).map(placedOf));
 }
 
 export async function presentMe(ex: Executor, orgId: string, row: UserRow): Promise<Me> {
@@ -123,6 +133,7 @@ export async function presentMe(ex: Executor, orgId: string, row: UserRow): Prom
     ...(user as User),
     updatedAt: row.updatedAt.toISOString(),
     reportsTo: await managerOf(ex, orgId, row, positionList),
+    hasTeam: leadsPeople(positionOf(row)),
   };
 }
 

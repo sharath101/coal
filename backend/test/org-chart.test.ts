@@ -268,9 +268,9 @@ describe('who reports to whom', () => {
     expect(await layout('ops')).toContain('team-workload');
     expect(await layout('pme')).toContain('team-workload');
     expect(await layout('designer')).not.toContain('team-workload');
-    expect(await layout('md')).not.toContain('team-workload');
-    // The Board sees department totals, never people: the widget itself refuses them.
-    expect((await w.call('GET', '/widgets/team-workload', 'md')).status).toBe(403);
+    // The Board is above the VP: the widget answers it, as it does anyone with people below (P153).
+    expect((await w.call('GET', '/widgets/team-workload', 'md')).status).toBe(200);
+    expect((await w.call('GET', '/widgets/team-workload', 'ceo')).status).toBe(200);
 
     const workload = await w.ok(w.call('GET', '/widgets/team-workload?view=expanded', 'dard'));
     expect(workload.rows.map((r: any) => r.title)).toEqual(['Quin Example']);

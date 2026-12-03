@@ -47,6 +47,7 @@ describe('createApiClient', () => {
       ...user,
       updatedAt: '2026-11-18T10:00:00.000Z',
       reportsTo: null,
+      hasTeam: false,
     });
     await createApiClient({ fetch: patch })(updateMe, {
       body: { name: 'Asha E' },

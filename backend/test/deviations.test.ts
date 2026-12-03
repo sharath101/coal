@@ -207,11 +207,12 @@ describe('who sees the cause', () => {
     const seen = async (as: string) =>
       (await ok(call('GET', `/deviations?filter[project]=${id}`, as))).items[0];
 
-    for (const as of ['vp', 'head', 'lead', 'dard']) {
+    // The Board is above everyone on the chart, and sees the name as anyone above does (P153).
+    for (const as of ['vp', 'head', 'lead', 'dard', 'md']) {
       const d = await seen(as);
       expect(d.cause, as).toMatchObject({ named: true, name: 'Dina Example' });
     }
-    for (const as of ['pme', 'md', 'qa', 'outsider']) {
+    for (const as of ['pme', 'qa', 'outsider']) {
       const d = await seen(as);
       expect(d.cause, as).toMatchObject({ named: false, name: null, role: { name: 'DARD' } });
     }

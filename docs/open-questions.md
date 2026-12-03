@@ -53,7 +53,7 @@
 |---|---|---|---|
 | A1 | Should Leads see the content of all three product lines, or only their own? | Only their own line (status of all is open to everyone) | VP, R&D Head |
 | A2 | Who may see budgets and costs? May PME see prototype cost totals? | Board, VP, Head; the Lead for their line; R&D Ops on the project | VP |
-| A3 | Who may see the named cause of a delay? May the Board see named individuals' measures? | The person named, the roles above them, VP and Head; the Board sees department totals only | VP |
+| A3 | Who may see the named cause of a delay? May the Board see named individuals' measures? | The person named, the roles above them, VP and Head. **The Board sees people by name, as anyone above them on the chart does**: Sharath's choice on 3 Dec 2026 ([P153](./decisions.md)), until Jayon says otherwise (it was "department totals only" before) | VP |
 | A4 | The org chart: who holds each real position, can one person hold several roles, are the roles outside R&D on the chart? *The chart as drawn is in COAL ([P111](./decisions.md)); what is open is who really sits in each box* | The chart from the catalogue; one position, so one role, per account | R&D Head |
 | A5 | Who can create a project: only the VP, or the R&D Head too? | Only the VP | VP |
 | A6 | Will outside parties (labs, vendors, surgeons) get accounts or single-use links? | No access for now; R&D Ops or DARD upload what they send | R&D Head |

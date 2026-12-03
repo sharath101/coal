@@ -79,7 +79,7 @@ Content inside the page follows the access rules ([roles-and-access.md](./roles-
 
 ## Measures
 
-They measure the flow of work, not activity: no keystrokes, no screen time. Each person sees their own. Managers see the people below them ([roles-and-access.md](./roles-and-access.md#assigning-work-and-making-requests)), with the reasons for any delay attached. A late task caused by a vendor shows that cause, and the person named can comment.
+They measure the flow of work, not activity: no keystrokes, no screen time. Each person sees their own. Everyone with people below them on the org chart sees theirs ([my-team.md](./my-team.md#who-is-in-my-team)), with the reasons for any delay attached. A late task caused by a vendor shows that cause, and the person named can comment.
 
 | Measure | Definition | Where it shows |
 |---|---|---|
