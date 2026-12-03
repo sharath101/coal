@@ -34,6 +34,10 @@ import {
   listTemplates,
   listUsers,
   listDashboards,
+  getMyAiUse,
+  getAiUseSetup,
+  getAiUsePeople,
+  type AiPeriod,
   listWidgets,
   search,
   type WORK_LISTS,
@@ -87,6 +91,10 @@ export const queryKeys = {
   widget: (key: string) => ['widgets', key] as const,
   deviations: ['deviations'] as const,
   notifications: ['notifications'] as const,
+  // My own use of the assistant, and the admin's page of limits (docs/ai-use.md).
+  aiUse: ['ai-use'] as const,
+  aiUseSetup: ['ai-use-setup'] as const,
+  aiUsePeople: (period: string) => ['ai-use-setup', 'people', period] as const,
   process: (key: string) => ['process', key] as const,
   projectOptions: ['projects', 'options'] as const,
   // Under the project's key, so refreshing a project also refreshes its dates.
@@ -428,6 +436,29 @@ export const useDeviations = (projectId: string) =>
   });
 
 /** My latest notifications, and how many are unread. */
+/** How much of the assistant I have used. Fetched again after each reply and each notification. */
+export const useMyAiUse = (enabled = true) =>
+  useQuery({ queryKey: queryKeys.aiUse, queryFn: () => api(getMyAiUse), enabled });
+
+/**
+ * The admin's page of assistant limits. The admin has no bell or live stream, so it is fetched
+ * again every minute and on coming back to the page.
+ */
+export const useAiUseSetup = () =>
+  useQuery({
+    queryKey: queryKeys.aiUseSetup,
+    queryFn: () => api(getAiUseSetup),
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
+
+export const useAiUsePeople = (period: AiPeriod, enabled: boolean) =>
+  useQuery({
+    queryKey: queryKeys.aiUsePeople(period),
+    queryFn: () => api(getAiUsePeople, { query: { period } }),
+    enabled,
+  });
+
 export const useNotifications = () =>
   useQuery({
     queryKey: [...queryKeys.notifications, 'latest'],

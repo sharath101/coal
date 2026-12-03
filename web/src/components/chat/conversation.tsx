@@ -37,7 +37,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { streamReply } from '@/lib/chat-stream';
 import { uploadFile } from '@/lib/upload';
-import { queryKeys, useChat, useMe } from '@/lib/queries';
+import { queryKeys, useChat, useMe, useMyAiUse } from '@/lib/queries';
+import { AiUseBlockedNotice } from '@/components/ai-use-meter';
 import { pinKind, type Pin } from '@/lib/workstation';
 import { cn } from '@/lib/utils';
 
@@ -299,6 +300,8 @@ export function Conversation({
   const [input, setInput] = useState(chatId ? '' : say);
   const [replying, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<unknown>(null);
+  const aiUse = useMyAiUse();
+  const blocked = !!aiUse.data?.blockedBy;
   const [attached, setAttached] = useState<{ id: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
   // The Web switch: what the person chose in this chat, else what the chat keeps (on in a new chat).
@@ -418,6 +421,8 @@ export function Conversation({
         setAttached((current) => (current.length > 0 ? current : files));
       }
       if (id) await queryClient.invalidateQueries({ queryKey: queryKeys.chat(id) });
+      // What the reply cost moves the bar at the top (docs/ai-use.md#what-people-see).
+      void queryClient.invalidateQueries({ queryKey: queryKeys.aiUse });
       sending.current = false;
       replyingIn.current = null;
       abortRef.current = null;
@@ -541,25 +546,36 @@ export function Conversation({
       </div>
       <div className="px-4 pt-1 pb-4 sm:px-8">
         <div className="mx-auto grid max-w-3xl gap-2">
-          <ProblemMessage error={error ?? chat.error} />
-          <ContextBox pin={context} intro={empty} {...(!chatId && { onClear: onClearPin })} />
-          <Composer
-            value={input}
-            onChange={setInput}
-            onSend={(text) => void send(text)}
-            onStop={stop}
-            replying={!!live}
-            busy={busyElsewhere}
-            inputRef={inputRef}
-            attached={attached}
-            uploading={uploading}
-            onAttach={(picked) => void attach(picked)}
-            onDetach={(id) => setAttached((all) => all.filter((f) => f.id !== id))}
-            maxFileBytes={maxFileBytes}
-            {...(me.data?.features.aiWeb && {
-              web: { on: webOn, onChange: (on: boolean) => setWebChoice({ chatId, on }) },
-            })}
+          {/* A used limit says so in place of the box, so its refusal needn't show as an error too. */}
+          <ProblemMessage
+            error={
+              blocked && error instanceof ApiError && error.code === 'AI_BUDGET_REACHED'
+                ? null
+                : (error ?? chat.error)
+            }
           />
+          <ContextBox pin={context} intro={empty} {...(!chatId && { onClear: onClearPin })} />
+          {blocked && !live ? (
+            <AiUseBlockedNotice use={aiUse.data!} />
+          ) : (
+            <Composer
+              value={input}
+              onChange={setInput}
+              onSend={(text) => void send(text)}
+              onStop={stop}
+              replying={!!live}
+              busy={busyElsewhere}
+              inputRef={inputRef}
+              attached={attached}
+              uploading={uploading}
+              onAttach={(picked) => void attach(picked)}
+              onDetach={(id) => setAttached((all) => all.filter((f) => f.id !== id))}
+              maxFileBytes={maxFileBytes}
+              {...(me.data?.features.aiWeb && {
+                web: { on: webOn, onChange: (on: boolean) => setWebChoice({ chatId, on }) },
+              })}
+            />
+          )}
           <p className="text-center text-xs text-muted-foreground">
             {busyElsewhere ? t('composer.busyElsewhere') : t('composer.hint')}
           </p>

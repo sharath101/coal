@@ -38,6 +38,7 @@ export function LiveUpdates() {
       refresh(queryKeys.tasks);
       refresh(queryKeys.signatureRequests);
       refresh(queryKeys.team);
+      refresh(queryKeys.aiUse);
     };
 
     const source = new EventSource(`${API_BASE_PATH}/stream`);
@@ -59,6 +60,8 @@ export function LiveUpdates() {
       if (hint.type === 'notification') {
         refresh(queryKeys.notifications);
         refresh(queryKeys.widget('messages'));
+        // It may be the admin's answer to a request for more assistant use.
+        refresh(queryKeys.aiUse);
         return;
       }
       if (hint.keys.length === 0) return refreshAll();

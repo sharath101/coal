@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { AiUseMeter } from '@/components/ai-use-meter';
 import { NotificationBell } from '@/components/notification-bell';
 import { PersonSwitcher } from '@/components/person-switcher';
 import { api } from '@/lib/api';
@@ -122,6 +123,7 @@ export function TopBar({ me }: { me: MeView }) {
         <PageToggle />
       </div>
       <div className="ml-auto flex items-center gap-1 md:ml-0" aria-label={t('account')}>
+        <AiUseMeter />
         <NotificationBell />
         {me.switcher ? (
           <PersonSwitcher me={me} />

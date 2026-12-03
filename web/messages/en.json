@@ -689,7 +689,7 @@
     "PREVIEW_CHANGED": "Something changed while you were looking. Check the preview again.",
     "PROPOSAL_EXPIRED": "This card has expired. Ask again for a new one.",
     "AI_UNAVAILABLE": "The assistant isn't available just now. Try again in a moment.",
-    "AI_BUDGET_REACHED": "You have used today's assistant budget. It starts again tomorrow.",
+    "AI_BUDGET_REACHED": "You have used your assistant allowance for now. The ring at the top says when it starts again, and you can ask the admin for more there.",
     "CHAT_BUSY": "The assistant is still answering. Wait for it, or stop it first.",
     "upload_type": "That kind of file can't be uploaded. Allowed: {types}.",
     "upload_size": "That file is too big. The limit is {limit}.",
@@ -1497,6 +1497,37 @@
     "none": "Nothing yet.",
     "unread": "Unread:",
     "seeAll": "See all messages"
+  },
+  "aiUse": {
+    "title": "Your assistant use",
+    "intro": "How much of your allowance you have used.",
+    "meter": "Assistant use: {percent}% used",
+    "used": "{percent}% used",
+    "percent": "{percent}%",
+    "period": {
+      "day": "Today",
+      "week": "This week",
+      "month": "This month",
+      "year": "This year"
+    },
+    "startsTomorrow": "Starts again tomorrow",
+    "startsOn": "Starts again on {date}",
+    "blocked": {
+      "day": "You have used today's assistant allowance.",
+      "week": "You have used this week's assistant allowance.",
+      "month": "You have used this month's assistant allowance.",
+      "year": "You have used this year's assistant allowance."
+    },
+    "askForMore": "Ask for more",
+    "waiting": "You asked for more on {date}. Waiting for the admin.",
+    "withdraw": "Withdraw request",
+    "ask": {
+      "title": "Ask for more assistant use",
+      "text": "The admin will see your name, your role, how much you have used and what you write here. Please don't put project details in it.",
+      "reason": "Why do you need more?",
+      "placeholder": "For example: finishing a long report today",
+      "send": "Send request"
+    }
   },
   "lineGroup": {
     "none": "Not on a project"
