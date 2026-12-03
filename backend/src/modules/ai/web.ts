@@ -18,13 +18,8 @@ import { privatePhrases } from '../research/service';
 import { costOf, WEB_SEARCH_USD } from './pricing';
 import { WEB_ASSISTANT, WEB_PROMPT_VERSION, rescuePrompt, webPrompt } from './prompts/web';
 import type { WebLookupOutcome } from './provider';
-import {
-  assertWithinBudget,
-  logRequest,
-  requireChat,
-  webAvailable,
-  type ToolCallLog,
-} from './service';
+import { assertWithinAllowance } from './allowance';
+import { logRequest, requireChat, webAvailable, type ToolCallLog } from './service';
 import { aiChats, aiWebLookups } from './tables';
 
 /**
@@ -333,13 +328,7 @@ export async function lookUpWeb(
       },
     );
   }
-  await assertWithinBudget(
-    deps.db,
-    ctx.orgId,
-    actor.userId,
-    deps.now(),
-    deps.config.ai.dailyBudgetUsd,
-  );
+  await assertWithinAllowance(deps.db, ctx.orgId, actor, deps.now());
 
   counts.webLookups += 1;
   const round = counts.webLookups;
@@ -497,6 +486,7 @@ export async function lookUpWeb(
         durationMs: Date.now() - started,
       },
       calls,
+      deps.now(),
     );
     const [inserted] = await tx
       .insert(aiWebLookups)

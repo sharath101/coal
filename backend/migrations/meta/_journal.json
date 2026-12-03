@@ -155,6 +155,13 @@
       "when": 1796229500790,
       "tag": "0021_dashboard_views",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796294669241,
+      "tag": "0022_ai_use",
+      "breakpoints": true
     }
   ]
 }

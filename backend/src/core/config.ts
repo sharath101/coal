@@ -96,7 +96,6 @@ const Env = z.object({
   ANTHROPIC_WORKSPACE_ID: z.string().default(''),
   /** Temporary stand-in on one laptop (D19): a fine-grained token with the Copilot Requests permission. */
   COPILOT_GITHUB_TOKEN: z.string().default(''),
-  AI_DAILY_BUDGET_USD: z.coerce.number().positive().default(5),
   /** The most tools one reply may use. */
   AI_MAX_TOOL_CALLS: z.coerce.number().int().positive().default(20),
   AI_TURN_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
@@ -207,7 +206,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       provider,
       anthropic: { apiKey: e.ANTHROPIC_API_KEY, workspaceId: e.ANTHROPIC_WORKSPACE_ID },
       copilotToken: e.COPILOT_GITHUB_TOKEN,
-      dailyBudgetUsd: e.AI_DAILY_BUDGET_USD,
       maxToolCalls: e.AI_MAX_TOOL_CALLS,
       turnTimeoutMs: e.AI_TURN_TIMEOUT_MS,
       streamPingMs: e.AI_STREAM_PING_MS,

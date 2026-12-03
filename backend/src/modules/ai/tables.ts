@@ -1,13 +1,23 @@
-import type { ChatContext, MessagePart, WebBrief, WebPage } from '@coal/shared';
+import {
+  AI_PERIODS,
+  type ChatContext,
+  type MessagePart,
+  type WebBrief,
+  type WebPage,
+} from '@coal/shared';
+import { sql } from 'drizzle-orm';
 import {
   boolean,
+  date,
   index,
   integer,
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/columns';
@@ -163,5 +173,71 @@ export const aiWebLookups = pgTable(
   (t) => [
     index('ai_web_lookups_chat').on(t.chatId, t.createdAt),
     index('ai_web_lookups_request').on(t.requestId),
+  ],
+);
+
+/**
+ * The limits the admin sets on each person's use of the assistant (docs/ai-use.md). A row with no
+ * role is everyone's; a role with rows of its own gets those instead. Every limit is per person.
+ * No amount: no limit for that period.
+ */
+export const aiLimits = pgTable(
+  'ai_limits',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    roleKey: text('role_key'),
+    period: text('period', { enum: AI_PERIODS }).notNull(),
+    amountUsd: numeric('amount_usd', { precision: 12, scale: 2 }),
+    ...timestamps(),
+  },
+  (t) => [unique('ai_limits_org_role_period').on(t.orgId, t.roleKey, t.period).nullsNotDistinct()],
+);
+
+/** A person asking the admin for more use of the assistant, and the answer (docs/ai-use.md#asking-for-more). */
+export const aiExtraRequests = pgTable(
+  'ai_extra_requests',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    /** The limit nearest its end when they asked. */
+    period: text('period', { enum: AI_PERIODS }).notNull(),
+    reason: text('reason').notNull(),
+    status: text('status', { enum: ['pending', 'approved', 'declined', 'withdrawn'] })
+      .notNull()
+      .default('pending'),
+    /** What the admin gave, in US dollars. It counts towards every period that holds `decidedAt`. */
+    grantedUsd: numeric('granted_usd', { precision: 12, scale: 2 }),
+    decidedById: uuid('decided_by_id').references(() => users.id),
+    decidedAt: timestamptz('decided_at'),
+    note: text('note'),
+    ...timestamps(),
+  },
+  (t) => [
+    uniqueIndex('ai_extra_requests_one_pending')
+      .on(t.orgId, t.userId)
+      .where(sql`${t.status} = 'pending'`),
+    index('ai_extra_requests_user').on(t.orgId, t.userId, t.decidedAt),
+  ],
+);
+
+/**
+ * What each person's use of the assistant cost each day (Indian time): `ai_requests` added up as
+ * they are written, so a year's use, or the company's, is a short sum.
+ */
+export const aiUseDays = pgTable(
+  'ai_use_days',
+  {
+    orgId: orgIdColumn(),
+    userId: uuid('user_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    costUsd: numeric('cost_usd', { precision: 12, scale: 6 }).notNull().default('0'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.userId, t.day] }),
+    index('ai_use_days_org_day').on(t.orgId, t.day),
   ],
 );

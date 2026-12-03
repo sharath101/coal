@@ -7,11 +7,12 @@ import { loadDocumentTypes } from '../../modules/templates/service';
 import { loadProductLines } from '../../modules/rnd/service';
 import { loadResearchSources } from '../../modules/research/service';
 import { loadDashboardViews } from '../../modules/widgets/views';
+import { loadAiLimits } from '../../modules/ai/allowance';
 import { createDb } from './client';
 
 export const MIGRATIONS_FOLDER = fileURLToPath(new URL('../../../migrations', import.meta.url));
 
-/** Runs the migrations, then loads the reference data (departments, roles, product lines, routes, document types, the default research sources, the starting Dashboard views). */
+/** Runs the migrations, then loads the reference data (departments, roles, product lines, routes, document types, the default research sources, the starting Dashboard views, the starting AI limit). */
 export async function migrateAndSeed(databaseUrl: string, orgId: string): Promise<void> {
   const { db, pool } = createDb(databaseUrl, 1);
   try {
@@ -24,6 +25,7 @@ export async function migrateAndSeed(databaseUrl: string, orgId: string): Promis
       await loadDocumentTypes(tx, orgId);
       await loadResearchSources(tx, orgId);
       await loadDashboardViews(tx, orgId);
+      await loadAiLimits(tx, orgId);
     });
   } finally {
     await pool.end();

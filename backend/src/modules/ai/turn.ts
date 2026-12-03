@@ -21,8 +21,8 @@ import { AiProviderError, type AiProvider, type ModelImage, type TurnOutcome } f
 import { costOf } from './pricing';
 import { buildInstructions, PROMPT_VERSION } from './prompts';
 import { earlierImages, MAX_IMAGES_SHOWN } from './attachments';
+import { assertWithinAllowance } from './allowance';
 import {
-  assertWithinBudget,
   attachedLine,
   insertMessage,
   logRequest,
@@ -125,7 +125,7 @@ export interface TurnArgs {
 }
 
 /**
- * Answers one message: checks the budget, saves it, runs the model with the person's tools,
+ * Answers one message: checks the person's limits, saves it, runs the model with the person's tools,
  * streams the words, then saves the reply with its citations and action cards, and logs the
  * request and every tool call (docs/workstation-and-ai.md).
  */
@@ -138,13 +138,7 @@ export async function assertCanReply(
   if (running.has(chat.id)) {
     throw new AppError(409, 'CHAT_BUSY', 'Wait for the reply to finish, or stop it first.');
   }
-  await assertWithinBudget(
-    deps.db,
-    ctx.orgId,
-    actor.userId,
-    deps.now(),
-    deps.config.ai.dailyBudgetUsd,
-  );
+  await assertWithinAllowance(deps.db, ctx.orgId, actor, deps.now());
 }
 
 export async function answerMessage(
@@ -340,7 +334,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
         stopped: stopped || !!failure,
       });
     }
-    await logRequest(tx, request, toolbox.calls);
+    await logRequest(tx, request, toolbox.calls, deps.now());
     await touchChat(tx, chat.id, firstTitle);
   });
 
@@ -415,6 +409,7 @@ async function betterTitle(args: TurnArgs, answer: string): Promise<void> {
         durationMs: Date.now() - started,
       },
       [],
+      deps.now(),
     );
   });
   if (title) {

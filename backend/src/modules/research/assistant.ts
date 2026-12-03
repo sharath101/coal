@@ -13,7 +13,9 @@ import {
   researchPrompt,
 } from '../ai/prompts/research';
 import type { AiTool } from '../ai/provider';
-import { logRequest, spentToday, type ToolCallLog } from '../ai/service';
+import { loadUse } from '../ai/allowance';
+import { logRequest, type ToolCallLog } from '../ai/service';
+import { findUser } from '../users/service';
 import { notify } from '../notifications/service';
 import { OutsideClient, cut } from './connectors/client';
 import { readFound, searchSource, type Found } from './connectors/index';
@@ -74,11 +76,15 @@ export async function runResearch(
 
   if (!provider)
     return finish(deps, run, { status: 'failed', error: 'The assistant is not set up here.' });
-  const spent = await spentToday(deps.db, run.orgId, run.userId, deps.now());
-  if (spent >= ai.dailyBudgetUsd) {
+  const person = await findUser(deps.db, run.orgId, run.userId);
+  const use = person
+    ? await loadUse(deps.db, run.orgId, { userId: run.userId, roleKey: person.roleKey }, deps.now())
+    : null;
+  if (!person || use?.blockedBy) {
     return finish(deps, run, {
       status: 'failed',
-      error: 'Today’s AI budget is used up. Run it again tomorrow.',
+      error:
+        'Your assistant allowance is used up. Run it again once it starts again, or ask the admin for more.',
     });
   }
 
@@ -412,7 +418,7 @@ async function finish(
   },
 ): Promise<RunRow['status']> {
   await change(deps.db, systemContext(run.orgId, 'research'), async (tx, log) => {
-    if (end.log) await logRequest(tx, end.log.request, end.log.calls);
+    if (end.log) await logRequest(tx, end.log.request, end.log.calls, deps.now());
     await tx
       .update(researchRuns)
       .set({

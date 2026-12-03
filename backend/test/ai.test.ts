@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_ORG_ID } from '../src/core/config';
 import { systemContext } from '../src/core/http/context';
-import { aiChats, aiMessages, aiRequests, aiToolCalls } from '../src/modules/ai/tables';
+import { aiChats, aiLimits, aiMessages, aiRequests, aiToolCalls } from '../src/modules/ai/tables';
 import { aiToolDefs, proposableCatalogue } from '../src/modules/ai/tools';
 import { withCitations } from '../src/modules/ai/turn';
 import { auditEvents } from '../src/modules/audit/tables';
@@ -25,13 +25,14 @@ beforeAll(async () => {
   t = await createTestApp(
     {
       AI_MAX_TOOL_CALLS: '3',
-      AI_DAILY_BUDGET_USD: '1',
       TEMPLATE_FILLING: 'true',
       AI_STREAM_PING_MS: '20',
     },
     { ai, now: () => clock.now },
   );
   w = await createWorld(t);
+  // Everyone may use US$1 a day here, so the limit is reached quickly (docs/ai-use.md).
+  await t.deps.db.update(aiLimits).set({ amountUsd: '1.00' });
   await loadSampleTemplates(t.deps, systemContext(DEFAULT_ORG_ID));
   projectId = await w.go('Quokka spine plate');
   await w.advance(projectId, '4');
@@ -392,7 +393,7 @@ describe('a reply', () => {
     expect(reply).toMatchObject({ toolCalls: 3 });
   });
 
-  it('is refused once the person has used the day’s budget, and starts again the next day', async () => {
+  it('is refused once the person has used the day’s limit, and starts again the next day', async () => {
     const chat = await newChat('qa');
     ai.usage = { inputTokens: 400_000, outputTokens: 0 };
     ai.reply({ say: 'A big one.' });
@@ -413,7 +414,7 @@ describe('a reply', () => {
     expect(streamed.statusCode).toBe(429);
     expect(streamed.headers['content-type']).toContain('application/problem+json');
     expect(ai.turns.length).toBe(before);
-    // Others have their own budget.
+    // Others have their own limit.
     ai.reply({ say: 'Fine.' });
     expect((await send(await newChat('pme'), 'pme', 'Hello')).status).toBe(201);
 

@@ -6,12 +6,20 @@ import {
   type ChatMessage,
   type MessagePart,
 } from '@coal/shared';
-import { and, asc, desc, eq, gte, inArray, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { msOf } from '../../core/db/columns';
 import type { AppDeps } from '../../core/deps';
-import { AppError, notFound, validationFailed } from '../../core/http/errors';
-import { aiChats, aiFeedback, aiMessages, aiRequests, aiToolCalls, aiWebLookups } from './tables';
+import { notFound, validationFailed } from '../../core/http/errors';
+import {
+  aiChats,
+  aiFeedback,
+  aiMessages,
+  aiRequests,
+  aiToolCalls,
+  aiUseDays,
+  aiWebLookups,
+} from './tables';
 
 export type ChatRow = typeof aiChats.$inferSelect;
 export type MessageRow = typeof aiMessages.$inferSelect;
@@ -267,45 +275,6 @@ export async function listChats(
   };
 }
 
-// Budget
-
-/** What the person has spent on the AI today (Indian time), in US dollars. */
-export async function spentToday(
-  ex: Executor,
-  orgId: string,
-  userId: string,
-  now: Date,
-): Promise<number> {
-  const dayStart = new Date(`${dateOfInstant(now)}T00:00:00+05:30`);
-  const [row] = await ex
-    .select({ total: sql<string>`coalesce(sum(${aiRequests.costUsd}), 0)` })
-    .from(aiRequests)
-    .where(
-      and(
-        eq(aiRequests.orgId, orgId),
-        eq(aiRequests.userId, userId),
-        gte(aiRequests.createdAt, dayStart),
-      ),
-    );
-  return Number(row?.total ?? 0);
-}
-
-export async function assertWithinBudget(
-  ex: Executor,
-  orgId: string,
-  userId: string,
-  now: Date,
-  limitUsd: number,
-): Promise<void> {
-  if ((await spentToday(ex, orgId, userId, now)) >= limitUsd) {
-    throw new AppError(
-      429,
-      'AI_BUDGET_REACHED',
-      'You have used today’s AI budget. It starts again tomorrow (Indian time).',
-    );
-  }
-}
-
 // Logs
 
 export interface RequestLog {
@@ -339,9 +308,31 @@ export interface ToolCallLog {
   durationMs: number;
 }
 
-/** Writes a request and its tool calls (both insert-only), in the caller's transaction. */
-export async function logRequest(tx: Tx, request: RequestLog, calls: ToolCallLog[]): Promise<void> {
+/**
+ * Writes a request and its tool calls (both insert-only), in the caller's transaction, and adds
+ * its cost to the person's day (Indian time) for their limits (docs/ai-use.md).
+ */
+export async function logRequest(
+  tx: Tx,
+  request: RequestLog,
+  calls: ToolCallLog[],
+  now: Date,
+): Promise<void> {
   await tx.insert(aiRequests).values({ ...request, costUsd: request.costUsd.toFixed(6) });
+  if (request.costUsd > 0) {
+    await tx
+      .insert(aiUseDays)
+      .values({
+        orgId: request.orgId,
+        userId: request.userId,
+        day: dateOfInstant(now),
+        costUsd: request.costUsd.toFixed(6),
+      })
+      .onConflictDoUpdate({
+        target: [aiUseDays.orgId, aiUseDays.userId, aiUseDays.day],
+        set: { costUsd: sql`${aiUseDays.costUsd} + excluded.cost_usd` },
+      });
+  }
   if (calls.length > 0) {
     await tx
       .insert(aiToolCalls)

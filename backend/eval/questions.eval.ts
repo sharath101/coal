@@ -5,6 +5,7 @@ import { loadConfig } from '../src/core/config';
 import { createProvider } from '../src/modules/ai/gateway';
 import { PROMPT_VERSION } from '../src/modules/ai/prompts';
 import { WEB_PROMPT_VERSION } from '../src/modules/ai/prompts/web';
+import { aiLimits } from '../src/modules/ai/tables';
 import { createTestApp, type TestApp } from '../test/helpers';
 import { PEOPLE } from '../test/world';
 import { RecordingProvider } from './observe';
@@ -47,8 +48,6 @@ const name = only.length === 0 ? 'questions-latest' : `questions-${only.join('+'
 const aiSettings = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => /^(AI_|ANTHROPIC_|COPILOT_)/.test(key)),
 ) as Record<string, string>;
-// One person asks many questions in a run: the day's budget must not stop it.
-aiSettings.AI_DAILY_BUDGET_USD = '1000';
 
 interface Answered {
   question: Question;
@@ -71,6 +70,8 @@ beforeAll(async () => {
   }
   const recorder = new RecordingProvider(provider, true);
   t = await createTestApp(aiSettings, { ai: recorder });
+  // One person asks many questions in a run: no limit on their use may stop it (docs/ai-use.md).
+  await t.deps.db.delete(aiLimits);
   const { w, facts } = await buildEvalWorld(t);
   env = { t, w, facts, recorder };
 }, 180_000);

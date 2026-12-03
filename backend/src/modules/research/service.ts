@@ -18,7 +18,7 @@ import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { keepSources } from '../attachments/service';
 import type { AiProvider } from '../ai/provider';
 import { AI_UNAVAILABLE } from '../ai/turn';
-import { assertWithinBudget } from '../ai/service';
+import { assertWithinAllowance } from '../ai/allowance';
 import { assertCanAccess } from '../permissions';
 import { allProjects, findProject } from '../rnd/projects';
 import { findUsersByIds, listActiveUsers } from '../users/service';
@@ -242,13 +242,7 @@ export async function checkRun(
   const plan = sourcePlan(usable, body.terms, deps.ai);
   if (plan.some((p) => p.searched)) {
     if (!deps.ai) throw AI_UNAVAILABLE();
-    await assertWithinBudget(
-      deps.db,
-      ctx.orgId,
-      actor.userId,
-      deps.now(),
-      deps.config.ai.dailyBudgetUsd,
-    );
+    await assertWithinAllowance(deps.db, ctx.orgId, actor, deps.now());
   }
   return { plan, project };
 }
