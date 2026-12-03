@@ -92,14 +92,14 @@ railway variables set ADMIN_SWITCHING=true --service backend   # once, for the d
 railway ssh --service backend -- pnpm seed:demo
 ```
 
-It makes 29 made-up people, one for each seat the chart's headcount fills, and three projects, some of them late; the two Spine projects have milestones, one of them already late, and the Trauma project has none yet. All of them have a single first name: *Vera* (the VP), *Hari* (the R&D Head), *Leela* (the Spine Lead) and so on; the People page lists them. With `ADMIN_SWITCHING` on it also makes *Admin*: sign in as Admin, and move between everyone without signing out ([roles-and-access.md](./roles-and-access.md#switching-people-for-the-demo)). People can also sign up with their own name and a position.
+It makes 29 made-up people, one for each seat the chart's headcount fills, and four projects, some of them late; the two Spine projects have milestones, one of them already late, the Trauma project has none yet, and the Arthroscopy project started half a year ago. So that [My team](./my-team.md) has a past to show, it also makes half a year of work given by each manager to their people: most finished on time, some late with a reason, a few reopened, a few still open past their date; a step its signer returned; and design work finished late with its cause recorded. All of them have a single first name: *Vera* (the VP), *Hari* (the R&D Head), *Leela* (the Spine Lead) and so on; the command prints them. With `ADMIN_SWITCHING` on it also makes *Admin*: sign in as Admin, and move between everyone without signing out ([roles-and-access.md](./roles-and-access.md#switching-people-for-the-demo)). People can also sign up with their own name and a position.
 
 ## Before the hand-off
 
 Moving between people is for the demo only ([P113](./decisions.md)). The admin account itself stays: it sets COAL up ([P149](./decisions.md)). Before COAL goes to Jayon:
 
 1. Remove `ADMIN_SWITCHING` from `backend` (or set it to `false`) and redeploy. `POST /auth/switch` refuses everyone, any session reached by switching stops working, and the admin only sets COAL up.
-2. Take the demo code out: `POST /auth/switch` and its permission, `sessions.switched_by_id`, `Actor.switcherId`, the admin's reading of the org chart, `PersonSwitcher` and the switch on the People page, and `ADMIN_SWITCHING` itself. They are listed in P113. The `admin` role and position stay.
+2. Take the demo code out: `POST /auth/switch` and its permission, `sessions.switched_by_id`, `Actor.switcherId`, the admin's reading of the org chart, `PersonSwitcher`, and `ADMIN_SWITCHING` itself. They are listed in P113. The `admin` role and position stay.
 3. Empty the database of made-up data ([starting again](#starting-again)) before anyone enters real data.
 
 ## Starting again

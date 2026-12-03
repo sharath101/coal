@@ -8,8 +8,9 @@ import { recomputeAll } from '../modules/schedule/nightly';
 import { createUser } from '../modules/users/service';
 
 /**
- * Local demo data: made-up people and three projects in different states, so every widget has
- * something to show (docs/dashboard.md). Run it once on an empty development database:
+ * Local demo data: made-up people, four projects in different states and half a year of work given
+ * and finished, so every widget and My team have something to show (docs/dashboard.md,
+ * docs/my-team.md). Run it once on an empty development database:
  *
  *   pnpm --filter @coal/backend seed:demo
  *
@@ -116,11 +117,13 @@ await runtime.deps.db.transaction((tx) =>
 
 const today = () => dateOfInstant(runtime.deps.now());
 const on = (offset: number) => addCalendarDays(dateOfInstant(new Date()), offset);
-const COOKIE_OF_ROLE: Record<string, (line: 'SPN' | 'TRM') => Key> = {
+type Line = 'ART' | 'SPN' | 'TRM';
+const COOKIE_OF_ROLE: Record<string, (line: Line) => Key> = {
   vp: () => 'vp',
   rd_head: () => 'head',
-  rd_lead: (line) => (line === 'SPN' ? 'lead' : 'leadT'),
-  design_engineer: () => 'designer',
+  rd_lead: (line) => (line === 'SPN' ? 'lead' : line === 'ART' ? 'leadA' : 'leadT'),
+  design_engineer: (line) =>
+    line === 'SPN' ? 'designer' : line === 'ART' ? 'designerA1' : 'designerT',
   aems: () => 'aems',
   pme: () => 'pme',
   rd_ops: () => 'ops',
@@ -128,7 +131,7 @@ const COOKIE_OF_ROLE: Record<string, (line: 'SPN' | 'TRM') => Key> = {
   qc_inspector: () => 'qc',
 };
 
-const go = async (name: string, line: 'SPN' | 'TRM', team: Key[], milestones: unknown[] = []) =>
+const go = async (name: string, line: Line, team: Key[], milestones: unknown[] = []) =>
   (
     await call('POST', '/projects', 'vp', {
       name,
@@ -143,7 +146,7 @@ const stepOf = async (id: string, key: string) =>
     (s) => s.key === key,
   );
 
-async function submit(id: string, key: string, line: 'SPN' | 'TRM') {
+async function submit(id: string, key: string, line: Line) {
   const step = await stepOf(id, key);
   const as = COOKIE_OF_ROLE[step.doers[0].key]!(line);
   await attach(id, key, as);
@@ -180,7 +183,7 @@ async function attach(id: string, key: string, as: Key) {
   }
 }
 
-async function approve(id: string, key: string, line: 'SPN' | 'TRM') {
+async function approve(id: string, key: string, line: Line) {
   const step = await stepOf(id, key);
   if (!step.signer) return;
   for (const as of step.signer.key === 'board'
@@ -190,7 +193,7 @@ async function approve(id: string, key: string, line: 'SPN' | 'TRM') {
   }
 }
 
-async function finish(id: string, key: string, line: 'SPN' | 'TRM') {
+async function finish(id: string, key: string, line: Line) {
   await submit(id, key, line);
   await approve(id, key, line);
 }
@@ -267,6 +270,216 @@ for (const key of ['1', '2', '2a', '3']) {
 daysAhead = -7;
 await submit(cage, '4', 'SPN');
 
+// 4. An Arthroscopy project that started half a year ago, so My team has a past to show
+// (docs/my-team.md): a step its signer returned, a Board that took its time, and design work
+// finished late with its reasons recorded.
+const ART_TEAM: Key[] = ['designerA1', 'aems', 'pme', 'ops', 'dard', 'qc'];
+daysAhead = -170;
+const anchor = await go('Suture anchor, 5.5 mm', 'ART', ART_TEAM);
+daysAhead = -169;
+await finish(anchor, '1', 'ART');
+// The VP returns the survey once; it comes back the next day and is signed.
+const survey = await submit(anchor, '2', 'ART');
+daysAhead = -168;
+await call('POST', `/projects/${anchor}/steps/2/return`, 'vp', {
+  comment: 'The survey has no surgeons who do shoulder repairs.',
+});
+daysAhead = -167;
+await call(
+  'POST',
+  `/projects/${anchor}/steps/2/submit`,
+  COOKIE_OF_ROLE[survey.doers[0].key]!('ART'),
+);
+await approve(anchor, '2', 'ART');
+for (const key of ['2a', '3']) {
+  daysAhead += 1;
+  await finish(anchor, key, 'ART');
+}
+// The Board signs eight days after it was asked.
+daysAhead = -164;
+await submit(anchor, '4', 'ART');
+daysAhead = -156;
+await approve(anchor, '4', 'ART');
+daysAhead = -155;
+await finish(anchor, '5', 'ART');
+daysAhead = -152;
+await finish(anchor, '6', 'ART');
+// Outsourcing is settled in time. The prototypes then wait for the material, which nobody has
+// recorded yet, so the project stands still without anyone's work being late.
+daysAhead = -141;
+await finish(anchor, '9', 'ART');
+
+// The design steps run late. Each designer's task gets its reason: one waited for someone else,
+// which the Lead confirmed; the other names the designer themself.
+daysAhead = -96;
+const taskOf = async (step: string, name: string) =>
+  ((await stepOf(anchor, step)).tasks as any[]).find((t) => t.assignee?.name === name);
+const lateDesign = async (step: string, body: Record<string, unknown>) => {
+  const task = await taskOf(step, 'Ari');
+  if (!task) return null;
+  return (await call('POST', '/deviations', 'designerA1', { taskId: task.id, ...body })).body;
+};
+const waited = await lateDesign('7', {
+  reasonCode: 'waiting_for_step',
+  reasonText: 'The load cases came a month late.',
+  causeType: 'person',
+  causeUserId: ids.get('fea'),
+  newDate: on(-90),
+});
+await lateDesign('8', {
+  reasonCode: 'person_unavailable',
+  reasonText: 'I was on leave for three weeks.',
+  causeType: 'person',
+  causeUserId: ids.get('designerA1'),
+  newDate: on(-88),
+});
+daysAhead = -95;
+if (waited) {
+  await call('POST', `/deviations/${waited.id}/review`, 'leadA', {
+    outcome: 'confirmed',
+    note: 'Agreed: the analysis was late.',
+  });
+}
+daysAhead = -92;
+await finish(anchor, '7', 'ART');
+daysAhead = -90;
+await finish(anchor, '8', 'ART');
+
+// Half a year of work given by hand: each manager to the people who report to them. Most of it
+// is finished on time, some late with a reason, and a few tasks are still open, some past their
+// date. `[due, done]` are days ago; done null is still open.
+const GIVEN_TITLES = [
+  'Check the drawing tolerances',
+  'Update the fixture list',
+  'Write up the bench test',
+  'Compare the two surface finishes',
+  'Collect the supplier quotes',
+  'Review the inspection sheet',
+  'Prepare the samples for the lab',
+  'Tidy the model tree',
+  'List the open design questions',
+  'Summarise the surgeon feedback',
+  'Check the packaging drawing',
+  'Measure the trial parts',
+];
+const LATE_REASONS = [
+  'The lab was booked that week.',
+  'The supplier answered late.',
+  'A more urgent job came first.',
+  'The first samples were out of tolerance.',
+];
+const TEAMS: [Key, Key[]][] = [
+  ['vp', ['head']],
+  ['head', ['leadA', 'lead', 'leadT', 'aems', 'fea', 'ops', 'dard', 'pme']],
+  ['leadA', ['designerA1', 'designerA2']],
+  ['lead', ['designer', 'designerS2']],
+  ['leadT', ['designerT', 'designerT2']],
+  ['ops', ['analyst', 'graphics', 'graphics2']],
+  ['dard', ['dardEngineer', 'qc', 'qc2']],
+  ['pme', ['pmeStaff']],
+];
+// How one person's tasks went, as `[due, done]`: steady ones, one who slipped lately, one who
+// improved, and one with work open past its date.
+const PATTERNS: [number, number | null][][] = [
+  [
+    [165, 166],
+    [140, 141],
+    [118, 119],
+    [96, 98],
+    [70, 71],
+    [52, 53],
+    [33, 34],
+    [14, 15],
+    [-6, null],
+  ],
+  [
+    [160, 161],
+    [133, 134],
+    [105, 106],
+    [80, 81],
+    [58, 52],
+    [40, 33],
+    [21, 12],
+    [9, null],
+    [-4, null],
+  ],
+  [
+    [158, 150],
+    [130, 121],
+    [101, 96],
+    [77, 78],
+    [55, 56],
+    [31, 32],
+    [12, 13],
+    [-8, null],
+  ],
+  [
+    [152, 153],
+    [124, 126],
+    [99, 100],
+    [73, 75],
+    [47, 48],
+    [26, 27],
+    [8, 9],
+    [-5, null],
+    [-12, null],
+  ],
+  [
+    [150, 151],
+    [112, 113],
+    [84, 79],
+    [45, 46],
+    [24, 25],
+    [6, null],
+    [3, null],
+    [-10, null],
+  ],
+  [
+    [144, 145],
+    [90, 92],
+    [62, 63],
+    [36, 37],
+    [17, 18],
+    [-3, null],
+  ],
+];
+let given = 0;
+let person = 0;
+for (const [manager, people] of TEAMS) {
+  for (const who of people) {
+    const pattern = PATTERNS[person % PATTERNS.length]!;
+    person += 1;
+    for (const [index, [due, done]] of pattern.entries()) {
+      // Given two weeks before it is due.
+      daysAhead = -(due + 14);
+      const task = (
+        await call('POST', '/tasks', manager, {
+          title: GIVEN_TITLES[(person * 5 + index * 7) % GIVEN_TITLES.length],
+          assigneeId: ids.get(who),
+          dueOn: on(-due),
+        })
+      ).body.task;
+      given += 1;
+      if (done === null) continue;
+      daysAhead = -done;
+      await call('PATCH', `/tasks/${task.id}`, who, {
+        status: 'done',
+        ...(done < due && { lateReason: LATE_REASONS[(person + index) % LATE_REASONS.length] }),
+      });
+      // Now and then whoever gave it wants it done again.
+      if (index === 5 && person % 3 === 0) {
+        daysAhead = -done + 1;
+        await call('POST', `/tasks/${task.id}/reopen`, manager, {
+          comment: 'Two of the values are missing.',
+          dueOn: on(-done + 6),
+        });
+        daysAhead = -done + 4;
+        await call('PATCH', `/tasks/${task.id}`, who, { status: 'done' });
+      }
+    }
+  }
+}
+
 daysAhead = 0;
 const worked = await recomputeAll(runtime.deps, orgId);
 // The messages for what happened in the past are delivered now and marked as read: the bell starts
@@ -274,7 +487,7 @@ const worked = await recomputeAll(runtime.deps, orgId);
 await new OutboxDispatcher(runtime.deps.db, SUBSCRIPTIONS).drain();
 for (const key of Object.keys(PEOPLE) as Key[]) await call('POST', '/notifications/read-all', key);
 console.log(
-  `Made ${Object.keys(PEOPLE).length} people and the admin and 3 projects (${worked} schedules worked out).`,
+  `Made ${Object.keys(PEOPLE).length} people and the admin, 4 projects and ${given} tasks given by hand (${worked} schedules worked out).`,
 );
 console.log(
   'Sign in by name: ' +
