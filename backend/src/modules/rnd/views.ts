@@ -1,4 +1,5 @@
 import {
+  OPEN_STATUSES,
   documentApprovers,
   documentPreparers,
   dateOfInstant,
@@ -21,7 +22,13 @@ import {
 import type { Executor } from '../../core/db/client';
 import { explainedSteps } from '../deviations/store';
 import { listProjectEvents } from '../events/service';
-import { currentSteps, getRuns, stepHistory, versionsByIds } from '../process/service';
+import {
+  currentSteps,
+  currentStepsOfRuns,
+  getRuns,
+  stepHistory,
+  versionsByIds,
+} from '../process/service';
 import { loadCalendar } from '../schedule/calendar';
 import { MILESTONE_ROLES, nextMilestones, presentMilestones } from '../schedule/milestones';
 import {
@@ -51,18 +58,16 @@ export async function presentProjects(
   now: Date = new Date(),
 ): Promise<ProjectSummary[]> {
   if (rows.length === 0) return [];
-  const [runs, lines, creators] = await Promise.all([
-    getRuns(
-      ex,
-      orgId,
-      rows.map((r) => r.processRunId),
-    ),
+  const runIds = rows.map((r) => r.processRunId);
+  const [runs, lines, creators, stepRows] = await Promise.all([
+    getRuns(ex, orgId, runIds),
     listProductLines(ex, orgId),
     findUsersByIds(
       ex,
       orgId,
       rows.map((r) => r.createdBy),
     ),
+    currentStepsOfRuns(ex, runIds),
   ]);
   const versions = await versionsByIds(
     ex,
@@ -87,6 +92,20 @@ export async function presentProjects(
   );
   const lineById = new Map(lines.map((l) => [l.id, l]));
   const creatorName = new Map(creators.map((u) => [u.id, u.name]));
+  const openKeys = new Map<string, Set<string>>();
+  for (const step of stepRows) {
+    if (!OPEN_STATUSES.includes(step.status)) continue;
+    const keys = openKeys.get(step.runId) ?? new Set<string>();
+    keys.add(step.stepKey);
+    openKeys.set(step.runId, keys);
+  }
+  /** The steps a project is at now, named and in route order, for the list. */
+  const openSteps = (runId: string, versionId: string | undefined) => {
+    const keys = openKeys.get(runId);
+    const route = versionId ? versions.get(versionId)?.route : undefined;
+    if (!keys || !route) return [];
+    return route.steps.filter((s) => keys.has(s.key)).map((s) => ({ key: s.key, name: s.name }));
+  };
   return rows.map((row) => {
     const run = runs.get(row.processRunId);
     const milestone = next.get(row.processRunId);
@@ -111,6 +130,7 @@ export async function presentProjects(
             daysLate: milestone.daysLate,
           }
         : null,
+      currentSteps: openSteps(row.processRunId, run?.processVersionId),
       createdAt: row.createdAt.toISOString(),
       createdBy: creatorName.get(row.createdBy) ?? 'Unknown',
     };

@@ -59,6 +59,10 @@ And three rules:
 
 Each widget, what it counts, the sizes a card can take, the shape of a widget's data and the views each role starts with are in [dashboard-views.md](./dashboard-views.md).
 
+## The Projects page
+
+Every project, by product line, one row each, with only what places it: its name and code, **Now at** (the steps open now, by number and name, the first three and "+n more"), the forecast launch, the next milestone, its health and its status. Who started it and its stage are in the project's About box.
+
 ## The project page
 
 Opened from any widget row. It shows little ([P136](./decisions.md), [P143](./decisions.md)): what a person needs to see where a project stands and to act, with the rest one button away.

@@ -288,6 +288,12 @@ describe('Go', () => {
   it('is listed for everyone, and filtered by status', async () => {
     const all = await ok(call('GET', '/projects', 'pme'));
     expect(all.items.length).toBeGreaterThanOrEqual(2);
+    // Each project says where it is now: the steps Go opened, in route order.
+    expect(all.items[0].currentSteps).toEqual([
+      { key: '1', name: 'Project inception' },
+      { key: '2', name: 'Market study' },
+      { key: '2a', name: 'Regulatory planning' },
+    ]);
     const held = await ok(call('GET', '/projects?filter[status]=on_hold', 'pme'));
     expect(held.items).toEqual([]);
     const page = await ok(call('GET', '/projects?limit=1', 'pme'));

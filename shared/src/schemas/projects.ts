@@ -75,6 +75,10 @@ export const MilestoneInput = z
   });
 export type MilestoneInput = z.infer<typeof MilestoneInput>;
 
+/** A step, as a person reads it: its key and its name. */
+export const StepRef = z.object({ key: StepKey, name: z.string() });
+export type StepRef = z.infer<typeof StepRef>;
+
 export const ProjectSummary = z.object({
   id: Id,
   code: z.string(),
@@ -90,6 +94,8 @@ export const ProjectSummary = z.object({
   forecastLaunch: DateOnly.nullable(),
   /** The first milestone not reached yet, while the project is running. */
   nextMilestone: NextMilestone.nullable(),
+  /** The steps open now (in progress, waiting for sign-off or returned), in route order. */
+  currentSteps: z.array(StepRef),
   createdAt: Timestamp,
   createdBy: z.string(),
 });
@@ -262,9 +268,6 @@ export const StepTask = z.object({
   assignee: Person.nullable(),
   queueRole: RoleRef.nullable(),
 });
-
-/** A step, as a person reads it: its key and its name. */
-export const StepRef = z.object({ key: StepKey, name: z.string() });
 
 /** What was written on a task as it moved: the note it was finished with, why it was late, why it was reopened. */
 export const TaskNote = z.object({

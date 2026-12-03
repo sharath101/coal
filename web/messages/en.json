@@ -876,7 +876,8 @@
     "stage": "Stage {stage}",
     "launch": "Launch {date}",
     "milestoneBy": "{title}, by {date}",
-    "by": "Started by {name}",
+    "nowAt": "Now at:",
+    "moreSteps": "+{count} more",
     "more": "Show more",
     "documents": "Documents"
   },

@@ -1,6 +1,6 @@
 'use client';
 
-import { RUN_STATUSES, groupByLine } from '@coal/shared';
+import { RUN_STATUSES, groupByLine, stepLabel, type StepRef } from '@coal/shared';
 import { ArrowRight } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -16,7 +16,14 @@ import { Label } from '@/components/ui/label';
 import { formatDate } from '@/lib/format';
 import { flatten, useMe, useProjects } from '@/lib/queries';
 
-/** Every project's status is open to everyone signed in (docs/roles-and-access.md#what-people-can-see). */
+/** How many of a project's open steps a row names before "+N more". */
+const STEPS_SHOWN = 3;
+
+/**
+ * Every project's status is open to everyone signed in (docs/roles-and-access.md#what-people-can-see).
+ * A row says only what a person needs to place the project: the steps it is at now, its launch and
+ * its next milestone.
+ */
 export default function ProjectsPage() {
   const t = useTranslations('projects');
   const tM = useTranslations('milestones');
@@ -90,12 +97,23 @@ export default function ProjectsPage() {
                           {p.code}
                         </span>
                       </span>
-                      <span className="text-[13px] text-muted-foreground">
-                        {t('stage', { stage: p.stage })} · {t('by', { name: p.createdBy })}
-                        {p.forecastLaunch && (
-                          <> · {t('launch', { date: formatDate(p.forecastLaunch) })}</>
-                        )}
-                      </span>
+                      {p.currentSteps.length > 0 && (
+                        <span className="text-[13px]">
+                          <span className="text-muted-foreground">{t('nowAt')}</span>{' '}
+                          {stepNames(p.currentSteps)}
+                          {p.currentSteps.length > STEPS_SHOWN && (
+                            <span className="text-muted-foreground">
+                              {' '}
+                              {t('moreSteps', { count: p.currentSteps.length - STEPS_SHOWN })}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {p.forecastLaunch && (
+                        <span className="text-[13px] text-muted-foreground">
+                          {t('launch', { date: formatDate(p.forecastLaunch) })}
+                        </span>
+                      )}
                       {p.nextMilestone && (
                         <span className="flex flex-wrap items-center gap-1.5 text-[13px]">
                           <span className="text-muted-foreground">{tM('next')}</span>
@@ -143,4 +161,12 @@ export default function ProjectsPage() {
       )}
     </div>
   );
+}
+
+/** "5 Action plan, 6 Raw material": the first few open steps, as a person numbers them (P118). */
+function stepNames(steps: StepRef[]): string {
+  return steps
+    .slice(0, STEPS_SHOWN)
+    .map((step) => `${stepLabel(step.key)} ${step.name}`)
+    .join(', ');
 }
