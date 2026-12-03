@@ -36,5 +36,6 @@ export * from './rules/web';
 export * from './rules/calendar';
 export * from './rules/schedule';
 export * from './rules/measures';
+export * from './rules/ai-use';
 export * from './rules/lines';
 export * from './process';
