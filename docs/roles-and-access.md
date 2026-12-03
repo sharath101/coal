@@ -71,7 +71,7 @@ Jayon's R&D chart gives each person a **position**: its title, the role it holds
 - **Seats.** A position with a seat count can't be chosen once it is full. Only accounts that are switched on count. Where seats are counted for each product line, a Lead or a design engineer also chooses their line, and each line has its own seats.
 - **Reporting.** A person reports to the nearest person above them on the chart. The chart is what [assigning work](#assigning-work-and-making-requests), confirming a deviation, delay names, [My team](./my-team.md#who-is-in-my-team) and the morning escalations follow. The roles outside R&D aren't on the chart ([A4](./open-questions.md#people-and-access)).
 - **The Lead runs their line's projects.** On the projects of their product line a Lead also stands above everyone in R&D on the project team, as they did before the chart ([P112](./decisions.md)). The managers (the DARD Lead and the two Asst. Managers) direct the people who report to them.
-- **The People page** shows the chart with the people in each box and the seats still open, to everyone signed in.
+- **No page draws the whole chart.** [My team](./my-team.md) shows each person the part of it below them, with the seats still open there, and a person's profile says who they report to. `GET /org-chart` still gives the whole chart to everyone signed in (the assistant reads it, and so does the demo's list of people) ([P153](./decisions.md)).
 
 ## Accounts, for now
 
@@ -239,11 +239,11 @@ The admin's job is to set COAL up for the people who use it ([P149](./decisions.
 
 **Temporary, and gone before the hand-off ([P113](./decisions.md)).** For the demo, the **admin** account can also move between people without signing out, so one person can show what the VP, the Head and a designer each see. The admin role stays; only this switching goes.
 
-- **Who and how.** Sign in as *Admin* (made by `seed:demo`). A circle at the top of every page, the set-up pages too, opens a list of everyone: one click takes that person's place, and the list stays there, so the admin can go from Vera to Hari to Mira, and back to the admin. Once the admin is someone, the People page does the same by clicking a name, and asks first.
+- **Who and how.** Sign in as *Admin* (made by `seed:demo`). A circle at the top of every page, the set-up pages too, opens a list of everyone: one click takes that person's place, and the list stays there, so the admin can go from Vera to Hari to Mira, and back to the admin.
 - **Only from an admin's session.** The circle appears only in a session an admin started by signing in or switching. Signing out and signing in by name gives an ordinary session with no circle, and `POST /auth/switch` refuses it.
 - **As the person.** After a switch everything is done as that person, with their role and their checks: the admin has no powers of their own on the route. The switch is recorded in the audit trail under the admin (`session.switched`). The AI can never switch ([api.md](./api.md#accounts-and-profile)).
 - **The chart, for the list.** While switching is on, the admin may read the org chart, since the list of people comes from it. Without it they can't.
-- **One setting turns it off:** `ADMIN_SWITCHING` (off unless set). Off, nothing can switch, a session reached by switching no longer counts, and the admin only sets COAL up. The code stays small and in one place (`auth/routes.ts`, `resolveSession`, `PersonSwitcher`, the People page's switch), so it can be removed at the hand-off ([demo-hosting.md](./demo-hosting.md#before-the-hand-off)).
+- **One setting turns it off:** `ADMIN_SWITCHING` (off unless set). Off, nothing can switch, a session reached by switching no longer counts, and the admin only sets COAL up. The code stays small and in one place (`auth/routes.ts`, `resolveSession`, `PersonSwitcher`), so it can be removed at the hand-off ([demo-hosting.md](./demo-hosting.md#before-the-hand-off)).
 - **It is a placeholder like name-only sign-in.** Real sign-in comes first ([A8](./open-questions.md#people-and-access)); nothing like this exists then.
 
 ## How access is enforced

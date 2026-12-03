@@ -17,6 +17,8 @@ const SCHEDULE_WIDGETS = [
   'upcoming-checkpoints',
 ];
 const DUE_DATE_WIDGETS = ['my-work', 'my-tasks', 'team-workload'];
+/** The Dashboard's cards about people: when they change, so does My team. */
+const PEOPLE_WIDGETS = ['team-workload', 'how-its-going'];
 
 /**
  * One live stream for the signed-in app (docs/architecture.md#events-and-live-updates). It sends
@@ -35,6 +37,7 @@ export function LiveUpdates() {
       refresh(queryKeys.notifications);
       refresh(queryKeys.tasks);
       refresh(queryKeys.signatureRequests);
+      refresh(queryKeys.team);
     };
 
     const source = new EventSource(`${API_BASE_PATH}/stream`);
@@ -61,6 +64,7 @@ export function LiveUpdates() {
       if (hint.keys.length === 0) return refreshAll();
       for (const key of hint.keys) refresh(queryKeys.widget(key));
       if (hint.keys.includes('my-tasks')) refresh(queryKeys.tasks);
+      if (hint.keys.some((key) => PEOPLE_WIDGETS.includes(key))) refresh(queryKeys.team);
       if (hint.keys.includes('waiting-signature')) {
         refresh(queryKeys.signatureRequests);
         refresh(queryKeys.documents);

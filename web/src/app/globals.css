@@ -37,6 +37,13 @@
   --bad-foreground: #b42318;
   --info: #e6ecfd;
   --info-foreground: #1c3ab8;
+  /*
+   * The parts of a chart of finished work (My team). Checked for people who see colour
+   * differently; the grey is quiet on purpose, since work with no due date is neither.
+   */
+  --chart-on-time: #2346d6;
+  --chart-late: #dc2626;
+  --chart-undated: #8290a5;
 }
 
 @theme inline {
@@ -68,6 +75,9 @@
   --color-bad-foreground: var(--bad-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-chart-on-time: var(--chart-on-time);
+  --color-chart-late: var(--chart-late);
+  --color-chart-undated: var(--chart-undated);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

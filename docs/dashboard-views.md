@@ -60,7 +60,7 @@ interface WidgetDefinition {
 | **R&D today** (`pipeline`) | Oversee | Running projects on track, at risk, off track, and late milestones; a bar for each product line; the few projects that need attention, each with why. As a board, every project as a chip (code and stage, coloured by health) | Every project: line, stage, open steps, Lead, days in stage, health, forecast launch; how many are in each stage |
 | **My projects** | Oversee | The projects I am on or lead: stage, health, next due date, next milestone | The same, in full |
 | **Delays and risks** | Oversee | Overdue steps, at-risk steps, late milestones, reasons to confirm; the worst slip | Each delay: owner, planned and forecast dates, days late, reason and cause. A deviations tab |
-| **My team** (`team-workload`) | Oversee | People below me, their open and overdue tasks | Person by week; reassign (where allowed) |
+| **My team** (`team-workload`) | Oversee | People below me, their open and overdue tasks | Person by week; a row opens the person's record on [My team](./my-team.md#the-pages) |
 | **Upcoming checkpoints** | More | The next checkpoints (4, 12, 18, 23) | For each: whether its inputs are finished, and who signs |
 | **Coming up** | More | My steps that will open soon | Each with what it waits for ("Your part starts after step 5, expected 3 Feb") |
 | **How it's going** | More | My on-time rate, and my team's | The [measures](./my-team.md#the-measures), for me and for each person below me |
@@ -72,10 +72,10 @@ interface WidgetDefinition {
 - **R&D today:** every project; status, so open to everyone. The card counts the running ones, and follows its own filters, so a card for one line counts that line only.
 - **My projects:** the projects I'm on, and for a Lead their line's, each with the next milestone not reached yet, marked when it is late or at risk.
 - **Delays and risks:** every running project's overdue and at-risk steps, with the owner (the people holding the step's work tasks; once the step is handed in, the signers who have not signed yet, as "Board sign-off: Mira, Chet"), the dates, days late, and the reason and cause of the latest deviation. The cause shows by name only to those allowed; the sentence of explanation appears on the Deviations tab only for people in the project's scope ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). Late and at-risk milestones are listed with them, marked "Milestone", and counted apart.
-- **My team:** for anyone with people below them on the org chart (the Board, the VP, the Head, the Leads, the DARD Lead, the Asst. Managers). The open tasks of each person below me, by when they fall due; signatures are counted apart, as on My tasks. Who is below me is the chart's answer alone ([my-team.md](./my-team.md#who-is-in-my-team)): a Lead's people are their line's design engineers. Only the VP, the Head and the Leads can reassign from it.
+- **My team:** for anyone with people below them on the org chart (the Board, the VP, the Head, the Leads, the DARD Lead, the Asst. Managers). The open tasks of each person below me, by when they fall due; signatures are counted apart, as on My tasks. Who is below me is the chart's answer alone ([my-team.md](./my-team.md#who-is-in-my-team)): a Lead's people are their line's design engineers. A row opens the person's record.
 - **Upcoming checkpoints:** the next unfinished checkpoint of each running project. Status, so open to everyone.
 - **Coming up:** the steps of mine that are still locked, in projects I'm on (or lead): the step's doers include my role, or "the project team" and I'm on it.
-- **How it's going:** my [measures](./my-team.md#the-measures) over the last 90 days, then each person below me: the numbers of My team's shortest period, counted by the same code.
+- **How it's going:** my [measures](./my-team.md#the-measures) over the last 90 days, then each person below me: the numbers of My team's shortest period, counted by the same code. A row opens the person's record.
 - **Messages and activity:** my notifications, newest first.
 
 ## Views

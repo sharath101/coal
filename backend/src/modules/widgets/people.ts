@@ -79,7 +79,9 @@ export async function teamWorkload(w: WidgetContext): Promise<WidgetBody> {
             ).length,
             later: mine.filter((t) => !due(t) || (due(t) as string) > nextWeekEnd).length,
           },
-          actions: ['vp', 'rd_head', 'rd_lead'].includes(w.actor.roleKey) ? ['reassign'] : [],
+          // The row opens the person's record on My team.
+          link: `/team/${p.id}`,
+          actions: ['open'],
           ref: { userId: p.id },
         }),
       };
@@ -142,6 +144,8 @@ export async function howItsGoing(w: WidgetContext): Promise<WidgetBody> {
         openLoad: m.now.open,
         overdue: m.now.late,
       },
+      link: `/team/${id}`,
+      actions: ['open'],
       ref: { userId: id },
     });
 

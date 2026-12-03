@@ -260,7 +260,7 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     shows: ['overdue'],
     columns: ['role', 'open', 'overdue', 'thisWeek', 'nextWeek', 'later'],
     compactCells: ['open', 'overdue'],
-    actions: ['reassign'],
+    actions: ['open'],
     refreshOn: [...TASK_EVENTS, 'timeline.changed'],
   },
   {
@@ -274,7 +274,7 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     filters: [],
     columns: ['role', 'onTime', 'daysPerTask', 'signTurnaround', 'rework', 'openLoad', 'overdue'],
     compactCells: ['onTime'],
-    actions: [],
+    actions: ['open'],
     refreshOn: [...TASK_EVENTS, ...STEP_EVENTS, 'deviation.recorded'],
   },
   {

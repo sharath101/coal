@@ -21,6 +21,32 @@ The org chart decides, and nothing else ([P153](./decisions.md)).
 
 One piece of code answers it: `reportingLines` in `backend/src/modules/org/chart.ts` (pure), loaded for the people who work in COAL now by `reportingLinesOf` in `users/service.ts`. The Dashboard's cards about people ([My team and How it's going](./dashboard-views.md#what-each-widget-counts)) ask the same code, so a card and a page never mean different people. `GET /me` says whether a person's box leads people (`hasTeam`).
 
+## The pages
+
+**My team** (`/team`) is in the top bar of everyone whose box leads people. It shows little, and the rest is one press away:
+
+- **Everyone below me, in one line:** how many people, the on-time share with how it moved from the period before, the tasks late now and how many people have some, what was sent back, how signatures are answered, and the signatures late now. Under it, who has the most open work.
+- **Needs attention:** the people anywhere below me with work or signatures late now, the longest late first, each with the manager they report to. Six at first, and a button for the rest. This is what makes the page useful at the top, where the VP has one person reporting to them.
+- **The people who report to me:** a card each, with their four numbers, and their own team in a line when they manage people. The card opens the person.
+- **Open seats** in the boxes under mine, in one quiet line.
+- **The period:** the last 3, 6 or 12 months. It is in the page's link, and carried from page to page.
+
+**A person's record** (`/team/{id}`) is what My team opens, and what each person opens for themselves from their profile:
+
+- **Who they are:** position, product line, who they report to. Above it, the way back up: *My team › Hari › Leela*.
+- **Four numbers for the period,** each with what it is counted from and how it moved: on time, late now, sent back, signing. A sentence under them says how late the late work was, and how long a task took against its plan.
+- **Finished, month by month:** a column for each month, on time below and late above, with the totals on the columns and the numbers of a month under the pointer. A table says the same to a screen reader.
+- **Right now:** open tasks, due this week, with a signer, signatures waiting.
+- **Why work was late:** what the records name as the cause of each late finish (themselves, someone else, a role, an outside party, a reason written on the task, none), and how many of those reasons someone above confirmed.
+- **Their projects,** with health.
+- **Every number opens the rows it counts** ([P152](./decisions.md)), over the page: where each belongs, its dates, how late it was, why.
+- **Print summary** prints the record as it stands, on one page, without the bar and the buttons: for an appraisal meeting.
+- **Their team,** under the record, when they manage people: the same view as My team, for them. Opening one of their people is how the page goes down the chart.
+
+Someone with nobody below them has no My team in the bar; `/team` takes them to their own record. The Dashboard's two cards about people open the same records from their rows.
+
+Code: `web/src/app/(app)/team/`, `web/src/components/team/`. The chart is drawn by hand (`month-bars.tsx`), with its colours named in `globals.css` and checked for people who see colour differently.
+
 ## The measures
 
 They measure the flow of work, not activity: no keystrokes, no screen time, no count of how often someone used the assistant ([P17](./decisions.md)). Each is counted from records that are already kept, so they work from the first day.

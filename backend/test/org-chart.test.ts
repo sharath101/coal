@@ -274,7 +274,7 @@ describe('who reports to whom', () => {
 
     const workload = await w.ok(w.call('GET', '/widgets/team-workload?view=expanded', 'dard'));
     expect(workload.rows.map((r: any) => r.title)).toEqual(['Quin Example']);
-    expect(workload.rows[0].actions).toEqual([]);
+    expect(workload.rows[0].actions).toEqual(['open']);
     expect((await w.call('GET', '/widgets/team-workload?view=expanded', 'designer')).status).toBe(
       403,
     );

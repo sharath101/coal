@@ -2,6 +2,7 @@
 
 import { updateMe, type Me } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { PositionFields } from '@/components/position-fields';
@@ -106,6 +107,7 @@ function ProfileForm({ me, saved, onSaved }: { me: Me; saved: boolean; onSaved: 
 }
 
 export default function ProfilePage() {
+  const t = useTranslations('profile');
   const { data: me } = useMe();
   const [saved, setSaved] = useState(false);
   if (!me) return null;
@@ -113,6 +115,11 @@ export default function ProfilePage() {
     <div className="mx-auto w-full max-w-md px-4 pt-8 pb-16 sm:px-8">
       {/* Re-mount when the profile changes, so the form starts from the saved values. */}
       <ProfileForm key={me.updatedAt} me={me} saved={saved} onSaved={() => setSaved(true)} />
+      {/* My own record on My team: what my manager sees about my work (docs/my-team.md). */}
+      <Link href={`/team/${me.id}`} className="surface-link mt-4 grid gap-1 p-5">
+        <span className="text-base font-bold">{t('myRecord')}</span>
+        <span className="text-sm text-muted-foreground">{t('myRecordText')}</span>
+      </Link>
     </div>
   );
 }

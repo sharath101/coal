@@ -5,6 +5,7 @@ import {
   getChat,
   getDocument,
   getMe,
+  getMyTeam,
   getOrgChart,
   getProcess,
   getProject,
@@ -12,6 +13,8 @@ import {
   getResearch,
   getStep,
   getTask,
+  getTeamPerson,
+  getTeamPersonWork,
   getTimeline,
   getWidget,
   listAttachments,
@@ -33,8 +36,10 @@ import {
   listDashboards,
   listWidgets,
   search,
+  type WORK_LISTS,
   type DocumentDetail,
   type EndpointOutput,
+  type MeasurePeriod,
   type ProjectSummary,
   type WidgetKey,
 } from '@coal/shared';
@@ -62,6 +67,12 @@ export const queryKeys = {
   chats: ['chats'] as const,
   chat: (id: string) => ['chats', id] as const,
   people: ['people'] as const,
+  // My team: a team and a person's record hang under one key, so one refresh reaches both.
+  team: ['team'] as const,
+  teamOf: (of: string | null, period: string) => ['team', 'of', of ?? 'me', period] as const,
+  teamPerson: (id: string, period: string) => ['team', 'person', id, period] as const,
+  teamWork: (id: string, period: string, list: string) =>
+    ['team', 'person', id, period, 'work', list] as const,
   // Under the project's key, so refreshing a project also refreshes what hangs on it.
   projectDocuments: (id: string) => ['project', id, 'documents'] as const,
   attachments: (id: string) => ['project', id, 'attachments'] as const,
@@ -103,6 +114,38 @@ export const useProductLines = () =>
     queryKey: queryKeys.productLines,
     queryFn: async () => (await api(listProductLines)).items,
     staleTime: Infinity,
+  });
+
+/** My team, or the team of someone below me (docs/my-team.md). */
+export const useTeam = (of: string | null, period: MeasurePeriod) =>
+  useQuery({
+    queryKey: queryKeys.teamOf(of, period),
+    queryFn: () => api(getMyTeam, { query: { period, ...(of && { of }) } }),
+    placeholderData: keepPreviousData,
+  });
+
+/** One person's record over a period. */
+export const useTeamPerson = (id: string, period: MeasurePeriod) =>
+  useQuery({
+    queryKey: queryKeys.teamPerson(id, period),
+    queryFn: () => api(getTeamPerson, { params: { id }, query: { period } }),
+    placeholderData: keepPreviousData,
+  });
+
+/** The rows behind one number of a record, fetched when the number is pressed. */
+export const useTeamWork = (
+  id: string,
+  period: MeasurePeriod,
+  list: (typeof WORK_LISTS)[number] | null,
+) =>
+  useQuery({
+    queryKey: queryKeys.teamWork(id, period, list ?? 'none'),
+    queryFn: () =>
+      api(getTeamPersonWork, {
+        params: { id },
+        query: { period, list: list as (typeof WORK_LISTS)[number] },
+      }),
+    enabled: list !== null,
   });
 
 /** Everyone in the directory, for pickers (up to 100 people until the directory has search). */

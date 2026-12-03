@@ -547,7 +547,8 @@ describe('how we are doing', () => {
     const ops = rowsOf(vp).find((r) => r.title === 'Om Example');
     expect(ops.cells).toMatchObject({ role: 'R&D Ops' });
     expect(ops.cells.open).toBeGreaterThan(0);
-    expect(ops.actions).toEqual(['reassign']);
+    // The row opens the person's record on My team.
+    expect(ops).toMatchObject({ actions: ['open'], link: `/team/${w.who.ops!.user.id}` });
 
     // A Lead sees their own line's people: the chart decides, not who is on their projects (P153).
     const lead = rowsOf(await expanded('team-workload', 'lead')).map((r) => r.title);

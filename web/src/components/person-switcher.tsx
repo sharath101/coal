@@ -165,15 +165,7 @@ export function PersonSwitcher({ me }: { me: MeView }) {
           )}
         </ul>
         <ProblemMessage error={switching.error ?? chart.error} />
-        <div className="flex items-center justify-between border-t p-2 text-sm">
-          <PopoverClose asChild>
-            <Link
-              href="/people"
-              className="rounded-md px-2 py-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            >
-              {t('chart')}
-            </Link>
-          </PopoverClose>
+        <div className="flex items-center justify-end border-t p-2 text-sm">
           <PopoverClose asChild>
             <Link
               href="/profile"

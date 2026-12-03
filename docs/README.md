@@ -74,6 +74,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Signing:** Face ID or fingerprint passkeys, with the device PIN as fallback (D4), built last (D16). A confirmed click until then.
 - **Accounts:** name and position sign-up (seats from Jayon's chart), and name sign-in, for now. One admin sets COAL up and sees none of what it holds ([P149](./decisions.md)); for the demo it also moves between people, which is temporary (D5, [P113](./decisions.md)).
 - **Visibility:** project status visible to everyone (D6).
+- **My team:** everyone with people below them on the org chart sees those people and how their work is going, a level at a time, and each person sees their own record; the chart alone decides who is in whose team, the Board included; no score and no ranking ([P153](./decisions.md)).
 - **Dashboard:** numbers first: My work for everyone, then what the person oversees; each role's page is a view, a list of cards kept by the admin on a page, that never decides what a person may see. The admin also makes cards, from what COAL already counts: there is no free widget builder (D7, [P147](./decisions.md), [P148](./decisions.md), [P150](./decisions.md), [P151](./decisions.md)).
 - **Regulatory:** reference only until we have the full picture (D8).
 

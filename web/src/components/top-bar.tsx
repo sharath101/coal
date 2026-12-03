@@ -63,13 +63,14 @@ function PageToggle() {
 }
 
 /** Where the work is: every project, and the tasks that are mine. */
-function MainLinks({ roleKey }: { roleKey: string }) {
+function MainLinks({ roleKey, hasTeam }: { roleKey: string; hasTeam: boolean }) {
   const t = useTranslations('nav');
   const pathname = usePathname();
   const links = [
     { href: '/projects', label: t('projects'), icon: FolderKanban },
     { href: '/tasks', label: t('tasks'), icon: ListChecks },
-    { href: '/people', label: t('people'), icon: Users },
+    // Only for someone with people below them on the org chart (docs/my-team.md).
+    ...(hasTeam ? [{ href: '/team', label: t('team'), icon: Users }] : []),
     // The people of steps C, 1 and 2 research what already exists.
     ...(canResearch(roleKey) ? [{ href: '/research', label: t('research'), icon: Telescope }] : []),
   ];
@@ -108,14 +109,14 @@ export function TopBar({ me }: { me: MeView }) {
   });
 
   return (
-    <header className="flex min-h-16 flex-wrap items-center gap-2 bg-card/85 px-3 py-2 shadow-[0_1px_0_rgb(14_26_43/0.07)] sm:gap-4 sm:px-7">
+    <header className="flex min-h-16 print:hidden flex-wrap items-center gap-2 bg-card/85 px-3 py-2 shadow-[0_1px_0_rgb(14_26_43/0.07)] sm:gap-4 sm:px-7">
       <Link
         href="/dashboard"
         className="rounded-md font-heading text-base font-bold tracking-[0.12em] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 sm:text-[17px]"
       >
         {tApp('name')}
       </Link>
-      <MainLinks roleKey={me.role.key} />
+      <MainLinks roleKey={me.role.key} hasTeam={me.hasTeam} />
       {/* On a phone the toggle takes a row of its own, under the rest. */}
       <div className="order-last flex w-full justify-center md:order-none md:w-auto md:flex-1">
         <PageToggle />
