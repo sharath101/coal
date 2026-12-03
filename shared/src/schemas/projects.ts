@@ -164,7 +164,7 @@ export const GoBody = z.object({
   name: z.string().trim().min(3).max(120),
   description: z.string().trim().max(2000).default(''),
   productLineId: Id,
-  /** People to add to the starting team, besides the Lead, the Head and the AEMS expert. */
+  /** People to add to the starting team, besides the Lead, the Head, the AEMS expert and the Asst. Manager, R&D Ops. */
   teamUserIds: z.array(Id).max(30).default([]),
   /** The project's milestones, if the VP sets any now. They can be added or changed later. */
   milestones: z.array(MilestoneInput).max(20).default([]),

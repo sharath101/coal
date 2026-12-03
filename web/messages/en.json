@@ -889,7 +889,7 @@
     "productLine": "Product line",
     "chooseProductLine": "Choose a product line",
     "team": "Starting team",
-    "teamHint": "The Lead of the product line, the Head and the AEMS expert join automatically when one person holds each role. Tick anyone else who should join.",
+    "teamHint": "The Lead of the product line, the Head, the AEMS expert and the Asst. Manager, R&D Ops join automatically when one person holds each role. Tick anyone else who should join.",
     "preview": "Preview",
     "previewing": "Previewing…",
     "create": "Go",

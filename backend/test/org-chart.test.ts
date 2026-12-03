@@ -245,6 +245,23 @@ describe('who reports to whom', () => {
     expect(team).not.toContain('Fran Example');
   });
 
+  it('puts the Asst. Manager, R&D Ops on every project, and gives him the R&D Ops work even with the analyst on the team', async () => {
+    const analyst = await signUp(t.app, { name: 'Ola Example', positionKey: 'ops_analyst' });
+    const body = { name: 'Ops at Go', productLineId: w.spine, teamUserIds: [analyst.user.id] };
+    const preview = await w.ok(w.call('POST', '/projects?preview=true', 'vp', body));
+    const step2 = preview.preview.tasks.filter((task: any) => task.stepKey === '2');
+    expect(step2.map((task: any) => task.assignee?.name ?? task.queueRole?.name)).toEqual([
+      'Om Example',
+    ]);
+    expect(preview.preview.warnings.filter((x: string) => x.includes('R&D Ops'))).toEqual([]);
+
+    const id = (await w.ok(w.call('POST', '/projects', 'vp', body))).project.id;
+    const team = (await w.ok(w.call('GET', `/projects/${id}/team`, 'vp'))).items.map(
+      (m: any) => m.user.name,
+    );
+    expect(team).toEqual(expect.arrayContaining(['Om Example', 'Ola Example']));
+  });
+
   it('tells the people above someone when they are late: their manager, and the Lead of the line', async () => {
     const orgId = t.deps.config.orgId;
     const id = await w.go('Escalation');

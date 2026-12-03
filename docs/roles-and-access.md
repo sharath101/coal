@@ -93,6 +93,7 @@ COAL starts with the simplest possible accounts, so we can build and demo everyt
   - the R&D Lead of its product line;
   - the R&D Head;
   - an AEMS metallurgy expert, because the workflow says the metallurgy expert is on every team (the metallurgy expert's position, not the FEA expert's);
+  - the Asst. Manager, R&D Ops, who is the R&D Ops of every step, starting with the Market study at step 2, and gives parts of it to the people below him ([P155](./decisions.md));
   - anyone the VP adds.
 - **Step 1 (the PID)** names the final team. When step 1 is signed, the team is confirmed.
 - **Later changes:** the Lead or the Head adds and removes members, and every change is recorded.
@@ -213,13 +214,13 @@ Who prepares and who signs a document doesn't say who is holding up the work beh
 
 When a step opens, the engine creates one task for each doer role on the step, plus a sign-off task when the step is submitted (and review tasks as documents are submitted, later). Where the doer is "the project team", every team member without another task at the step gets one ⚠ ([W18](./open-questions.md#workflow)). Each task goes to the first match in this order:
 
-1. The project team member who holds that role, when exactly one does. If several do, the task goes to the role's queue.
+1. The project team member who holds that role, when exactly one does. If several do, the one in the role's leading position gets it: for R&D Ops, the Asst. Manager, R&D Ops, even when the Operations analyst is on the team too ([P155](./decisions.md)). Otherwise the task goes to the role's queue.
 2. For the Lead role: the Lead of the project's product line. For VP and Head: the person holding that role. Each only when exactly one person qualifies; with several, the task goes to the queue ⚠ ([W20](./open-questions.md#workflow)).
 3. Otherwise: the role's queue. Anyone with that role can claim it.
 
 **Claiming.** Anyone with the role can claim a task from the queue (a role queue never shows another role's tasks), except that a Lead can claim only for projects of their own product line. Claiming joins the person to the project team, so they can act on the step. The VP or the Head can give a task to anyone holding its role; the Lead can give it to people already on the project team.
 
-**The starting team.** At Go, the team is the Lead of the product line, the Head and the metallurgy expert, each when exactly one person holds the position, plus anyone the VP ticks. Anyone else joins by claiming a task or when the Lead or Head changes the team.
+**The starting team.** At Go, the team is the Lead of the product line, the Head, the metallurgy expert and the Asst. Manager, R&D Ops, each when exactly one person holds the position, plus anyone the VP ticks. Anyone else joins by claiming a task or when the Lead or Head changes the team.
 
 **Board tasks** go to every Board member, because both must sign ⚠. If nobody holds the Board role yet, the task goes to the Board queue.
 

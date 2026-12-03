@@ -39,7 +39,7 @@ A product goes from the VP's idea (step **0**) to launch (step **25**) through *
 |---|---|---|---|---|---|---|
 | **0** | The idea | 1 | VP | — (Go is the VP's signed decision) | — | Product concept |
 | **1** | Project inception | 1 | Head, Lead | VP | Go | Project Initiation Document (PID), naming the team |
-| **2** | Market study | 1 | Ops | VP | Go | Market Research Survey, with sources |
+| **2** | Market study | 1 | Ops (the Asst. Manager, R&D Ops, on every project: [P155](./decisions.md)) | VP | Go | Market Research Survey, with sources |
 | **2a** | Regulatory planning (new) | 1 | Lead, DARD ⚠ | VP | Go ⚠ | Regulatory plan: the bodies that must approve and the documents each needs |
 | **3** | Project proposal | 1 | Head | VP | 1 and 2 approved | Project Planning and the Project Approval Form |
 | **4** | Board approval ◆ | 1 | VP brings it | Board (MD and CEO ⚠) | 3 approved | The approved proposal |

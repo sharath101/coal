@@ -275,8 +275,9 @@ export async function requireActiveUsers(
 
 /**
  * The team a project starts with (docs/roles-and-access.md#project-teams): the Lead of its
- * product line, the Head and the metallurgy expert, each when exactly one person holds the
- * position. Where several do, the VP or the Lead names one. Their tasks go to the role's queue until then.
+ * product line, the Head, the metallurgy expert and the Asst. Manager, R&D Ops (P155), each when
+ * exactly one person holds the position. Where several do, the VP or the Lead names one. Their
+ * tasks go to the role's queue until then.
  */
 export async function startingTeam(ex: Executor, orgId: string, productLineId: string) {
   const team: UserRow[] = [];
@@ -284,6 +285,7 @@ export async function startingTeam(ex: Executor, orgId: string, productLineId: s
     () => findActiveUsersByPosition(ex, orgId, 'rd_lead', { productLineId }),
     () => findActiveUsersByPosition(ex, orgId, 'rd_head'),
     () => findActiveUsersByPosition(ex, orgId, 'metallurgy_expert'),
+    () => findActiveUsersByPosition(ex, orgId, 'ops_manager'),
   ]) {
     const holders = await find();
     if (holders.length === 1) team.push(holders[0] as UserRow);
