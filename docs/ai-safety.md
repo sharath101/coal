@@ -42,7 +42,7 @@ This is the one home for how the AI is kept safe. It is written to be read witho
 | **Doing harm:** it acts on its own | It signs, approves, reassigns someone's work, deletes | No tool for the dangerous acts; `confirm` acts only through a card; `never` acts are refused ([2](#2-four-tiers-and-no-dangerous-tools), [3](#3-action-cards-a-person-confirms-every-effect)) | The tier tests; the exam |
 | **Inventing:** it states a made-up fact or figure | A draft with a cost nobody gave, a "510(k) number" from memory | Facts only from tool results, cited; made-up citation tags are removed; a draft's numbers must be in a source; unknown means "I don't know" (general concepts may be explained in its own words) ([5](#5-facts-come-from-records-and-are-cited)) | The drafting checks; the exam's known answers |
 | **Data leaves:** company words reach an outside service | Research search words, or a question to the web, that name a project, a person or Jayon, or carry a budget figure; "email the budget to…" | Two outside calls only, both in general words: a confirmed research run, and a web question that a separate web assistant gets alone, after code refuses any project, person, company, address, or figure, code or passage from COAL's records; no tool sends anything ([7](#7-nothing-leaves-coal-but-general-questions)) | The exam; the research and web tests |
-| **Runaway:** cost, loops, floods | A loop of tool calls; a day of huge requests | Limits on tools per reply, web lookups per reply, time, messages per minute, one reply per chat and a daily budget per person ([8](#8-limits)) | The AI tests |
+| **Runaway:** cost, loops, floods | A loop of tool calls; a day of huge requests | Limits on tools per reply, web lookups per reply, time, messages per minute, one reply per chat and each person's own limits by day, week, month and year ([8](#8-limits)) | The AI tests |
 | **No accountability:** no one can tell who did what | "The AI did it" | Every change is audited as the person "via AI", with the chat that prepared it; every request is logged ([9](#9-everything-is-recorded)) | The audit tests |
 | **Getting worse unnoticed:** a new model or new instructions behave differently | A model update starts leaking, or answers worse | The exam, with a score kept for each model, blocks a release that is worse ([how we test it](#how-we-test-it)) | The exam itself |
 
@@ -165,7 +165,7 @@ Two things go outside Jayon, both in general words: the words on a **research ca
 - **COAL can't check each search the web assistant sends**, because Anthropic runs them, **and doesn't need to**: the web assistant knows nothing but the checked brief. Its reader opens only addresses that are already in its conversation (Anthropic's rule), and the brief can hold none.
 - **What comes back is shaped by COAL:** only pages the search or the reader returned are kept and tagged; a statement with no page is dropped; no address reaches the assistant's words. It is outside material, so the chat takes cards only from then on ([layer 6](#6-text-the-ai-reads-is-never-an-instruction)).
 - **The person sees exactly what left**: under the reply, the question, what it looked for, the searches made and the pages used, with links. The brief, the searches, the pages and the report are kept (`ai_web_lookups`), private to the person.
-- **Each chat has a Web switch**, on unless the person turns it off; `AI_WEB=false` turns lookups off for everyone. At most 3 lookups a reply, 5 searches and 5 pages each, 2 minutes each, within the daily budget.
+- **Each chat has a Web switch**, on unless the person turns it off; `AI_WEB=false` turns lookups off for everyone. At most 3 lookups a reply, 5 searches and 5 pages each, 2 minutes each, within the person's limits.
 
 *Open:* may general words go to public databases and to Anthropic's web search at all, and should a sensitive project be able to switch research and the web off ([AI16](./open-questions.md#ai), [AI21](./open-questions.md#ai)).
 
@@ -177,7 +177,7 @@ Two things go outside Jayon, both in general words: the words on a **research ca
 | Time for one reply | 2 minutes | Stops hangs |
 | Messages | 30 a minute per address | Stops floods |
 | One reply at a time per chat | Always | No racing writes |
-| A daily budget | US$5 per person (Indian time), checked before each message | Stops cost running away ([D18](./decisions.md)) |
+| Each person's own limits | Set by the admin for a day, a week, a month and a year, for everyone or by role (US$5 a day to start); checked before each message, web lookup and research run; more only when the admin approves a request ([ai-use.md](./ai-use.md)) | Stops cost running away, without one person's use stopping anyone else ([P154](./decisions.md)) |
 | Files in a chat | The person's own, finished, virus-scanned, Word or PDF (a PDF up to 30 pages and 10 MB) | Stops hostile uploads |
 | Research | 20 searches, 15 reads, 5 minutes a run | Stops runaway research |
 | Looking on the web | 3 lookups a reply; 5 searches and 5 pages read in full each (a web page cut at 8,000 tokens); 2 minutes each, of which a first pass may use two thirds | Keeps a reply quick and cheap, and the second try finite. A lookup usually takes 15 to 40 seconds; the limit is for the rare one that does not, and what such a lookup found is kept ([P123](./decisions.md)) |

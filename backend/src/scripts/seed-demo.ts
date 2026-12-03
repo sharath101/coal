@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- a dev script that reads the API's JSON as the tests do */
 import { addCalendarDays, dateOfInstant } from '@coal/shared';
 import { buildApp } from '../app';
+import { newId } from '../core/db/columns';
+import { logRequest } from '../modules/ai/service';
 import { createRuntime } from '../runtime';
 import { OutboxDispatcher } from '../modules/events/dispatcher';
 import { SUBSCRIPTIONS } from '../modules/events/subscriptions';
@@ -8,9 +10,10 @@ import { recomputeAll } from '../modules/schedule/nightly';
 import { createUser } from '../modules/users/service';
 
 /**
- * Local demo data: made-up people, four projects in different states and half a year of work given
- * and finished, so every widget and My team have something to show (docs/dashboard.md,
- * docs/my-team.md). Run it once on an empty development database:
+ * Local demo data: made-up people, four projects in different states, half a year of work given
+ * and finished, and half a year of use of the assistant, so every widget, My team and the admin's
+ * Assistant use page have something to show (docs/dashboard.md, docs/my-team.md, docs/ai-use.md).
+ * Run it once on an empty development database:
  *
  *   pnpm --filter @coal/backend seed:demo
  *
@@ -480,6 +483,84 @@ for (const [manager, people] of TEAMS) {
   }
 }
 
+// Half a year of made-up use of the assistant (docs/ai-use.md), so the admin's Assistant use page
+// has something to show: working days only, more for the people who draft and design, and a
+// steady made-up pattern rather than chance, so every run gives the same page.
+daysAhead = 0;
+const aiWeight = (key: Key): number =>
+  key.startsWith('designer')
+    ? 2.2
+    : ['vp', 'head', 'lead', 'leadA', 'leadT'].includes(key)
+      ? 1.6
+      : ['md', 'ceo', 'production', 'marketing', 'qualityControl'].includes(key)
+        ? 0.4
+        : 1;
+const usedOn = (key: Key, at: Date, costUsd: number) =>
+  runtime.deps.db.transaction((tx) =>
+    logRequest(
+      tx,
+      {
+        id: newId(),
+        orgId,
+        chatId: null,
+        userId: ids.get(key)!,
+        provider: 'demo',
+        model: 'made-up',
+        purpose: 'demo',
+        promptVersion: 'demo',
+        modelCalls: 1,
+        toolCalls: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        costUsd,
+        outcome: 'completed',
+        errorCode: null,
+        durationMs: 0,
+      },
+      [],
+      at,
+    ),
+  );
+let aiDays = 0;
+for (const [index, key] of (Object.keys(PEOPLE) as Key[]).entries()) {
+  for (let day = 180; day >= 1; day -= 1) {
+    const at = new Date(Date.now() - day * 86_400_000);
+    if ([0, 6].includes(at.getUTCDay())) continue;
+    const wave = ((index * 7 + day * 13) % 10) / 10;
+    if (wave < 0.3) continue;
+    await usedOn(key, at, Number((aiWeight(key) * wave * 1.4).toFixed(4)));
+    aiDays += 1;
+  }
+}
+// The admin's limits: everyone, and more for the VP and the Head.
+const adminCookie = `coal_session=${
+  (
+    await app.inject({ method: 'POST', url: '/api/v1/auth/sign-in', payload: { name: 'Admin' } })
+  ).cookies.find((c) => c.name === 'coal_session')?.value
+}`;
+const asAdmin = await app.inject({
+  method: 'PUT',
+  url: '/api/v1/ai-use/limits',
+  headers: { cookie: adminCookie },
+  payload: {
+    everyone: { day: 5, week: null, month: 60, year: null },
+    roles: ['vp', 'rd_head'].map((roleKey) => ({
+      roleKey,
+      limits: { day: 10, week: null, month: 150, year: null },
+    })),
+  },
+});
+if (asAdmin.statusCode !== 200) throw new Error(`Could not set the AI limits: ${asAdmin.body}`);
+// Two people near today's limit have asked for more.
+await usedOn('designer', new Date(), 4.4);
+await call('POST', '/ai/use/requests', 'designer', {
+  reason: 'Writing up the bench test results for the review on Friday.',
+});
+await usedOn('designerS2', new Date(), 5.1);
+await call('POST', '/ai/use/requests', 'designerS2', {
+  reason: 'Checking a long standard against our drawings.',
+});
+
 daysAhead = 0;
 const worked = await recomputeAll(runtime.deps, orgId);
 // The messages for what happened in the past are delivered now and marked as read: the bell starts
@@ -487,7 +568,7 @@ const worked = await recomputeAll(runtime.deps, orgId);
 await new OutboxDispatcher(runtime.deps.db, SUBSCRIPTIONS).drain();
 for (const key of Object.keys(PEOPLE) as Key[]) await call('POST', '/notifications/read-all', key);
 console.log(
-  `Made ${Object.keys(PEOPLE).length} people and the admin, 4 projects and ${given} tasks given by hand (${worked} schedules worked out).`,
+  `Made ${Object.keys(PEOPLE).length} people and the admin, 4 projects, ${given} tasks given by hand (${worked} schedules worked out) and ${aiDays} days of assistant use, with 2 requests for more.`,
 );
 console.log(
   'Sign in by name: ' +
