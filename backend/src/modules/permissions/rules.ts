@@ -445,6 +445,14 @@ export interface ChatResource {
 const ownChat = (actor: Actor, c: ChatResource): Decision =>
   c.userId === actor.userId ? allow : deny('The person who started the chat');
 
+/** A request for more assistant use is the asker's to withdraw (docs/ai-use.md#asking-for-more). */
+export interface AiRequestResource {
+  userId: string;
+}
+
+const ownAiRequest = (actor: Actor, r: AiRequestResource): Decision =>
+  r.userId === actor.userId ? allow : deny('The person who asked');
+
 /** A research run is private to the person who ran it, like a chat: its results are outside material until kept. */
 export interface ResearchRunResource {
   userId: string;
@@ -566,6 +574,15 @@ export const RULES = {
   'ai.attachments.read': { endpoint: signedIn, resource: ownChat },
   // Only through the assistant inside the person's own chat; the handler checks the rest.
   'ai.web': { endpoint: signedIn, resource: ownChat },
+  // Each person's own use of the assistant, and asking for more (docs/ai-use.md).
+  'ai.use.read': { endpoint: signedIn },
+  'ai.use.ask': { endpoint: signedIn },
+  'ai.use.withdraw': { endpoint: signedIn, resource: ownAiRequest },
+  // The limits, everyone's use and the answers to requests are the admin's (P154).
+  'aiUse.read': { endpoint: onlyRoles('admin') },
+  'aiUse.people': { endpoint: onlyRoles('admin') },
+  'aiUse.limits.write': { endpoint: onlyRoles('admin') },
+  'aiUse.requests.decide': { endpoint: onlyRoles('admin') },
   'research.sources.read': { endpoint: signedIn },
   // ⚠ The VP, the R&D Head and the R&D Leads keep the source library (A11).
   'research.sources.write': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead') },
@@ -590,6 +607,7 @@ export const RULES = {
   | Rule<{ userId: string }>
   | Rule<ProposalResource>
   | Rule<ChatResource>
+  | Rule<AiRequestResource>
 >;
 
 type Rules = typeof RULES;

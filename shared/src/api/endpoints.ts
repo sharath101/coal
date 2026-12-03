@@ -12,6 +12,15 @@ import {
 } from '../schemas/notifications';
 import { changeDates, getTimeline, putPlan } from '../schemas/schedule';
 import { createDashboard, listDashboards, updateDashboard } from '../schemas/dashboards';
+import {
+  askForMoreAi,
+  decideAiRequest,
+  getAiUsePeople,
+  getAiUseSetup,
+  getMyAiUse,
+  putAiLimits,
+  withdrawAiRequest,
+} from '../schemas/ai-use';
 import { getMyTeam, getTeamPerson, getTeamPersonWork } from '../schemas/team';
 import { getWidget, listWidgets } from '../schemas/widgets';
 import {
@@ -254,6 +263,13 @@ export const ENDPOINTS = [
   sendMessage,
   stopReply,
   sendFeedback,
+  getMyAiUse,
+  askForMoreAi,
+  withdrawAiRequest,
+  getAiUseSetup,
+  getAiUsePeople,
+  putAiLimits,
+  decideAiRequest,
 ] as const satisfies readonly EndpointSpec[];
 
 export type Endpoint = (typeof ENDPOINTS)[number];

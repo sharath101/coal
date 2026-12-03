@@ -1,6 +1,7 @@
+import { dateOfInstant } from '@coal/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { aiRequests, aiToolCalls } from '../src/modules/ai/tables';
+import { aiRequests, aiToolCalls, aiUseDays } from '../src/modules/ai/tables';
 import type { WebSearch } from '../src/modules/ai/provider';
 import { runResearch } from '../src/modules/research/assistant';
 import { clearOutsideCache, plainOf } from '../src/modules/research/connectors/client';
@@ -207,6 +208,28 @@ describe('starting research', () => {
     // Nothing was searched for the preview.
     expect(sent).toEqual([]);
     await ok(call('POST', `/proposals/${card.id}/reject`, 'ops'));
+  });
+
+  it('is refused once the person has used their own limit, and nothing is searched', async () => {
+    const day = dateOfInstant(t.deps.now());
+    const me = { orgId: t.deps.config.orgId, userId: w.who.ops!.user.id, day };
+    await t.deps.db.insert(aiUseDays).values({ ...me, costUsd: '50' });
+    try {
+      const card = await call('POST', '/proposals', 'ops', {
+        title: 'Research what exists',
+        actions: [{ endpoint: 'research.start', body: cageResearch({ projectId, stepKey: '2' }) }],
+      });
+      const refused =
+        card.status === 201 ? await confirm(card.body.id, 'ops', card.body.version) : card;
+      expect(refused.status).toBe(429);
+      expect(refused.body.code).toBe('AI_BUDGET_REACHED');
+      expect(sent).toEqual([]);
+      if (card.status === 201) await ok(call('POST', `/proposals/${card.body.id}/reject`, 'ops'));
+    } finally {
+      await t.deps.db
+        .delete(aiUseDays)
+        .where(and(eq(aiUseDays.userId, me.userId), eq(aiUseDays.day, day)));
+    }
   });
 
   it('refuses terms that name a project, a person or the company', async () => {

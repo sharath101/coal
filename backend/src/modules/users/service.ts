@@ -214,6 +214,15 @@ export async function listActiveUsers(ex: Executor, orgId: string): Promise<User
     .orderBy(sql`lower(${users.name})`, asc(users.id));
 }
 
+/** Everyone who works in COAL, whether still active or not: never the admin. */
+export async function listPeople(ex: Executor, orgId: string): Promise<UserRow[]> {
+  return ex
+    .select()
+    .from(users)
+    .where(and(eq(users.orgId, orgId), notAdmin))
+    .orderBy(sql`lower(${users.name})`, asc(users.id));
+}
+
 /** Active people whose name contains the words, for search: the directory is open to everyone signed in. */
 export async function searchUsers(
   ex: Executor,

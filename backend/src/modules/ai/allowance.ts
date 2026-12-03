@@ -11,7 +11,7 @@ import {
   type AiUse,
   type DateKey,
 } from '@coal/shared';
-import { and, eq, gte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, sql } from 'drizzle-orm';
 import type { Executor } from '../../core/db/client';
 import { AppError } from '../../core/http/errors';
 import { aiExtraRequests, aiLimits, aiUseDays } from './tables';
@@ -69,66 +69,8 @@ export function windowsAt(now: Date): { from: Record<AiPeriod, DateKey>; earlies
 const spentSince = (since: DateKey) =>
   sql<string>`coalesce(sum(${aiUseDays.costUsd}) filter (where ${aiUseDays.day} >= ${since}), 0)`;
 
-/** What a person used in each period so far, in US dollars. */
-export async function spentByPeriod(
-  ex: Executor,
-  orgId: string,
-  userId: string,
-  now: Date,
-): Promise<Record<AiPeriod, number>> {
-  const { from, earliest } = windowsAt(now);
-  const [row] = await ex
-    .select({
-      day: spentSince(from.day),
-      week: spentSince(from.week),
-      month: spentSince(from.month),
-      year: spentSince(from.year),
-    })
-    .from(aiUseDays)
-    .where(
-      and(eq(aiUseDays.orgId, orgId), eq(aiUseDays.userId, userId), gte(aiUseDays.day, earliest)),
-    );
-  return {
-    day: Number(row?.day ?? 0),
-    week: Number(row?.week ?? 0),
-    month: Number(row?.month ?? 0),
-    year: Number(row?.year ?? 0),
-  };
-}
-
-/** The extra the admin gave a person in each period so far, in US dollars. */
-export async function extrasByPeriod(
-  ex: Executor,
-  orgId: string,
-  userId: string,
-  now: Date,
-): Promise<Record<AiPeriod, number>> {
-  const { from, earliest } = windowsAt(now);
-  const since = (day: DateKey) =>
-    sql<string>`coalesce(sum(${aiExtraRequests.grantedUsd}) filter (where ${aiExtraRequests.decidedAt} >= ${startOfDay(day).toISOString()}), 0)`;
-  const [row] = await ex
-    .select({
-      day: since(from.day),
-      week: since(from.week),
-      month: since(from.month),
-      year: since(from.year),
-    })
-    .from(aiExtraRequests)
-    .where(
-      and(
-        eq(aiExtraRequests.orgId, orgId),
-        eq(aiExtraRequests.userId, userId),
-        eq(aiExtraRequests.status, 'approved'),
-        gte(aiExtraRequests.decidedAt, startOfDay(earliest)),
-      ),
-    );
-  return {
-    day: Number(row?.day ?? 0),
-    week: Number(row?.week ?? 0),
-    month: Number(row?.month ?? 0),
-    year: Number(row?.year ?? 0),
-  };
-}
+const givenSince = (since: DateKey) =>
+  sql<string>`coalesce(sum(${aiExtraRequests.grantedUsd}) filter (where ${aiExtraRequests.decidedAt} >= ${startOfDay(since).toISOString()}), 0)`;
 
 /** How a person stands against their own limits now. */
 export async function loadUse(
@@ -137,11 +79,8 @@ export async function loadUse(
   person: { userId: string; roleKey: string },
   now: Date,
 ): Promise<AiUse> {
-  // One after another: `ex` may be a transaction, which runs one query at a time.
-  const rows = await limitRows(ex, orgId);
-  const spent = await spentByPeriod(ex, orgId, person.userId, now);
-  const extras = await extrasByPeriod(ex, orgId, person.userId, now);
-  return aiUseOf({ limits: limitsFor(person.roleKey, rows), spent, extras, now });
+  const found = await useOfPeople(ex, orgId, [person], now);
+  return found.get(person.userId)!.use;
 }
 
 const PERIOD_WORDS: Record<AiPeriod, string> = {
@@ -177,4 +116,78 @@ export async function assertWithinAllowance(
     'AI_BUDGET_REACHED',
     `You have used ${PERIOD_WORDS[blockedBy.period]} assistant allowance. It starts again ${when} (Indian time), or you can ask the admin for more.`,
   );
+}
+
+/** One person's use, spent and extra by period, as the admin's page counts it. */
+export interface PersonUse {
+  spent: Record<AiPeriod, number>;
+  extras: Record<AiPeriod, number>;
+  use: AiUse;
+}
+
+const NOTHING: Record<AiPeriod, number> = { day: 0, week: 0, month: 0, year: 0 };
+
+const byPeriod = (row: Record<AiPeriod, string | number> | undefined): Record<AiPeriod, number> =>
+  row
+    ? {
+        day: Number(row.day),
+        week: Number(row.week),
+        month: Number(row.month),
+        year: Number(row.year),
+      }
+    : { ...NOTHING };
+
+/** How each of these people stands: three queries, however many people. */
+export async function useOfPeople(
+  ex: Executor,
+  orgId: string,
+  people: readonly { userId: string; roleKey: string }[],
+  now: Date,
+  rows?: AiLimitRow[],
+): Promise<Map<string, PersonUse>> {
+  const result = new Map<string, PersonUse>();
+  if (people.length === 0) return result;
+  const limits = rows ?? (await limitRows(ex, orgId));
+  const { from, earliest } = windowsAt(now);
+  const ids = people.map((p) => p.userId);
+  const spentRows = await ex
+    .select({
+      userId: aiUseDays.userId,
+      day: spentSince(from.day),
+      week: spentSince(from.week),
+      month: spentSince(from.month),
+      year: spentSince(from.year),
+    })
+    .from(aiUseDays)
+    .where(
+      and(eq(aiUseDays.orgId, orgId), inArray(aiUseDays.userId, ids), gte(aiUseDays.day, earliest)),
+    )
+    .groupBy(aiUseDays.userId);
+  const extraRows = await ex
+    .select({
+      userId: aiExtraRequests.userId,
+      day: givenSince(from.day),
+      week: givenSince(from.week),
+      month: givenSince(from.month),
+      year: givenSince(from.year),
+    })
+    .from(aiExtraRequests)
+    .where(
+      and(
+        eq(aiExtraRequests.orgId, orgId),
+        inArray(aiExtraRequests.userId, ids),
+        eq(aiExtraRequests.status, 'approved'),
+        gte(aiExtraRequests.decidedAt, startOfDay(earliest)),
+      ),
+    )
+    .groupBy(aiExtraRequests.userId);
+  const spentOf = new Map(spentRows.map((row) => [row.userId, byPeriod(row)]));
+  const extrasOf = new Map(extraRows.map((row) => [row.userId, byPeriod(row)]));
+  for (const person of people) {
+    const spent = spentOf.get(person.userId) ?? { ...NOTHING };
+    const extras = extrasOf.get(person.userId) ?? { ...NOTHING };
+    const use = aiUseOf({ limits: limitsFor(person.roleKey, limits), spent, extras, now });
+    result.set(person.userId, { spent, extras, use });
+  }
+  return result;
 }

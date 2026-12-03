@@ -117,6 +117,14 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'ai.feedback': SIGNED_IN,
   'ai.attachments.read': SIGNED_IN,
   'ai.web': SIGNED_IN,
+  // Each person's own use of the assistant; the limits and the answers are the admin's (P154).
+  'ai.use.read': SIGNED_IN,
+  'ai.use.ask': SIGNED_IN,
+  'ai.use.withdraw': SIGNED_IN,
+  'aiUse.read': ['admin'],
+  'aiUse.people': ['admin'],
+  'aiUse.limits.write': ['admin'],
+  'aiUse.requests.decide': ['admin'],
   'research.sources.read': SIGNED_IN,
   // ⚠ The VP, the Head and the Leads keep the source library; the people of steps C, 1 and 2 research (A11).
   'research.sources.write': ['vp', 'rd_head', 'rd_lead'],
@@ -217,6 +225,10 @@ describe('permission table', () => {
         'auth.signIn',
         'auth.signOut',
         'auth.signUp',
+        'aiUse.limits.write',
+        'aiUse.people',
+        'aiUse.read',
+        'aiUse.requests.decide',
         'dashboards.read',
         'dashboards.write',
         'me.read',
@@ -608,6 +620,20 @@ describe('chat rules', () => {
         allowed: false,
         code: 'NOT_ALLOWED',
         whoCan: ['The person who started the chat'],
+      });
+    }
+  });
+});
+
+describe('requests for more assistant use', () => {
+  it('may be withdrawn only by the person who asked, whatever their role', () => {
+    for (const who of SIGNED_IN) {
+      const actor = actorFor(who) as Actor;
+      expect(canAccess('ai.use.withdraw', actor, { userId: 'user-1' }).allowed).toBe(true);
+      expect(canAccess('ai.use.withdraw', actor, { userId: 'user-2' })).toEqual({
+        allowed: false,
+        code: 'NOT_ALLOWED',
+        whoCan: ['The person who asked'],
       });
     }
   });

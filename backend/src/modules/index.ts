@@ -1,5 +1,6 @@
 import type { Implementation } from '../core/http/endpoint';
 import { aiRoutes } from './ai/routes';
+import { aiUseRoutes } from './ai/use-routes';
 import { attachmentsRoutes } from './attachments/routes';
 import { authRoutes } from './auth/routes';
 import { deviationsRoutes } from './deviations/routes';
@@ -42,5 +43,6 @@ export const IMPLEMENTATIONS = [
   ...proposalsRoutes,
   ...searchRoutes,
   ...aiRoutes,
+  ...aiUseRoutes,
   ...researchRoutes,
 ] as unknown as Implementation[];
