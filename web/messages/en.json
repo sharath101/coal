@@ -288,6 +288,93 @@
       "save": "Save",
       "cancel": "Cancel",
       "takeOff": "Take off the list"
+    },
+    "aiUse": {
+      "title": "Assistant use",
+      "card": "Set how much of the assistant each person may use, and answer requests for more.",
+      "waitingBadge": "{count, plural, one {# request waiting} other {# requests waiting}}",
+      "back": "Set-up",
+      "intro": "Each person may use the assistant up to their own limit. When someone needs more, they ask here. You see amounts and names, never what anyone asked the assistant.",
+      "waitingTitle": "{count, plural, one {A request for more} other {# requests for more}}",
+      "requestLine": "{period}: {used} of {limit} used · asked {date}",
+      "approve": "Approve",
+      "decline": "Decline",
+      "limitsTitle": "Limits for each person",
+      "limitsIntro": "Every limit is per person: a role's limit is what each person in it gets. Only a person's own limit ever stops them.",
+      "everyone": "Everyone",
+      "change": "Change",
+      "remove": "Remove",
+      "addRole": "Set a different limit for a role",
+      "noLimit": "No limit",
+      "noLimitShort": "no limit",
+      "per": {
+        "day": "{amount} a day",
+        "week": "{amount} a week",
+        "month": "{amount} a month",
+        "year": "{amount} a year"
+      },
+      "periodLabel": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month",
+        "year": "Year"
+      },
+      "periodTab": {
+        "day": "Today",
+        "week": "This week",
+        "month": "This month",
+        "year": "This year"
+      },
+      "limitsLegend": "Limits, in US dollars",
+      "limitsHelp": "Leave a box empty for no limit. A week starts on Monday, and a year on 1 April, in Indian time.",
+      "amountProblem": "An amount must be a number of dollars, 0 or more.",
+      "everyoneTitle": "Everyone's limits",
+      "everyoneText": "What each person gets, unless their role has limits of its own.",
+      "newRoleTitle": "A different limit for a role",
+      "roleTitle": "Limits for {role}",
+      "roleText": "Each person in this role gets these limits instead of everyone's.",
+      "role": "Role",
+      "roleOption": "{name} · {count, plural, one {# person} other {# people}}",
+      "reaches": "{count, plural, =0 {This changes nobody's limits yet.} one {This changes the limits of # person.} other {This changes the limits of # people.}}",
+      "save": "Save limits",
+      "removeTitle": "Remove the limits for {role}?",
+      "removeText": "People in this role will get everyone's limits again.",
+      "removeConfirm": "Remove",
+      "usedTitle": "Used so far",
+      "figure": "Of {figure}: everyone's limits added up",
+      "figureNone": "Some people have no limit for this period, so there is no total to compare with.",
+      "byRole": "By role",
+      "seeEveryone": "See everyone",
+      "pastRequests": "{count, plural, =0 {Past requests} other {Past requests (#)}}",
+      "peopleTitle": "Everyone's use",
+      "peopleText": "What each person has used, most first, against their own limit with any extra you gave.",
+      "ofLimit": "of {limit} · {percent}%",
+      "nobody": "Nobody has used the assistant yet.",
+      "pastTitle": "Past requests",
+      "pastText": "Requests answered or withdrawn in the last 90 days.",
+      "noPast": "No requests yet.",
+      "given": "{amount} given",
+      "status": {
+        "approved": "Approved",
+        "declined": "Declined",
+        "withdrawn": "Withdrawn",
+        "pending": "Waiting"
+      },
+      "askedOn": "Asked {date}",
+      "answeredBy": "answered by {name} on {date}",
+      "people": {
+        "count": "{count, plural, one {# person} other {# people}}"
+      },
+      "decide": {
+        "approveTitle": "Give {name} more",
+        "approveText": "The extra counts from now: towards today, this week, this month and this year. They are told in plain words, without the amount.",
+        "declineTitle": "Decline {name}'s request",
+        "declineText": "Their limits stay as they are. They are told, with your note if you write one.",
+        "amount": "How much more, in US dollars",
+        "note": "A note for them (optional)",
+        "approve": "Give {amount} more",
+        "decline": "Decline request"
+      }
     }
   },
   "dashboard": {

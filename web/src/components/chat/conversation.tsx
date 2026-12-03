@@ -576,9 +576,11 @@ export function Conversation({
               })}
             />
           )}
-          <p className="text-center text-xs text-muted-foreground">
-            {busyElsewhere ? t('composer.busyElsewhere') : t('composer.hint')}
-          </p>
+          {!(blocked && !live) && (
+            <p className="text-center text-xs text-muted-foreground">
+              {busyElsewhere ? t('composer.busyElsewhere') : t('composer.hint')}
+            </p>
+          )}
         </div>
       </div>
     </div>

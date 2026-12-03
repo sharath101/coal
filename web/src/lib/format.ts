@@ -86,3 +86,10 @@ export function formatSize(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
+
+const USD = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+/** An amount the assistant cost, for the admin only: `US$5.00` (docs/ai-use.md). */
+export function formatUsd(amount: number): string {
+  return `US${USD.format(amount)}`;
+}
