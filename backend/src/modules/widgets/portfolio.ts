@@ -1,4 +1,4 @@
-import type { RouteDefinition, StepKey } from '@coal/shared';
+import { routeOfRun, type RouteDefinition, type StepKey } from '@coal/shared';
 import type { Executor } from '../../core/db/client';
 import {
   currentStepsOfRuns,
@@ -64,7 +64,8 @@ export async function loadPortfolio(ex: Executor, orgId: string): Promise<Portfo
       {
         project,
         run,
-        route: version.route,
+        // The route as this project runs it: with any taken-off step it had already started.
+        route: routeOfRun(version.route, Object.fromEntries(stepsOfRun.get(run.id) ?? [])),
         steps: stepsOfRun.get(run.id) ?? new Map(),
         line: { id: line.id, code: line.code, name: line.name },
         memberIds,

@@ -73,6 +73,18 @@ export const RouteSetup = z.object({
   roles: z.array(RouteSetupRole),
   /** The roles whose every holder may be asked to sign a step. */
   everyoneSigns: z.array(z.string()),
+  /**
+   * With a change, or the preview of one: how many projects under way it reaches. Numbers only:
+   * the admin sees no project.
+   */
+  reach: z
+    .object({
+      /** They follow the change at once. */
+      now: z.number().int(),
+      /** They follow when the step they are working on, which the change touches, is finished. */
+      later: z.number().int(),
+    })
+    .optional(),
 });
 export type RouteSetup = z.infer<typeof RouteSetup>;
 
@@ -89,6 +101,8 @@ export const getRouteSetup = defineEndpoint({
   response: RouteSetup,
 });
 
+const PreviewQuery = z.object({ preview: z.stringbool().default(false) });
+
 export const ChangeRouteBody = z.object({
   /** The version the edits were made from. Refused if the route has changed since. */
   basedOn: z.number().int().min(1),
@@ -101,12 +115,13 @@ export const changeRoute = defineEndpoint({
   method: 'POST',
   path: '/processes/{key}/versions',
   summary:
-    'Put a changed route into use: the steps, who does and signs each, what each starts after, the send-backs and the stage names. Everything else a route says is carried as it is. Projects started from now on run the new route',
+    'Put a changed route into use: the steps, who does and signs each, what each starts after, the send-backs and the stage names. Everything else a route says is carried as it is. Projects started from now on run the new route, and projects under way follow it where they have not started the changed steps. With `preview=true` nothing changes: the change is checked, and the answer says how many projects under way it would reach',
   auth: 'session',
   permission: 'processSetup.write',
   // How Jayon's work runs is for the admin to set, on the page.
   aiTier: 'never',
   params: ProcessKeyParams,
+  query: PreviewQuery,
   body: ChangeRouteBody,
   response: RouteSetup,
   status: 201,

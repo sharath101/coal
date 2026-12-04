@@ -3,10 +3,13 @@ import {
   OPEN_STATUSES,
   apply,
   dateOfInstant,
+  followRoute,
   startRun,
+  stepLabel,
   stepOf,
   type Action,
   type Effect,
+  type FollowOutcome,
   type MilestoneInput,
   type Preview,
   type StepDefinition,
@@ -32,6 +35,8 @@ import {
   createRun,
   findRunStep,
   latestVersion,
+  loadRun,
+  moveRunToVersion,
   recordDecision,
   recordSendBack,
   saveOutcome,
@@ -68,7 +73,7 @@ import {
   timelineRows,
   type DueResolver,
 } from '../schedule/service';
-import { checkMilestoneInput, insertMilestones } from '../schedule/milestones';
+import { checkMilestoneInput, insertMilestones, removeMilestonesAt } from '../schedule/milestones';
 
 export const RND_ROUTE = 'rnd-route';
 
@@ -718,7 +723,132 @@ export async function performAction(
     });
   }
   await recompute(tx, log, now, env.orgId, env.project.id, loaded.run.id, applied);
+  await followIfBehind(tx, log, env, services, c);
   return c;
+}
+
+/**
+ * Moves a project to the route in use, if the route has changed since the project took it and the
+ * project can follow now (docs/route-page.md#projects-under-way). The run must be locked. What
+ * opens is turned into tasks and messages as for any action, the dates are worked out again, and
+ * the move is recorded on the project. Returns what was worked out, or null if the project is on
+ * the route in use already.
+ */
+export async function followProject(
+  tx: Tx,
+  log: ChangeLog,
+  env: Env,
+  services: Services,
+  c: Collected = newCollected(),
+): Promise<FollowOutcome | null> {
+  const before = env.loaded;
+  const latest = await latestVersion(tx, env.orgId, before.version.key);
+  if (!latest || latest.id === before.version.id) return null;
+  const outcome = followRoute(before.route, latest.route, before.state);
+  if (!outcome.follows) return outcome;
+
+  const now = services.deps.now();
+  env.now = now;
+  const moved = await moveRunToVersion(
+    tx,
+    env.orgId,
+    before,
+    latest,
+    outcome.route,
+    outcome.placed,
+    now,
+  );
+  env.loaded = moved;
+  const saved = await saveOutcome(
+    tx,
+    env.orgId,
+    moved,
+    outcome.state,
+    outcome.effects,
+    { userId: env.actor.userId },
+    undefined,
+    now,
+  );
+  const hooks = await hookContext(tx, log, env, services);
+  await applyEffects(
+    tx,
+    log,
+    env,
+    outcome.effects,
+    moved.stepIds,
+    saved.stepIds,
+    c,
+    undefined,
+    hooks,
+  );
+  await removeMilestonesAt(tx, log, moved.run.id, outcome.notNeeded, now);
+
+  const steps = [...latest.route.steps, ...(latest.route.retired_steps ?? [])];
+  const named = (keys: StepKey[]) =>
+    keys.map((key) => ({ key, name: steps.find((s) => s.key === key)?.name ?? key }));
+  const added = named(outcome.added.filter((key) => !outcome.notNeeded.includes(key)));
+  const notNeeded = named(outcome.notNeeded);
+  log.audit({
+    action: 'project.route_changed',
+    recordType: 'project',
+    recordId: env.project.id,
+    before: { version: before.version.version },
+    after: { version: latest.version, added, notNeeded },
+  });
+  log.event({
+    type: 'project.route_changed',
+    projectId: env.project.id,
+    // Step numbers as people read them: the Activity shows these words to everyone on the project.
+    payload: {
+      added: added.map((s) => stepLabel(s.key)).join(', '),
+      notNeeded: notNeeded.map((s) => stepLabel(s.key)).join(', '),
+    },
+  });
+  await recompute(tx, log, now, env.orgId, env.project.id, moved.run.id);
+  env.loaded = { ...moved, state: outcome.state, stepIds: saved.stepIds };
+  return outcome;
+}
+
+/**
+ * After an action: a project that was waiting to follow a changed route follows it now, if the
+ * action finished the step that held it back. It runs in the action's own transaction, behind a
+ * savepoint: if following fails, the action still stands, and the project is tried again at its
+ * next action. What it opens is part of what the action did, so a preview shows it.
+ */
+async function followIfBehind(
+  tx: Tx,
+  log: ChangeLog,
+  env: Env,
+  services: Services,
+  c: Collected,
+): Promise<void> {
+  const latest = await latestVersion(tx, env.orgId, env.loaded.version.key);
+  if (!latest || latest.id === env.loaded.version.id) return;
+  const audits: Parameters<ChangeLog['audit']>[0][] = [];
+  const events: Parameters<ChangeLog['event']>[0][] = [];
+  const collected = newCollected();
+  try {
+    await tx.transaction(async (savepoint) => {
+      const loaded = await loadRun(savepoint, env.orgId, env.loaded.run.id, { forUpdate: true });
+      loaded.state.openCorrectiveActions = env.loaded.state.openCorrectiveActions;
+      await followProject(
+        savepoint,
+        { audit: (entry) => audits.push(entry), event: (event) => events.push(event) },
+        { ...env, loaded },
+        services,
+        collected,
+      );
+    });
+  } catch (error) {
+    console.error('following the changed route failed', error);
+    return;
+  }
+  audits.forEach((entry) => log.audit(entry));
+  events.forEach((event) => log.event(event));
+  c.steps.push(...collected.steps);
+  c.tasks.push(...collected.tasks);
+  c.cancelledTasks += collected.cancelledTasks;
+  collected.warnings.forEach((warning) => addWarning(c, warning));
 }
 
 /** What the documents module is told as the action's effects are applied. */

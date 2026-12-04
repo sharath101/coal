@@ -420,13 +420,18 @@ async function onSignersReminded(event: OutboxEvent, tx: Tx) {
 const CHANGES_SPELLED_OUT = 6;
 
 /**
- * The route was changed on the route page (docs/route-page.md): the people who keep the Documents
- * page hear what changed, in COAL's own words. A step that is new has no documents until they add
- * them, and a step's documents are theirs alone to set.
+ * The route was changed on the route page, and the projects under way have followed where they
+ * could (docs/route-page.md): the people who keep the Documents page hear what changed and which
+ * projects it reached, in COAL's own words. They see every project; the admin, who made the
+ * change, sees none. A step that is new has no documents until they add them.
  */
 async function onRouteChanged(event: OutboxEvent, tx: Tx) {
   const p = event.payload as Payload;
   const changes = (Array.isArray(p.changes) ? p.changes : []) as RouteChange[];
+  const labels = (value: unknown) =>
+    (Array.isArray(value) ? value : []).filter((x): x is string => typeof x === 'string');
+  const followed = labels(p.followed);
+  const waiting = labels(p.waiting);
   const name = str(p.name) ?? 'The route';
   const words = changeWords(changes);
   const more = words.length - CHANGES_SPELLED_OUT;
@@ -435,6 +440,10 @@ async function onRouteChanged(event: OutboxEvent, tx: Tx) {
     ...words.slice(0, CHANGES_SPELLED_OUT),
     ...(more > 0 ? [`And ${more} more ${more === 1 ? 'change' : 'changes'}.`] : []),
     'Projects started from now on follow it.',
+    ...(followed.length > 0 ? [`Under way and following it now: ${followed.join(', ')}.`] : []),
+    ...(waiting.length > 0
+      ? [`Following it once the step they are working on is finished: ${waiting.join(', ')}.`]
+      : []),
     ...(added ? ['A new step has no documents until they are added on the Documents page.'] : []),
   ].join(' ');
   const keepers = (
@@ -483,6 +492,6 @@ export const NOTIFICATION_SUBSCRIPTIONS: Subscription[] = [
   { type: 'deviation.recorded', handle: onDeviationRecorded },
   { type: 'signature.requested', handle: onSignatureRequested },
   { type: SIGNERS_REMINDED, handle: onSignersReminded },
-  { type: 'process.changed', handle: onRouteChanged },
+  { type: 'process.followed', handle: onRouteChanged },
   { type: '*', handle: sendWidgetHints },
 ];

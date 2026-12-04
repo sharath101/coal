@@ -45,7 +45,16 @@ import {
   whereOf,
 } from '../tasks/service';
 import { findActiveUsersByRole, findUser } from '../users/service';
-import { goProject, performAction, raiseCorrectiveAction, toPreview, type Env } from './actions';
+import { registerFollower } from '../process/followers';
+import {
+  RND_ROUTE,
+  goProject,
+  performAction,
+  raiseCorrectiveAction,
+  toPreview,
+  type Env,
+} from './actions';
+import { rndRouteFollower } from './follow';
 import { assertMay, loadEnv, type ScopedPermission } from './env';
 import {
   activeMembers,
@@ -155,6 +164,9 @@ const describeStep =
       ],
     };
   };
+
+// When the R&D route changes, its projects follow it (docs/route-page.md#projects-under-way).
+registerFollower(RND_ROUTE, rndRouteFollower);
 
 export const rndRoutes = [
   implement(listProductLinesEndpoint, async ({ deps, ctx }) => ({

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   RouteDefinition,
   currentStage,
+  routeOfRun,
   type Effect,
   type RunState,
   type StepKey,
@@ -164,7 +165,12 @@ export async function createRun(
 
 export interface LoadedRun {
   run: RunRow;
+  /** The version of the route the run is on, as it is stored. */
   version: Version;
+  /**
+   * The route as this run runs it: the version's steps, and any step taken off the route after
+   * this run had started it (`routeOfRun`). Everything about a run goes by this one.
+   */
   route: RouteDefinition;
   state: RunState;
   /** The current iteration's row id for each step. */
@@ -228,7 +234,66 @@ export async function loadRun(
     // Set by the caller, from the run's open corrective-action tasks.
     openCorrectiveActions: 0,
   };
-  return { run, version, route: version.route, state, stepIds };
+  return { run, version, route: routeOfRun(version.route, steps), state, stepIds };
+}
+
+/** The runs still going (active or on hold) on any version of a route, with the version each is on. */
+export async function runningRunsOf(
+  ex: Executor,
+  orgId: string,
+  key: string,
+): Promise<{ id: string; processVersionId: string }[]> {
+  return ex
+    .select({ id: processRuns.id, processVersionId: processRuns.processVersionId })
+    .from(processRuns)
+    .innerJoin(processVersions, eq(processRuns.processVersionId, processVersions.id))
+    .where(
+      and(
+        eq(processRuns.orgId, orgId),
+        eq(processVersions.key, key),
+        inArray(processRuns.status, ['active', 'on_hold']),
+      ),
+    )
+    .orderBy(asc(processRuns.startedAt), asc(processRuns.id));
+}
+
+/**
+ * Moves a run to another version of its route, with its steps placed as `followRoute` worked out:
+ * a row for each step it gained, and "not needed" for a step it does not have to do. No row is
+ * ever removed: a step the run had started stays as it was. Nothing opens here; the caller saves
+ * what opens next, as for any action.
+ */
+export async function moveRunToVersion(
+  tx: Tx,
+  orgId: string,
+  loaded: LoadedRun,
+  version: Version,
+  route: RouteDefinition,
+  placed: RunState,
+  now: Date = new Date(),
+): Promise<LoadedRun> {
+  const [run] = await tx
+    .update(processRuns)
+    .set({ processVersionId: version.id, updatedAt: now })
+    .where(eq(processRuns.id, loaded.run.id))
+    .returning();
+  const stepIds = new Map(loaded.stepIds);
+  for (const [key, step] of Object.entries(placed.steps)) {
+    const id = loaded.stepIds.get(key);
+    if (!id) {
+      const [row] = await tx
+        .insert(runSteps)
+        .values(newStepRow(orgId, loaded.run.id, key, step, now))
+        .returning({ id: runSteps.id });
+      stepIds.set(key, (row as { id: string }).id);
+    } else if (step.status !== loaded.state.steps[key]?.status) {
+      await tx
+        .update(runSteps)
+        .set({ status: step.status, updatedAt: now })
+        .where(eq(runSteps.id, id));
+    }
+  }
+  return { run: run as RunRow, version, route, state: placed, stepIds };
 }
 
 export interface Attribution {

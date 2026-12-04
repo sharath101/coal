@@ -4,8 +4,10 @@ import {
   documentPreparers,
   dateOfInstant,
   decisionValue,
+  isNotNeeded,
   milestoneOpen,
   milestoneReached,
+  routeOfRun,
   runActionRoles,
   stepActions,
   stepsWaitingFor,
@@ -73,19 +75,28 @@ export async function presentProjects(
     ex,
     [...runs.values()].map((r) => r.processVersionId),
   );
+  // Each project's own route: the route it is on, with any taken-off step it had already started.
+  const rowsOfRun = new Map<string, Record<string, (typeof stepRows)[number]>>();
+  for (const step of stepRows) {
+    const rowsByKey = rowsOfRun.get(step.runId) ?? {};
+    rowsByKey[step.stepKey] = step;
+    rowsOfRun.set(step.runId, rowsByKey);
+  }
+  const routes = new Map(
+    [...runs.values()].flatMap((run) => {
+      const version = versions.get(run.processVersionId);
+      return version
+        ? [[run.id, routeOfRun(version.route, rowsOfRun.get(run.id) ?? {})] as const]
+        : [];
+    }),
+  );
   const next = await nextMilestones(
     ex,
     orgId,
     [...runs.values()].flatMap((run) => {
-      const version = versions.get(run.processVersionId);
-      return version
-        ? [
-            {
-              runId: run.id,
-              route: version.route,
-              running: ['active', 'on_hold'].includes(run.status),
-            },
-          ]
+      const route = routes.get(run.id);
+      return route
+        ? [{ runId: run.id, route, running: ['active', 'on_hold'].includes(run.status) }]
         : [];
     }),
     now,
@@ -100,9 +111,9 @@ export async function presentProjects(
     openKeys.set(step.runId, keys);
   }
   /** The steps a project is at now, named and in route order, for the list. */
-  const openSteps = (runId: string, versionId: string | undefined) => {
+  const openSteps = (runId: string) => {
     const keys = openKeys.get(runId);
-    const route = versionId ? versions.get(versionId)?.route : undefined;
+    const route = routes.get(runId);
     if (!keys || !route) return [];
     return route.steps.filter((s) => keys.has(s.key)).map((s) => ({ key: s.key, name: s.name }));
   };
@@ -130,7 +141,7 @@ export async function presentProjects(
             daysLate: milestone.daysLate,
           }
         : null,
-      currentSteps: openSteps(row.processRunId, run?.processVersionId),
+      currentSteps: openSteps(row.processRunId),
       createdAt: row.createdAt.toISOString(),
       createdBy: creatorName.get(row.createdBy) ?? 'Unknown',
     };
@@ -300,6 +311,8 @@ export async function presentRoute(
       new: step.new,
       iteration: s.iteration,
       status: s.status,
+      notNeeded: isNotNeeded(state.status, s.status),
+      takenOff: step.retired ?? false,
       path: s.path,
       doers: step.doers.map(roleRef),
       signer: step.signer ? roleRef(step.signer) : null,

@@ -13,6 +13,7 @@ import {
   type WorkCalendar,
 } from '@coal/shared';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import type { ChangeLog } from '../../core/db/change';
 import type { Executor, Tx } from '../../core/db/client';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { currentSteps, currentStepsOfRuns, type RunStepRow } from '../process/service';
@@ -305,6 +306,35 @@ export async function updateMilestoneRow(
   >,
 ): Promise<void> {
   await tx.update(runMilestones).set(set).where(eq(runMilestones.id, id));
+}
+
+/**
+ * Takes off the milestones set on steps the project no longer has to do, because the route
+ * changed under it (docs/route-page.md#projects-under-way): such a milestone could never be
+ * reached, and would read as late for good. Reached milestones are history and stay.
+ */
+export async function removeMilestonesAt(
+  tx: Tx,
+  log: ChangeLog,
+  runId: string,
+  stepKeys: StepKey[],
+  now: Date,
+): Promise<number> {
+  if (stepKeys.length === 0) return 0;
+  const rows = (await milestonesOfRuns(tx, [runId])).filter(
+    (row) => row.stepKey !== null && stepKeys.includes(row.stepKey) && !row.reachedAt,
+  );
+  for (const row of rows) {
+    await updateMilestoneRow(tx, row.id, { removedAt: now });
+    log.audit({
+      action: 'project_milestone.removed',
+      recordType: 'project_milestone',
+      recordId: row.id,
+      before: { stepKey: row.stepKey, title: row.title, targetDate: row.targetDate },
+      reason: 'The route changed, and this project no longer has to do the step.',
+    });
+  }
+  return rows.length;
 }
 
 /** A step milestone follows its step: it can't be ticked off by hand. */

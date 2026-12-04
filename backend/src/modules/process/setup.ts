@@ -19,6 +19,7 @@ import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { ANY_PROJECT_ROLES } from '../permissions/rules';
 import { rolesWithPeople } from '../users/service';
+import { followerOf } from './followers';
 import { hashOf, latestVersion } from './service';
 import { processVersions } from './tables';
 
@@ -174,8 +175,12 @@ const CHANGED_SINCE = new AppError(
 
 /**
  * Puts a changed route into use, as the next version. Every rule the page checks is checked
- * again here. A version is never changed or removed: the one before stays, and every project
- * that runs it keeps running it.
+ * again here. A version is never changed or removed: the one before stays.
+ *
+ * Then the projects under way follow it, where they can (docs/route-page.md#projects-under-way):
+ * each in its own change, after the new version is saved, so a project that can't be moved
+ * leaves the route changed and is tried again at its next action. With `preview`, nothing is
+ * saved: the change is checked, and the answer says how many projects it would reach.
  */
 export async function changeRoute(
   deps: AppDeps,
@@ -183,29 +188,44 @@ export async function changeRoute(
   actor: Actor,
   key: string,
   body: ChangeRouteBody,
+  preview = false,
 ): Promise<RouteSetup> {
   const { orgId } = ctx;
+  const follower = followerOf(key);
+
+  /** The next version as the edits make it, or a refusal: the same checks for a preview and for real. */
+  const nextVersion = async (ex: Executor) => {
+    const latest = await latestVersion(ex, orgId, key);
+    if (!latest) throw notFound('route');
+    if (body.basedOn !== latest.version) throw CHANGED_SINCE;
+    const roles = (await rolesWithPeople(ex, orgId)).map((role) => role.key);
+    const problems = routeProblems(latest.route, body.edits, {
+      roles,
+      everyoneSigns: ANY_PROJECT_ROLES,
+    });
+    if (problems.length > 0) throw refusal(problems);
+    const changes = routeChanges(latest.route, body.edits);
+    if (changes.length === 0) {
+      throw validationFailed('Nothing about the route was changed.', 'edits');
+    }
+    // The schema has the last word on what is stored: it is what every reader parses.
+    const route = RouteDefinition.parse(
+      buildRoute(latest.route, body.edits, { version: latest.version + 1 }),
+    );
+    return { latest, route, changes };
+  };
+
+  if (preview) {
+    const { route } = await nextVersion(deps.db);
+    const reach = (await follower?.count(deps.db, orgId, route)) ?? { now: 0, later: 0 };
+    return { ...(await routeSetup(deps.db, orgId, key)), reach };
+  }
+
+  let made: Awaited<ReturnType<typeof nextVersion>>;
   try {
-    return await change(deps.db, ctx, async (tx, log) => {
-      const latest = await latestVersion(tx, orgId, key);
-      if (!latest) throw notFound('route');
-      if (body.basedOn !== latest.version) throw CHANGED_SINCE;
-
-      const roles = (await rolesWithPeople(tx, orgId)).map((role) => role.key);
-      const problems = routeProblems(latest.route, body.edits, {
-        roles,
-        everyoneSigns: ANY_PROJECT_ROLES,
-      });
-      if (problems.length > 0) throw refusal(problems);
-      const changes = routeChanges(latest.route, body.edits);
-      if (changes.length === 0) {
-        throw validationFailed('Nothing about the route was changed.', 'edits');
-      }
-
-      // The schema has the last word on what is stored: it is what every reader parses.
-      const route = RouteDefinition.parse(
-        buildRoute(latest.route, body.edits, { version: latest.version + 1 }),
-      );
+    made = await change(deps.db, ctx, async (tx, log) => {
+      const next = await nextVersion(tx);
+      const { latest, route, changes } = next;
       const [row] = await tx
         .insert(processVersions)
         .values({
@@ -225,15 +245,33 @@ export async function changeRoute(
         before: { key, version: latest.version },
         after: { key, version: route.version, changes },
       });
-      log.event({
-        type: 'process.changed',
-        payload: { key, version: route.version, name: route.name, changes },
-      });
-      return routeSetup(tx, orgId, key);
+      // Open pages fetch the route again.
+      log.event({ type: 'process.changed', payload: { key, version: route.version } });
+      return next;
     });
   } catch (error) {
     // Two changes at once: the second finds its number taken.
     if (isUniqueViolation(error)) throw CHANGED_SINCE;
     throw error;
   }
+
+  const moved = (await follower?.follow(deps, orgId, actor)) ?? { followed: [], waiting: [] };
+  // Once the projects have followed, the people who keep the Documents page are told all of it.
+  await change(deps.db, ctx, async (_tx, log) => {
+    log.event({
+      type: 'process.followed',
+      payload: {
+        key,
+        version: made.route.version,
+        name: made.route.name,
+        changes: made.changes,
+        followed: moved.followed.map((run) => run.label),
+        waiting: moved.waiting.map((run) => run.label),
+      },
+    });
+  });
+  return {
+    ...(await routeSetup(deps.db, orgId, key)),
+    reach: { now: moved.followed.length, later: moved.waiting.length },
+  };
 }

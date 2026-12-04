@@ -179,6 +179,8 @@ describe('putting a change into use', () => {
     const res = await put(edits);
     expect(res.status).toBe(201);
     expect(res.body.version).toBe(5);
+    // One project follows at once; the one with step 3 open follows when step 3 is signed.
+    expect(res.body.reach).toEqual({ now: 1, later: 1 });
     const route = res.body.route;
     expect(route.steps).toHaveLength(28);
     expect(route.steps.find((s: any) => s.key === '17a')).toMatchObject({
@@ -225,8 +227,15 @@ describe('putting a change into use', () => {
       .select()
       .from(outboxEvents)
       .where(eq(outboxEvents.type, 'process.changed'));
-    expect(event!.payload).toMatchObject({ key: 'rnd-route', version: 5, name: 'R&D route' });
-    expect((event!.payload as any).changes).toHaveLength(5);
+    expect(event!.payload).toEqual({ key: 'rnd-route', version: 5 });
+    // Once the projects under way have followed, a second event carries what the people who
+    // keep the Documents page are told: what changed, and which projects it reached.
+    const [followed] = await t.deps.db
+      .select()
+      .from(outboxEvents)
+      .where(eq(outboxEvents.type, 'process.followed'));
+    expect(followed!.payload).toMatchObject({ key: 'rnd-route', version: 5, name: 'R&D route' });
+    expect((followed!.payload as any).changes).toHaveLength(5);
   });
 
   it('is the route of a project started from now on', async () => {
@@ -251,7 +260,8 @@ describe('putting a change into use', () => {
     expect((await w.stepOf(id, '4')).status).toBe('in_progress');
   });
 
-  it('leaves a project that was already running on the route it started with', async () => {
+  it('leaves a project with a changed step open on its route until that step is finished', async () => {
+    // Step 3 is open in it, and the change makes the Head sign step 3 (route-follow.test.ts).
     const route = await w.route(running);
     const keys = route.steps.map((s: any) => s.key);
     expect(keys).toContain('9');
@@ -275,6 +285,8 @@ describe('putting a change into use', () => {
           'Step 17a, Risk review, was added. ' +
           'Step 9, Outsourcing, was taken off. ' +
           'Projects started from now on follow it. ' +
+          'Under way and following it now: SPN-26-001. ' +
+          'Following it once the step they are working on is finished: SPN-26-002. ' +
           'A new step has no documents until they are added on the Documents page.',
         link: '/documents',
       });

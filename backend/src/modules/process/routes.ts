@@ -37,7 +37,7 @@ export const processRoutes = [
   // Setting a route up: the admin's (docs/route-page.md).
   implement(getRouteSetup, ({ deps, ctx, params }) => routeSetup(deps.db, ctx.orgId, params.key)),
 
-  implement(changeRouteEndpoint, ({ deps, ctx, actor, params, body }) =>
-    changeRoute(deps, ctx, actor, params.key, body),
+  implement(changeRouteEndpoint, ({ deps, ctx, actor, params, query, body }) =>
+    changeRoute(deps, ctx, actor, params.key, body, query.preview),
   ),
 ];
