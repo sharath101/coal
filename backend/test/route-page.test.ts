@@ -3,6 +3,8 @@ import { loadRoute } from '@coal/shared/process-files';
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { auditEvents } from '../src/modules/audit/tables';
+import { OutboxDispatcher } from '../src/modules/events/dispatcher';
+import { SUBSCRIPTIONS } from '../src/modules/events/subscriptions';
 import { outboxEvents } from '../src/modules/events/tables';
 import { loadProcessVersions } from '../src/modules/process/service';
 import { processVersions } from '../src/modules/process/tables';
@@ -223,7 +225,8 @@ describe('putting a change into use', () => {
       .select()
       .from(outboxEvents)
       .where(eq(outboxEvents.type, 'process.changed'));
-    expect(event!.payload).toEqual({ key: 'rnd-route', version: 5 });
+    expect(event!.payload).toMatchObject({ key: 'rnd-route', version: 5, name: 'R&D route' });
+    expect((event!.payload as any).changes).toHaveLength(5);
   });
 
   it('is the route of a project started from now on', async () => {
@@ -255,6 +258,61 @@ describe('putting a change into use', () => {
     expect(keys).not.toContain('17a');
     expect(route.stages[5].name).toBe('Release and launch');
     expect(route.steps.find((s: any) => s.key === '3').signer.key).toBe('vp');
+  });
+
+  it('tells the people who keep the Documents page what changed, and nobody else', async () => {
+    await new OutboxDispatcher(t.deps.db, SUBSCRIPTIONS).drain();
+    const told = async (as: string) =>
+      (await w.ok(w.call('GET', '/notifications?limit=100', as))).items.find(
+        (n: any) => n.title === 'R&D route was changed',
+      );
+    for (const as of ['vp', 'head', 'head2']) {
+      expect(await told(as), as).toMatchObject({
+        body:
+          'Stage 6 is now called Release. ' +
+          'Step 3, Project proposal, was changed: who signs it, its working days. ' +
+          'Step 18, Prototype approval, was changed: what it starts after. ' +
+          'Step 17a, Risk review, was added. ' +
+          'Step 9, Outsourcing, was taken off. ' +
+          'Projects started from now on follow it. ' +
+          'A new step has no documents until they are added on the Documents page.',
+        link: '/documents',
+      });
+    }
+    for (const as of ['lead', 'designer', 'md']) expect(await told(as), as).toBeUndefined();
+  });
+
+  it("keeps a taken-off step's documents for the projects that still have the step", async () => {
+    const types = async () => (await w.ok(w.call('GET', '/document-types', 'vp'))).items;
+    const orders = (await types()).find((x: any) => x.code === 'ORD');
+    expect(orders.stepKeys).toEqual(['9']);
+    // The running project is still at a route with step 9, and still sees its documents.
+    const step9 = await w.stepOf(running, '9');
+    expect(step9.documents.map((d: any) => d.code)).toContain('ORD');
+    // The row can be changed and keeps the step, which reads as taken off in the route in use.
+    const renamed = await w.call('PATCH', `/document-types/${orders.id}`, 'vp', {
+      name: 'Orders placed outside',
+      steps: ['9'],
+    });
+    expect(renamed.status).toBe(200);
+    expect(renamed.body.stepKeys).toEqual(['9']);
+    const latest = await w.ok(w.call('GET', URL, 'vp'));
+    expect(latest.retired_steps.map((x: any) => x.key)).toEqual(['9']);
+    // A taken-off step can be kept on a row, never added to one.
+    const pid = (await types()).find((x: any) => x.code === 'PID');
+    const added = await w.call('PATCH', `/document-types/${pid.id}`, 'vp', { steps: ['1', '9'] });
+    expect(added.status).toBe(400);
+    expect(added.body.errors[0].message).toBe('There is no step 9 in the route.');
+    // It can be moved to a step that is on the route.
+    const moved = await w.call('PATCH', `/document-types/${orders.id}`, 'vp', { steps: ['6'] });
+    expect(moved.body.stepKeys).toEqual(['6']);
+    await w.call('PATCH', `/document-types/${orders.id}`, 'vp', { steps: ['6', '9'] });
+    expect((await types()).find((x: any) => x.code === 'ORD').stepKeys).toEqual(['6']);
+  });
+
+  it("names a project's launch step from the route the project runs", async () => {
+    const timeline = await w.ok(w.call('GET', `/projects/${running}/timeline`, 'vp'));
+    expect(timeline.launchStep).toBe('25');
   });
 
   it('refuses a change made from a route that has changed since', async () => {

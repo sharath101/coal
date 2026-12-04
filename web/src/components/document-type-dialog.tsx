@@ -77,12 +77,18 @@ export function DocumentTypeDialog({
 
   // A step that is finished the moment a project starts never takes a document.
   const steps = route.steps.filter((s) => !s.done_at_go);
+  // A step taken off the route stays on a row that had it, until it is unticked here: projects
+  // that had reached the step still use the row.
+  const takenOff = (route.retired_steps ?? []).filter((s) => type?.stepKeys.includes(s.key));
+  const offered = [...steps, ...takenOff];
   // Only the people who do one of the chosen steps can prepare its documents: the route says who works in a step.
-  const doers = [...new Set(steps.filter((s) => d.steps.includes(s.key)).flatMap((s) => s.doers))];
+  const doers = [
+    ...new Set(offered.filter((s) => d.steps.includes(s.key)).flatMap((s) => s.doers)),
+  ];
   const preparedBy = d.namesPreparers ? d.preparedBy.filter((key) => doers.includes(key)) : [];
   const body = {
     name: d.name.trim(),
-    steps: steps.filter((s) => d.steps.includes(s.key)).map((s) => s.key),
+    steps: offered.filter((s) => d.steps.includes(s.key)).map((s) => s.key),
     required: d.required,
     usesForm: d.usesForm,
     preparedBy,
@@ -205,6 +211,25 @@ export function DocumentTypeDialog({
                   </div>
                 </div>
               ))}
+              {takenOff.length > 0 && (
+                <div className="grid gap-1">
+                  <p className="text-xs font-medium text-muted-foreground">{t('takenOffSteps')}</p>
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {takenOff.map((s) => (
+                      <label key={s.key} className="flex items-center gap-2 text-sm">
+                        <input
+                          type="checkbox"
+                          name="steps"
+                          className="size-4"
+                          checked={d.steps.includes(s.key)}
+                          onChange={() => set({ steps: toggled(d.steps, s.key) })}
+                        />
+                        {t('step', { step: stepLabel(s.key), name: s.name })}
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </fieldset>
 

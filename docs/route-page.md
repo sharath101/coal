@@ -56,7 +56,16 @@ Every change is checked before it is accepted: on the page as each change is mad
 - **Projects.** A project started after a change runs the new route. A project already running stays on the route it started with.
 - **The route files are where COAL starts.** `rnd-route.v2`, `v3` and `v4` in `shared/src/process/` are loaded on deploy into a database that has none. Once a route has been changed on the page, the page is where it is kept: its files are not loaded again, so a file can never take the number of a version made on the page. A database made afresh (tests, a demo reset) starts from the files again.
 - **Two changes at once.** A change names the version it was made from. If the route has changed since, it is refused and the admin opens the route again.
-- **Recorded.** Each change is in the audit trail (`route.changed`) with the version before, the version after and what changed, step by step. The event `process.changed` tells open pages. The assistant can't read or change the set-up.
+- **Recorded.** Each change is in the audit trail (`route.changed`) with the version before, the version after and what changed, step by step. The assistant can't read or change the set-up.
+- **Who is told.** The VP and the R&D Head, who keep the Documents page, get a message saying what changed, in COAL's own words, with a link to the Documents page: a step that is new has no documents until they add them there. Open pages fetch the route again (the event `process.changed`).
+
+## What follows the route in use
+
+- **The Documents page** lists the steps of the route in use. A step taken off the route keeps its rows in a last group, *Steps taken off the route*, for as long as a row names it: a project that had already reached the step still uses them. The VP or the R&D Head moves a row to another step or takes it off the list. A taken-off step can be kept on a row, never added to one.
+- **Who prepares a document.** If a change to who does a step leaves a document's named preparer out, the document falls back to everyone who does the step (`documentPreparers`), until the row is changed.
+- **Who may read a step's documents** follows the step, as before: a step the Board signs is a Board paper, and a checkpoint's documents are open to the Board ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)). So changing who signs a step, or whether it is a checkpoint, changes who can open its documents in projects on the new route.
+- **The assistant** is told the route in use in its instructions (`routeSummary`), and nothing in its fixed text names a step by its number. For a project, it goes by that project's own steps (`get_route`).
+- **A project's own pages** (its steps, its timeline, its launch step) come from the route the project runs, never from the route in use.
 
 ## Where it is in the code
 

@@ -39,6 +39,8 @@ export function LiveUpdates() {
       refresh(queryKeys.signatureRequests);
       refresh(queryKeys.team);
       refresh(queryKeys.aiUse);
+      // The route may have been changed on the route page: what the Documents page lists follows it.
+      refresh(['process']);
     };
 
     const source = new EventSource(`${API_BASE_PATH}/stream`);

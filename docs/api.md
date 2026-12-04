@@ -304,7 +304,7 @@ Events are written in the same transaction as the change ([architecture.md](./ar
 | Collaboration | `comment.added`, `mention.created`, `attachment.added`, `source.added` |
 | Proposals | `proposal.created`, `proposal.confirmed`, `proposal.rejected` |
 | Research | `research.requested` (a confirmed run is handed to the job queue) |
-| Set-up | `dashboard_view.changed` (a Dashboard was added or changed: every open Dashboard fetches its cards again), `process.changed` (a route was changed on the route page: its key and new version) |
+| Set-up | `dashboard_view.changed` (a Dashboard was added or changed: every open Dashboard fetches its cards again), `process.changed` (a route was changed on the route page: its key, its name, its new version and what changed. Every open page fetches again, and the people who keep the Documents page are told what changed) |
 
 ## Adding an endpoint
 

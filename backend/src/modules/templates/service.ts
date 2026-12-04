@@ -867,7 +867,13 @@ async function typeProblems(
   self: TypeRow | null,
 ): Promise<Problem[]> {
   const problems: Problem[] = [];
-  const routeSteps = (await listLatestVersions(ex, orgId)).flatMap((v) => v.route.steps);
+  const versions = await listLatestVersions(ex, orgId);
+  // A step taken off the route stays on a row that had it: projects that had reached the step
+  // still use the row. It can't be added to a row, only kept or dropped.
+  const kept = versions
+    .flatMap((v) => v.route.retired_steps ?? [])
+    .filter((s) => self?.stepKeys.includes(s.key));
+  const routeSteps = [...versions.flatMap((v) => v.route.steps), ...kept];
   const known = new Set(routeSteps.map((s) => s.key));
   for (const step of input.steps) {
     if (!known.has(step)) {

@@ -115,6 +115,12 @@ const onlyRoles =
   };
 
 /**
+ * The roles that keep the Documents page (S6): they are told when the route changes, since a step
+ * that is new has no documents until they add them.
+ */
+export const DOCUMENT_KEEPER_ROLES: readonly string[] = ['vp', 'rd_head'];
+
+/**
  * The roles that act on any project. Only these can be asked to all sign a step: a holder of any
  * other role signs only on their own projects, so asking every holder would leave the step stuck.
  */
@@ -531,7 +537,7 @@ export const RULES = {
   'tasks.reopen': { endpoint: signedIn, resource: gaveTask },
   'documentTypes.read': { endpoint: signedIn },
   // ⚠ The VP or the Head keeps the Documents page, as they keep the templates (S6).
-  'documentTypes.write': { endpoint: onlyRoles('vp', 'rd_head') },
+  'documentTypes.write': { endpoint: onlyRoles(...DOCUMENT_KEEPER_ROLES) },
   'templates.read': { endpoint: signedIn, resource: templateReadable },
   'templates.write': { endpoint: onlyRoles('vp', 'rd_head') },
   // ⚠ The VP or the Head activates, including their own upload (S6).

@@ -1,6 +1,6 @@
 'use client';
 
-import { changeDates, launchStepKey, type RouteView, type Timeline } from '@coal/shared';
+import { changeDates, type RouteView, type Timeline } from '@coal/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
-import { useProcess, useRefreshProject } from '@/lib/queries';
+import { useRefreshProject } from '@/lib/queries';
 import { currentDates, isPlannable, planKey, rolesOfStep } from '@/lib/timeline';
 
 interface Props {
@@ -48,8 +48,8 @@ function ChangeForm({
   const t = useTranslations('timeline');
   const id = useId();
   const refresh = useRefreshProject(projectId);
-  const process = useProcess(route.process);
-  const launch = process.data ? launchStepKey(process.data) : null;
+  // The launch step of the route this project runs, which may not be the latest one.
+  const launch = timeline.launchStep;
 
   // Only the VP changes the launch step; the API refuses anyone else.
   const seen = new Set<string>();

@@ -66,6 +66,7 @@ export async function presentTimeline(ex: Executor, env: Env, now: Date): Promis
     health: run.health,
     healthReasons: run.healthReasons as HealthReason[],
     planStep: planStep?.key ?? null,
+    launchStep: launch,
     steps: route.steps.map((step) => {
       const row = rowOf.get(step.key);
       const status = state.steps[step.key]?.status ?? 'locked';

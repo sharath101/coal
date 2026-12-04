@@ -37,7 +37,8 @@ Each row is one kind of document (a **document type** in the code and the API).
 
 The row also shows who **signs off**: the step's signer, read from the route. It is shown, not set.
 
-- **The page groups rows by stage and step.** A document that belongs to several steps is shown at each.
+- **The page groups rows by stage and step.** A document that belongs to several steps is shown at each. The stages and steps are those of the route in use; when the admin changes the route ([route-page.md](./route-page.md)), the page follows, and the VP and the Head get a message saying what changed.
+- **A step taken off the route keeps its rows,** in a last group, *Steps taken off the route*, for as long as a row names it: a project that had already reached the step still uses them. The VP or the Head moves the row to another step or takes it off the list. Such a step can be kept on a row, never added to one. A step that is new has no rows until they are added.
 - **The form's file is in the row,** with Preview and Download for everyone. The VP and the Head add a new one in a box that asks for the file and the reason, and approve it; earlier versions are behind one button, not on the page ([adding a template](./documents-and-signing.md#adding-a-template)).
 - **The page shows little on purpose.** Jayon's people are not technical, so a row holds only what a person needs: the name, "Required" where it is, who prepares, reviews and signs, and the file. Codes, version numbers and explanations stay in the boxes that need them ([P136](./decisions.md)).
 - **COAL's own two kinds are not rows to change:** *Other document* (any file, at any step, signed off by the step's signer) and the *step sign-off record* (made by COAL). They stay as the code has them (`fixed` in `backend/src/modules/templates/catalogue.ts`).

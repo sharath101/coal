@@ -54,6 +54,54 @@ export default function DocumentsPage() {
       .filter((x) => x.documentType.code === code)
       .sort((a, b) => b.version - a.version);
 
+  // A step taken off the route keeps its documents here while a row still names it: projects
+  // that had already reached the step still use them.
+  const takenOff = (route?.retired_steps ?? []).filter((step) =>
+    inUse.some((x) => x.stepKeys.includes(step.key)),
+  );
+
+  const stepSection = (step: StepDefinition) => {
+    const rows = inUse.filter((x) => x.stepKeys.includes(step.key));
+    return (
+      <section
+        key={step.key}
+        aria-labelledby={`step-${step.key}`}
+        className="grid gap-4 rounded-card bg-card p-5 shadow-card sm:p-6"
+      >
+        <div className="grid gap-0.5">
+          <h3 id={`step-${step.key}`} className="section-title">
+            {t('step', { step: stepLabel(step.key), name: step.name })}
+          </h3>
+          <p className="text-sm text-muted-foreground">
+            {step.signer
+              ? t('stepPeople', {
+                  doers: names(step.doers),
+                  signer: roleName(step.signer),
+                })
+              : t('stepPeopleNoSigner', { doers: names(step.doers) })}
+          </p>
+        </div>
+        {rows.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{t('noDocuments')}</p>
+        ) : (
+          <ul className="grid gap-2">
+            {rows.map((type) => (
+              <DocumentRow
+                key={type.code}
+                type={type}
+                step={step}
+                manager={manager}
+                versions={versionsOf(type.code)}
+                roleName={roleName}
+                onEdit={() => setEditing(type)}
+              />
+            ))}
+          </ul>
+        )}
+      </section>
+    );
+  };
+
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-6 px-4 pt-8 pb-16 sm:px-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -76,49 +124,19 @@ export default function DocumentsPage() {
             <h2 className="section-title">{t('stage', { no: stage.no, name: stage.name })}</h2>
             {route.steps
               .filter((s) => s.stage === stage.no && !s.done_at_go)
-              .map((step) => {
-                const rows = inUse.filter((x) => x.stepKeys.includes(step.key));
-                return (
-                  <section
-                    key={step.key}
-                    aria-labelledby={`step-${step.key}`}
-                    className="grid gap-4 rounded-card bg-card p-5 shadow-card sm:p-6"
-                  >
-                    <div className="grid gap-0.5">
-                      <h3 id={`step-${step.key}`} className="section-title">
-                        {t('step', { step: stepLabel(step.key), name: step.name })}
-                      </h3>
-                      <p className="text-sm text-muted-foreground">
-                        {step.signer
-                          ? t('stepPeople', {
-                              doers: names(step.doers),
-                              signer: roleName(step.signer),
-                            })
-                          : t('stepPeopleNoSigner', { doers: names(step.doers) })}
-                      </p>
-                    </div>
-                    {rows.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">{t('noDocuments')}</p>
-                    ) : (
-                      <ul className="grid gap-2">
-                        {rows.map((type) => (
-                          <DocumentRow
-                            key={type.code}
-                            type={type}
-                            step={step}
-                            manager={manager}
-                            versions={versionsOf(type.code)}
-                            roleName={roleName}
-                            onEdit={() => setEditing(type)}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                );
-              })}
+              .map((step) => stepSection(step))}
           </section>
         ))}
+
+      {types.isSuccess && takenOff.length > 0 && (
+        <section className="grid gap-4 pt-2">
+          <div className="grid gap-1">
+            <h2 className="section-title">{t('takenOffTitle')}</h2>
+            <p className="text-sm text-muted-foreground">{t('takenOffNote')}</p>
+          </div>
+          {takenOff.map((step) => stepSection(step))}
+        </section>
+      )}
 
       {fixed.length > 0 && (
         <section className="grid gap-1 text-sm">

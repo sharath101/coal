@@ -470,7 +470,10 @@ export const useNotifications = () =>
     queryFn: () => api(listNotifications, { query: { limit: 10 } }),
   });
 
-/** A process's definition: who the launch step is, for instance. Changes only with a new version. */
+/**
+ * The route in use: its stages and steps. It changes only when the admin changes it on the route
+ * page, and the live stream then has it fetched again (`LiveUpdates`).
+ */
 export const useProcess = (key: string) =>
   useQuery({
     queryKey: queryKeys.process(key),

@@ -82,6 +82,8 @@ export const Timeline = z.object({
   healthReasons: z.array(HealthReason),
   /** The step whose sign-off turns the plan into the baseline. */
   planStep: StepKey.nullable(),
+  /** The step that ends the project's route (the launch), on the route this project runs. */
+  launchStep: StepKey.nullable(),
   steps: z.array(TimelineStep),
   /** The plan being written; empty once signed. */
   draft: z.array(PlanItemView),

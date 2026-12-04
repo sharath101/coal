@@ -5,11 +5,14 @@ import {
   documentHref,
   workingDaysBetween,
   type MessageKey,
+  type RouteChange,
 } from '@coal/shared';
 import type { Tx } from '../../core/db/client';
 import { findDeviation } from '../deviations/store';
 import { pendingSignersOf } from '../documents/service';
 import type { OutboxEvent, Subscription } from '../events/dispatcher';
+import { DOCUMENT_KEEPER_ROLES } from '../permissions/rules';
+import { changeWords } from '../process/setup';
 import { loadCalendar, loadSettings } from '../schedule/calendar';
 import { SIGNERS_REMINDED, findTask, activeTasksOfStep, signOffWaits } from '../tasks/service';
 import { findUser, findActiveUsersByRole, findUsersByIds, type UserRow } from '../users/service';
@@ -413,10 +416,51 @@ async function onSignersReminded(event: OutboxEvent, tx: Tx) {
   );
 }
 
+/** How many changes a message spells out before it says how many more there are. */
+const CHANGES_SPELLED_OUT = 6;
+
+/**
+ * The route was changed on the route page (docs/route-page.md): the people who keep the Documents
+ * page hear what changed, in COAL's own words. A step that is new has no documents until they add
+ * them, and a step's documents are theirs alone to set.
+ */
+async function onRouteChanged(event: OutboxEvent, tx: Tx) {
+  const p = event.payload as Payload;
+  const changes = (Array.isArray(p.changes) ? p.changes : []) as RouteChange[];
+  const name = str(p.name) ?? 'The route';
+  const words = changeWords(changes);
+  const more = words.length - CHANGES_SPELLED_OUT;
+  const added = changes.some((c) => c.type === 'step_added' || c.type === 'step_put_back');
+  const body = [
+    ...words.slice(0, CHANGES_SPELLED_OUT),
+    ...(more > 0 ? [`And ${more} more ${more === 1 ? 'change' : 'changes'}.`] : []),
+    'Projects started from now on follow it.',
+    ...(added ? ['A new step has no documents until they are added on the Documents page.'] : []),
+  ].join(' ');
+  const keepers = (
+    await Promise.all(
+      DOCUMENT_KEEPER_ROLES.map((role) => findActiveUsersByRole(tx, event.orgId, role)),
+    )
+  ).flat();
+  await notify(
+    tx,
+    event.orgId,
+    keepers.map((person) => ({
+      userId: person.id,
+      kind: 'alert' as const,
+      eventType: event.type,
+      title: `${name} was changed`,
+      body,
+      link: '/documents',
+      dedupeKey: `event:${event.id}`,
+    })),
+  );
+}
+
 /** Tells open websites which widgets to fetch again. A hint only, never content. */
 async function sendWidgetHints(event: OutboxEvent, tx: Tx) {
-  // A Dashboard view changed: every open Dashboard fetches its cards again (no keys: everything).
-  if (event.type === 'dashboard_view.changed') {
+  // A Dashboard view or the route changed: every open page fetches again (no keys: everything).
+  if (event.type === 'dashboard_view.changed' || event.type === 'process.changed') {
     await sendLiveHint(tx, { type: 'widgets', keys: [] });
     return;
   }
@@ -439,5 +483,6 @@ export const NOTIFICATION_SUBSCRIPTIONS: Subscription[] = [
   { type: 'deviation.recorded', handle: onDeviationRecorded },
   { type: 'signature.requested', handle: onSignatureRequested },
   { type: SIGNERS_REMINDED, handle: onSignersReminded },
+  { type: 'process.changed', handle: onRouteChanged },
   { type: '*', handle: sendWidgetHints },
 ];

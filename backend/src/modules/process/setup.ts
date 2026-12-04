@@ -6,8 +6,10 @@ import {
   stepLabel,
   type ChangeRouteBody,
   type ProtectedReason,
+  type RouteChange,
   type RouteProblem,
   type RouteSetup,
+  type StepField,
 } from '@coal/shared';
 import { change } from '../../core/db/change';
 import { isUniqueViolation } from '../../core/db/errors';
@@ -118,6 +120,40 @@ export function problemText(problem: RouteProblem): string {
   }
 }
 
+const FIELD_WORDS: Record<StepField, string> = {
+  name: 'its name',
+  stage: 'its stage',
+  doers: 'who does it',
+  signer: 'who signs it',
+  allMustSign: 'whether everyone must sign it',
+  checkpoint: 'whether it is a go or no-go point',
+  days: 'its working days',
+  startsAfter: 'what it starts after',
+  sendBack: 'where it can send work back to',
+};
+
+/** What a change to a route did, one sentence for each step or stage: for the people who are told. */
+export function changeWords(changes: RouteChange[]): string[] {
+  return changes.map((c) => {
+    switch (c.type) {
+      case 'step_added':
+        return `Step ${stepLabel(c.step)}, ${c.name}, was added.`;
+      case 'step_put_back':
+        return `Step ${stepLabel(c.step)}, ${c.name}, was put back.`;
+      case 'step_taken_off':
+        return `Step ${stepLabel(c.step)}, ${c.name}, was taken off.`;
+      case 'step_changed':
+        return `Step ${stepLabel(c.step)}, ${c.name}, was changed: ${c.fields
+          .map((f) => FIELD_WORDS[f])
+          .join(', ')}.`;
+      case 'stage_renamed':
+        return `Stage ${c.stage} is now called ${c.to}.`;
+      case 'order_changed':
+        return 'The order the steps are listed in was changed.';
+    }
+  });
+}
+
 const refusal = (problems: RouteProblem[]): AppError => {
   const errors = problems.map((p) => ({
     path: p.step ? `edits.steps.${p.step}` : 'edits',
@@ -187,7 +223,10 @@ export async function changeRoute(
         before: { key, version: latest.version },
         after: { key, version: route.version, changes },
       });
-      log.event({ type: 'process.changed', payload: { key, version: route.version } });
+      log.event({
+        type: 'process.changed',
+        payload: { key, version: route.version, name: route.name, changes },
+      });
       return routeSetup(tx, orgId, key);
     });
   } catch (error) {
