@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Gauge, LayoutDashboard } from 'lucide-react';
+import { ArrowRight, Gauge, LayoutDashboard, Route } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -60,6 +60,12 @@ export default function SetupPage() {
           icon={<LayoutDashboard className="size-5" />}
           title={t('dashboards.title')}
           text={t('dashboards.card')}
+        />
+        <SetupCard
+          href="/setup/route"
+          icon={<Route className="size-5" />}
+          title={t('route.title')}
+          text={t('route.card')}
         />
         <SetupCard
           href="/setup/assistant"

@@ -174,16 +174,8 @@ describe('the rules checked at every change', () => {
     ]);
     expect(stageChoices(route, e, step(e, '12'))).toEqual([3, 4]);
     expect(stageChoices(route, e, step(e, 'C'))).toEqual([1]);
-    expect(sendBackChoices(route, e, step(e, '10'))).toEqual([
-      'C',
-      '1',
-      '2',
-      '3',
-      '4',
-      '5',
-      '6',
-      '7',
-    ]);
+    // Work is never sent back to the first step: it is done when the project is made.
+    expect(sendBackChoices(route, e, step(e, '10'))).toEqual(['1', '2', '3', '4', '5', '6', '7']);
     // Nothing offered can make a loop or reach into a later stage.
     for (const s of e.steps.filter((x) => x.key !== 'C')) {
       for (const other of startsAfterChoices(route, e, s)) {
@@ -303,6 +295,9 @@ describe('the rules checked at every change', () => {
     expect(
       problems(change(edits(), '10', { sendBack: [{ to: ['99'], decidedBy: 'rd_head' }] })),
     ).toEqual([{ code: 'send_back_unknown', step: '10', other: '99' }]);
+    expect(
+      problems(change(edits(), '10', { sendBack: [{ to: ['C'], decidedBy: 'rd_head' }] })),
+    ).toEqual([{ code: 'send_back_first', step: '10', other: 'C' }]);
     // Rewiring one step can strand another's send-back: 12, 13 and 18 send work back to 7.
     const rewired = change(edits(), '10', { startsAfter: ['8'], sendBack: [] });
     expect(problems(rewired)).toEqual([
@@ -439,6 +434,13 @@ describe('what a step carries that the page only shows', () => {
     expect(specialRules(route, '16')).toEqual([{ kind: 'corrective_raised' }]);
     expect(specialRules(route, '18')).toEqual([{ kind: 'corrective_closed' }]);
     expect(specialRules(route, '6').map((r) => r.kind)).toEqual(['records', 'records', 'outside']);
+    // What a step waits for to open is not what it waits for to be handed in.
+    expect(specialRules(route, '20').slice(0, 1)).toEqual([
+      { kind: 'hands_in_after', name: 'Follow-up complete' },
+    ]);
+    expect(specialRules(route, '21')).toEqual([
+      { kind: 'waits_for', name: 'Trial surgeries complete' },
+    ]);
     expect(specialRules(route, '7')).toEqual([]);
     expect(specialRules(route, '99')).toEqual([]);
   });

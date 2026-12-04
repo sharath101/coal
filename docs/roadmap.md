@@ -108,7 +108,7 @@ From here the work is not a planned block. It is a run of changes, large and sma
 
 - **Where each change is recorded:** its decision in [decisions.md](./decisions.md), and the doc of its area, in the same change ([README.md](./README.md#keeping-the-docs-up-to-date)). This roadmap does not list every change.
 - **A problem with the assistant** gets an entry and a guard first ([ai-issues.md](./ai-issues.md)).
-- **A change to a step's documents** is made on the [Documents page](./documents-page.md), not in code. A change to the route itself is a new version file ([workflow.md](./workflow.md#the-route-in-brief)).
+- **A change to a step's documents** is made on the [Documents page](./documents-page.md), not in code. A change to the route itself (a step, who does or signs it, what it starts after) is made by the admin on the [route page](./route-page.md), not in code ([P159](./decisions.md)); only a change to a special rule the page does not offer is still a release.
 - **Who sees what is settled last.** What every role may see of a project's content is designed with Jayon in a final discussion ([P139](./decisions.md)). What is on each role's Dashboard is not part of that any more: it is a view, kept as data ([P147](./decisions.md), [dashboard-views.md](./dashboard-views.md#views)). Until then the access rules stay as they are ([roles-and-access.md](./roles-and-access.md#content-is-need-to-know)), and screens don't label what is restricted.
 - **What is still planned keeps its place:** passkey signing (block 6, not built, last by D16), then the steps [after the first release](#after-the-first-release).
 

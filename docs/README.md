@@ -54,7 +54,7 @@ These hold everywhere. If a change breaks one, raise it first.
 1. **People decide; the AI prepares.** The AI never signs, decides, or sends anything outside Jayon on its own but general words: research sends only the general search words a person confirms on a card ([P97](./decisions.md)), and a look on the web only a general question that the backend checks, while the chat's Web switch is on ([P119](./decisions.md)). Changes that affect others need a person's confirmation, on the website as well as on a card: no click changes something by itself ([P107](./decisions.md)).
 2. **Facts come from records.** Numbers, dates, names and statuses come from the database, with their source, never from the AI.
 3. **The backend enforces the rules.** Permissions, AI tiers and signatures are checked in the backend, never only in a client or in the AI's instructions.
-4. **Processes are data.** Jayon's processes, starting with the R&D route, live in versioned definitions, not in code. Projects stay on the version they started with.
+4. **Processes are data.** Jayon's processes, starting with the R&D route, live in versioned definitions, not in code. The admin changes the R&D route on a page, and each change is a new version ([route-page.md](./route-page.md)). Projects stay on the version they started with.
 5. **Nothing important is overwritten.** Versions, signatures, decisions and the audit trail are add-only.
 6. **Build from real information.** Don't design tables or rules from guesses. Mark assumptions ⚠ and list them in [open-questions.md](./open-questions.md).
 7. **Keep it simple.** Build the smallest thing that works, and leave room to grow.
@@ -68,6 +68,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Parts:** a separate backend, website and mobile app, with shared code (D1). Web first; the app comes in a later phase (D12).
 - **Hosting:** local first; a test deployment on Railway for demos (D13, D20); the domain and production hosting are decided at the end (D13).
 - **AI:** Claude (Anthropic) behind one gateway (D17, replacing D2), with limits on each person's use that the admin sets by day, week, month and year, for everyone or by role, and raises on request ([P154](./decisions.md), replacing D18's fixed US$5 a day); the Copilot SDK stands in on one development laptop for now (D19). Basic AI in the first release, only when asked (D3). The chat also comes to WhatsApp (D14).
+- **The route:** the admin changes the R&D route on a page, with no release: steps, who does and signs each, what each starts after, send-backs and stage names. Every change is checked (the steps form a directed acyclic graph; a step is never in a stage before a step it starts after), and is the next version ([P159](./decisions.md)).
 - **Documents:** one page, kept by the VP and the R&D Head, says which documents each step has and needs, and who prepares and reviews each; the step's signer signs them off. Nothing else decides it, and a change holds for every project at once ([P134](./decisions.md), [P137](./decisions.md)).
 - **Tasks at a step:** anyone working on a project gives tasks at one of its steps. Work for someone else always has a due date, can ask for a document (kept as a source of the step, which the assistant reads) or for entries of one of the step's documents, is finished with a reason when late, and can be reopened by whoever gave it ([P140](./decisions.md), [P141](./decisions.md), [P142](./decisions.md)).
 - **Templates:** a template for a document is Jayon's Word form as it is, kept in COAL's template library and added in the document's row; the AI uses the approved one every time (D15, P109).
@@ -83,6 +84,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | Doc | What it covers |
 |---|---|
 | [workflow.md](./workflow.md) | Jayon's R&D route: the 28 steps, who does and signs each one, when each starts, checkpoints, decisions, prerequisites, rework |
+| [route-page.md](./route-page.md) | The route page: how the admin changes the R&D route (steps, who does and signs each, what each starts after), the rules every change is checked against, and how a change is kept |
 | [roles-and-access.md](./roles-and-access.md) | Roles, accounts, project teams, who sees what, who can do what, assigning work, task routing, enforcement |
 | [dashboard.md](./dashboard.md) | The Dashboard page, My work, the project page, measures, health, deadlines and deviations, a project's milestones, notifications |
 | [my-team.md](./my-team.md) | My team: who is below whom, the page for people who manage people, a person's record, the measures of people |
@@ -110,6 +112,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | If you're working on… | Read |
 |---|---|
 | The process engine, steps, gates or rework | [workflow.md](./workflow.md), [architecture.md § The process engine](./architecture.md#the-process-engine) |
+| Changing the route: the route page, the rules a change is checked against, how a changed route is stored | [route-page.md](./route-page.md) |
 | Accounts, sign-in, permissions or task assignment | [roles-and-access.md](./roles-and-access.md) |
 | An API endpoint | [api.md](./api.md), plus the doc for its area |
 | A database table or migration | [data-model.md](./data-model.md), plus the doc for its area |
@@ -156,10 +159,10 @@ The docs are the plan. Keep them true:
 2. **One home per fact.** Each topic lives in one doc (the map above). Other docs link to it rather than repeating it. If you find the same fact in two places, keep one and link to it.
 3. **Decisions go in the log.** Add the decision to [decisions.md](./decisions.md), update every doc it affects, and update [Key decisions](#key-decisions) above if it's a key one.
 4. **Answered questions are closed.** Move them to "Answered" in [open-questions.md](./open-questions.md), and remove the ⚠ wherever the assumption was used.
-5. **When Jayon's route changes:**
-   - add the new workflow page to [source/](./source/);
-   - update the route definition and its tests in `shared/`;
-   - update [workflow.md](./workflow.md) and record the decision.
+5. **When Jayon's route changes:** the admin changes it on the route page, with no release ([route-page.md](./route-page.md)). A change to what the page cannot change (a special rule, the engine, the rules a change is checked against) is code:
+   - add the new workflow page to [source/](./source/), if Jayon sent one;
+   - update the rules and their tests in `shared/src/process/`;
+   - update [route-page.md](./route-page.md) and [workflow.md](./workflow.md), and record the decision.
 6. **Where each kind of change goes:**
 
    | Change | Doc |

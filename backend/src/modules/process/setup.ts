@@ -93,6 +93,8 @@ export function problemText(problem: RouteProblem): string {
       return `Step ${step} starts after nothing, so it could never open. Only the first step starts by itself.`;
     case 'send_back_unknown':
       return `Step ${step} sends work back to step ${other}, which is not on the route.`;
+    case 'send_back_first':
+      return `Step ${step} can't send work back to the first step, which is done when a project is made.`;
     case 'send_back_not_before':
       return `Step ${step} can send work back only to a step that comes before it, and step ${other} does not.`;
     case 'loop':

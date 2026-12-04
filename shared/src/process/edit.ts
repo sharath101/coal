@@ -328,6 +328,7 @@ export type RouteProblemCode =
   | 'starts_after_twice'
   | 'starts_after_nothing'
   | 'send_back_unknown'
+  | 'send_back_first'
   | 'send_back_not_before'
   | 'loop'
   | 'stage_before_input'
@@ -442,6 +443,10 @@ export function routeProblems(
     }
     for (const other of unique(step.sendBack.flatMap((r) => r.to))) {
       if (!keys.has(other)) problems.push({ code: 'send_back_unknown', ...at, other });
+      // The first step is done when the project is made: there is no work at it to do again.
+      else if (live.get(other)?.done_at_go) {
+        problems.push({ code: 'send_back_first', ...at, other });
+      }
     }
 
     // A sign-off is what records a checkpoint's decision and makes the baseline.
@@ -553,15 +558,17 @@ export function stageChoices(base: RouteDefinition, edits: RouteEdits, draft: St
   return base.stages.map((s) => s.no).filter((no) => no >= earliest && no <= latest);
 }
 
-/** The steps `draft` may send work back to: the steps that come before it. */
+/** The steps `draft` may send work back to: the steps that come before it, but for the first. */
 export function sendBackChoices(
   base: RouteDefinition,
   edits: RouteEdits,
   draft: StepEdit,
 ): StepKey[] {
   const all = withStep(edits, draft);
-  const earlier = stepsBefore(inputsOf(buildRoute(base, all)), draft.key);
-  return all.steps.filter((s) => earlier.has(s.key)).map((s) => s.key);
+  const built = buildRoute(base, all);
+  const earlier = stepsBefore(inputsOf(built), draft.key);
+  const first = built.steps.find((s) => s.done_at_go)?.key;
+  return all.steps.filter((s) => earlier.has(s.key) && s.key !== first).map((s) => s.key);
 }
 
 /**
@@ -681,7 +688,10 @@ export type SpecialRule =
   | { kind: 'first' }
   | { kind: 'launch' }
   | { kind: 'baseline' }
+  /** A prerequisite it waits for before it opens. */
   | { kind: 'waits_for'; name: string }
+  /** A prerequisite it waits for before it can be handed in or signed. */
+  | { kind: 'hands_in_after'; name: string }
   | { kind: 'records'; name: string }
   | { kind: 'question'; name: string }
   | { kind: 'path'; names: string[] }
@@ -702,8 +712,11 @@ export function specialRules(route: RouteDefinition, key: StepKey): SpecialRule[
     'milestone_reached' in c
       ? route.milestones.find((m) => m.key === c.milestone_reached)?.name
       : undefined;
-  for (const name of unique(conditionsOf(step).flatMap((c) => prerequisite(c) ?? []))) {
-    rules.push({ kind: 'waits_for', name });
+  const prerequisites = (conditions: Condition[]) =>
+    unique(conditions.flatMap((c) => prerequisite(c) ?? []));
+  for (const name of prerequisites(step.starts_when)) rules.push({ kind: 'waits_for', name });
+  for (const name of prerequisites([...step.submit_requires, ...step.approve_requires])) {
+    rules.push({ kind: 'hands_in_after', name });
   }
   for (const m of route.milestones) {
     if (m.recorded_at === key) rules.push({ kind: 'records', name: m.name });

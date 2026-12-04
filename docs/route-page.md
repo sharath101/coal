@@ -27,6 +27,21 @@ The right-hand column needs a release today ⚠ ([W28](./open-questions.md#workf
 
 A step's documents are not part of the route. They are the VP's and the R&D Head's, on the [Documents page](./documents-page.md).
 
+## The page
+
+At `/setup/route`, for the admin only, under the route's own name ("R&D route"). It lists the stages, each with its steps in order: a step's number and name, who does it, who signs it, its working days, what it starts after, what else it waits for and where it can send work back to.
+
+- **Change** opens a step in a box: its name, stage, who does it, who signs it, whether everyone holding that role must sign, whether it is a go or no-go point, its working days, what it starts after, and where it can send work back to with who decides. What the step carries and the page cannot change is listed in the box, in plain words.
+- **The box offers only what the rules allow.** "Starts after" lists the steps of the step's stage or an earlier one that do not themselves come after it; the stage list leaves out stages that would put it before a step it starts after, or after a step that starts after it. Saving checks the whole route with the change in it, and says what is wrong instead of saving.
+- **Add a step** asks for its number too. **Take off the route** is in the box, and is not offered for a step that must stay; the box says why. Steps taken off are listed at the end, each with **Put back**, which opens the step as it was.
+- **The arrows** move a step up or down in its stage's list. That is the order steps are listed in on a project; what a step waits for is "Starts after". The first step stays first.
+- **Rename** is on each stage.
+- **Nothing changes for anyone until the changes are put into use.** They go into a working copy, shown in a bar at the bottom: how many changes are not in use yet, **Discard** and **Put into use**. The working copy is kept in the browser, so a reload does not lose it; it is dropped if the route has changed meanwhile.
+- **Putting into use asks first** ([P107](./decisions.md)): it lists the changes in plain words and says how many people hold the roles the changed steps name.
+- **Only roles and head counts are shown.** The admin sees no project, no person and no document here ([roles-and-access.md](./roles-and-access.md#the-admin)).
+
+There is no stored draft and no approval step ⚠ ([A15](./open-questions.md#people-and-access)): the admin alone puts a change into use, and the VP and the R&D Head are told.
+
 ## The rules
 
 Every change is checked before it is accepted: on the page as each change is made, and again by the backend when the route is put into use ([principle 3](./README.md#principles)). They are pure rules in `shared/` (`routeProblems`), and the two that matter most are also part of the route's own check (`validateRoute`), so they hold for any route however it was made.
@@ -39,7 +54,7 @@ Every change is checked before it is accepted: on the page as each change is mad
 | A new step's number is Jayon's way of numbering: 17 or 17a, not 0. A number is one step's for good: a step taken off keeps it | Documents, tasks and history are filed under the number; the first step reads as step 0 ([P118](./decisions.md)) |
 | A step's or stage's name is one line of up to 80 characters, without braces. Two stages don't share a name | Names are read by people and given to the assistant in its instructions |
 | A step has at least one role that does it, besides the project team. Every role named exists; the admin is not one | Planning and tasks need a role |
-| A step sends work back only to a step that comes before it. Checked on every step, since rewiring one step can strand another's send-back | The engine's rule |
+| A step sends work back only to a step that comes before it, and never to the first step. Checked on every step, since rewiring one step can strand another's send-back | The engine's rule; the first step is done when the project is made, so there is no work at it to do again |
 | Everyone holding a role can be asked to sign only for the Board, the VP and the R&D Head | Holders of other roles sign only on their own projects, so the step would stick |
 | A checkpoint, the baseline step and a step whose questions are answered before it is signed keep a signer | The sign-off is what records the decision and makes the baseline |
 | These steps can't be taken off: the first, the launch step, the baseline step, a step where a prerequisite is recorded, a step whose answer another step uses, the steps that raise and close corrective actions, a step named in the rule for dropping a project | A rule the page cannot change depends on them |
@@ -77,4 +92,6 @@ Every change is checked before it is accepted: on the page as each change is mad
 | The table, and loading the route files | `process_versions` in `process/tables.ts`, `loadProcessVersions` in `process/service.ts` |
 | The endpoints | `processes.setup`, `processes.change` in `shared/src/schemas/process.ts` ([api.md](./api.md#setting-up)) |
 | Who may | `processSetup.read`, `processSetup.write` in `permissions/rules.ts`: the admin alone |
+| The page | `web/src/app/(setup)/setup/route/page.tsx`, `web/src/components/route-step-dialog.tsx` (a step's box), `web/src/lib/route-working-copy.ts` (the copy kept in the browser), text under `setup.route` and `confirm.route` in `web/messages/en.json` |
+| Telling the VP and the Head, and open pages | `onRouteChanged` in `backend/src/modules/notifications/subscriptions.ts` |
 | The tests | `backend/test/route-page.test.ts` |

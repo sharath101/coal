@@ -8,6 +8,7 @@ import {
   getMyTeam,
   getOrgChart,
   getProcess,
+  getRouteSetup,
   getProject,
   getProjectRoute,
   getResearch,
@@ -88,6 +89,7 @@ export const queryKeys = {
   signatureRequests: ['signature-requests'] as const,
   widgets: ['widgets'] as const,
   dashboards: ['dashboards'] as const,
+  routeSetup: (key: string) => ['route-setup', key] as const,
   widget: (key: string) => ['widgets', key] as const,
   deviations: ['deviations'] as const,
   notifications: ['notifications'] as const,
@@ -391,6 +393,13 @@ export type WidgetFilter = (typeof WIDGET_FILTERS)[number];
 /** The Dashboards as the admin set them up: the views, the roles and what a card can be made of. */
 export const useDashboardSetup = () =>
   useQuery({ queryKey: queryKeys.dashboards, queryFn: () => api(listDashboards) });
+
+/** A route as the admin set it up: the route in use, the steps taken off it, and the roles a step may name. */
+export const useRouteSetup = (key: string) =>
+  useQuery({
+    queryKey: queryKeys.routeSetup(key),
+    queryFn: () => api(getRouteSetup, { params: { key } }),
+  });
 
 /** My Dashboard: its cards in order, and the widgets I may open. Changes only with my role's view. */
 export const useWidgetLayout = () =>

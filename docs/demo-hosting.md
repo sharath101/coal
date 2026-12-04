@@ -78,7 +78,7 @@ It only reads. It writes `private/ai-reports/ai-reports-<date>.md` and `.json`, 
 
 **Push to `main`.** When CI passes, Railway rebuilds `backend` and `web` ("Wait for CI" is on), and the backend migrates the database as it starts. To roll back, redeploy an earlier deployment in Railway.
 
-- **Route files.** A loaded route version is never changed ([architecture.md](./architecture.md#the-process-engine)). If a loaded route file is edited in place, the backend refuses to start. Add a new version file, or [start again](#starting-again).
+- **Route files.** A loaded route version is never changed ([architecture.md](./architecture.md#the-process-engine)). If a loaded route file is edited in place, the backend refuses to start: change the route on the [route page](./route-page.md), or [start again](#starting-again). Once the route has been changed on the page, its files are not loaded again. Starting again gives back the route in the files, without the changes made on the page.
 - **Logs:** `railway logs --service backend` (add `--build` for the build).
 
 ## Filling it with made-up data
