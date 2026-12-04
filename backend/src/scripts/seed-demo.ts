@@ -1,11 +1,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- a dev script that reads the API's JSON as the tests do */
-import { addCalendarDays, dateOfInstant } from '@coal/shared';
+import { addCalendarDays, dateOfInstant, stepLabel } from '@coal/shared';
 import { buildApp } from '../app';
 import { newId } from '../core/db/columns';
 import { logRequest } from '../modules/ai/service';
 import { createRuntime } from '../runtime';
 import { OutboxDispatcher } from '../modules/events/dispatcher';
 import { SUBSCRIPTIONS } from '../modules/events/subscriptions';
+import { todayInIndia } from '../modules/documents/content';
+import { buildDocx } from '../modules/templates/docx-builder';
 import { recomputeAll } from '../modules/schedule/nightly';
 import { createUser } from '../modules/users/service';
 
@@ -158,32 +160,72 @@ async function submit(id: string, key: string, line: Line) {
 }
 
 /**
- * Uploads a made-up PDF as each document the Documents page marks as required for the step
- * (docs/documents-page.md), as the person who submits it.
+ * Uploads a made-up Word file as each document the Documents page marks as required for the step
+ * (docs/documents-page.md), as the person who submits it. COAL turns it into the PDF people read,
+ * as it does with Jayon's own Word files, so every demo document opens and previews.
  */
 async function attach(id: string, key: string, as: Key) {
   const step = await stepOf(id, key);
-  const required: string[] = (step.documents as { code: string; required: boolean }[])
-    .filter((d) => d.required)
-    .map((d) => d.code);
-  for (const code of required) {
-    const bytes = new TextEncoder().encode(`%PDF-1.4 made-up ${code} for step ${key}`);
+  const project = (await call('GET', `/projects/${id}`, as)).body;
+  const required = (step.documents as { code: string; name: string; required: boolean }[]).filter(
+    (d) => d.required,
+  );
+  for (const document of required) {
+    const bytes = madeUpDocx(document.name, project, step, PEOPLE[as][0]);
     const { file, upload } = (
       await call('POST', '/files/upload-url', as, {
-        name: `${code}.pdf`,
+        name: `${document.code}.docx`,
         size: bytes.length,
         origin: 'internal',
       })
     ).body;
-    const put = await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes });
+    const put = await fetch(upload.url, {
+      method: 'PUT',
+      headers: upload.headers,
+      body: new Uint8Array(bytes),
+    });
     if (!put.ok) throw new Error(`Upload failed: ${put.status}`);
     await call('POST', `/files/${file.id}/complete`, as);
     await call('POST', `/projects/${id}/documents`, as, {
       stepKey: key,
-      documentType: code,
+      documentType: document.code,
       fileId: file.id,
     });
   }
+}
+
+/** A short made-up document: what it is, its project and step, and words that say it is made up. */
+function madeUpDocx(
+  name: string,
+  project: { code: string; name: string },
+  step: { key: string; name: string },
+  author: string,
+): Buffer {
+  return buildDocx(
+    [
+      { type: 'title', text: name },
+      {
+        type: 'rows',
+        rows: [
+          ['Project', `${project.code} · ${project.name}`],
+          ['Step', `${stepLabel(step.key)} · ${step.name}`],
+          ['Prepared by', author],
+          ['Date', todayInIndia(runtime.deps.now())],
+        ],
+      },
+      { type: 'heading', text: 'Summary' },
+      {
+        type: 'text',
+        text: `A made-up ${name} for COAL's demo. It holds no real Jayon data.`,
+      },
+      { type: 'heading', text: 'Details' },
+      {
+        type: 'text',
+        text: "The sections of Jayon's own form go here once its real template is in COAL.",
+      },
+    ],
+    `${project.code} · made-up demo document`,
+  );
 }
 
 async function approve(id: string, key: string, line: Line) {
