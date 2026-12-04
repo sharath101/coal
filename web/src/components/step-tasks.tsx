@@ -1,6 +1,6 @@
 'use client';
 
-import type { DocumentSummary, GivenTask, StepView } from '@coal/shared';
+import { documentHref, type DocumentSummary, type GivenTask, type StepView } from '@coal/shared';
 import { CheckCircle2, Circle, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -36,7 +36,7 @@ export function StepTasks({
   if (step.givenTasks.length === 0 && !step.actions.giveTask) return null;
   const hrefOf = (task: GivenTask) => {
     const made = documents.find((d) => d.type.code === task.wantsDocument?.code);
-    return made ? `/projects/${projectId}/documents/${made.id}` : null;
+    return made ? documentHref(projectId, made.id, made.stepKey) : null;
   };
   return (
     <div className="grid gap-2">

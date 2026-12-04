@@ -197,6 +197,7 @@ Who reviews each document is set in its row on the Documents page, and the step'
 - **Rework.** When work goes back to an earlier step ([workflow.md](./workflow.md#failure-and-rework)), a document keeps its identity. Its latest version is copied into the new iteration as a **new draft**, with the same content and PDF, marked carried forward. Each version records the step iteration it was made in. A version that was with its signers is returned first.
 - **Numbering.** Each document type has a numbering pattern ([document types](#document-types)) until we have Jayon's convention ⚠ (S2).
 - **Uploaded documents** have the same versions: each new file is a new version, and its hash is the file's.
+- **Where versions are seen.** In the document's box over its step ([dashboard.md](./dashboard.md#the-project-page), [P157](./decisions.md)): pick a version to read it, download any. Choosing an older one only shows it; saving from it makes a new version.
 
 ## Signature rows
 

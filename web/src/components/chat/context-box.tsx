@@ -1,6 +1,6 @@
 'use client';
 
-import { stepLabel } from '@coal/shared';
+import { documentHref, stepLabel } from '@coal/shared';
 import {
   FileText,
   FolderKanban,
@@ -52,7 +52,7 @@ function DocumentName({ id, projectId }: { id: string; projectId?: string }) {
   const name = doc.data ? `${doc.data.number} · ${doc.data.title}` : t('fallback.document');
   const project = projectId ?? doc.data?.projectId;
   return project ? (
-    <Link href={`/projects/${project}/documents/${id}`} className={linkClass}>
+    <Link href={documentHref(project, id, doc.data?.stepKey)} className={linkClass}>
       {name}
     </Link>
   ) : (

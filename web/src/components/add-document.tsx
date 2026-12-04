@@ -1,6 +1,6 @@
 'use client';
 
-import { ApiError, createDocument, getTemplateLinks } from '@coal/shared';
+import { ApiError, createDocument, documentHref, getTemplateLinks } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -71,7 +71,8 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
     },
     onSuccess: async (doc) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
-      router.push(`/projects/${projectId}/documents/${doc.id}`);
+      // The new document opens in its box, over the step it was added to.
+      router.push(documentHref(projectId, doc.id, stepKey), { scroll: false });
     },
     // The template list was stale: reload it, so the form offers the upload instead.
     onError: (error) => {

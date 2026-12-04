@@ -537,7 +537,8 @@ describe('signing a document', () => {
     expect(message.body).toMatch(
       /^Your signature is needed on SPN-\d\d-\d+: step 1, Project inception\./,
     );
-    expect(message.link).toBe(`/projects/${id}/documents/${sent.id}`);
+    // It opens the document's box over its step (P157).
+    expect(message.link).toBe(`/projects/${id}?step=1&document=${sent.id}`);
     // The step's own sign-off is asked through its task, not through a second message.
     const vp = (await ok(call('GET', '/notifications?limit=100', 'vp'))).items.filter(
       (n: any) => n.projectId === id && n.title.startsWith('Sign '),

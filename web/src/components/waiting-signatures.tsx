@@ -1,6 +1,6 @@
 'use client';
 
-import { groupByLine } from '@coal/shared';
+import { documentHref, groupByLine } from '@coal/shared';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { LineHeading } from '@/components/line-heading';
@@ -33,7 +33,7 @@ export function WaitingSignatures() {
                   className="surface grid gap-1 p-4 text-sm transition-shadow duration-300 ease-out-soft hover:shadow-card-hover"
                 >
                   <Link
-                    href={`/projects/${item.project.id}/documents/${item.documentId}`}
+                    href={documentHref(item.project.id, item.documentId, item.stepKey)}
                     className="text-[15px] font-semibold underline-offset-4 transition-colors duration-200 hover:text-primary hover:underline"
                   >
                     <span className="font-mono text-xs">{item.number}</span> · {item.title}

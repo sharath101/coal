@@ -1,6 +1,6 @@
 'use client';
 
-import type { ActionDetail, WebRef } from '@coal/shared';
+import { documentHref, type ActionDetail, type WebRef } from '@coal/shared';
 import { ArrowUpRight, ChevronRight, Globe, Search } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -163,7 +163,7 @@ export function FillDetailView({ detail }: { detail: FillDetail }) {
     <div className="well grid gap-3 p-3.5">
       <p className="text-xs text-muted-foreground">
         <Link
-          href={`/projects/${detail.projectId}/documents/${detail.documentId}`}
+          href={documentHref(detail.projectId, detail.documentId)}
           className="font-medium text-foreground underline-offset-2 hover:underline"
         >
           {detail.number} · {detail.title}

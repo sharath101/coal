@@ -12,6 +12,7 @@ import { HealthReasons, LaunchDates, useHealthReasonText } from '@/components/pr
 import { ProjectMilestones } from '@/components/project-milestones';
 import { ProjectActions } from '@/components/project-actions';
 import { AskAiLink } from '@/components/ask-ai';
+import { DocumentBox } from '@/components/document-box';
 import { ProblemMessage } from '@/components/problem-message';
 import { ProjectStatusBadge } from '@/components/status-badge';
 import { StepCard } from '@/components/step-card';
@@ -42,7 +43,8 @@ export default function ProjectPage() {
 
 /**
  * The project page: the route by stage, with each step's state and what you may do now, and a
- * Timeline tab with the dates. `?tab=timeline` opens the tab; `?step=12` opens and shows a step.
+ * Timeline tab with the dates. `?tab=timeline` opens the tab; `?step=12` opens and shows a step;
+ * `?document=` opens that document in a box over the page, at its step (P157).
  * It shows little (P143): the stages nobody is working in are one line each, and the project's
  * description, sources and activity open on asking. The team and the milestones stay in view.
  */
@@ -57,10 +59,20 @@ function ProjectView() {
   const router = useRouter();
   const search = useSearchParams();
   const tab = search.get('tab') === 'timeline' ? 'timeline' : 'route';
-  const focusedStep = search.get('step');
+  const openDocument = search.get('document');
   const project = useProject(id);
   const route = useProjectRoute(id);
   const documents = useProjectDocuments(id);
+  // A link to a document may not name its step: the document says which it is.
+  const focusedStep =
+    search.get('step') ??
+    (openDocument ? (documents.data?.find((d) => d.id === openDocument)?.stepKey ?? null) : null);
+  const closeDocument = () => {
+    const next = new URLSearchParams(search.toString());
+    next.delete('document');
+    const query = next.toString();
+    router.replace(query ? `/projects/${id}?${query}` : `/projects/${id}`, { scroll: false });
+  };
   const refresh = useRefreshProject(id);
   const reasonText = useHealthReasonText();
   const changed = () => void refresh();
@@ -249,6 +261,14 @@ function ProjectView() {
           </aside>
         </TabsContent>
       </Tabs>
+      {openDocument && (
+        <DocumentBox
+          key={openDocument}
+          projectId={id}
+          documentId={openDocument}
+          onClose={closeDocument}
+        />
+      )}
     </div>
   );
 }

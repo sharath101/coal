@@ -2,6 +2,7 @@ import {
   WIDGETS,
   addWorkingDays,
   dateOfInstant,
+  documentHref,
   workingDaysBetween,
   type MessageKey,
 } from '@coal/shared';
@@ -362,7 +363,7 @@ async function onSignatureRequested(event: OutboxEvent, tx: Tx) {
         vars: { ...stepVars(ctx, step), due: shortDate(due) },
       }).map((n) => ({
         ...n,
-        link: `/projects/${ctx.project.id}/documents/${documentId}`,
+        link: documentHref(ctx.project.id, documentId, step.key),
         dedupeKey: `event:${event.id}:${request.meaning}`,
       })),
     );

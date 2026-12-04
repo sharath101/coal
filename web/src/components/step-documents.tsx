@@ -1,10 +1,17 @@
 'use client';
 
-import { getVersionLinks, type DocumentSummary, type StepDocument } from '@coal/shared';
+import {
+  documentHref,
+  getVersionLinks,
+  type DocumentSummary,
+  type StepDocument,
+} from '@coal/shared';
 import { Download, Eye } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
 import { AddDocument } from '@/components/add-document';
+import { PdfPreviewDialog } from '@/components/pdf-preview-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { DocumentStatusBadge, Pill } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
@@ -13,22 +20,26 @@ import { useOpenLink } from '@/lib/open-link';
 import { cn } from '@/lib/utils';
 
 /**
- * One document in a list: its number and title as the link to the document's page (its versions),
- * its type, versions and state. Preview opens the latest version's PDF in a new tab and Download
- * saves its file (the Word file where there is one, the PDF otherwise): both stay on the list.
+ * One document in a list: its type, versions and state. Its number and title, and its "n
+ * versions", open the document's box over the page, with every version (P157). Preview shows the
+ * latest version's PDF in a large box and Download saves its file (the Word file where there is
+ * one, the PDF otherwise): both stay on the list.
  */
 export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
   const t = useTranslations('documents');
   const link = useOpenLink();
+  const [previewing, setPreviewing] = useState(false);
   const n = doc.latestVersionNo;
   const links = () => api(getVersionLinks, { params: { id: doc.id, n } });
+  const download = async () => {
+    const found = await links();
+    return (found.file ?? found.pdf)?.url ?? null;
+  };
+  const href = documentHref(doc.projectId, doc.id, doc.stepKey);
   return (
     <li className="well grid gap-1 p-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Link
-          href={`/projects/${doc.projectId}/documents/${doc.id}`}
-          className="font-medium underline-offset-2 hover:underline"
-        >
+        <Link href={href} scroll={false} className="font-medium underline-offset-2 hover:underline">
           <span className="font-mono text-xs">{doc.number}</span> · {doc.title}
         </Link>
         <span className="ml-auto">
@@ -38,7 +49,13 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p className="text-xs text-muted-foreground">
           {doc.type.kind === 'record' ? t('signoffRecord') : doc.type.name} ·{' '}
-          {t('versions', { count: n })}
+          <Link
+            href={href}
+            scroll={false}
+            className="underline underline-offset-2 transition-colors duration-200 hover:text-primary"
+          >
+            {t('versions', { count: n })}
+          </Link>
           {doc.restricted && <> · {t('restrictedShort')}</>}
         </p>
         <span className="ml-auto flex flex-wrap gap-1">
@@ -46,10 +63,9 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
             <Button
               size="xs"
               variant="outline"
-              disabled={link.pending}
               aria-label={t('previewOf', { number: doc.number })}
               title={t('previewHint', { n })}
-              onClick={() => link.open(async () => (await links()).pdf?.url ?? null, { pdf: true })}
+              onClick={() => setPreviewing(true)}
             >
               <Eye aria-hidden />
               {t('preview')}
@@ -66,15 +82,7 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
                   ? t('downloadFileHint', { name: doc.latestFileName, n })
                   : t('downloadPdfHint', { n })
               }
-              onClick={() =>
-                link.open(
-                  async () => {
-                    const found = await links();
-                    return (found.file ?? found.pdf)?.url ?? null;
-                  },
-                  { download: true },
-                )
-              }
+              onClick={() => link.open(download, { download: true })}
             >
               <Download aria-hidden />
               {t('download')}
@@ -83,6 +91,17 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
         </span>
       </div>
       <ProblemMessage error={link.error} />
+      {doc.latestHasPdf && (
+        <PdfPreviewDialog
+          open={previewing}
+          onOpenChange={setPreviewing}
+          title={`${doc.number} · ${doc.title}`}
+          subtitle={t('previewVersion', { n })}
+          cacheKey={`document:${doc.id}:${n}`}
+          getUrl={async () => (await links()).pdf?.url ?? null}
+          getDownloadUrl={download}
+        />
+      )}
     </li>
   );
 }

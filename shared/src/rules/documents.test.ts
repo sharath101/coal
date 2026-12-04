@@ -3,6 +3,7 @@ import {
   canonicalJson,
   diffText,
   documentApprovers,
+  documentHref,
   documentPreparers,
   formatDocumentNumber,
   missingRequired,
@@ -180,5 +181,13 @@ describe('who prepares, reviews and signs a document', () => {
   it('gives a document a Reviewed row only when someone reviews it', () => {
     expect(signatureRowsFor([])).toEqual(['prepared', 'approved']);
     expect(signatureRowsFor(['dard'])).toEqual(['prepared', 'reviewed', 'approved']);
+  });
+});
+
+describe('documentHref', () => {
+  it('opens the document over its project, at its step when known', () => {
+    expect(documentHref('p1', 'd1', '2a')).toBe('/projects/p1?step=2a&document=d1');
+    expect(documentHref('p1', 'd1')).toBe('/projects/p1?document=d1');
+    expect(documentHref('p1', 'd1', null)).toBe('/projects/p1?document=d1');
   });
 });

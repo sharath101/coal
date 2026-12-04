@@ -160,3 +160,19 @@ export function diffText(before: string, after: string): DiffPart[] {
   while (j < b.length) push('added', b[j++] as string);
   return parts;
 }
+
+/**
+ * Where a document opens (P157): its project's page with the document's box over it, at its step
+ * when the step is known. Every link to a document, from the website and from the backend
+ * (citations, widget rows, notifications), is this address.
+ */
+export function documentHref(
+  projectId: string,
+  documentId: string,
+  stepKey?: string | null,
+): string {
+  const query = new URLSearchParams();
+  if (stepKey) query.set('step', stepKey);
+  query.set('document', documentId);
+  return `/projects/${projectId}?${query.toString()}`;
+}

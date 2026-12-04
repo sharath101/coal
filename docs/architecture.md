@@ -172,7 +172,7 @@ The look is called **Porcelain** ([P144](./decisions.md)): a cool grey ground, w
 - **Tone is said in words too.** Red, amber and green never stand alone: a late row has a pill that says so, and health is a word beside its dot.
 - **The shared pieces** are in `web/src/components/ui/` (button, card, tabs, fields, dialog, popover) and `status-badge.tsx` (pills). A page is built from them.
 
-Every page is laid out this way. The Dashboard is cards of widgets, numbers first ([dashboard.md](./dashboard.md#the-page)); the Projects, My tasks, People and Research lists are surfaces; a project opens with one white panel for its name, state and dates, each step is a surface with its documents and tasks in wells, and the team, the milestones, the sources and the activity are panels beside the route; a document is the same, with its versions beside it; the Workstation's chat is one white panel between the list of chats and the records used.
+Every page is laid out this way. The Dashboard is cards of widgets, numbers first ([dashboard.md](./dashboard.md#the-page)); the Projects, My tasks, People and Research lists are surfaces; a project opens with one white panel for its name, state and dates, each step is a surface with its documents and tasks in wells, and the team, the milestones, the sources and the activity are panels beside the route; a document opens in a large box over its project, with the version shown large and its versions beside it ([P157](./decisions.md)); the Workstation's chat is one white panel between the list of chats and the records used.
 
 ## The process engine
 
