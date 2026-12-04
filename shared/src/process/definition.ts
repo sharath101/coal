@@ -203,6 +203,13 @@ export const RouteDefinition = z.strictObject({
   milestones: z.array(MilestoneDefinition).default([]),
   run: RunRules,
   steps: z.array(StepDefinition).min(1),
+  /**
+   * Steps taken off the route on the route page, as they were (docs/route-page.md). They are kept
+   * so a step can be put back, its number is never given to another step, and a project that did
+   * the step keeps it. Nothing that walks `steps` sees them. Left out when there are none, so a
+   * route loaded from a file reads the same as before.
+   */
+  retired_steps: z.array(StepDefinition).optional(),
 });
 export type RouteDefinition = z.infer<typeof RouteDefinition>;
 /** The route as written in the file, before defaults are filled in. */
@@ -262,8 +269,9 @@ export function stepOf(route: RouteDefinition, key: string): StepDefinition | un
 }
 
 /**
- * Checks what the schema can't: every reference exists, the graph has no cycles, and every
- * send-back goes to a step the sender depends on. Returns the problems found (empty when valid).
+ * Checks what the schema can't: every reference exists, the graph has no cycles (the steps form a
+ * directed acyclic graph), no step is in a stage before a step it waits for, and every send-back
+ * goes to a step the sender depends on. Returns the problems found (empty when valid).
  * Pass `roles` to also check every role key.
  */
 export function validateRoute(
@@ -275,6 +283,14 @@ export function validateRoute(
   for (const step of route.steps) {
     if (keys.has(step.key)) problems.push(`Step ${step.key} is defined twice`);
     keys.add(step.key);
+  }
+  // A number is one step's for good: a step taken off the route keeps it.
+  const retired = new Set<string>();
+  for (const step of route.retired_steps ?? []) {
+    if (keys.has(step.key) || retired.has(step.key)) {
+      problems.push(`Step ${step.key} is defined twice`);
+    }
+    retired.add(step.key);
   }
   const milestones = new Map(route.milestones.map((m) => [m.key, m]));
   const stages = new Set(route.stages.map((s) => s.no));
@@ -336,6 +352,9 @@ export function validateRoute(
     step.doers.forEach((d) => checkRole(d, `${where} doers`, true));
     if (step.signer) checkRole(step.signer, `${where} signer`);
     if (step.all_must_sign && !step.signer) problems.push(`${where}: all_must_sign needs a signer`);
+    // The checkpoint's decision and the baseline are both made by the sign-off.
+    if (step.checkpoint && !step.signer) problems.push(`${where}: a checkpoint needs a signer`);
+    if (step.baseline && !step.signer) problems.push(`${where}: the baseline step needs a signer`);
     if (!step.done_at_go && step.starts_when.length === 0) {
       problems.push(`${where} waits for nothing; only the first step may`);
     }
@@ -361,6 +380,10 @@ export function validateRoute(
       }
     }
     step.send_back.forEach((s) => checkRole(s.decided_by, `${where} send_back`));
+  }
+
+  if (route.steps.filter((s) => s.baseline).length > 1) {
+    problems.push('Only one step may be the baseline step');
   }
 
   for (const milestone of route.milestones) {
@@ -404,8 +427,36 @@ export function validateRoute(
   route.steps.forEach((s) => visit(s.key, []));
   if (problems.length > 0) return problems;
 
+  // Work moves forward through the stages: a step is in the stage of what it waits for, or a later one.
+  const stageOf = new Map(route.steps.map((s) => [s.key, s.stage]));
   for (const step of route.steps) {
-    const ancestors = new Set(ancestorsOf(route, step.key));
+    for (const input of directInputs(route, step)) {
+      const stage = stageOf.get(input);
+      if (stage !== undefined && stage > step.stage) {
+        problems.push(
+          `Step ${step.key} is in stage ${step.stage}, before step ${input} (stage ${stage}), which it waits for`,
+        );
+      }
+    }
+  }
+  if (problems.length > 0) return problems;
+
+  // Every step a step depends on, worked out from the graph once.
+  const inputs = new Map(route.steps.map((s) => [s.key, directInputs(route, s)]));
+  const dependsOn = (key: StepKey): Set<StepKey> => {
+    const found = new Set<StepKey>();
+    const queue = [...(inputs.get(key) ?? [])];
+    while (queue.length > 0) {
+      const current = queue.shift() as StepKey;
+      if (found.has(current)) continue;
+      found.add(current);
+      queue.push(...(inputs.get(current) ?? []));
+    }
+    return found;
+  };
+  for (const step of route.steps) {
+    if (step.send_back.length === 0) continue;
+    const ancestors = dependsOn(step.key);
     for (const rule of step.send_back) {
       for (const to of rule.to) {
         if (!keys.has(to)) problems.push(`Step ${step.key} send_back: there is no step ${to}`);

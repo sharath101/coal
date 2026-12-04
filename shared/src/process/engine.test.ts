@@ -234,6 +234,33 @@ describe('route validation', () => {
     expect(validateRoute(wrong)).toEqual(["Step 10 send_back: step 10 doesn't depend on 8"]);
   });
 
+  it('refuses a step in a stage before a step it waits for', () => {
+    const wrong = base();
+    wrong.steps.find((s) => s.key === '12')!.stage = 2;
+    expect(validateRoute(wrong)).toEqual([
+      'Step 12 is in stage 2, before step 10 (stage 3), which it waits for',
+      'Step 12 is in stage 2, before step 11 (stage 3), which it waits for',
+    ]);
+    // A prerequisite counts: step 21 waits for what is recorded at step 20.
+    const early = base();
+    early.steps.find((s) => s.key === '21')!.stage = 4;
+    expect(validateRoute(early).join()).toContain('Step 21 is in stage 4, before step 20');
+  });
+
+  it('refuses a checkpoint or a baseline step with no sign-off, and two baseline steps', () => {
+    const wrong = base();
+    wrong.steps.find((s) => s.key === '24a')!.checkpoint = true;
+    wrong.steps.find((s) => s.key === '6')!.baseline = true;
+    wrong.steps.find((s) => s.key === '5')!.signer = null;
+    expect(validateRoute(wrong)).toEqual(
+      expect.arrayContaining([
+        'Step 24a: a checkpoint needs a signer',
+        'Step 5: the baseline step needs a signer',
+        'Only one step may be the baseline step',
+      ]),
+    );
+  });
+
   it('refuses step_approved on a step without a sign-off, and step_done on one with', () => {
     const wrong = structuredClone(v2);
     wrong.steps.find((s) => s.key === '22')!.starts_when = [{ step_approved: '2a' }];
