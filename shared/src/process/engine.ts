@@ -151,7 +151,21 @@ export class EngineError extends Error {
 const isOpen = (status: StepStatus) => OPEN_STATUSES.includes(status);
 const isFinished = (status: StepStatus) => FINISHED_STATUSES.includes(status);
 /** Opened in its current iteration, finished or not. */
-const hasOpened = (status: StepStatus) => isOpen(status) || isFinished(status);
+export const hasOpened = (status: StepStatus) => isOpen(status) || isFinished(status);
+
+/**
+ * A step this project does not have to do: it was added to the route after the project had passed
+ * it, or taken off before the project reached it (`followRoute`). It is `cancelled` in a project
+ * that is not dropped; in a dropped one, `cancelled` is the work that was stopped.
+ */
+export const isNotNeeded = (run: RunStatus, step: StepStatus): boolean =>
+  step === 'cancelled' && run !== 'dropped';
+
+/** Behind the steps that wait for it: finished, however it was finished, or not needed here. */
+function passed(state: RunState, key: StepKey): boolean {
+  const status = state.steps[key]?.status;
+  return !!status && (isFinished(status) || isNotNeeded(state.status, status));
+}
 
 function clone(state: RunState): RunState {
   return {
@@ -205,8 +219,9 @@ export function milestoneReached(route: RouteDefinition, state: RunState, key: s
 }
 
 export function conditionHolds(route: RouteDefinition, state: RunState, c: Condition): boolean {
-  if ('step_approved' in c) return state.steps[c.step_approved]?.status === 'approved';
-  if ('step_done' in c) return state.steps[c.step_done]?.status === 'done';
+  // Signed off or marked done: a step that gained or lost its sign-off after it was finished still counts.
+  if ('step_approved' in c) return passed(state, c.step_approved);
+  if ('step_done' in c) return passed(state, c.step_done);
   if ('milestone_reached' in c) return milestoneReached(route, state, c.milestone_reached);
   if ('decision_equals' in c) {
     const { step, decision, value } = c.decision_equals;
@@ -246,7 +261,7 @@ function evaluate(route: RouteDefinition, state: RunState, effects: Effect[]): v
     changed = false;
     for (const step of route.steps) {
       const s = stepState(state, step.key);
-      if (s.status !== 'locked' || step.done_at_go) continue;
+      if (s.status !== 'locked' || step.done_at_go || step.retired) continue;
       if (step.starts_when.every((c) => conditionHolds(route, state, c))) {
         s.status = 'in_progress';
         s.path = pathFor(route, state, step);
@@ -261,7 +276,10 @@ function evaluate(route: RouteDefinition, state: RunState, effects: Effect[]): v
   }
   if (
     state.status === 'completed' &&
-    route.steps.every((s) => isFinished(stepState(state, s.key).status))
+    route.steps.every((s) => {
+      const { status } = stepState(state, s.key);
+      return isFinished(status) || isNotNeeded(state.status, status);
+    })
   ) {
     state.status = 'closed';
     effects.push({ type: 'run.closed' });
@@ -542,6 +560,12 @@ export function apply(route: RouteDefinition, current: RunState, action: Action)
         );
       }
       requireOpen(from.key, stepState(state, from.key));
+      if (requireStep(route, action.to).retired) {
+        throw new EngineError(
+          'VALIDATION_FAILED',
+          `Step ${action.to} is no longer on the route, so work can't go back to it.`,
+        );
+      }
 
       const target = stepState(state, action.to);
       const reopened = target.iteration + 1;
@@ -562,7 +586,8 @@ export function apply(route: RouteDefinition, current: RunState, action: Action)
 
       for (const key of dependentsOf(route, action.to)) {
         const s = stepState(state, key);
-        if (s.status === 'locked') continue;
+        // A step taken off the route is not done again: it stays as the project left it.
+        if (s.status === 'locked' || requireStep(route, key).retired) continue;
         effects.push({
           type: 'step.reset',
           step: key,
@@ -623,6 +648,17 @@ export function apply(route: RouteDefinition, current: RunState, action: Action)
     }
   }
 
+  evaluate(route, state, effects);
+  return { state, effects };
+}
+
+/**
+ * Opens what can open now, with no action: for a run whose route has just changed under it
+ * (`followRoute`), where a new step may be ready, or a step may no longer be waiting.
+ */
+export function advance(route: RouteDefinition, current: RunState): Outcome {
+  const state = clone(current);
+  const effects: Effect[] = [];
   evaluate(route, state, effects);
   return { state, effects };
 }

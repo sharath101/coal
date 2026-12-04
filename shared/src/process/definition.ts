@@ -123,6 +123,11 @@ export const StepDefinition = z.strictObject({
    */
   outputs: z.array(z.string()).optional(),
   assumptions: z.array(QuestionId).default([]),
+  /**
+   * Taken off the route after this project had started it (`routeOfRun`): the step stays in the
+   * project as it was, is never opened again, and nothing waits for it. Never stored in a version.
+   */
+  retired: z.boolean().optional(),
 });
 export type StepDefinition = z.infer<typeof StepDefinition>;
 
