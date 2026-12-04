@@ -12,7 +12,11 @@ import {
 } from 'drizzle-orm/pg-core';
 import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/columns';
 
-/** Each version of each process's route, loaded from shared/ on deploy (docs/data-model.md). */
+/**
+ * Each version of each process's route (docs/data-model.md). The versions COAL starts with are
+ * loaded from shared/ on deploy; from then on a version is made on the route page
+ * (docs/route-page.md). Insert-only: a version never changes.
+ */
 export const processVersions = pgTable(
   'process_versions',
   {
@@ -24,6 +28,8 @@ export const processVersions = pgTable(
     definition: jsonb('definition').notNull(),
     sha256: text('sha256').notNull(),
     loadedAt: timestamptz('loaded_at').notNull().defaultNow(),
+    /** Who put it into use on the route page. Empty for a version loaded from a route file. */
+    madeBy: uuid('made_by'),
   },
   (t) => [unique('process_versions_org_key_version').on(t.orgId, t.key, t.version)],
 );

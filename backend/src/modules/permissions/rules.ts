@@ -115,11 +115,17 @@ const onlyRoles =
   };
 
 /**
+ * The roles that act on any project. Only these can be asked to all sign a step: a holder of any
+ * other role signs only on their own projects, so asking every holder would leave the step stuck.
+ */
+export const ANY_PROJECT_ROLES: readonly string[] = ['board', 'vp', 'rd_head'];
+
+/**
  * Who may act within a project (docs/roles-and-access.md): the Board, the VP and the Head on any
  * project, a Lead on their product line's, everyone else on projects they are a team member of.
  */
 export function inScope(actor: Actor, scope: Scope): boolean {
-  if (['board', 'vp', 'rd_head'].includes(actor.roleKey)) return true;
+  if (ANY_PROJECT_ROLES.includes(actor.roleKey)) return true;
   if (scope.memberIds.includes(actor.userId)) return true;
   return (
     actor.roleKey === 'rd_lead' &&
@@ -560,6 +566,9 @@ export const RULES = {
   // What each role's Dashboard shows is the admin's to set, and only the admin's (P149, P150).
   'dashboards.read': { endpoint: onlyRoles('admin') },
   'dashboards.write': { endpoint: onlyRoles('admin') },
+  // The route (its steps, who does and signs each) is the admin's to set too (P159).
+  'processSetup.read': { endpoint: onlyRoles('admin') },
+  'processSetup.write': { endpoint: onlyRoles('admin') },
   'proposals.create': { endpoint: signedIn },
   'proposals.list': { endpoint: signedIn },
   'proposals.read': { endpoint: signedIn, resource: ownProposal },

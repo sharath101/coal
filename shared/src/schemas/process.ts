@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
 import { RouteDefinition, StepDefinition } from '../process/definition';
+import { RouteEdits } from '../process/edit';
 
 export const ProcessSummary = z.object({
   key: z.string(),
@@ -47,4 +48,66 @@ export const getProcessStep = defineEndpoint({
   aiTier: 'read',
   params: ProcessStepParams,
   response: StepDefinition,
+});
+
+/**
+ * Setting a route up (docs/route-page.md): the admin's, on the route page, and never the
+ * assistant's. A route is named by its key, so the same page serves any process; the website
+ * shows only the R&D route.
+ */
+export const RouteSetupRole = z.object({
+  key: z.string(),
+  name: z.string(),
+  /** How many people hold it: what a change to a step it does or signs touches. */
+  people: z.number().int(),
+});
+export type RouteSetupRole = z.infer<typeof RouteSetupRole>;
+
+export const RouteSetup = z.object({
+  key: z.string(),
+  /** The route in use. A change names it as what it was made from. */
+  version: z.number().int(),
+  /** The route as it is, with the steps taken off it (`retired_steps`). */
+  route: RouteDefinition,
+  /** The roles a step may name. */
+  roles: z.array(RouteSetupRole),
+  /** The roles whose every holder may be asked to sign a step. */
+  everyoneSigns: z.array(z.string()),
+});
+export type RouteSetup = z.infer<typeof RouteSetup>;
+
+export const getRouteSetup = defineEndpoint({
+  id: 'processes.setup',
+  method: 'GET',
+  path: '/processes/{key}/setup',
+  summary:
+    'A route as it is set up: its steps with who does and signs each and what each starts after, the steps taken off it, and the roles a step may name with how many people hold each',
+  auth: 'session',
+  permission: 'processSetup.read',
+  aiTier: 'none',
+  params: ProcessKeyParams,
+  response: RouteSetup,
+});
+
+export const ChangeRouteBody = z.object({
+  /** The version the edits were made from. Refused if the route has changed since. */
+  basedOn: z.number().int().min(1),
+  edits: RouteEdits,
+});
+export type ChangeRouteBody = z.infer<typeof ChangeRouteBody>;
+
+export const changeRoute = defineEndpoint({
+  id: 'processes.change',
+  method: 'POST',
+  path: '/processes/{key}/versions',
+  summary:
+    'Put a changed route into use: the steps, who does and signs each, what each starts after, the send-backs and the stage names. Everything else a route says is carried as it is. Projects started from now on run the new route',
+  auth: 'session',
+  permission: 'processSetup.write',
+  // How Jayon's work runs is for the admin to set, on the page.
+  aiTier: 'never',
+  params: ProcessKeyParams,
+  body: ChangeRouteBody,
+  response: RouteSetup,
+  status: 201,
 });

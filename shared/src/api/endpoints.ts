@@ -78,7 +78,13 @@ import {
 } from '../schemas/templates';
 import { completeUpload, createUpload, getFileLink } from '../schemas/files';
 import { listRoles } from '../schemas/org';
-import { getProcess, getProcessStep, listProcesses } from '../schemas/process';
+import {
+  changeRoute,
+  getProcess,
+  getProcessStep,
+  getRouteSetup,
+  listProcesses,
+} from '../schemas/process';
 import {
   addMilestone,
   approveStep,
@@ -161,6 +167,8 @@ export const ENDPOINTS = [
   listProcesses,
   getProcess,
   getProcessStep,
+  getRouteSetup,
+  changeRoute,
   createProject,
   listProjects,
   previewGo,

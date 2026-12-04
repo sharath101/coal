@@ -286,6 +286,8 @@ For the admin only ([roles-and-access.md](./roles-and-access.md#the-admin)). Nob
 | `GET /dashboards` | The Dashboards as they are set up: each view with its cards and the roles that get it, every role with how many people hold it, and the widgets a card can be made of ([dashboard-views.md](./dashboard-views.md#the-dashboards-page)) | — |
 | `POST /dashboards` | Add a Dashboard: a name, its cards in order, and the roles that get it | never |
 | `PATCH /dashboards/{id}` | Change its name, its cards or its roles, or take it off the list (`retired`) and put it back. The cards are checked: only what each widget offers (its sizes, its tabs, its filters that don't name a project, with real values), a name of its own for a card that shows only part of a widget, and My work first. The default view can't be taken off. Everyone who has the view sees the change at once | never |
+| `GET /processes/{key}/setup` | A route as it is set up: the route in use with its version, the steps taken off it (`retired_steps`), the roles a step may name with how many people hold each, and the roles whose every holder may be asked to sign ([route-page.md](./route-page.md)) | — |
+| `POST /processes/{key}/versions` | Put a changed route into use, as the next version. The body names the version the edits were made from (`basedOn`) and the editable part only (`edits`): the steps in order, each with its name, stage, doers, signer, whether all must sign, checkpoint, working days, the steps it starts after and its send-backs; and the stages' names. Everything else the route says is carried from the version before. Every rule is checked, and a refusal names each one in plain words (`400`, one entry per problem): the steps form a directed acyclic graph, no step is in a stage before a step it starts after, and the rest in [route-page.md](./route-page.md#the-rules). `409 VERSION_CONFLICT` if the route has changed since `basedOn`. Projects started from then on run the new version | never |
 
 ## Events
 
@@ -302,7 +304,7 @@ Events are written in the same transaction as the change ([architecture.md](./ar
 | Collaboration | `comment.added`, `mention.created`, `attachment.added`, `source.added` |
 | Proposals | `proposal.created`, `proposal.confirmed`, `proposal.rejected` |
 | Research | `research.requested` (a confirmed run is handed to the job queue) |
-| Set-up | `dashboard_view.changed` (a Dashboard was added or changed: every open Dashboard fetches its cards again) |
+| Set-up | `dashboard_view.changed` (a Dashboard was added or changed: every open Dashboard fetches its cards again), `process.changed` (a route was changed on the route page: its key and new version) |
 
 ## Adding an endpoint
 

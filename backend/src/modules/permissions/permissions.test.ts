@@ -105,6 +105,8 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   // Only the admin sets up what each role's Dashboard shows (P150).
   'dashboards.read': ['admin'],
   'dashboards.write': ['admin'],
+  'processSetup.read': ['admin'],
+  'processSetup.write': ['admin'],
   'proposals.create': SIGNED_IN,
   'proposals.list': SIGNED_IN,
   'proposals.read': SIGNED_IN,
@@ -233,6 +235,8 @@ describe('permission table', () => {
         'dashboards.write',
         'me.read',
         'org.read',
+        'processSetup.read',
+        'processSetup.write',
         'rnd.productLines.read',
       ].sort(),
     );

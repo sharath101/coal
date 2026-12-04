@@ -1,0 +1,341 @@
+import { editsOf, takeOff, withStep, type RouteEdits, type StepEdit } from '@coal/shared';
+import { loadRoute } from '@coal/shared/process-files';
+import { asc, desc, eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { auditEvents } from '../src/modules/audit/tables';
+import { outboxEvents } from '../src/modules/events/tables';
+import { loadProcessVersions } from '../src/modules/process/service';
+import { processVersions } from '../src/modules/process/tables';
+import { createUser } from '../src/modules/users/service';
+import { createTestApp, sessionCookie, type TestApp } from './helpers';
+import { createWorld, type World } from './world';
+
+/** The route kept on the admin's route page (docs/route-page.md). */
+let t: TestApp;
+let w: World;
+let admin: string;
+let adminId: string;
+
+beforeAll(async () => {
+  t = await createTestApp();
+  w = await createWorld(t);
+  const made = await t.deps.db.transaction((tx) =>
+    createUser(
+      tx,
+      t.deps.config.orgId,
+      { name: 'Admin', positionKey: 'admin' },
+      { reserved: true },
+    ),
+  );
+  adminId = made.id;
+  admin = sessionCookie(
+    await t.app.inject({ method: 'POST', url: '/api/v1/auth/sign-in', payload: { name: 'Admin' } }),
+  );
+});
+afterAll(async () => {
+  await t?.close();
+});
+
+const URL = '/processes/rnd-route';
+const asAdmin = async (method: 'GET' | 'POST', url: string, payload?: unknown) => {
+  const res = await t.app.inject({
+    method,
+    url: `/api/v1${url}`,
+    headers: { cookie: admin },
+    ...(payload !== undefined && { payload: payload as object }),
+  });
+  return { status: res.statusCode, body: res.json() };
+};
+const setup = async () => (await asAdmin('GET', `${URL}/setup`)).body;
+const put = async (edits: RouteEdits, basedOn?: number) =>
+  asAdmin('POST', `${URL}/versions`, { basedOn: basedOn ?? (await setup()).version, edits });
+const change = (e: RouteEdits, key: string, patch: Partial<StepEdit>): RouteEdits => ({
+  ...e,
+  steps: e.steps.map((s) => (s.key === key ? { ...s, ...patch } : s)),
+});
+const versions = () =>
+  t.deps.db
+    .select({ version: processVersions.version, madeBy: processVersions.madeBy })
+    .from(processVersions)
+    .where(eq(processVersions.key, 'rnd-route'))
+    .orderBy(asc(processVersions.version));
+
+/** A made-up step, added between 17 and 18. */
+const riskReview: StepEdit = {
+  key: '17a',
+  name: 'Risk review',
+  stage: 4,
+  doers: ['rd_lead'],
+  signer: 'rd_head',
+  allMustSign: false,
+  checkpoint: false,
+  days: 3,
+  startsAfter: ['17'],
+  sendBack: [],
+};
+
+describe('the route as it is set up', () => {
+  it('shows the route COAL starts with, and the roles a step may name', async () => {
+    const s = await setup();
+    expect(s).toMatchObject({ key: 'rnd-route', version: 4 });
+    expect(s.route.steps).toHaveLength(28);
+    expect(s.route.steps[1]).toMatchObject({ key: '1', doers: ['rd_head', 'rd_lead'] });
+    // Roles and how many hold each: never who they are. The admin works on no step.
+    const lead = s.roles.find((r: any) => r.key === 'rd_lead');
+    expect(lead).toEqual({ key: 'rd_lead', name: 'R&D Lead', people: 2 });
+    expect(s.roles.map((r: any) => r.key)).not.toContain('admin');
+    expect(s.everyoneSigns).toEqual(['board', 'vp', 'rd_head']);
+    expect((await asAdmin('GET', '/processes/no-such-route/setup')).status).toBe(404);
+  });
+});
+
+describe('who may change the route', () => {
+  it('is the admin alone: nobody who works in COAL, and nobody signed out', async () => {
+    const edits = editsOf(loadRoute('rnd-route', 4));
+    for (const as of ['vp', 'head', 'lead', 'designer', 'outsider']) {
+      expect((await w.call('GET', `${URL}/setup`, as)).status, as).toBe(403);
+      const res = await w.call('POST', `${URL}/versions`, as, { basedOn: 4, edits });
+      expect(res.status, as).toBe(403);
+      expect(res.body.whoCan).toEqual(['Admin']);
+    }
+    expect((await w.call('GET', `${URL}/setup`, null)).status).toBe(401);
+    expect((await w.call('POST', `${URL}/versions`, null, { basedOn: 4, edits })).status).toBe(401);
+  });
+
+  it('shows the admin the route, and still nothing of the work', async () => {
+    await w.go('A project the admin cannot see');
+    expect((await asAdmin('GET', `${URL}/setup`)).status).toBe(200);
+    for (const url of ['/projects', '/processes', URL, '/document-types', '/users']) {
+      expect((await asAdmin('GET', url)).status, url).toBe(403);
+    }
+  });
+});
+
+describe('a change that breaks a rule', () => {
+  const refused = async (edits: RouteEdits, words: RegExp) => {
+    const res = await put(edits);
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    expect(res.body.errors[0].message).toMatch(words);
+    return res.body;
+  };
+
+  it('is refused in plain words, and nothing is saved', async () => {
+    const base = (await setup()).route;
+    const edits = () => editsOf(base);
+    // The steps form a directed acyclic graph.
+    await refused(
+      change(edits(), '7', { startsAfter: ['5', '10'] }),
+      /These steps would wait for each other.*7, 10/,
+    );
+    // A step is in the stage of what it starts after, or a later one.
+    const stage = await refused(
+      change(edits(), '12', { stage: 2 }),
+      /Step 12 starts after step 10, so it can't be in an earlier stage than step 10/,
+    );
+    expect(stage.errors).toHaveLength(2);
+    expect(stage.errors[0].path).toBe('edits.steps.12');
+    await refused(change(edits(), '13', { startsAfter: [] }), /Step 13 starts after nothing/);
+    await refused(change(edits(), '7', { doers: ['wizard'] }), /There is no role "wizard"/);
+    await refused(change(edits(), '7', { signer: 'admin' }), /There is no role "admin"/);
+    await refused(change(edits(), '7', { name: 'Design {project}' }), /Step 7 needs a name/);
+    await refused(change(edits(), '12', { signer: null }), /Step 12 is a go or no-go point/);
+    await refused(change(edits(), '7', { allMustSign: true }), /Everyone holding a role/);
+    await refused(takeOff(base, edits(), '12'), /question answered at step 12/);
+    await refused(takeOff(base, edits(), '25'), /Step 25 is the launch/);
+    // The first step reads as step 0 (P118).
+    await refused(change(edits(), 'C', { signer: 'vp' }), /Only its name can be changed/);
+    await refused(
+      { ...edits(), steps: edits().steps.filter((s) => s.key !== 'C') },
+      /starts after step 0, which is not on the route/,
+    );
+    await refused(withStep(edits(), { ...riskReview, key: '0' }), /"0" can't be a step's number/);
+    await refused(edits(), /Nothing about the route was changed/);
+    // What is not the page's to change cannot be sent at all.
+    const sneaked = change(edits(), '7', { decisions: [] } as any);
+    expect((await put(sneaked)).status).toBe(400);
+    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4]);
+  });
+});
+
+describe('putting a change into use', () => {
+  let running: string;
+
+  it('makes the next version, and records who made it and what changed', async () => {
+    running = await w.go('Started before the change');
+    await w.advance(running, '2');
+    const base = (await setup()).route;
+    let edits = withStep(editsOf(base), riskReview);
+    edits = change(edits, '18', { startsAfter: ['17a'] });
+    edits = change(edits, '3', { signer: 'rd_head', days: 7 });
+    edits = takeOff(base, edits, '9');
+    edits = {
+      ...edits,
+      stages: edits.stages.map((s) => (s.no === 6 ? { ...s, name: 'Release' } : s)),
+    };
+
+    const res = await put(edits);
+    expect(res.status).toBe(201);
+    expect(res.body.version).toBe(5);
+    const route = res.body.route;
+    expect(route.steps).toHaveLength(28);
+    expect(route.steps.find((s: any) => s.key === '17a')).toMatchObject({
+      name: 'Risk review',
+      signer: 'rd_head',
+      starts_when: [{ step_approved: '17' }],
+    });
+    expect(route.steps.find((s: any) => s.key === '18').starts_when).toEqual([
+      { step_approved: '17a' },
+    ]);
+    expect(route.stages[5]).toEqual({ no: 6, name: 'Release' });
+    expect(route.retired_steps.map((s: any) => s.key)).toEqual(['9']);
+    // What the page cannot change is carried as it was.
+    expect(route.steps.find((s: any) => s.key === '12')).toEqual(
+      base.steps.find((s: any) => s.key === '12'),
+    );
+    expect(route.milestones).toEqual(base.milestones);
+    expect(route.messages).toEqual(base.messages);
+
+    expect(await versions()).toEqual([
+      { version: 2, madeBy: null },
+      { version: 3, madeBy: null },
+      { version: 4, madeBy: null },
+      { version: 5, madeBy: adminId },
+    ]);
+    const [entry] = await t.deps.db
+      .select()
+      .from(auditEvents)
+      .where(eq(auditEvents.action, 'route.changed'))
+      .orderBy(desc(auditEvents.createdAt));
+    expect(entry).toMatchObject({
+      recordType: 'process_version',
+      before: { key: 'rnd-route', version: 4 },
+    });
+    expect((entry!.after as any).version).toBe(5);
+    expect((entry!.after as any).changes).toEqual([
+      { type: 'stage_renamed', stage: 6, from: 'Release and launch', to: 'Release' },
+      { type: 'step_changed', step: '3', name: 'Project proposal', fields: ['signer', 'days'] },
+      { type: 'step_changed', step: '18', name: 'Prototype approval', fields: ['startsAfter'] },
+      { type: 'step_added', step: '17a', name: 'Risk review' },
+      { type: 'step_taken_off', step: '9', name: 'Outsourcing' },
+    ]);
+    const [event] = await t.deps.db
+      .select()
+      .from(outboxEvents)
+      .where(eq(outboxEvents.type, 'process.changed'));
+    expect(event!.payload).toEqual({ key: 'rnd-route', version: 5 });
+  });
+
+  it('is the route of a project started from now on', async () => {
+    const id = await w.go('Started after the change');
+    const route = await w.route(id);
+    const keys = route.steps.map((s: any) => s.key);
+    expect(keys).toContain('17a');
+    expect(keys).not.toContain('9');
+    expect(route.stages[5].name).toBe('Release');
+    expect(route.steps.find((s: any) => s.key === '3').signer.key).toBe('rd_head');
+    // The people who work in COAL read the route in use.
+    const latest = await w.ok(w.call('GET', URL, 'designer'));
+    expect(latest.version).toBe(5);
+    expect(latest.steps.map((s: any) => s.key)).not.toContain('9');
+    expect((await w.ok(w.call('GET', '/processes', 'designer'))).items[0]).toMatchObject({
+      key: 'rnd-route',
+      version: 5,
+      stepCount: 28,
+    });
+    // The new route runs: with step 3 signed by the Head now, the project reaches the Board.
+    await w.advance(id, '3');
+    expect((await w.stepOf(id, '4')).status).toBe('in_progress');
+  });
+
+  it('leaves a project that was already running on the route it started with', async () => {
+    const route = await w.route(running);
+    const keys = route.steps.map((s: any) => s.key);
+    expect(keys).toContain('9');
+    expect(keys).not.toContain('17a');
+    expect(route.stages[5].name).toBe('Release and launch');
+    expect(route.steps.find((s: any) => s.key === '3').signer.key).toBe('vp');
+  });
+
+  it('refuses a change made from a route that has changed since', async () => {
+    const stale = change(editsOf(loadRoute('rnd-route', 4)), '7', { days: 20 });
+    const res = await put(stale, 4);
+    expect(res.status).toBe(409);
+    expect(res.body.code).toBe('VERSION_CONFLICT');
+    expect(res.body.detail).toMatch(/The route has changed since you opened it/);
+    expect((await versions()).at(-1)!.version).toBe(5);
+  });
+
+  it('puts a step back as it was, and never gives its number to another step', async () => {
+    const s = await setup();
+    const was = loadRoute('rnd-route', 4).steps.find((x) => x.key === '9')!;
+    expect(s.route.retired_steps).toEqual([was]);
+    const back: StepEdit = {
+      key: '9',
+      name: was.name,
+      stage: 2,
+      doers: was.doers,
+      signer: was.signer,
+      allMustSign: false,
+      checkpoint: false,
+      days: was.default_days,
+      startsAfter: ['5'],
+      sendBack: [],
+    };
+    const res = await put(withStep(editsOf(s.route), back));
+    expect(res.status).toBe(201);
+    expect(res.body.version).toBe(6);
+    expect(res.body.route.retired_steps).toBeUndefined();
+    // It comes back with what the page cannot change: who outside COAL takes part.
+    expect(res.body.route.steps.find((x: any) => x.key === '9')).toEqual(was);
+  });
+
+  it('never changes or removes a version', async () => {
+    const db = t.deps.db;
+    await expect(
+      db.execute(sql`update process_versions set version = 9 where version = 5`),
+    ).rejects.toThrow();
+    await expect(db.execute(sql`delete from process_versions where version = 5`)).rejects.toThrow();
+    await expect(db.execute(sql`truncate process_versions cascade`)).rejects.toThrow();
+  });
+});
+
+describe('when COAL is deployed again', () => {
+  it('leaves a route kept on the page alone, whatever its files say', async () => {
+    const orgId = t.deps.config.orgId;
+    await t.deps.db.transaction((tx) => loadProcessVersions(tx, orgId));
+    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4, 5, 6]);
+    // A file that would take a number the page has used, or change a loaded version, is not loaded.
+    const v4 = loadRoute('rnd-route', 4);
+    const files = [
+      { file: 'rnd-route.v4.yaml', route: { ...v4, name: 'Changed in the file' } },
+      { file: 'rnd-route.v5.yaml', route: { ...v4, version: 5 } },
+      { file: 'rnd-route.v7.yaml', route: { ...v4, version: 7 } },
+    ];
+    await t.deps.db.transaction((tx) => loadProcessVersions(tx, orgId, files));
+    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4, 5, 6]);
+    expect((await setup()).version).toBe(6);
+  });
+
+  it('still refuses a changed file for a route that was never changed on the page', async () => {
+    const other = await createTestApp();
+    try {
+      const orgId = other.deps.config.orgId;
+      const v4 = loadRoute('rnd-route', 4);
+      const changed = [{ file: 'rnd-route.v4.yaml', route: { ...v4, name: 'Changed' } }];
+      await expect(
+        other.deps.db.transaction((tx) => loadProcessVersions(tx, orgId, changed)),
+      ).rejects.toThrow(/Add a new version file instead of editing this one/);
+      // A new file is still how a route that is not kept on the page gets its next version.
+      const next = [{ file: 'rnd-route.v5.yaml', route: { ...v4, version: 5 } }];
+      await other.deps.db.transaction((tx) => loadProcessVersions(tx, orgId, next));
+      const rows = await other.deps.db
+        .select({ version: processVersions.version })
+        .from(processVersions)
+        .orderBy(asc(processVersions.version));
+      expect(rows.map((r) => r.version)).toEqual([2, 3, 4, 5]);
+    } finally {
+      await other.close();
+    }
+  });
+});

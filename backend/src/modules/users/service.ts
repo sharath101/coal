@@ -214,6 +214,25 @@ export async function listActiveUsers(ex: Executor, orgId: string): Promise<User
     .orderBy(sql`lower(${users.name})`, asc(users.id));
 }
 
+/**
+ * The roles people work in, with how many people hold each: what the set-up pages show, so the
+ * admin can say how many people a change touches without seeing who they are. The admin is
+ * nobody's colleague, so it is not one of them.
+ */
+export async function rolesWithPeople(
+  ex: Executor,
+  orgId: string,
+): Promise<{ key: string; name: string; people: number }[]> {
+  const [roles, people] = await Promise.all([listRoles(ex, orgId), listActiveUsers(ex, orgId)]);
+  return roles
+    .filter((role) => role.key !== 'admin')
+    .map((role) => ({
+      key: role.key,
+      name: role.name,
+      people: people.filter((person) => person.roleKey === role.key).length,
+    }));
+}
+
 /** Everyone who works in COAL, whether still active or not: never the admin. */
 export async function listPeople(ex: Executor, orgId: string): Promise<UserRow[]> {
   return ex

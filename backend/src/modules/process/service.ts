@@ -7,7 +7,7 @@ import {
   type StepKey,
   type StepState,
 } from '@coal/shared';
-import { loadRouteFiles } from '@coal/shared/process-files';
+import { loadRouteFiles, type RouteFile } from '@coal/shared/process-files';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { notFound } from '../../core/http/errors';
@@ -18,22 +18,32 @@ export type RunRow = typeof processRuns.$inferSelect;
 export type RunStepRow = typeof runSteps.$inferSelect;
 type VersionRow = typeof processVersions.$inferSelect;
 
-/** Loads the route files in shared/ into `process_versions`. Safe to run on every deploy. */
-export async function loadProcessVersions(ex: Executor, orgId: string): Promise<void> {
-  const files = loadRouteFiles({ roles: ROLES.map((r) => r.key) });
+/**
+ * Loads the route files in shared/ into `process_versions`. Safe to run on every deploy.
+ *
+ * The files are the route COAL starts with. Once a route has been changed on the route page
+ * (docs/route-page.md), the page is where it is kept and its files are not loaded again, so a
+ * file can never take the number of a version made on the page or stand in its way.
+ */
+export async function loadProcessVersions(
+  ex: Executor,
+  orgId: string,
+  files: RouteFile[] = loadRouteFiles({ roles: ROLES.map((r) => r.key) }),
+): Promise<void> {
+  const rows = await ex
+    .select({
+      key: processVersions.key,
+      version: processVersions.version,
+      sha256: processVersions.sha256,
+      madeBy: processVersions.madeBy,
+    })
+    .from(processVersions)
+    .where(eq(processVersions.orgId, orgId));
+  const keptOnThePage = new Set(rows.filter((r) => r.madeBy !== null).map((r) => r.key));
   for (const { route } of files) {
-    const definition = JSON.stringify(route);
-    const sha256 = createHash('sha256').update(definition).digest('hex');
-    const [existing] = await ex
-      .select({ sha256: processVersions.sha256 })
-      .from(processVersions)
-      .where(
-        and(
-          eq(processVersions.orgId, orgId),
-          eq(processVersions.key, route.process),
-          eq(processVersions.version, route.version),
-        ),
-      );
+    if (keptOnThePage.has(route.process)) continue;
+    const sha256 = hashOf(route);
+    const existing = rows.find((r) => r.key === route.process && r.version === route.version);
     if (existing && existing.sha256 !== sha256) {
       // Runs stay on the version they started with, so a version's content never changes.
       throw new Error(
@@ -53,6 +63,9 @@ export async function loadProcessVersions(ex: Executor, orgId: string): Promise<
     }
   }
 }
+
+export const hashOf = (route: RouteDefinition): string =>
+  createHash('sha256').update(JSON.stringify(route)).digest('hex');
 
 const parseVersion = (row: VersionRow) => ({
   id: row.id,

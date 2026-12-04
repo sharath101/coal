@@ -20,9 +20,8 @@ import type { Executor, Tx } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
 import type { RequestContext } from '../../core/http/context';
 import { notFound, validationFailed } from '../../core/http/errors';
-import { listRoles } from '../org/service';
 import { listProductLines } from '../rnd/service';
-import { listActiveUsers } from '../users/service';
+import { rolesWithPeople } from '../users/service';
 import { dashboardViewRoles, dashboardViews } from './tables';
 
 type ViewRow = typeof dashboardViews.$inferSelect;
@@ -81,18 +80,6 @@ export async function cardsOfRole(
     .from(dashboardViews)
     .where(and(eq(dashboardViews.orgId, orgId), eq(dashboardViews.isDefault, true)));
   return fallback?.cards ?? defaultViewOf(roleKey).cards;
-}
-
-/** The roles a view can be given to, with how many people hold each. The admin is nobody's colleague. */
-async function rolesWithPeople(ex: Executor, orgId: string) {
-  const [roles, people] = await Promise.all([listRoles(ex, orgId), listActiveUsers(ex, orgId)]);
-  return roles
-    .filter((role) => role.key !== 'admin')
-    .map((role) => ({
-      key: role.key,
-      name: role.name,
-      people: people.filter((person) => person.roleKey === role.key).length,
-    }));
 }
 
 async function presentViews(

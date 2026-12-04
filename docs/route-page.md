@@ -1,0 +1,71 @@
+# The route page
+
+**Read this when** you work on changing the R&D route (its steps, who does and signs each, what each starts after), the rules a change is checked against, or how a changed route is stored.
+**Related:** [workflow.md](./workflow.md) for the route COAL started with, [architecture.md](./architecture.md#the-process-engine) for the engine that runs a route, [documents-page.md](./documents-page.md) for a step's documents, [roles-and-access.md](./roles-and-access.md#the-admin) for the admin.
+
+⚠ marks an assumption. See [open-questions.md](./open-questions.md#workflow).
+
+---
+
+## What it is
+
+The R&D route is data, and the **admin** changes it without a release. A change is made from the route in use and put into use as a whole; nothing is changed in place.
+
+Underneath, a route is named by its key, so the same rules and endpoints serve any process. Jayon sees one thing: their R&D route. There is no way to make a new route, and no word such as process, workflow or version on a screen.
+
+## What can be changed
+
+| Can be changed | Kept as it is, and carried with its step |
+|---|---|
+| A step: its name, its stage, who does it, who signs it (or nobody), whether everyone holding the signing role must sign, whether it is a checkpoint, its working days | The prerequisites a step waits for and where each is recorded (`milestones`) |
+| What a step starts after | The questions answered at a step, and the path an answer chooses (`decisions`, `path`) |
+| Which earlier steps a step can send work back to, and which role decides | What submitting or signing a step needs (`submit_requires`, `approve_requires`), corrective actions, a step's extra tasks |
+| Adding a step, taking a step off the route, putting it back | The baseline step, the first step (only its name), the launch step |
+| The names of the stages | How many stages there are; who may hold, resume or drop a project; the words of the work messages |
+
+The right-hand column needs a release today ⚠ ([W28](./open-questions.md#workflow)): which of it the admin should be able to change is for a discussion with Jayon and a mock drill.
+
+A step's documents are not part of the route. They are the VP's and the R&D Head's, on the [Documents page](./documents-page.md).
+
+## The rules
+
+Every change is checked before it is accepted: on the page as each change is made, and again by the backend when the route is put into use ([principle 3](./README.md#principles)). They are pure rules in `shared/` (`routeProblems`), and the two that matter most are also part of the route's own check (`validateRoute`), so they hold for any route however it was made.
+
+| Rule | Why |
+|---|---|
+| **The steps form a directed acyclic graph.** No step starts after itself, directly or through other steps. A prerequisite counts: a step that waits for something recorded at step 20 comes after step 20 | A step on a loop could never open |
+| **A step is never in a stage before a step it starts after.** The next step is in the same stage or a later one. Checked both ways: moving the step back, or moving what it waits for forward | Work moves forward through the stages |
+| Every step but the first starts after something | It could never open |
+| A new step's number is Jayon's way of numbering: 17 or 17a, not 0. A number is one step's for good: a step taken off keeps it | Documents, tasks and history are filed under the number; the first step reads as step 0 ([P118](./decisions.md)) |
+| A step's or stage's name is one line of up to 80 characters, without braces. Two stages don't share a name | Names are read by people and given to the assistant in its instructions |
+| A step has at least one role that does it, besides the project team. Every role named exists; the admin is not one | Planning and tasks need a role |
+| A step sends work back only to a step that comes before it. Checked on every step, since rewiring one step can strand another's send-back | The engine's rule |
+| Everyone holding a role can be asked to sign only for the Board, the VP and the R&D Head | Holders of other roles sign only on their own projects, so the step would stick |
+| A checkpoint, the baseline step and a step whose questions are answered before it is signed keep a signer | The sign-off is what records the decision and makes the baseline |
+| These steps can't be taken off: the first, the launch step, the baseline step, a step where a prerequisite is recorded, a step whose answer another step uses, the steps that raise and close corrective actions, a step named in the rule for dropping a project | A rule the page cannot change depends on them |
+
+**What the page may offer** follows from the rules (`startsAfterChoices`, `stageChoices`, `sendBackChoices`): a step may start after the steps of its stage or an earlier one that do not themselves come after it, so a loop or a wait on a later stage cannot be picked at all.
+
+**Taking a step off** joins the route up around it (`takeOff`): the steps that started after it now start after what it waited for, and no step sends work back to it.
+
+## How a change is kept
+
+- **A change is the next version.** The page sends only what may be changed (`RouteEdits`: the steps in order, and the stages' names). The backend builds the next version from the latest one (`buildRoute`), so everything else the route says is carried as it is. "Starts after" is stored as the earlier step being approved, or done where it has no sign-off, by the signers as they are after the change.
+- **Nothing is overwritten.** `process_versions` is insert-only: a version never changes, whoever made it. A version made on the page records who put it into use (`made_by`).
+- **A step taken off is kept**, as it was, in the route's `retired_steps`. So it can be put back with everything it carried, and its number is never given to another step. Nothing that walks the route's steps sees it.
+- **Projects.** A project started after a change runs the new route. A project already running stays on the route it started with.
+- **The route files are where COAL starts.** `rnd-route.v2`, `v3` and `v4` in `shared/src/process/` are loaded on deploy into a database that has none. Once a route has been changed on the page, the page is where it is kept: its files are not loaded again, so a file can never take the number of a version made on the page. A database made afresh (tests, a demo reset) starts from the files again.
+- **Two changes at once.** A change names the version it was made from. If the route has changed since, it is refused and the admin opens the route again.
+- **Recorded.** Each change is in the audit trail (`route.changed`) with the version before, the version after and what changed, step by step. The event `process.changed` tells open pages. The assistant can't read or change the set-up.
+
+## Where it is in the code
+
+| What | Where |
+|---|---|
+| The pure rules: what may be changed, building the next version, the problems, the choices, taking off and putting back, what changed | `shared/src/process/edit.ts` (tests: `edit.test.ts`) |
+| The route's own check | `validateRoute` in `shared/src/process/definition.ts` |
+| Reading the set-up, putting a change into use, the problems in plain words | `routeSetup`, `changeRoute`, `problemText` in `backend/src/modules/process/setup.ts` |
+| The table, and loading the route files | `process_versions` in `process/tables.ts`, `loadProcessVersions` in `process/service.ts` |
+| The endpoints | `processes.setup`, `processes.change` in `shared/src/schemas/process.ts` ([api.md](./api.md#setting-up)) |
+| Who may | `processSetup.read`, `processSetup.write` in `permissions/rules.ts`: the admin alone |
+| The tests | `backend/test/route-page.test.ts` |

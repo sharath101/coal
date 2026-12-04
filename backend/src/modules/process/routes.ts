@@ -1,7 +1,14 @@
-import { getProcess, getProcessStep, listProcesses } from '@coal/shared';
+import {
+  changeRoute as changeRouteEndpoint,
+  getProcess,
+  getProcessStep,
+  getRouteSetup,
+  listProcesses,
+} from '@coal/shared';
 import { implement } from '../../core/http/endpoint';
 import { notFound } from '../../core/http/errors';
 import { latestVersion, listLatestVersions } from './service';
+import { changeRoute, routeSetup } from './setup';
 
 export const processRoutes = [
   implement(listProcesses, async ({ deps, ctx }) => ({
@@ -26,4 +33,11 @@ export const processRoutes = [
     if (!step) throw notFound('step');
     return step;
   }),
+
+  // Setting a route up: the admin's (docs/route-page.md).
+  implement(getRouteSetup, ({ deps, ctx, params }) => routeSetup(deps.db, ctx.orgId, params.key)),
+
+  implement(changeRouteEndpoint, ({ deps, ctx, actor, params, body }) =>
+    changeRoute(deps, ctx, actor, params.key, body),
+  ),
 ];
