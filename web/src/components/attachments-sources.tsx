@@ -10,11 +10,12 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { BookOpen, Link2, Paperclip } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useRef, useState } from 'react';
+import { type ReactNode, useRef, useState } from 'react';
 import { FileLinkButton } from '@/components/file-link-button';
 import { ProblemMessage } from '@/components/problem-message';
 import { selectClass } from '@/components/ui/select-class';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -99,29 +100,29 @@ export function AttachmentsAndSources({
         )}
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            aria-expanded={mode === 'attach'}
-            onClick={() => setMode(mode === 'attach' ? null : 'attach')}
-          >
+          <Button size="sm" variant="outline" onClick={() => setMode('attach')}>
             {t('attach')}
           </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            aria-expanded={mode === 'source'}
-            onClick={() => setMode(mode === 'source' ? null : 'source')}
-          >
+          <Button size="sm" variant="outline" onClick={() => setMode('source')}>
             {t('addSource')}
           </Button>
         </div>
-        {mode === 'attach' && (
+        <FormBox
+          open={mode === 'attach'}
+          onClose={() => setMode(null)}
+          title={t('attach')}
+          text={t('attachText')}
+        >
           <AttachForm projectId={projectId} target={target} onDone={() => setMode(null)} />
-        )}
-        {mode === 'source' && (
+        </FormBox>
+        <FormBox
+          open={mode === 'source'}
+          onClose={() => setMode(null)}
+          title={t('addSource')}
+          text={t('sourceText')}
+        >
           <SourceForm projectId={projectId} target={target} onDone={() => setMode(null)} />
-        )}
+        </FormBox>
       </div>
     </details>
   );
@@ -165,19 +166,47 @@ export function ProjectSources({
         <p className="text-xs text-muted-foreground">{t('projectOnSteps', { count: onSteps })}</p>
       )}
       <div>
-        <Button
-          size="sm"
-          variant="outline"
-          aria-expanded={adding}
-          onClick={() => setAdding((open) => !open)}
-        >
+        <Button size="sm" variant="outline" onClick={() => setAdding(true)}>
           {t('addSource')}
         </Button>
       </div>
-      {adding && (
+      <FormBox
+        open={adding}
+        onClose={() => setAdding(false)}
+        title={t('addSource')}
+        text={t('projectSourceText')}
+      >
         <SourceForm projectId={projectId} target={target} onDone={() => setAdding(false)} />
-      )}
+      </FormBox>
     </section>
+  );
+}
+
+/**
+ * Adding a file or a source happens in a box over the page, so what it is added to stays as it was
+ * (P158). The form is inside the box, so it starts empty each time the box opens.
+ */
+function FormBox({
+  open,
+  onClose,
+  title,
+  text,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  text: string;
+  children: ReactNode;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent>
+        <DialogTitle className="text-xl font-bold">{title}</DialogTitle>
+        <DialogDescription className="text-sm text-muted-foreground">{text}</DialogDescription>
+        {children}
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -281,7 +310,7 @@ function AttachForm({
 
   return (
     <form
-      className="inlay grid gap-3 p-3.5"
+      className="grid gap-4 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         if (file) mutation.mutate(file);
@@ -327,10 +356,10 @@ function AttachForm({
       </div>
       <ProblemMessage error={mutation.error} />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={!file || mutation.isPending}>
+        <Button type="submit" disabled={!file || mutation.isPending}>
           {mutation.isPending ? t('attaching') : t('attachSubmit')}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={onDone}>
           {t('cancel')}
         </Button>
       </div>
@@ -383,7 +412,7 @@ function SourceForm({
 
   return (
     <form
-      className="inlay grid gap-3 p-3.5"
+      className="grid gap-4 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         mutation.mutate();
@@ -450,10 +479,10 @@ function SourceForm({
       </div>
       <ProblemMessage error={mutation.error} />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={!ready || mutation.isPending}>
+        <Button type="submit" disabled={!ready || mutation.isPending}>
           {mutation.isPending ? t('attaching') : t('sourceSubmit')}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={onDone}>
+        <Button type="button" variant="ghost" onClick={onDone}>
           {t('cancel')}
         </Button>
       </div>

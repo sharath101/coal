@@ -343,6 +343,7 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
           <StepDocuments
             projectId={projectId}
             stepKey={step.key}
+            stepName={step.name}
             documents={documents}
             plan={step.documents}
             finished={FINISHED.includes(step.status)}

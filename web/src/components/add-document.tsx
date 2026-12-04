@@ -1,13 +1,15 @@
 'use client';
 
-import { ApiError, createDocument, documentHref, getTemplateLinks } from '@coal/shared';
+import { ApiError, createDocument, documentHref, getTemplateLinks, stepLabel } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { Plus } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { ProblemMessage } from '@/components/problem-message';
 import { selectClass } from '@/components/ui/select-class';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
@@ -19,18 +21,58 @@ import { ACCEPT_ALL, uploadFile } from '@/lib/upload';
 type Source = 'template' | 'copy' | 'upload';
 
 /**
- * Starts a document on a step. A template is Jayon's Word form: the person downloads the blank
- * form and uploads it filled in, or starts a copy of it here to fill in with the assistant or in
- * Word. A kind without a form takes an upload. The API checks who may.
+ * Starts a document on a step, in a box over the page so the step stays as it was (P158). A
+ * template is Jayon's Word form: the person downloads the blank form and uploads it filled in, or
+ * starts a copy of it here to fill in with the assistant or in Word. A kind without a form takes an
+ * upload. The API checks who may.
  */
-export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey: string }) {
+export function AddDocument({
+  projectId,
+  stepKey,
+  stepName,
+}: {
+  projectId: string;
+  stepKey: string;
+  stepName: string;
+}) {
+  const t = useTranslations('documents');
+  const [open, setOpen] = useState(false);
+  return (
+    <div>
+      <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
+        <Plus aria-hidden />
+        {t('add')}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle className="text-xl font-bold">{t('addTitle')}</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            {t('addText', { step: stepLabel(stepKey), name: stepName })}
+          </DialogDescription>
+          {/* Inside the box, so it starts empty each time the box opens. */}
+          <AddDocumentForm projectId={projectId} stepKey={stepKey} onClose={() => setOpen(false)} />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function AddDocumentForm({
+  projectId,
+  stepKey,
+  onClose,
+}: {
+  projectId: string;
+  stepKey: string;
+  onClose: () => void;
+}) {
   const t = useTranslations('documents');
   const router = useRouter();
   const queryClient = useQueryClient();
   const types = useDocumentTypes();
   const me = useMe();
   const link = useOpenLink();
-  const [open, setOpen] = useState(false);
+  const id = useId();
   const [code, setCode] = useState('');
   const [preferred, setPreferred] = useState<Source | null>(null);
   const [title, setTitle] = useState('');
@@ -72,6 +114,7 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
     onSuccess: async (doc) => {
       await queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId) });
       // The new document opens in its box, over the step it was added to.
+      onClose();
       router.push(documentHref(projectId, doc.id, stepKey), { scroll: false });
     },
     // The template list was stale: reload it, so the form offers the upload instead.
@@ -82,21 +125,10 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
     },
   });
 
-  if (!open) {
-    return (
-      <div>
-        <Button size="sm" variant="outline" onClick={() => setOpen(true)}>
-          {t('add')}
-        </Button>
-      </div>
-    );
-  }
-
-  const id = `add-doc-${stepKey}`;
   const ready = code !== '' && (source !== 'upload' || !!file);
   return (
     <form
-      className="well grid gap-3 p-3.5"
+      className="grid gap-4 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         create.mutate();
@@ -135,7 +167,7 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
         </p>
       )}
       {active && (
-        <div className="grid gap-1.5 inlay p-3.5">
+        <div className="well grid gap-2 p-3.5">
           <p>{t('formExplain', { name: type?.name ?? '', n: active.version })}</p>
           <div>
             <Button
@@ -218,10 +250,10 @@ export function AddDocument({ projectId, stepKey }: { projectId: string; stepKey
 
       <ProblemMessage error={create.error} />
       <div className="flex gap-2">
-        <Button type="submit" size="sm" disabled={!ready || create.isPending}>
+        <Button type="submit" disabled={!ready || create.isPending}>
           {create.isPending ? t('creating') : t('create')}
         </Button>
-        <Button type="button" size="sm" variant="ghost" onClick={() => setOpen(false)}>
+        <Button type="button" variant="ghost" onClick={onClose}>
           {t('cancel')}
         </Button>
       </div>

@@ -61,7 +61,7 @@ Only the **VP** and the **R&D Head** add and approve templates ⚠ (S6). They do
 
 ### Documents from a form
 
-On a step, **Add document** offers a kind's form:
+On a step, **Add document** opens a box over the page ([P158](./decisions.md)), which offers a kind's form:
 
 - **Download the blank form** (the approved version), fill it in Word, and **upload the filled-in file**; or
 - **start a copy of the form here** as draft 1, and fill it in with the assistant ([how](./workstation-and-ai.md#filling-a-form-with-the-assistant)) or download it and upload it again as a new version.
@@ -285,7 +285,7 @@ Signatures will use **passkeys**, the standard behind Face ID, fingerprint and W
   - *Locally,* no scanner runs unless you start one (`docker compose --profile scan up -d`, then set `CLAMAV_HOST=localhost`). Uploads then stay "not scanned" and can be opened. That's acceptable only while COAL holds made-up data. Files COAL makes itself (PDFs) need no scan.
 - **Pictures** can be attached to any step, task or document, including straight from a phone camera. An attachment belongs to a project and to exactly one step, document or task, with an optional caption.
 - **Sources** (a link, a file or a citation, with a note) can be added to a step, a document or a task, or to **the whole project**, and show in a Sources section: a step's and a document's where they belong, and the project's in the **Project sources** panel on the project page, which also says how many more sit on steps and documents. Project sources are for what everyone working on the project should be able to use at any point: research results, standards, references. The assistant reads them all (`list_sources`). A file that work given at a step came back with is a source of that step, filed under its task, and says which task brought it ([P140](./decisions.md)). A link must be `http` or `https`. A result of research in public sources becomes a source when the person who ran it keeps it, by default on the whole project: a link to the result, with a note that starts as who wrote it, when, and the lines the source gave, and a mark that says it was kept from research ([workstation-and-ai.md](./workstation-and-ai.md#researching-what-already-exists)).
-- **Who can add and read.** The people who do or sign a step, and the project team, add attachments and sources to it. Reading follows the step's or the document's rule; the Board sees a step's attachments only at its checkpoints.
+- **Who can add and read.** The people who do or sign a step, and the project team, add attachments and sources to it; **Attach a file or picture** and **Add a source** each open a box over the page ([P158](./decisions.md)). Reading follows the step's or the document's rule; the Board sees a step's attachments only at its checkpoints.
 
 ## Later
 

@@ -115,6 +115,7 @@ export function DocumentListItem({ doc }: { doc: DocumentSummary }) {
 export function StepDocuments({
   projectId,
   stepKey,
+  stepName,
   documents,
   plan,
   finished,
@@ -122,6 +123,7 @@ export function StepDocuments({
 }: {
   projectId: string;
   stepKey: string;
+  stepName: string;
   documents: DocumentSummary[];
   /** The step's documents, from the Documents page. */
   plan: StepDocument[];
@@ -191,7 +193,7 @@ export function StepDocuments({
           </ul>
         </>
       )}
-      {canAdd && <AddDocument projectId={projectId} stepKey={stepKey} />}
+      {canAdd && <AddDocument projectId={projectId} stepKey={stepKey} stepName={stepName} />}
     </div>
   );
 }
