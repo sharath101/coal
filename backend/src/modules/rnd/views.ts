@@ -439,6 +439,9 @@ const STATUS_PAYLOAD_KEYS = [
   'value',
   'milestone',
   'project',
+  // A project following a changed route: the numbers of the steps it gained or does not have to do.
+  'added',
+  'notNeeded',
 ];
 
 export async function presentActivity(

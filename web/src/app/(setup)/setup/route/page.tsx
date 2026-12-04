@@ -21,7 +21,7 @@ import {
   type StepDefinition,
   type StepEdit,
 } from '@coal/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -101,6 +101,20 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.routeSetup(ROUTE) });
       }
     },
+  });
+
+  // Asked when the question opens: how many projects under way the changes reach. Numbers only.
+  const reach = useQuery({
+    queryKey: [...queryKeys.routeSetup(ROUTE), 'reach', setup.version, edits],
+    queryFn: () =>
+      api(changeRoute, {
+        params: { key: ROUTE },
+        query: { preview: 'true' },
+        body: { basedOn: setup.version, edits },
+      }),
+    enabled: confirming === 'use',
+    staleTime: 0,
+    gcTime: 0,
   });
 
   const built = buildRoute(base, edits);
@@ -385,7 +399,22 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
               <li key={changeText(c)}>{changeText(c)}</li>
             ))}
           </ul>
-          <p className="text-muted-foreground">{tConfirm('usePeople', { people })}</p>
+          {/* Only a change to a step touches the people who do or sign it. */}
+          {changes.some((c) => 'step' in c) && (
+            <p className="text-muted-foreground">{tConfirm('usePeople', { people })}</p>
+          )}
+          <p className="text-muted-foreground">
+            {reach.data?.reach
+              ? [
+                  tConfirm('reachNow', { count: reach.data.reach.now }),
+                  ...(reach.data.reach.later > 0
+                    ? [tConfirm('reachLater', { count: reach.data.reach.later })]
+                    : []),
+                ].join(' ')
+              : reach.isPending
+                ? tConfirm('reachLoading')
+                : null}
+          </p>
         </div>
       </ConfirmDialog>
       <ConfirmDialog

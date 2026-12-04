@@ -25,7 +25,7 @@ import { PreviewPanel } from '@/components/preview-panel';
 import { StepPrerequisites, canRecordAtStep } from '@/components/prerequisites';
 import { ProblemMessage } from '@/components/problem-message';
 import { RemindSigners, SignOffWaitText } from '@/components/remind-signers';
-import { DocumentStatusBadge, StepStatusBadge } from '@/components/status-badge';
+import { DocumentStatusBadge, Pill, StepStatusBadge } from '@/components/status-badge';
 import { StepDocuments } from '@/components/step-documents';
 import { StepMore } from '@/components/step-more';
 import { StepTasks } from '@/components/step-tasks';
@@ -240,13 +240,23 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
               </span>
             )}
             <StepHealthBadge health={step.health} quiet />
-            <StepStatusBadge status={step.status} />
+            {step.takenOff && <Pill tone="neutral">{t('takenOff')}</Pill>}
+            {step.notNeeded ? (
+              <Pill tone="neutral">{t('notNeeded')}</Pill>
+            ) : (
+              <StepStatusBadge status={step.status} />
+            )}
           </span>
         </summary>
 
         {/* What a person needs to act: the dates, what holds the step, its documents, its tasks
             and its buttons. Everything else is behind "More about this step" (P143). */}
         <div className="grid gap-4 border-t px-5 py-4">
+          {(step.notNeeded || step.takenOff) && (
+            <p className="well p-3.5 text-sm text-muted-foreground">
+              {t(step.notNeeded ? 'notNeededNote' : 'takenOffNote')}
+            </p>
+          )}
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
             <dl className="flex flex-wrap gap-x-6 gap-y-1">
               {step.plannedEnd && (

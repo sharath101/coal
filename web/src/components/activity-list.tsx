@@ -29,6 +29,19 @@ export function ActivityList({ projectId, bare = false }: { projectId: string; b
   const label = (type: string, payload: Record<string, unknown>) => {
     // Message keys can't contain dots, so `step.ready` is `step_ready`.
     const key = `type.${type.replace('.', '_')}` as Parameters<typeof tA>[0];
+    if (type === 'project.route_changed') {
+      // The steps the project gained, and those it does not have to do, each as "17a, 9".
+      const steps = (name: 'added' | 'notNeeded') =>
+        typeof payload[name] === 'string' && payload[name] ? payload[name] : null;
+      const count = (list: string) => list.split(',').length;
+      const added = steps('added');
+      const notNeeded = steps('notNeeded');
+      return [
+        tA(key),
+        ...(added ? [tA('routeAdded', { count: count(added), steps: added })] : []),
+        ...(notNeeded ? [tA('routeNotNeeded', { count: count(notNeeded), steps: notNeeded })] : []),
+      ].join(' · ');
+    }
     return tA.has(key) ? tA(key, valuesOf(payload) as never) : tA('generic', { type });
   };
 

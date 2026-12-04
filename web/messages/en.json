@@ -973,7 +973,10 @@
     },
     "route": {
       "useTitle": "{count, plural, one {Put this change into use?} other {Put these # changes into use?}}",
-      "useText": "Projects started from now on follow the route as you changed it. Projects already under way keep the route they started with.",
+      "useText": "Projects started from now on follow the route as you changed it. Projects under way follow it for the steps they have not started.",
+      "reachNow": "{count, plural, =0 {No project under way follows it now.} one {# project under way follows it now.} other {# projects under way follow it now.}}",
+      "reachLater": "{count, plural, one {# more follows it when the step it is working on is finished.} other {# more follow it when the step they are working on is finished.}}",
+      "reachLoading": "Counting the projects under way…",
       "usePeople": "{people, plural, =0 {Nobody holds the roles these steps name yet.} one {# person holds the roles these steps name.} other {# people hold the roles these steps name.}}",
       "useYes": "Yes, put into use",
       "discardTitle": "Discard your changes?",
@@ -1112,6 +1115,10 @@
     "hide": "Hide"
   },
   "step": {
+    "notNeeded": "Not needed here",
+    "notNeededNote": "This step was added to the route after this project had passed it, so the project does not have to do it.",
+    "takenOff": "No longer on the route",
+    "takenOffNote": "This step was taken off the route after this project had started it. It stays here as it was.",
     "iteration": "Iteration {n}",
     "doers": "Done by",
     "signer": "Signed off by",
@@ -1319,6 +1326,7 @@
       "task_assigned": "Task assigned",
       "task_done": "Task done",
       "project_closed": "Closed: every step is finished",
+      "project_route_changed": "The route was changed, and this project follows it",
       "task_cancelled": "Task cancelled",
       "document_created": "A document was started",
       "document_version_saved": "A document draft was saved",
@@ -1332,6 +1340,8 @@
       "attachment_added": "A file was attached",
       "source_added": "A source was added"
     },
+    "routeAdded": "{count, plural, one {New: step {steps}} other {New: steps {steps}}}",
+    "routeNotNeeded": "{count, plural, one {Not needed here: step {steps}} other {Not needed here: steps {steps}}}",
     "generic": "{type}"
   },
   "documentStatus": {
