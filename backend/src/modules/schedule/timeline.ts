@@ -83,6 +83,14 @@ export async function presentTimeline(ex: Executor, env: Env, now: Date): Promis
         forecastEnd: row?.forecastEnd ?? null,
         health: unfinished ? (pastDue ? ('overdue' as const) : (row?.health ?? null)) : null,
         daysLate: pastDue && row?.plannedEnd ? workingDaysBetween(cal, row.plannedEnd, today) : 0,
+        // For the Gantt chart: how far past its planned end the step ran, or is expected to.
+        daysOver:
+          status !== 'cancelled' &&
+          row?.plannedEnd &&
+          row.forecastEnd &&
+          row.forecastEnd > row.plannedEnd
+            ? workingDaysBetween(cal, row.plannedEnd, row.forecastEnd)
+            : 0,
         // Once handed in, the wait is the signers': the doers have nothing left to explain.
         needsDeviation: pastDue && status !== 'in_review' && !!row && !explained.has(row.id),
       };

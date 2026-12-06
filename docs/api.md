@@ -166,7 +166,7 @@ Work given by hand (`POST /tasks`) isn't on the route's plan: no step closes, pa
 
 | Endpoint | Purpose | Tier |
 |---|---|---|
-| `GET /projects/{id}/timeline` | Planned and forecast dates and health for every step, the baseline and its changes, the plan being written, and what I may do | read |
+| `GET /projects/{id}/timeline` | Planned and forecast dates and health for every step, how late each is and how far it runs past its planned end, the baseline and its changes, the plan being written, and what I may do | read |
 | `PUT /projects/{id}/timeline/plan` | Write each role's dates for the remaining steps, while the Action Plan step is open (its doers). The VP's sign-off makes them the baseline | confirm |
 | `POST /projects/{id}/timeline/changes` | Change a planned date after the baseline, with a reason (the Head; only the VP for the launch step). The baseline is kept | confirm |
 | `GET /deviations` | Deviations (`filter[project]`, `filter[state]=review`). The named cause shows only to those allowed; the sentence of explanation and the comments only to people in the project's scope | read |

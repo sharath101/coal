@@ -46,6 +46,7 @@ describe('dates from the route', () => {
       plannedEnd: addWorkingDays(cal, today(), 5),
       health: 'ok',
       daysLate: 0,
+      daysOver: 0,
     });
     expect(tl.plannedLaunch).toBeTruthy();
     expect(tl.forecastLaunch).toBe(tl.plannedLaunch);
@@ -88,7 +89,10 @@ describe('when work is late', () => {
     expect(await recomputeAll(t.deps, DEFAULT_ORG_ID)).toBeGreaterThan(0);
     const after = await ok(call('GET', `/projects/${id}`, 'vp'));
     expect(['amber', 'red']).toContain(after.health);
-    expect((await timeline(id)).forecastLaunch! > before.forecastLaunch!).toBe(true);
+    const again = await timeline(id);
+    expect(again.forecastLaunch! > before.forecastLaunch!).toBe(true);
+    // The step is expected to end today at the earliest: it runs over by as much as it is late.
+    expect(step(again, '1').daysOver).toBe(step(again, '1').daysLate);
 
     // The doers can't hand it in until someone says why it is late.
     const blocked = await call('POST', `/projects/${id}/steps/1/submit`, 'head');

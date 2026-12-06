@@ -1746,6 +1746,38 @@
     "saveChange": "Save the change",
     "cancel": "Cancel"
   },
+  "gantt": {
+    "heading": "Gantt chart",
+    "label": "Gantt chart of the project: when each step was planned, the time it took or is expected to take, and where it runs past its planned end. The table of steps on this page gives the same dates.",
+    "zoom": "How much of the project the chart shows",
+    "fit": "Whole project",
+    "close": "Close up",
+    "lateSteps": "{count, plural, one {# step past its planned end} other {# steps past their planned end}}",
+    "legend": {
+      "plan": "Planned",
+      "taken": "Time taken",
+      "expected": "Expected",
+      "late": "Past the planned end",
+      "today": "Today",
+      "milestone": "Milestone"
+    },
+    "today": "Today",
+    "milestones": "Milestones",
+    "stepColumn": "Step",
+    "open": "Open step {step}, {name}",
+    "milestoneLabel": "{title}: {date}, {state}",
+    "tip": {
+      "planned": "Planned: {dates}",
+      "noPlan": "No planned dates yet",
+      "took": "Took: {dates}",
+      "expected": "Expected: {dates}",
+      "running": "Started {start}, expected to end {end}",
+      "finishedLate": "Finished {count, plural, one {# working day} other {# working days}} after its planned end",
+      "lateSoFar": "{count, plural, one {# working day} other {# working days}} late so far",
+      "expectedLate": "Expected to end {count, plural, one {# working day} other {# working days}} after its planned end",
+      "target": "Target: {date}"
+    }
+  },
   "notifications": {
     "title": "Notifications",
     "bell": "{count, plural, =0 {Notifications} one {Notifications, # unread} other {Notifications, # unread}}",

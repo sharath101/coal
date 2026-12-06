@@ -36,6 +36,7 @@ export * from './rules/research';
 export * from './rules/web';
 export * from './rules/calendar';
 export * from './rules/schedule';
+export * from './rules/gantt';
 export * from './rules/measures';
 export * from './rules/ai-use';
 export * from './rules/lines';

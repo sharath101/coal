@@ -52,6 +52,11 @@ export const TimelineStep = z.object({
   forecastEnd: DateOnly.nullable(),
   health: StepHealthEnum.nullable(),
   daysLate: z.number().int(),
+  /**
+   * Working days the step ran, or is expected to run, past its planned end: to the day it was
+   * finished, or to its forecast end. Zero when it ends in time or has no planned end.
+   */
+  daysOver: z.number().int(),
   /** Late and not yet explained: a deviation is due. */
   needsDeviation: z.boolean(),
 });

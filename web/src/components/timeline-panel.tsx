@@ -9,13 +9,14 @@ import { HealthBadge, StepHealthBadge } from '@/components/health-badge';
 import { HealthReasons, LaunchDates } from '@/components/project-health';
 import { MilestoneStatusBadge } from '@/components/project-milestones';
 import { PlanEditor } from '@/components/plan-editor';
+import { ProjectGantt } from '@/components/project-gantt';
 import { ProblemMessage } from '@/components/problem-message';
 import { StepStatusBadge } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
 import { formatDate, formatDateTime } from '@/lib/format';
 import { useRoles, useTimeline } from '@/lib/queries';
 
-/** The Timeline tab: planned against forecast, the milestones, the baseline, the changes, and the deviations. */
+/** The Timeline tab: the Gantt chart, planned against forecast, the milestones, the baseline, the changes, and the deviations. */
 export function TimelinePanel({
   projectId,
   route,
@@ -57,6 +58,8 @@ export function TimelinePanel({
           <p className="text-sm text-muted-foreground">{t('baselineLater')}</p>
         )}
       </section>
+
+      <ProjectGantt projectId={projectId} route={route} timeline={tl} milestones={milestones} />
 
       {tl.can.editPlan ? (
         <PlanEditor projectId={projectId} route={route} timeline={tl} />

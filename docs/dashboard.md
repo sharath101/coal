@@ -78,7 +78,7 @@ Opened from any widget row. It shows little ([P136](./decisions.md), [P143](./de
   - its **buttons**: submit, approve, return, send back, raise a corrective action. Each asks first, and one that needs words (a comment, a reason) opens a box with only that.
 - **More about this step** opens a box with the rest: who does and signs it, all it waits for, its prerequisites and decisions, the route's own work, earlier iterations, who prepares, reviews and signs each document, and its attachments and sources (a file handed in with a task is among them).
 - **Beside the route:** the **team** and the project's **milestones**, with their target dates and state ([below](#milestones)); the VP and the R&D Head add, change and remove milestones here. **Project sources** and **Activity** are one line each, and open on a click.
-- **Timeline tab:** planned against forecast, the milestones, and the deviations.
+- **Timeline tab:** the [Gantt chart](#the-gantt-chart), then planned against forecast, the milestones, and the deviations.
 
 Content inside the page follows the access rules ([roles-and-access.md](./roles-and-access.md#what-people-can-see)). Someone who may only see status sees the route, dates and owners, but not the documents.
 
@@ -109,6 +109,23 @@ Health uses dates only.
   - **green** otherwise.
 
 All thresholds are settings. A milestone uses the step setting (`redOverdueWorkingDays`) ⚠ ([W26](./open-questions.md#workflow)).
+
+### The Gantt chart
+
+Every project has one, at the top of its Timeline tab ([P161](./decisions.md)): a row for each step, by stage, against the months. It works out no date of its own: it draws the dates of the timeline, which the table under it gives in words.
+
+| What is drawn | What it means |
+|---|---|
+| A pale slot | When the step was planned: the baseline and its changes, or the default length from the day the step opened. A step with no planned dates yet has none |
+| A solid blue bar | The time the step took, or has taken up to today |
+| A softer blue bar | The time the step is still expected to take |
+| **Red** | Every day after the step's planned end: solid for days that have passed, softer for days still expected. A step that finished late keeps its red |
+| A line, marked Today | Today. Left out once the project's dates are all in the past or the future |
+| A diamond, on a row of their own | A milestone at its target date, in the colour of its state |
+
+A step the project does not have to do has no bar. The box under the pointer (or on moving to a step with the keyboard) gives the step's state, its planned dates, its own dates, and how many working days it ran or is expected to run past its planned end. A step's name opens that step on the route. **Whole project** fits the chart to the page; **Close up** shows weeks, starting at today. The count beside the heading says how many steps have gone past their planned end.
+
+Code: the parts of a bar and the months shown are pure rules in `shared/src/rules/gantt.ts`; the chart is `web/src/components/project-gantt.tsx`, drawn by hand, with its colours named in `globals.css` and checked for people who see colour differently. `daysOver` on a step of `GET /projects/{id}/timeline` is the working days past its planned end.
 
 ## Deadlines, alerts and deviations
 
