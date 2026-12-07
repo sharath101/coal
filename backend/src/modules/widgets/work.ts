@@ -3,11 +3,12 @@ import { activeTasksOf } from '../tasks/service';
 import { count, dueTone, rowLimit, type WidgetBody, type WidgetContext } from './context';
 import { isRunning, reasonsToConfirm } from './delays';
 import { loadPortfolio } from './portfolio';
-import { linesOfTasks, oldestWait, signatureItems, taskLoad, taskRow } from './tasks';
+import { linesOfTasks, oldestWait, signatureItems, taskLoad, taskRow, toAssignOf } from './tasks';
 
 /**
  * My work: how much waits for me, and what comes first (docs/dashboard.md#my-work). The numbers
- * are the ones My tasks, Waiting for my signature and Delays and risks show, counted by the same
+ * are the ones My tasks (with the work I have to give out), Waiting for my signature and Delays
+ * and risks show, counted by the same
  * rules, and each opens that widget where the number stands. The rows are my tasks and the
  * signatures I owe together, the earliest due first.
  */
@@ -18,8 +19,9 @@ export async function myWork(w: WidgetContext): Promise<WidgetBody> {
     loadPortfolio(w.deps.db, orgId),
   ]);
   const { running, overdue, thisWeek } = taskLoad(w, active);
-  const [{ items: signatures }, toConfirm] = await Promise.all([
+  const [{ items: signatures }, toAssign, toConfirm] = await Promise.all([
     signatureItems(w, active),
+    toAssignOf(w),
     reasonsToConfirm(
       w,
       portfolio.filter(isRunning).map((p) => p.run.id),
@@ -70,6 +72,11 @@ export async function myWork(w: WidgetContext): Promise<WidgetBody> {
       // How long the oldest signature has waited, said under "to sign".
       count('oldestDays', oldest, oldest > 3 ? 'warning' : 'neutral', {
         widget: 'waiting-signature',
+      }),
+      // The step work waiting for me to give to one of my people (P164).
+      count('toAssign', toAssign.length, toAssign.length > 0 ? 'warning' : 'neutral', {
+        widget: 'my-tasks',
+        tab: 'toAssign',
       }),
       count('toConfirm', toConfirm, toConfirm > 0 ? 'warning' : 'neutral', {
         widget: 'delays-risks',

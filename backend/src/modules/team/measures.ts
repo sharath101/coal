@@ -6,6 +6,7 @@ import {
   loadNow,
   signatureLoad,
   signingMeasures,
+  toAssignLoad,
   workMeasures,
   type ClosedTask,
   type DateKey,
@@ -26,6 +27,7 @@ import {
   type SubmittedVersion,
 } from '../documents/store';
 import { loadCalendar, loadSettings } from '../schedule/calendar';
+import { waitingForPeople, type WaitingWork } from '../tasks/assigning';
 import { activeTasksOf, closedTasksSince, reopenedSince, type TaskRow } from '../tasks/service';
 import { actorOf, type UserRow } from '../users/service';
 
@@ -79,6 +81,8 @@ export interface PeopleFacts {
   reopened: { userId: string; taskId: string; at: Date }[];
   /** The document rows waiting for each person's signature. */
   waiting: Map<string, WaitingSignature[]>;
+  /** The step work waiting for any of them to give to one of their people (P164). */
+  toAssign: WaitingWork[];
 }
 
 /** Loads what the measures count, for these people, back to a date: one query for each kind of record. */
@@ -91,15 +95,16 @@ export async function loadFacts(
   const { orgId } = env.ctx;
   const ids = people.map((p) => p.id);
   const start = startOfDay(from);
-  const [closed, active, answered, submitted, reopened, waiting] = await Promise.all([
+  const [closed, active, answered, submitted, reopened, waiting, toAssign] = await Promise.all([
     closedTasksSince(db, orgId, ids, start),
     activeTasksOf(db, orgId, ids),
     answeredRequests(db, orgId, ids, start),
     submittedVersions(db, orgId, ids, start),
     reopenedSince(db, orgId, ids, start),
     waitingSignaturesOf(env.deps, env.ctx, people.map(actorOf)),
+    waitingForPeople(db, orgId, ids),
   ]);
-  return { closed, active, answered, submitted, reopened, waiting };
+  return { closed, active, answered, submitted, reopened, waiting, toAssign };
 }
 
 /**
@@ -203,10 +208,24 @@ export function waitingFor(env: MeasureEnv, facts: PeopleFacts, userIds: People)
 export const openOf = (facts: PeopleFacts, userIds: People) =>
   facts.active.filter((t) => t.kind !== 'sign' && !!t.assigneeId && has(userIds, t.assigneeId));
 
-/** Where these people stand today: their open work, and the signatures waiting for them. */
+/** The step work waiting for these people to give to someone, counted once for a team. */
+export const toAssignOf = (facts: PeopleFacts, userIds: People) =>
+  facts.toAssign.filter((w) => w.assigners.some((a) => has(userIds, a.id)));
+
+/**
+ * Where these people stand today: their open work, the signatures waiting for them, and the work
+ * waiting for them to give to one of their people.
+ */
 export function nowOf(env: MeasureEnv, facts: PeopleFacts, userIds: People): NowMeasures {
   return {
     ...loadNow(env.cal, openOf(facts, userIds), env.today, endOfWeek(env.today)),
     signatures: signatureLoad(waitingFor(env, facts, userIds), env.today),
+    toAssign: toAssignLoad(
+      toAssignOf(facts, userIds).map((w) => ({
+        since: dateOfInstant(w.task.createdAt),
+        dueOn: w.task.dueOn,
+      })),
+      env.today,
+    ),
   };
 }

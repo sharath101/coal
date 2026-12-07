@@ -249,6 +249,22 @@ export function openLoad(
   };
 }
 
+/**
+ * The step work waiting for someone to give to one of their people (P164): how much, how much is
+ * past its date, and how many days the oldest has waited. Work nobody has is late for nobody
+ * else, so a lead's record says it.
+ */
+export function toAssignLoad(
+  waiting: readonly { since: DateKey; dueOn: DateKey | null }[],
+  today: DateKey,
+): { waiting: number; late: number; oldestDays: number } {
+  return {
+    waiting: waiting.length,
+    late: waiting.filter((t) => t.dueOn !== null && t.dueOn < today).length,
+    oldestDays: Math.max(0, ...waiting.map((t) => calendarDaysBetween(t.since, today))),
+  };
+}
+
 /** What a person, or several people together, did in a period (docs/my-team.md#the-measures). */
 export interface PeriodMeasures extends WorkMeasures {
   /** Versions submitted, how many a signer sent back, and given work that was reopened. */
@@ -259,4 +275,5 @@ export interface PeriodMeasures extends WorkMeasures {
 /** Where a person, or several people together, stand today. */
 export interface NowMeasures extends ReturnType<typeof loadNow> {
   signatures: ReturnType<typeof signatureLoad>;
+  toAssign: ReturnType<typeof toAssignLoad>;
 }

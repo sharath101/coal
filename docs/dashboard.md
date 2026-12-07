@@ -40,7 +40,7 @@ The page shows numbers first and few lists: only what to do next, and what needs
 
 The first card on every page, and one no view can take off: nobody's own work can be hidden.
 
-- **Numbers:** *Late* and *Due this week* (my tasks), *To sign* with how long the oldest has waited, and *To confirm* (delay reasons waiting for me, shown only when there are some). They are counted by the same code as the widgets they open, so they can't disagree with them.
+- **Numbers:** *Late* and *Due this week* (my tasks), *To sign* with how long the oldest has waited, *To assign* (a step's work waiting for me to give to one of my people, shown only when there is some: [roles-and-access.md](./roles-and-access.md#the-lead-assigns)), and *To confirm* (delay reasons waiting for me, shown only when there are some). They are counted by the same code as the widgets they open, so they can't disagree with them.
 - **Next up:** my tasks and the signatures I owe in one list, the earliest due first, five of them. A document's signature is due when its signature window ends (3 working days after it was asked for).
 
 ## Widgets

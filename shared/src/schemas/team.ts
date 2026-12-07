@@ -44,6 +44,12 @@ const NowMeasures = z.object({
     late: z.number().int(),
     oldestDays: z.number().int(),
   }),
+  /** The step work waiting for them to give to one of their people (P164). */
+  toAssign: z.object({
+    waiting: z.number().int(),
+    late: z.number().int(),
+    oldestDays: z.number().int(),
+  }),
 });
 
 export const MeasurePeriodEnum = z.enum(MEASURE_PERIODS);

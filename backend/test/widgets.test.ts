@@ -285,9 +285,47 @@ describe('my work', () => {
       dueThisWeek: { widget: 'my-tasks', filters: { due: 'week' } },
       toSign: { widget: 'waiting-signature' },
       oldestDays: { widget: 'waiting-signature' },
+      toAssign: { widget: 'my-tasks', tab: 'toAssign' },
       toConfirm: { widget: 'delays-risks', tab: 'deviations' },
     });
     daysAhead = 0;
+  });
+
+  it('counts the work waiting for a lead to give out, and lists it where the number opens', async () => {
+    daysAhead = 0;
+    // Two people hold the Head's role here, so its work at step 1 waits for the VP (P164).
+    const id = await w.go(fresh('To assign'));
+    const before = countOf(await widget('my-work', 'vp'), 'toAssign');
+    expect(before).toBeGreaterThan(0);
+    const list = await expanded('my-tasks', 'vp', `&tab=toAssign&filter[project]=${id}`);
+    expect(list.tab).toBe('toAssign');
+    expect(list.tabs.find((x: any) => x.key === 'toAssign').count).toBe(before);
+    const rows = rowsOf(list);
+    expect(rows.map((r) => [r.cells.step, r.actions])).toEqual([['1', ['reassign', 'open']]]);
+    // It is not the VP's own work: it stands in no other tab, and in nobody else's list.
+    expect(
+      rowsOf(await expanded('my-tasks', 'vp', `&tab=todo&filter[project]=${id}`)).some(
+        (r) => r.id === rows[0].id,
+      ),
+    ).toBe(false);
+    for (const as of ['head', 'head2', 'lead', 'ops', 'dard']) {
+      expect(countOf(await widget('my-work', as), 'toAssign'), as).toBe(0);
+      expect(
+        (await expanded('my-tasks', as)).tabs.some((x: any) => x.key === 'toAssign'),
+        as,
+      ).toBe(false);
+    }
+
+    // Given to one of the Heads, it leaves the list and is theirs to do.
+    await ok(
+      call('POST', `/tasks/${rows[0].id}/assign`, 'vp', { assigneeId: w.who.head!.user.id }),
+    );
+    expect(countOf(await widget('my-work', 'vp'), 'toAssign')).toBe(before - 1);
+    expect(
+      rowsOf(await expanded('my-tasks', 'head', `&tab=todo&filter[project]=${id}`)).some(
+        (r) => r.id === rows[0].id,
+      ),
+    ).toBe(true);
   });
 
   it('lets a card show one tab of a widget', async () => {

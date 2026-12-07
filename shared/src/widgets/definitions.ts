@@ -145,11 +145,13 @@ export const WIDGETS: readonly WidgetDefinition[] = [
     band: 'work',
     audience: 'everyone',
     sizes: ['list', 'number'],
-    tabs: ['todo', 'waiting', 'done'],
+    // `toAssign`: the work waiting for me to give to one of my people (P164), shown only to
+    // someone who has any.
+    tabs: ['todo', 'waiting', 'toAssign', 'done'],
     filters: ['project', 'step', 'kind', 'due'],
     columns: ['project', 'step', 'kind', 'due', 'status', 'waitingOn'],
     compactCells: ['due', 'waitingOn'],
-    actions: ['done', 'more_time', 'remind', 'open'],
+    actions: ['done', 'more_time', 'remind', 'reassign', 'open'],
     refreshOn: [
       ...TASK_EVENTS,
       'timeline.changed',

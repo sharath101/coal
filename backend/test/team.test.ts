@@ -397,6 +397,16 @@ describe('signing, and work that was sent back', () => {
     expect(
       md.attention.find((x: any) => x.person.name === 'Vera Example').lateSignatures,
     ).toBeGreaterThanOrEqual(1);
+    // Two Heads here, so the Head's work at step 1 waits for the VP to give to one of them
+    // (P164): the VP's record says how much waits, and that it is late by now.
+    expect(waiting.now.toAssign.waiting).toBeGreaterThanOrEqual(1);
+    expect(waiting.now.toAssign.late).toBeGreaterThanOrEqual(1);
+    expect(waiting.now.toAssign.oldestDays).toBeGreaterThanOrEqual(7);
+    expect((await ok(record('head', 'ops'))).now.toAssign).toEqual({
+      waiting: 0,
+      late: 0,
+      oldestDays: 0,
+    });
     // The person who handed the work in is not late: it is with its signer.
     const ops = await ok(record('head', 'ops'));
     expect(ops.now.withSigner).toBeGreaterThanOrEqual(1);

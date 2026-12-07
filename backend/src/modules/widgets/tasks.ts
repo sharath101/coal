@@ -14,6 +14,7 @@ import {
 import { listWaiting } from '../documents/service';
 import { linesOfProjectIds } from '../rnd/service';
 import { roleName } from '../rnd/routing';
+import { waitingForPeople } from '../tasks/assigning';
 import {
   activeTasksOf,
   followsStep,
@@ -35,7 +36,14 @@ import {
 } from './context';
 import { loadPortfolio } from './portfolio';
 
-const TASK_TABS = ['todo', 'waiting', 'done'] as const;
+const TASK_TABS = ['todo', 'waiting', 'toAssign', 'done'] as const;
+
+/**
+ * The step work waiting for me to give to one of my people, the earliest due first (P164). My
+ * tasks and My work both count from here, so their numbers are the same.
+ */
+export const toAssignOf = async (w: WidgetContext): Promise<TaskRow[]> =>
+  (await waitingForPeople(w.deps.db, w.ctx.orgId, [w.actor.userId])).map((x) => x.task);
 
 /** Who a step with its signers waits on: the people who have not signed, or the role's queue. */
 export const waitingOnText = (wait: SignOffWait) =>
@@ -164,11 +172,12 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
   // A card may show one tab; the panel opens on To do.
   const tab =
     w.tab && TASK_TABS.includes(w.tab as never) ? w.tab : w.view === 'expanded' ? 'todo' : null;
-  const [active, done] = await Promise.all([
+  const [active, done, toAssign] = await Promise.all([
     activeTasksOf(w.deps.db, orgId, [w.actor.userId]),
     tab === 'done'
       ? recentDoneTasks(w.deps.db, orgId, w.actor.userId, 50)
       : Promise.resolve([] as TaskRow[]),
+    toAssignOf(w),
   ]);
   const { mine, running, overdue, thisWeek } = taskLoad(w, active);
   const counts = [
@@ -184,17 +193,27 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
 
   // A task is under way from the moment I have it: there is no "not started" (P138).
   const tabOf = (t: TaskRow) => (t.status === 'waiting' ? 'waiting' : 'todo');
-  const tabs = TASK_TABS.map((key) => ({
+  // To assign is there only for someone who has work to give out, or who asked for it.
+  const tabs = TASK_TABS.filter(
+    (key) => key !== 'toAssign' || toAssign.length > 0 || tab === 'toAssign',
+  ).map((key) => ({
     key,
-    count: key === 'done' ? 0 : mine.filter((t) => tabOf(t) === key).length,
+    count:
+      key === 'done'
+        ? 0
+        : key === 'toAssign'
+          ? toAssign.length
+          : mine.filter((t) => tabOf(t) === key).length,
   }));
   // My own work first; what waits on a signer comes after it.
   const source =
     tab === 'done'
       ? done
-      : tab
-        ? mine.filter((t) => tabOf(t) === tab)
-        : [...running, ...mine.filter((t) => t.status === 'waiting')];
+      : tab === 'toAssign'
+        ? toAssign
+        : tab
+          ? mine.filter((t) => tabOf(t) === tab)
+          : [...running, ...mine.filter((t) => t.status === 'waiting')];
   const filtered = source.filter((t) => matchesFilters(w, t));
   const shown = filtered.slice(0, rowLimit(w));
   const lines = await linesOfTasks(w, shown);
@@ -210,7 +229,12 @@ export async function myTasks(w: WidgetContext): Promise<WidgetBody> {
     tabs: w.view === 'expanded' ? tabs : [],
     tab,
     total: filtered.length,
-    rows: shown.map((t) => taskRow(w, t, lines, waits)),
+    // Work to give out is not mine to do: its row offers to assign it, and to open its step.
+    rows: shown.map((t) =>
+      tab === 'toAssign'
+        ? { ...taskRow(w, t, lines, waits), actions: ['reassign', 'open'] }
+        : taskRow(w, t, lines, waits),
+    ),
   };
 }
 

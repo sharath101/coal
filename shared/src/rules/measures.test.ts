@@ -13,6 +13,7 @@ import {
   reworkRate,
   signatureLoad,
   signingMeasures,
+  toAssignLoad,
   SMALL_SAMPLE,
   workMeasures,
   type ClosedTask,
@@ -142,6 +143,20 @@ describe('the measures', () => {
       ),
     ).toEqual({ waiting: 3, late: 1, oldestDays: 8 });
     expect(signatureLoad([], '2026-11-10')).toEqual({ waiting: 0, late: 0, oldestDays: 0 });
+  });
+
+  it('counts the work waiting to be given to someone, the late part and how long the oldest has waited', () => {
+    expect(
+      toAssignLoad(
+        [
+          { since: '2026-11-02', dueOn: '2026-11-06' },
+          { since: '2026-11-09', dueOn: '2026-11-20' },
+          { since: '2026-11-10', dueOn: null },
+        ],
+        '2026-11-10',
+      ),
+    ).toEqual({ waiting: 3, late: 1, oldestDays: 8 });
+    expect(toAssignLoad([], '2026-11-10')).toEqual({ waiting: 0, late: 0, oldestDays: 0 });
   });
 
   it('gives the period that ends today and the one before it', () => {

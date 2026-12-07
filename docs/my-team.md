@@ -36,7 +36,7 @@ One piece of code answers it: `reportingLines` in `backend/src/modules/org/chart
 - **Who they are:** position, product line, who they report to. Above it, the way back up: *My team › Hari › Leela*.
 - **Four numbers for the period,** each with what it is counted from and how it moved: on time, late now, sent back, signing. A sentence under them says how late the late work was, and how long a task took against its plan.
 - **Finished, month by month:** a column for each month, on time below and late above, with the totals on the columns and the numbers of a month under the pointer. A table says the same to a screen reader.
-- **Right now:** open tasks, due this week, with a signer, signatures waiting.
+- **Right now:** open tasks, due this week, with a signer, signatures waiting, and for a lead the work waiting for them to assign.
 - **Why work was late:** what the records name as the cause of each late finish (themselves, someone else, a role, an outside party, a reason written on the task, none), and how many of those reasons someone above confirmed.
 - **Their projects,** with health.
 - **Every number opens the rows it counts** ([P152](./decisions.md)), over the page: where each belongs, its dates, how late it was, why.
@@ -71,6 +71,7 @@ They measure the flow of work, not activity: no keystrokes, no screen time, no c
 | **Sent back** | The versions a person submitted (they signed Prepared) that a signer sent back with a comment, of the versions they submitted. A step returned by its signer counts through its sign-off record, against whoever handed it in. Beside it: work given by hand that whoever gave it reopened. *Work sent back by a step reset is nobody's, and isn't counted* |
 | **Signing** | The signatures a person answered as reviewer or approver, document rows and step sign-offs alike: how many, the working days each waited on average, and how many were answered inside the signature window (3 working days, a setting). Sending work back is an answer |
 | **Signatures waiting** | What waits for a person's signature now, how many are past their date (a step sign-off's own date, a document row's signature window), and how many days the oldest has waited |
+| **To assign** | The step work waiting for a person to give to one of their people ([roles-and-access.md](./roles-and-access.md#the-lead-assigns)): how much, how much is past its date, and how many days the oldest has waited. It is nobody's open work until it is given, so it is counted here and not under Now |
 
 - **Periods.** The last 3, 6 or 12 months ⚠ ([A14](./open-questions.md#people-and-access)): 90, 180 and 365 days back from today. Work belongs to the period it was finished in. The period just before, of the same length, is counted the same way to compare with.
 - **Month by month.** Finished work falls into calendar months by the day it was done, so the months need no stored history. What can't be drawn this way is what stood open on a past day; that still needs daily snapshots ([dashboard.md](./dashboard.md#later)).
