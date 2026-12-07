@@ -21,8 +21,10 @@ export const Task = z.object({
   status: z.enum(TASK_STATUSES),
   stepKey: z.string().nullable(),
   assignee: Person.nullable(),
-  /** The role whose queue holds it, until someone claims it. */
+  /** The role it waits for, until its lead gives it to someone or, with no lead, someone claims it. */
   queueRole: RoleRef.nullable(),
+  /** Who hands it out, while it waits to be given to someone (P164). Empty otherwise. */
+  assigners: z.array(Person),
   /** When it is due now (a person's new date from a deviation moves it), and whether that has passed. */
   dueOn: DateOnly.nullable(),
   daysLate: z.number().int(),
@@ -70,8 +72,11 @@ export const Task = z.object({
 export type Task = z.infer<typeof Task>;
 
 export const TasksQuery = PageQuery.extend({
-  /** `mine`: assigned to me. `queue`: waiting in the queue of my role. `sent`: what I gave or asked others for. */
-  scope: z.enum(['mine', 'queue', 'sent']).default('mine'),
+  /**
+   * `mine`: assigned to me. `assign`: waiting for me to give to one of my people. `queue`: waiting
+   * in the queue of my role, to claim. `sent`: what I gave or asked others for.
+   */
+  scope: z.enum(['mine', 'assign', 'queue', 'sent']).default('mine'),
   'filter[status]': z.enum(['active', 'closed']).default('active'),
 });
 
@@ -79,7 +84,7 @@ export const listTasks = defineEndpoint({
   id: 'tasks.list',
   method: 'GET',
   path: '/tasks',
-  summary: 'My tasks, or the tasks waiting in my role queue',
+  summary: 'My tasks, the work waiting for me to assign, or the tasks waiting in my role queue',
   auth: 'session',
   permission: 'tasks.read',
   aiTier: 'read',
@@ -91,7 +96,7 @@ export const getTask = defineEndpoint({
   id: 'tasks.get',
   method: 'GET',
   path: '/tasks/{id}',
-  summary: 'One task: mine, or one waiting in my role queue',
+  summary: 'One task: mine, one waiting for me to assign, or one waiting for my role',
   auth: 'session',
   permission: 'tasks.readOne',
   aiTier: 'read',
@@ -125,7 +130,8 @@ export const claimTask = defineEndpoint({
   id: 'tasks.claim',
   method: 'POST',
   path: '/tasks/{id}/claim',
-  summary: 'Claim a task from my role queue. The project team gains me if I am not on it',
+  summary:
+    'Claim a task from my role queue: a sign-off, or work of a role with no lead on the org chart. The project team gains me if I am not on it',
   auth: 'session',
   permission: 'tasks.claim',
   aiTier: 'confirm',
@@ -133,17 +139,51 @@ export const claimTask = defineEndpoint({
   response: Task,
 });
 
-export const reassignTask = defineEndpoint({
-  id: 'tasks.reassign',
+export const assignTask = defineEndpoint({
+  id: 'tasks.assign',
   method: 'POST',
-  path: '/tasks/{id}/reassign',
-  summary: 'Give a task to someone who holds its role (the Lead, the Head or the VP)',
+  path: '/tasks/{id}/assign',
+  summary:
+    "Give a step's work to one of the people it can go to: the lead of its role, or anyone above them. The project team gains the person if they are not on it",
   auth: 'session',
-  permission: 'tasks.reassign',
+  permission: 'tasks.assign',
   aiTier: 'confirm',
   params: IdParams,
   body: z.object({ assigneeId: Id }),
   response: Task,
+});
+
+/** Someone a task can be given to, with what they have open now, so the lead can judge who has room. */
+export const AssignChoice = z.object({
+  person: Person,
+  /** The title of their position. */
+  position: z.string(),
+  /** Already on the project's team. */
+  onTeam: z.boolean(),
+  /** Has the task now. */
+  current: z.boolean(),
+  /** Their open work, signatures apart (docs/my-team.md#the-measures). */
+  now: z.object({
+    open: z.number().int(),
+    late: z.number().int(),
+    dueThisWeek: z.number().int(),
+  }),
+});
+export type AssignChoice = z.infer<typeof AssignChoice>;
+
+export const AssignChoices = z.object({ people: z.array(AssignChoice) });
+export type AssignChoices = z.infer<typeof AssignChoices>;
+
+export const listAssignChoices = defineEndpoint({
+  id: 'tasks.assignChoices',
+  method: 'GET',
+  path: '/tasks/{id}/assignees',
+  summary: "The people a step's work can be given to, each with their open work",
+  auth: 'session',
+  permission: 'tasks.assign',
+  aiTier: 'none',
+  params: IdParams,
+  response: AssignChoices,
 });
 
 export const CreateTaskBody = z.object({

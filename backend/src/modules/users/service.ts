@@ -111,7 +111,7 @@ async function managerOf(ex: Executor, orgId: string, row: UserRow, positionList
 
 /** A person in their box on the chart. */
 export type PlacedUser = UserRow & ChartPerson;
-const placedOf = (row: UserRow): PlacedUser => ({ ...row, positionKey: positionOf(row) });
+export const placedOf = (row: UserRow): PlacedUser => ({ ...row, positionKey: positionOf(row) });
 
 /**
  * Who reports to whom among the people who work in COAL now: the one answer to "the people below

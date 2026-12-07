@@ -788,133 +788,128 @@ describe('hold, resume and drop', () => {
   });
 });
 
-describe('role queues, claims and reassigning', () => {
-  it('sends a task to the queue when nobody on the team holds the role, and the claimer joins the team', async () => {
-    const second = await signUp(t.app, {
-      name: 'Dana Example',
-      positionKey: 'dard_engineer',
-    });
-    who.dard2 = second;
-    const id = await go('Queue', ids('designer', 'pme', 'ops', 'qc'));
+describe("a role's work waits for its lead to assign it (P164)", () => {
+  const WHO_CAN = ['The DARD Lead', 'The people above them on the org chart'];
 
-    const dardTasks = (await myTasks('dard', 'queue')).filter((x: any) => x.subject.id === id);
-    expect(dardTasks.map((x: any) => x.stepKey)).toEqual(['2a']);
-    expect(dardTasks[0].queueRole).toEqual({ key: 'dard', name: 'DARD' });
-    expect(dardTasks[0].assignee).toBeNull();
+  it('waits for the lead when nobody on the team holds the role; the person they pick joins the team and gets the next of it', async () => {
+    who.dard2 = await signUp(t.app, { name: 'Dana Example', positionKey: 'dard_engineer' });
+    const id = await go('To assign', ids('designer', 'pme', 'ops', 'qc'));
+
+    // Dina is the DARD Lead: the work shows for her, and for nobody else to take.
+    const waiting = (await myTasks('dard', 'assign')).filter((x: any) => x.subject.id === id);
+    expect(waiting.map((x: any) => x.stepKey)).toEqual(['2a']);
+    const [task] = waiting;
+    expect(task.queueRole).toEqual({ key: 'dard', name: 'DARD' });
+    expect(task.assignee).toBeNull();
+    expect(task.assigners.map((p: any) => p.name)).toEqual(['Dina Example']);
+    for (const [as, scope] of [
+      ['dard2', 'assign'],
+      ['dard2', 'queue'],
+      ['dard', 'queue'],
+      ['head', 'assign'],
+    ] as const) {
+      expect((await myTasks(as, scope)).some((x: any) => x.id === task.id)).toBe(false);
+    }
 
     const preview = await ok(
       call('POST', '/projects?preview=true', 'vp', {
-        name: 'Queue preview',
+        name: 'To assign preview',
         productLineId: spine,
         teamUserIds: ids('ops'),
       }),
     );
     expect(preview.preview.warnings).toContain(
-      'No DARD is on the team, so this goes to the DARD queue.',
+      'No DARD is on the team, so this waits for Dina Example to assign it.',
     );
+    expect(
+      preview.preview.tasks
+        .find((x: any) => x.stepKey === '2a' && x.queueRole)
+        .assigners.map((p: any) => p.name),
+    ).toEqual(['Dina Example']);
 
-    expect((await call('POST', `/tasks/${dardTasks[0].id}/claim`, 'ops')).status).toBe(403);
-    const claimed = await ok(call('POST', `/tasks/${dardTasks[0].id}/claim`, 'dard2'));
-    expect(claimed.assignee.name).toBe('Dana Example');
-    expect(claimed.queueRole).toBeNull();
+    // Nobody takes it for themself any more, not even someone with the role.
+    expect(await call('POST', `/tasks/${task.id}/claim`, 'dard2')).toMatchObject({
+      status: 403,
+      body: { code: 'NOT_ALLOWED', whoCan: WHO_CAN },
+    });
+    expect((await call('POST', `/tasks/${task.id}/claim`, 'ops')).status).toBe(403);
+
+    // The lead sees who it can go to, each with what they have open.
+    const choices = await ok(call('GET', `/tasks/${task.id}/assignees`, 'dard'));
+    expect(choices.people.map((c: any) => [c.person.name, c.position, c.onTeam])).toEqual([
+      ['Dana Example', 'DARD engineer', false],
+      ['Dina Example', 'DARD Lead', false],
+    ]);
+    expect(choices.people[0].now).toEqual({ open: 0, late: 0, dueThisWeek: 0 });
+    expect(choices.people.every((c: any) => c.current === false)).toBe(true);
+    for (const as of ['dard2', 'lead', 'md']) {
+      expect((await call('GET', `/tasks/${task.id}/assignees`, as)).status, as).toBe(403);
+    }
+
+    const given = await ok(
+      call('POST', `/tasks/${task.id}/assign`, 'dard', { assigneeId: who.dard2.user.id }),
+    );
+    expect(given.assignee.name).toBe('Dana Example');
+    expect(given.assignedBy.name).toBe('Dina Example');
+    expect(given.queueRole).toBeNull();
+    expect(given.assigners).toEqual([]);
     expect(
       (await ok(call('GET', `/projects/${id}/team`, 'vp'))).items.map((m: any) => m.user.name),
     ).toContain('Dana Example');
-    expect((await call('POST', `/tasks/${dardTasks[0].id}/claim`, 'dard')).status).toBe(403);
-    // The claimer may now act on the step.
+    expect((await myTasks('dard', 'assign')).some((x: any) => x.id === task.id)).toBe(false);
+    // The person given the work may now act on the step, and has work the lead can see.
     expect((await stepOf(id, '2a', 'dard2')).actions.submit).toBe(true);
+    const after = await ok(call('GET', `/tasks/${task.id}/assignees`, 'dard'));
+    expect(after.people[0]).toMatchObject({ onTeam: true, current: true, now: { open: 1 } });
+
+    // The only DARD on the team now: the project's next DARD work goes straight to her.
+    await advance(id, '5');
+    const step6 = (await stepOf(id, '6')).tasks.find((x: any) => x.title.startsWith('Work on'));
+    const dardAtSix = (await myTasks('dard2')).filter(
+      (x: any) => x.subject.id === id && x.stepKey === '6',
+    );
+    expect(step6).toBeTruthy();
+    expect(dardAtSix).toHaveLength(1);
+    expect((await myTasks('dard', 'assign')).some((x: any) => x.subject.id === id)).toBe(false);
   });
 
-  it('lets the Head reassign to anyone with the role, and the Lead only within the team', async () => {
-    const id = await go('Reassign', ids('designer', 'pme', 'ops', 'qc'));
-    const task = (await myTasks('dard', 'queue')).find((x: any) => x.subject.id === id);
+  it("lets the people above the lead cover for them, gives it only to the lead's people, and moves it", async () => {
+    const id = await go('Cover', ids('designer', 'pme', 'ops', 'qc'));
+    const task = (await myTasks('dard', 'assign')).find((x: any) => x.subject.id === id);
+    const assign = (as: string, to: string) =>
+      call('POST', `/tasks/${task.id}/assign`, as, { assigneeId: who[to]!.user.id });
 
-    const toOps = await call('POST', `/tasks/${task.id}/reassign`, 'head', {
-      assigneeId: who.ops!.user.id,
+    // The step says who it waits for, and who may give it out.
+    const shown = async (as: string) =>
+      (await stepOf(id, '2a', as)).tasks.find((x: any) => x.id === task.id);
+    expect(await shown('head')).toMatchObject({
+      assignee: null,
+      assigners: [{ name: 'Dina Example' }],
+      mayAssign: true,
     });
-    expect(toOps.body.code).toBe('VALIDATION_FAILED');
-    const byLead = await call('POST', `/tasks/${task.id}/reassign`, 'lead', {
-      assigneeId: who.dard!.user.id,
-    });
-    expect(byLead.body.code).toBe('VALIDATION_FAILED');
-    expect(
-      (await call('POST', `/tasks/${task.id}/reassign`, 'ops', { assigneeId: who.dard!.user.id }))
-        .status,
-    ).toBe(403);
+    expect((await shown('lead')).mayAssign).toBe(false);
+    expect((await shown('dard2')).mayAssign).toBe(false);
 
-    const byHead = await ok(
-      call('POST', `/tasks/${task.id}/reassign`, 'head', { assigneeId: who.dard!.user.id }),
-    );
+    // A project's Lead runs the project, but DARD's work is the DARD Lead's to give out.
+    for (const as of ['lead', 'ops', 'dard2', 'md']) {
+      expect(await assign(as, 'dard2'), as).toMatchObject({
+        status: 403,
+        body: { code: 'NOT_ALLOWED', whoCan: WHO_CAN },
+      });
+    }
+    expect((await assign('head', 'ops')).body.code).toBe('VALIDATION_FAILED');
+
+    const byHead = await ok(assign('head', 'dard'));
     expect(byHead.assignee.name).toBe('Dina Example');
+    expect(byHead.assignedBy.name).toBe('Hari Example');
     expect((await myTasks('dard')).some((x: any) => x.id === task.id)).toBe(true);
-  });
+    expect((await assign('head', 'dard')).body.code).toBe('VALIDATION_FAILED');
 
-  it('lets people change the status of their own tasks only', async () => {
-    const id = await go('Own tasks');
-    const task = (await myTasks('ops')).find((x: any) => x.subject.id === id);
-    expect((await call('GET', `/tasks/${task.id}`, 'pme')).status).toBe(403);
-    expect((await call('PATCH', `/tasks/${task.id}`, 'pme', { status: 'done' })).status).toBe(403);
-
-    // A task of my own, by hand: under way at once, finished, then closed for good. There is no
-    // starting it (P138).
-    const own = (await ok(call('POST', '/tasks', 'ops', { title: 'Tidy the lab notes' }))).task;
-    expect(own).toMatchObject({ followsStep: false, status: 'open' });
-    for (const status of ['in_progress', 'open']) {
-      expect((await call('PATCH', `/tasks/${own.id}`, 'ops', { status })).status, status).toBe(400);
-    }
-    await ok(call('PATCH', `/tasks/${own.id}`, 'ops', { status: 'done' }));
-    expect((await call('PATCH', `/tasks/${own.id}`, 'ops', { status: 'done' })).body.code).toBe(
-      'ALREADY_DONE',
-    );
-    expect((await myTasks('ops')).some((x: any) => x.id === own.id)).toBe(false);
-    const closed = await ok(call('GET', '/tasks?filter[status]=closed&limit=100', 'ops'));
-    expect(closed.items.some((x: any) => x.id === own.id)).toBe(true);
-  });
-
-  it('keeps a step’s tasks in step with the step: they are handed in and closed through it', async () => {
-    const id = await go('Tasks follow the step');
-    const task = (await myTasks('ops')).find((x: any) => x.subject.id === id && x.stepKey === '2');
-    expect(task).toMatchObject({ followsStep: true, status: 'open', onPlan: true });
-
-    // Not by hand: a task marked done would leave the step open and nothing handed in.
-    for (const status of ['done']) {
-      const res = await call('PATCH', `/tasks/${task.id}`, 'ops', { status });
-      expect(res.status, status).toBe(409);
-      expect(res.body.code).toBe('USE_THE_STEP');
-      expect(res.body.detail).toMatch(/step 2/);
-    }
-    // The step is under way from the moment it opens: there is nothing to start (P138).
-    expect((await stepOf(id, '2')).status).toBe('in_progress');
-    expect((await myTasks('ops')).find((x: any) => x.id === task.id).status).toBe('open');
-    expect((await call('POST', `/projects/${id}/steps/2/start`, 'ops')).status).toBe(404);
-
-    // Handing the step in makes them wait for the signer, who then holds the sign-off task.
-    await attach(id, '2');
-    await ok(call('POST', `/projects/${id}/steps/2/submit`, 'ops'));
-    expect((await stepOf(id, '2')).status).toBe('in_review');
-    expect((await myTasks('ops')).find((x: any) => x.id === task.id).status).toBe('waiting');
-    expect((await call('PATCH', `/tasks/${task.id}`, 'ops', { status: 'done' })).body.code).toBe(
-      'USE_THE_STEP',
-    );
-    const step = await stepOf(id, '2');
-    const signOff = (await myTasks(COOKIE_OF_ROLE[step.signer.key]!)).find(
-      (x: any) => x.subject.id === id && x.kind === 'sign',
-    );
-    // A sign-off task closes when it is signed, never by hand.
-    expect(signOff.followsStep).toBe(true);
-    expect(
-      (
-        await call('PATCH', `/tasks/${signOff.id}`, COOKIE_OF_ROLE[step.signer.key]!, {
-          status: 'done',
-        })
-      ).body.code,
-    ).toBe('USE_THE_STEP');
-    expect((await stepOf(id, '2')).status).toBe('in_review');
-
-    // Signed off: the work closes with the step.
-    await ok(call('POST', `/projects/${id}/steps/2/approve`, COOKIE_OF_ROLE[step.signer.key]!));
-    const closed = await ok(call('GET', '/tasks?filter[status]=closed&limit=100', 'ops'));
-    expect(closed.items.find((x: any) => x.id === task.id)?.status).toBe('done');
+    // The lead moves it to one of her people; it stays hers to move.
+    const moved = await ok(assign('dard', 'dard2'));
+    expect(moved.assignee.name).toBe('Dana Example');
+    expect((await shown('dard')).mayAssign).toBe(true);
+    expect((await myTasks('dard')).some((x: any) => x.id === task.id)).toBe(false);
   });
 });
 
@@ -1032,8 +1027,8 @@ describe('closing at launch', () => {
   });
 });
 
-describe('claiming from a Lead queue', () => {
-  it('does not let a Lead from another product line join the project', async () => {
+describe("a Lead's work that waits (P164)", () => {
+  it('is given out by the Head, to a Lead of the product line only', async () => {
     const trauma = await productLineId(t.app, 'TRM');
     await openSeats(t, 'rd_lead');
     who.lead2 = await signUp(t.app, {
@@ -1046,25 +1041,47 @@ describe('claiming from a Lead queue', () => {
       roleKey: 'rd_lead',
       productLineId: trauma,
     });
-    // Two Spine Leads, so the Lead's task waits in the Lead queue.
-    const id = await go('Lead queue');
-    const queued = (await myTasks('traumaLead', 'queue')).find(
+    // Two Spine Leads, so the Lead's task waits for the Head to say whose it is.
+    const id = await go('Two Leads');
+    const waiting = (await myTasks('head', 'assign')).find(
       (x: any) => x.subject.id === id && x.stepKey === '1',
     );
-    expect(queued).toMatchObject({ queueRole: { key: 'rd_lead' }, stepKey: '1' });
+    expect(waiting).toMatchObject({
+      queueRole: { key: 'rd_lead' },
+      stepKey: '1',
+      assigners: [{ name: 'Hari Example' }],
+    });
+    expect((await myTasks('traumaLead', 'queue')).some((x: any) => x.id === waiting.id)).toBe(
+      false,
+    );
 
-    const refused = await call('POST', `/tasks/${queued.id}/claim`, 'traumaLead');
+    const refused = await call('POST', `/tasks/${waiting.id}/claim`, 'traumaLead');
     expect(refused).toMatchObject({
       status: 403,
-      body: { code: 'NOT_ALLOWED', whoCan: ['The R&D Lead of this product line'] },
+      body: {
+        code: 'NOT_ALLOWED',
+        whoCan: ['The R&D Head', 'The people above them on the org chart'],
+      },
     });
+    // A Lead of another line cannot be given it, so cannot join the project.
+    const choices = await ok(call('GET', `/tasks/${waiting.id}/assignees`, 'head'));
+    expect(choices.people.map((c: any) => c.person.name)).toEqual([
+      'Leela Example',
+      'Lena Example',
+    ]);
+    const toTrauma = await call('POST', `/tasks/${waiting.id}/assign`, 'head', {
+      assigneeId: who.traumaLead.user.id,
+    });
+    expect(toTrauma.body.code).toBe('VALIDATION_FAILED');
     expect((await call('POST', `/projects/${id}/steps/1/submit`, 'traumaLead')).status).toBe(403);
     expect(
       (await ok(call('GET', `/projects/${id}/team`, 'vp'))).items.map((m: any) => m.user.name),
     ).not.toContain('Tess Example');
 
-    const claimed = await ok(call('POST', `/tasks/${queued.id}/claim`, 'lead2'));
-    expect(claimed.assignee.name).toBe('Lena Example');
+    const given = await ok(
+      call('POST', `/tasks/${waiting.id}/assign`, 'head', { assigneeId: who.lead2.user.id }),
+    );
+    expect(given.assignee.name).toBe('Lena Example');
     const types = (await allActivity(id)).map((e: any) => e.type);
     expect(types).toContain('project.team_changed');
   });

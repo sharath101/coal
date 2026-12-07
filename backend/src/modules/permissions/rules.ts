@@ -1,7 +1,15 @@
 import type { PermissionKey } from '@coal/shared';
 import type { Actor } from '../../core/http/context';
 import { ROLES, positionSeed } from '../org/catalogue';
-import { inLineBelow, inRnd, isAboveOnChart, positionAbove, type Placed } from '../org/chart';
+import {
+  handsOut,
+  inLineBelow,
+  inRnd,
+  isAboveOnChart,
+  leadPositionOfRole,
+  positionAbove,
+  type Placed,
+} from '../org/chart';
 
 /**
  * The one permission module (docs/roles-and-access.md#how-access-is-enforced).
@@ -38,8 +46,23 @@ export interface TaskResource {
 
 /** A queued task, with the product line of the project it belongs to (empty outside a project). */
 export interface ClaimResource extends TaskResource {
+  kind: string;
   productLineId: string | null;
 }
+
+/** A task as the rule on handing work out sees it, with the product line of its project (P164). */
+export interface AssignResource {
+  kind: string;
+  /** The role the work is for. */
+  roleKey: string | null;
+  /** Its step's row, for work the route made. */
+  runStepId: string | null;
+  assigneeId: string | null;
+  productLineId: string | null;
+}
+
+/** A task being opened: whoever hands it out reads it too, when the caller says what it is. */
+export type ReadableTask = TaskResource & Partial<AssignResource>;
 
 interface Rule<R> {
   /** Checked before the handler runs, without the record. */
@@ -172,11 +195,53 @@ const queuedForMyRole = (actor: Actor, task: TaskResource): Decision =>
     ? allow
     : deny(...roleNames(task.queueRole ? [task.queueRole] : []));
 
-/** Mine, waiting in my role's queue, or given or asked for by me. */
-const taskReadable = (actor: Actor, task: TaskResource): Decision => {
+/**
+ * The role of work that a lead hands out (P164, docs/roles-and-access.md#who-gets-a-task): a
+ * step's work for a role that has a lead on the org chart, and a corrective action nobody holds
+ * yet (one that is held has words only its project may read). Null for anything else: a sign-off,
+ * work given by hand, and the work of a role with no lead, which keeps its queue.
+ */
+export function handedOutRole(task: AssignResource): string | null {
+  if (!task.roleKey || !leadPositionOfRole(task.roleKey)) return null;
+  if (task.kind === 'work') return task.runStepId ? task.roleKey : null;
+  return task.kind === 'corrective_action' && task.assigneeId === null ? task.roleKey : null;
+}
+
+/** The lead of a role, as a refusal names them. */
+const whoHandsOut = (roleKey: string): string[] => {
+  const lead = positionSeed(leadPositionOfRole(roleKey) ?? '');
+  if (!lead) return [];
+  return [
+    `The ${lead.title}${lead.perProductLine ? ' of this product line' : ''}`,
+    'The people above them on the org chart',
+  ];
+};
+
+/**
+ * A step's work is given to someone, or moved, by the lead of its role and by anyone above that
+ * lead on the org chart, so work does not wait while a lead is away. Never by the Board.
+ */
+const mayAssign = (actor: Actor, task: AssignResource): Decision => {
+  const role = handedOutRole(task);
+  if (!role) return deny();
+  return handsOut(actor, role, task.productLineId) ? allow : deny(...whoHandsOut(role));
+};
+
+/** Mine, waiting for my role, given or asked for by me, or waiting for me to give to someone. */
+const taskReadable = (actor: Actor, task: ReadableTask): Decision => {
   if (task.assignedBy === actor.userId) return allow;
   const own = ownTask(actor, task);
-  return own.allowed ? own : queuedForMyRole(actor, task);
+  if (own.allowed) return own;
+  const queued = queuedForMyRole(actor, task);
+  if (queued.allowed || task.assigneeId !== null || task.kind === undefined) return queued;
+  const assign = mayAssign(actor, {
+    kind: task.kind,
+    roleKey: task.roleKey ?? null,
+    runStepId: task.runStepId ?? null,
+    assigneeId: task.assigneeId,
+    productLineId: task.productLineId ?? null,
+  });
+  return assign.allowed ? assign : queued;
 };
 
 /**
@@ -228,12 +293,16 @@ export function howToGive(
 }
 
 /**
- * Anyone with the role may claim from its queue, but a Lead's scope is their product line: a
- * Lead can't claim, and so can't join, another line's project.
+ * A queue is claimed from only where no lead hands the work out (P164): a sign-off, which any
+ * holder of the role signs, and the work of a role with no lead on the org chart. A Lead's scope
+ * is their product line: a Lead can't claim, and so can't join, another line's project.
  */
 const claimable = (actor: Actor, task: ClaimResource): Decision => {
   const queued = queuedForMyRole(actor, task);
   if (!queued.allowed) return queued;
+  if (task.kind !== 'sign' && task.queueRole && leadPositionOfRole(task.queueRole)) {
+    return deny(...whoHandsOut(task.queueRole));
+  }
   const otherLine =
     actor.roleKey === 'rd_lead' &&
     task.productLineId !== null &&
@@ -529,7 +598,7 @@ export const RULES = {
   'tasks.readOne': { endpoint: signedIn, resource: taskReadable },
   'tasks.update': { endpoint: signedIn, resource: ownTask },
   'tasks.claim': { endpoint: signedIn, resource: claimable },
-  'tasks.reassign': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead'), resource: inRoles },
+  'tasks.assign': { endpoint: signedIn, resource: mayAssign },
   // Anyone may make their own tasks and ask anyone; the ladder decides what it becomes.
   'tasks.create': { endpoint: signedIn, resource: mayLinkTask },
   'tasks.answer': { endpoint: signedIn, resource: ownTask },
@@ -613,6 +682,7 @@ export const RULES = {
   | Rule<RoleScope>
   | Rule<TaskResource>
   | Rule<ClaimResource>
+  | Rule<AssignResource>
   | Rule<NewTaskResource>
   | Rule<TemplateResource>
   | Rule<DocumentResource>

@@ -113,13 +113,14 @@ import {
 } from '../schemas/projects';
 import {
   acceptTask,
+  assignTask,
   reopenTask,
   claimTask,
   createTask,
   declineTask,
   getTask,
+  listAssignChoices,
   listTasks,
-  reassignTask,
   updateTask,
 } from '../schemas/tasks';
 import {
@@ -197,7 +198,8 @@ export const ENDPOINTS = [
   getTask,
   updateTask,
   claimTask,
-  reassignTask,
+  assignTask,
+  listAssignChoices,
   createTask,
   acceptTask,
   reopenTask,

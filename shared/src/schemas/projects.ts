@@ -143,6 +143,8 @@ export const PreviewTask = z.object({
   title: z.string(),
   assignee: Person.nullable(),
   queueRole: RoleRef.nullable(),
+  /** Who hands it out, when it waits to be given to someone (P164). */
+  assigners: z.array(Person),
 });
 
 export const Preview = z.object({
@@ -270,6 +272,10 @@ export const StepTask = z.object({
   dueOn: DateOnly.nullable(),
   assignee: Person.nullable(),
   queueRole: RoleRef.nullable(),
+  /** Who hands it out, while it waits to be given to someone (P164). */
+  assigners: z.array(Person),
+  /** I may give it to someone, or move it to someone else. */
+  mayAssign: z.boolean(),
 });
 
 /** What was written on a task as it moved: the note it was finished with, why it was late, why it was reopened. */

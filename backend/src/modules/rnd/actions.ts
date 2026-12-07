@@ -168,18 +168,21 @@ function addWarning(c: Collected, warning: string | null) {
   if (warning && !c.warnings.includes(warning)) c.warnings.push(warning);
 }
 
+/** A task to make, with the names the preview shows: who gets it, or who hands it out (P164). */
+type NewTaskInput = NewTask & { assigneeName?: string | null; assigners?: UserRow[] };
+
 /** Creates the tasks, and records each in the preview, the audit trail and the events. */
 async function makeTasks(
   tx: Tx,
   log: ChangeLog,
   env: Env,
   c: Collected,
-  inputs: (NewTask & { assigneeName?: string | null })[],
+  inputs: NewTaskInput[],
 ): Promise<void> {
   const rows = await createTasks(
     tx,
     env.orgId,
-    inputs.map(({ assigneeName: _name, ...task }) => task),
+    inputs.map(({ assigneeName: _name, assigners: _who, ...task }) => task),
     env.now ?? new Date(),
   );
   rows.forEach((row, index) => {
@@ -190,6 +193,7 @@ async function makeTasks(
       title: row.title,
       assignee: row.assigneeId ? { id: row.assigneeId, name: name ?? '' } : null,
       queueRole: row.queueRole ? { key: row.queueRole, name: roleName(row.queueRole) } : null,
+      assigners: (inputs[index]?.assigners ?? []).map((p) => ({ id: p.id, name: p.name })),
     });
     log.audit({
       action: 'task.created',
@@ -238,7 +242,7 @@ async function openStepTasks(
   runStepId: string | undefined,
   due: DueResolver,
 ): Promise<void> {
-  const inputs: (NewTask & { assigneeName?: string | null })[] = [];
+  const inputs: NewTaskInput[] = [];
   const taken = new Set<string>();
   const scope = { productLineId: env.project.productLineId };
 
@@ -255,6 +259,7 @@ async function openStepTasks(
       assigneeId: routing.assignee?.id ?? null,
       assigneeName: routing.assignee?.name ?? null,
       queueRole: routing.queueRole,
+      assigners: routing.assigners,
     });
   }
   if (step.doers.includes('team')) {
@@ -286,6 +291,7 @@ async function openStepTasks(
       assigneeId: routing.assignee?.id ?? null,
       assigneeName: routing.assignee?.name ?? null,
       queueRole: routing.queueRole,
+      assigners: routing.assigners,
     });
   }
   await makeTasks(tx, log, env, c, inputs);
@@ -334,6 +340,8 @@ async function openSignTasks(
     { productLineId: env.project.productLineId },
     env.team,
     step.signer,
+    // Any holder of the role signs: a sign-off is not handed out by a lead (P164).
+    { sign: true },
   );
   addWarning(c, routing.warning);
   await makeTasks(tx, log, env, c, [
@@ -1001,6 +1009,7 @@ export async function raiseCorrectiveAction(
   const c = newCollected();
   let assignee: UserRow | null = null;
   let queueRole: string | null = null;
+  let assigners: UserRow[] = [];
   if (input.assigneeId) {
     assignee =
       (await requireActiveUsers(tx, env.orgId, [input.assigneeId], 'assigneeId'))[0] ?? null;
@@ -1015,6 +1024,7 @@ export async function raiseCorrectiveAction(
     addWarning(c, routing.warning);
     assignee = routing.assignee;
     queueRole = routing.queueRole;
+    assigners = routing.assigners;
   }
   const due = await dueResolver(tx, env.orgId, env.loaded.run.id, route, now);
   await makeTasks(tx, log, env, c, [
@@ -1028,6 +1038,7 @@ export async function raiseCorrectiveAction(
       assigneeId: assignee?.id ?? null,
       assigneeName: assignee?.name ?? null,
       queueRole,
+      assigners,
       assignedBy: env.actor.userId,
     },
   ]);

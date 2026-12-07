@@ -220,6 +220,18 @@ export async function presentRoute(
   const stepDocuments = await documentsByStep(ex, env.orgId);
   const today = dateOfInstant(now);
   const tasksByStep = new Map<string, typeof tasks>();
+  // The work this person may give to someone, or move: the lead of its role and those above (P164).
+  const mayAssign = new Set(
+    taskRows
+      .filter(
+        (row) =>
+          canAccess('tasks.assign', env.actor, {
+            ...row,
+            productLineId: env.project.productLineId,
+          }).allowed,
+      )
+      .map((row) => row.id),
+  );
   taskRows.forEach((row, i) => {
     if (row.runStepId && row.runStepId === stepIds.get(row.stepKey ?? '')) {
       const key = row.stepKey as string;
@@ -349,6 +361,8 @@ export async function presentRoute(
         dueOn: t.dueOn,
         assignee: t.assignee,
         queueRole: t.queueRole,
+        assigners: t.assigners,
+        mayAssign: mayAssign.has(t.id),
       })),
       givenTasks: givenByStep.get(step.key) ?? [],
       plannedStart: dates?.plannedStart ?? null,

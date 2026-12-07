@@ -446,7 +446,7 @@ describe('what the AI may do', () => {
 
   it('can put only auto and confirm actions on a card', () => {
     const catalogue = proposableCatalogue();
-    for (const wanted of ['tasks.create', 'steps.submit', 'deviations.record', 'tasks.reassign']) {
+    for (const wanted of ['tasks.create', 'steps.submit', 'deviations.record', 'tasks.assign']) {
       expect(catalogue).toContain(`- ${wanted}:`);
     }
     for (const never of ENDPOINTS.filter((e) => e.aiTier === 'never' || e.aiTier === 'none')) {
@@ -667,7 +667,7 @@ describe('what the AI may do', () => {
       'steps.sendBack',
       'proposals.confirm',
       'signatures.sign',
-      'tasks.reassign',
+      'tasks.assign',
     ]) {
       const endpoint = ENDPOINTS.find((e) => e.id === closed)!;
       expect(() => guard(endpoint, ctx), closed).toThrow(

@@ -49,7 +49,7 @@
 | **Project** | One product idea going through R&D, from Go to launch. It has one process run |
 | **Project team** | The people on a project, named in its PID (step 1) |
 | **Proposal** | One or more actions with a preview of their effects, waiting for the user to confirm. The AI creates proposals for anything that affects other people |
-| **Queue** | Where a task waits when no one person is assigned. Anyone with the role can claim it |
+| **Queue** | Where a task waits when no one person has it and no lead hands it out: a sign-off, or the work of a role with no lead on the org chart. Anyone with the role can claim it. A step's other work **waits to be assigned** by the lead of its role ([roles-and-access.md](./roles-and-access.md#who-gets-a-task)) |
 | **Research run** | One search of the source library for what already exists, started from a card that shows the words that leave COAL. The research assistant writes a **brief** citing its **results** (`[R1]`); a result becomes a record only when the person keeps it as a source of a step |
 | **Request** | A task asked of someone you can't assign work to ([the org chart](./roles-and-access.md#assigning-work-and-making-requests)). They can accept or decline it, with a reason |
 | **Route** | A process's steps, who does and signs each one, and how work moves. Stored as a versioned definition. Jayon's R&D route has 28 steps |

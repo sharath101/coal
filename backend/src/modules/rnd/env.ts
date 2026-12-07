@@ -52,7 +52,6 @@ export type ScopedPermission =
   | 'projects.hold'
   | 'projects.resume'
   | 'projects.drop'
-  | 'tasks.reassign'
   | 'documents.create'
   | 'documents.write'
   | 'documents.submit'

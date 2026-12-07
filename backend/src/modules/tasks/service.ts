@@ -32,6 +32,7 @@ import { linesOfProjectIds } from '../rnd/service';
 import { loadCalendar } from '../schedule/calendar';
 import { findTypesById } from '../templates/service';
 import { findUsersByIds } from '../users/service';
+import { hasLead, waitingForPeople, withAssigners } from './assigning';
 import { taskNotes, tasks } from './tables';
 
 export type TaskRow = typeof tasks.$inferSelect;
@@ -598,7 +599,7 @@ export async function setTaskDueDate(tx: Tx, taskId: string, dueOn: string): Pro
   await tx.update(tasks).set({ dueOn, updatedAt: new Date() }).where(eq(tasks.id, taskId));
 }
 
-/** Gives a task to a person. The queue no longer holds it. */
+/** Gives a task to a person. It no longer waits for anyone to assign or claim it. */
 export async function assignTask(
   tx: Tx,
   task: TaskRow,
@@ -628,7 +629,11 @@ function decodeCursor(cursor: string): [string, string] {
   throw validationFailed('The cursor is not valid.', 'cursor');
 }
 
-/** My tasks, the tasks waiting in my role's queue, or what I gave or asked others for; newest first. */
+/**
+ * My tasks, the work waiting for me to give to someone, the tasks waiting in my role's queue, or
+ * what I gave or asked others for; newest first. A queue holds only what is claimed from it: a
+ * sign-off, and the work of a role with no lead (P164).
+ */
 export async function listTasks(
   ex: Executor,
   orgId: string,
@@ -636,7 +641,7 @@ export async function listTasks(
   query: {
     cursor?: string | undefined;
     limit: number;
-    scope: 'mine' | 'queue' | 'sent';
+    scope: 'mine' | 'assign' | 'queue' | 'sent';
     'filter[status]': 'active' | 'closed';
   },
   now: Date = new Date(),
@@ -648,7 +653,19 @@ export async function listTasks(
   if (query.scope === 'mine') conditions.push(eq(tasks.assigneeId, actor.userId));
   else if (query.scope === 'sent') {
     conditions.push(eq(tasks.assignedBy, actor.userId), ne(tasks.assigneeId, actor.userId));
-  } else conditions.push(isNull(tasks.assigneeId), eq(tasks.queueRole, actor.roleKey));
+  } else if (query.scope === 'assign') {
+    const waiting = await waitingForPeople(ex, orgId, [actor.userId]);
+    if (waiting.length === 0) return { items: [], nextCursor: null };
+    conditions.push(
+      inArray(
+        tasks.id,
+        waiting.map((w) => w.task.id),
+      ),
+    );
+  } else {
+    conditions.push(isNull(tasks.assigneeId), eq(tasks.queueRole, actor.roleKey));
+    if (hasLead(actor.roleKey)) conditions.push(eq(tasks.kind, 'sign'));
+  }
   if (query.cursor) {
     const [at, id] = decodeCursor(query.cursor);
     conditions.push(
@@ -794,6 +811,9 @@ export async function presentTasks(
       rows.flatMap((r) => (r.wantsDocumentTypeId ? [r.wantsDocumentTypeId] : [])),
     ),
   ]);
+  const handedOutBy = new Map(
+    (await withAssigners(ex, orgId, rows)).map((w) => [w.task.id, w.assigners]),
+  );
   const wantedDocument = (row: TaskRow) => {
     const type = row.wantsDocumentTypeId ? wanted.get(row.wantsDocumentTypeId) : undefined;
     return type ? { code: type.code, name: type.name } : null;
@@ -811,6 +831,7 @@ export async function presentTasks(
     queueRole: row.queueRole
       ? { key: row.queueRole, name: roleName.get(row.queueRole) ?? row.queueRole }
       : null,
+    assigners: (handedOutBy.get(row.id) ?? []).map((p) => ({ id: p.id, name: p.name })),
     dueOn: row.dueOn,
     // A task waiting for the signer isn't late: the signature has its own due date.
     daysLate:
@@ -867,6 +888,7 @@ export const previewTaskOf = (task: Task) => ({
   title: task.title,
   assignee: task.assignee,
   queueRole: task.queueRole,
+  assigners: task.assigners,
 });
 
 /**

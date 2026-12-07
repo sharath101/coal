@@ -67,7 +67,7 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'tasks.readOne': SIGNED_IN,
   'tasks.update': SIGNED_IN,
   'tasks.claim': SIGNED_IN,
-  'tasks.reassign': ['vp', 'rd_head', 'rd_lead'],
+  'tasks.assign': SIGNED_IN,
   'tasks.create': SIGNED_IN,
   'tasks.answer': SIGNED_IN,
   'tasks.reopen': SIGNED_IN,
@@ -152,7 +152,6 @@ const SCOPED = [
   'milestones.write',
   'milestones.reach',
   'correctiveActions.create',
-  'tasks.reassign',
   'documents.create',
   'documents.write',
   'documents.submit',
@@ -465,13 +464,34 @@ describe('task rules', () => {
     ),
   );
 
+  // The queued task of the table is a sign-off: any holder of the role signs, so it is claimed.
   it.each(cases)('%s on %s by %s → allowed: %s', (permission, name, who, expected) => {
-    const task = { ...taskFor(who, name), productLineId: null };
+    const task = { ...taskFor(who, name), kind: 'sign', productLineId: null };
     expect(canAccess(permission, actorFor(who) as Actor, task).allowed).toBe(expected);
   });
 
-  it('claiming from the Lead queue needs the same product line as the project', () => {
-    const queued = { assigneeId: null, queueRole: 'rd_lead' };
+  it('claims work from a queue only where the role has no lead on the org chart (P164)', () => {
+    // ⚠ The departments R&D works with have no lead on the chart COAL holds (A16).
+    const noLead = ['board', 'vp', 'company_qa', 'quality_control', 'production', 'marketing'];
+    for (const who of ROLE_KEYS.filter((key) => key !== 'admin')) {
+      const work = { assigneeId: null, queueRole: who, kind: 'work', productLineId: null };
+      expect(canAccess('tasks.claim', actorFor(who) as Actor, work).allowed, who).toBe(
+        noLead.includes(who),
+      );
+    }
+    const engineer = actorIn('dard', { positionKey: 'dard_engineer' });
+    const dardWork = { assigneeId: null, queueRole: 'dard', kind: 'work', productLineId: 'spine' };
+    expect(canAccess('tasks.claim', engineer, dardWork)).toEqual({
+      allowed: false,
+      code: 'NOT_ALLOWED',
+      whoCan: ['The DARD Lead', 'The people above them on the org chart'],
+    });
+    // A sign-off is still claimed: any holder of the role signs.
+    expect(canAccess('tasks.claim', engineer, { ...dardWork, kind: 'sign' }).allowed).toBe(true);
+  });
+
+  it('claiming a sign-off from the Lead queue needs the same product line as the project', () => {
+    const queued = { assigneeId: null, queueRole: 'rd_lead', kind: 'sign' };
     const lead = (line: string): Actor => actorIn('rd_lead', { line });
     const spineTask = { ...queued, productLineId: 'spine' };
     expect(canAccess('tasks.claim', lead('spine'), spineTask).allowed).toBe(true);
@@ -482,8 +502,96 @@ describe('task rules', () => {
     });
     // Other roles aren't tied to a product line: the queue is their own role's.
     const dard = actorFor('dard') as Actor;
-    const dardTask = { assigneeId: null, queueRole: 'dard', productLineId: 'spine' };
+    const dardTask = { assigneeId: null, queueRole: 'dard', kind: 'sign', productLineId: 'spine' };
     expect(canAccess('tasks.claim', dard, dardTask).allowed).toBe(true);
+  });
+
+  describe("handing out a step's work (P164)", () => {
+    const PEOPLE: Record<string, Actor> = {
+      board: actorIn('board'),
+      vp: actorIn('vp'),
+      head: actorIn('rd_head'),
+      spineLead: actorIn('rd_lead', { line: 'spine' }),
+      traumaLead: actorIn('rd_lead', { line: 'trauma' }),
+      designer: actorIn('design_engineer', { line: 'spine' }),
+      dardLead: actorIn('dard', { positionKey: 'dard_lead' }),
+      dardEngineer: actorIn('dard', { positionKey: 'dard_engineer' }),
+      opsManager: actorIn('rd_ops', { positionKey: 'ops_manager' }),
+      analyst: actorIn('rd_ops', { positionKey: 'ops_analyst' }),
+      metallurgy: actorIn('aems'),
+      pmeManager: actorIn('pme', { positionKey: 'pme_manager' }),
+      qa: actorIn('company_qa'),
+    };
+    const work = (roleKey: string | null, over: Record<string, unknown> = {}) => ({
+      kind: 'work',
+      roleKey,
+      runStepId: 'step-1',
+      assigneeId: null as string | null,
+      productLineId: 'spine',
+      ...over,
+    });
+    const who = (task: ReturnType<typeof work>) =>
+      Object.entries(PEOPLE)
+        .filter(([, actor]) => canAccess('tasks.assign', actor, task).allowed)
+        .map(([name]) => name);
+
+    it('lets the lead of the role and everyone above them give it out, and never the Board', () => {
+      expect(who(work('dard'))).toEqual(['vp', 'head', 'dardLead']);
+      // Moving work someone already has is the same people's.
+      expect(who(work('dard', { assigneeId: 'user-2' }))).toEqual(['vp', 'head', 'dardLead']);
+      // The DARD Lead leads the QC inspectors too.
+      expect(who(work('qc_inspector'))).toEqual(['vp', 'head', 'dardLead']);
+      expect(who(work('design_engineer'))).toEqual(['vp', 'head', 'spineLead']);
+      expect(who(work('design_engineer', { productLineId: 'trauma' }))).toEqual([
+        'vp',
+        'head',
+        'traumaLead',
+      ]);
+      expect(who(work('rd_ops'))).toEqual(['vp', 'head', 'opsManager']);
+      expect(who(work('pme'))).toEqual(['vp', 'head', 'pmeManager']);
+      expect(who(work('aems'))).toEqual(['vp', 'head']);
+      expect(who(work('rd_lead'))).toEqual(['vp', 'head']);
+    });
+
+    it("gives out a Lead's corrective action only while nobody holds it", () => {
+      const action = work('rd_lead', { kind: 'corrective_action' });
+      expect(who(action)).toEqual(['vp', 'head']);
+      // Once someone has it, its words are content of its project: it is not moved by the chart.
+      expect(who({ ...action, assigneeId: 'user-2' })).toEqual([]);
+    });
+
+    it('hands out nothing else: a sign-off, work given by hand, the work of a role with no lead', () => {
+      expect(who(work('rd_head', { kind: 'sign' }))).toEqual([]);
+      expect(who(work('dard', { runStepId: null }))).toEqual([]);
+      expect(who(work(null))).toEqual([]);
+      expect(who(work('company_qa'))).toEqual([]);
+      expect(who(work('vp'))).toEqual([]);
+    });
+
+    it('names the lead when it refuses', () => {
+      expect(canAccess('tasks.assign', PEOPLE.dardEngineer as Actor, work('dard'))).toEqual({
+        allowed: false,
+        code: 'NOT_ALLOWED',
+        whoCan: ['The DARD Lead', 'The people above them on the org chart'],
+      });
+      expect(
+        canAccess('tasks.assign', PEOPLE.traumaLead as Actor, work('design_engineer')),
+      ).toEqual({
+        allowed: false,
+        code: 'NOT_ALLOWED',
+        whoCan: ['The R&D Lead of this product line', 'The people above them on the org chart'],
+      });
+    });
+
+    it('lets whoever hands a waiting task out read it', () => {
+      const waiting = { ...work('qc_inspector'), queueRole: 'qc_inspector' };
+      const reads = (name: string) =>
+        canAccess('tasks.readOne', PEOPLE[name] as Actor, waiting).allowed;
+      expect(reads('dardLead')).toBe(true);
+      expect(reads('head')).toBe(true);
+      expect(reads('spineLead')).toBe(false);
+      expect(reads('dardEngineer')).toBe(false);
+    });
   });
 
   it('links a new task to a project only for people who work on it', () => {
@@ -895,7 +1003,7 @@ describe('AI tiers', () => {
   it('lets only auto and confirm endpoints go on an action card, and only the person confirm one', () => {
     const proposable = IMPLEMENTATIONS.filter((i) => i.describe).map((i) => i.endpoint);
     expect(proposable.map((e) => e.id)).toEqual(
-      expect.arrayContaining(['tasks.create', 'tasks.reassign', 'deviations.record']),
+      expect.arrayContaining(['tasks.create', 'tasks.assign', 'deviations.record']),
     );
     for (const e of proposable) expect(['auto', 'confirm']).toContain(e.aiTier);
     for (const id of ['proposals.confirm', 'proposals.reject']) {

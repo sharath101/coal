@@ -1,21 +1,25 @@
 import {
   approveStep,
+  assignTask as assignTaskEndpoint,
   claimTask,
   createCorrectiveAction,
   createProject,
+  dateOfInstant,
   decideStep,
   dropProject,
+  endOfWeek,
   getActivity,
   getProject,
   getProjectRoute,
   getStep,
   getTeam,
   holdProject,
+  listAssignChoices,
   listProductLines as listProductLinesEndpoint,
+  loadNow,
   listProjects,
   previewGo,
   putTeam,
-  reassignTask,
   recordPrerequisite,
   remindSigners,
   resumeProject,
@@ -28,23 +32,29 @@ import {
   type StepDefinition,
 } from '@coal/shared';
 import { change, previewable } from '../../core/db/change';
-import type { Tx } from '../../core/db/client';
+import type { Executor, Tx } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { implement, noEffects, type ActionDescription } from '../../core/http/endpoint';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { assertUsableEvidence } from '../files/service';
+import { positionSeed } from '../org/catalogue';
 import { assertCanAccess } from '../permissions';
+import { handedOutRole } from '../permissions/rules';
+import { loadCalendar } from '../schedule/calendar';
+import { assignChoices } from '../tasks/assigning';
 import {
   SIGNERS_REMINDED,
+  activeTasksOf,
   assignTask,
   findTask,
   presentTask,
   previewTaskOf,
   signOffWaits,
   whereOf,
+  type TaskRow,
 } from '../tasks/service';
-import { findActiveUsersByRole, findUser } from '../users/service';
+import { findActiveUsersByRole, findUser, type PlacedUser } from '../users/service';
 import { registerFollower } from '../process/followers';
 import {
   RND_ROUTE,
@@ -148,6 +158,26 @@ async function runAction(
 }
 
 const OPEN_TASK = ['open', 'waiting'];
+
+/**
+ * A step's work that this person may hand out, with its project and the people it can go to
+ * (P164). Refuses, naming the lead, when it is not theirs to hand out.
+ */
+async function whoCanTake(
+  ex: Executor,
+  orgId: string,
+  actor: Actor,
+  task: TaskRow,
+): Promise<{ env: Env; people: PlacedUser[] }> {
+  if (task.subjectType !== 'project' || !task.subjectId) {
+    throw validationFailed("Only a step's work is handed out here.");
+  }
+  const env = await loadEnv(ex, orgId, actor, task.subjectId);
+  const resource = { ...task, productLineId: env.project.productLineId };
+  assertCanAccess('tasks.assign', actor, resource);
+  const role = handedOutRole(resource) as string;
+  return { env, people: await assignChoices(ex, orgId, role, env.project.productLineId) };
+}
 
 /** An action card for a step action: the route's own preview, and who gets a task from it. */
 const describeStep =
@@ -526,38 +556,33 @@ export const rndRoutes = [
   ),
 
   implement(
-    reassignTask,
+    assignTaskEndpoint,
     ({ deps, ctx, actor, params, body }) =>
       change(deps.db, ctx, async (tx, log) => {
         const task = await findTask(tx, ctx.orgId, params.id, { forUpdate: true });
         if (!task) throw notFound('task');
-        if (task.subjectType !== 'project' || !task.subjectId) {
-          throw validationFailed('Only a project task can be reassigned here.');
-        }
+        const { env, people } = await whoCanTake(tx, ctx.orgId, actor, task);
         if (!OPEN_TASK.includes(task.status)) {
           throw new AppError(409, 'ALREADY_DONE', 'This task is already closed.');
         }
-        const env = await loadEnv(tx, ctx.orgId, actor, task.subjectId);
-        assertMay(env, 'tasks.reassign', ['vp', 'rd_head', 'rd_lead']);
-        const [assignee] = await requireActiveUsers(tx, ctx.orgId, [body.assigneeId], 'assigneeId');
-        if (!assignee) throw notFound('person');
-        if (task.roleKey && assignee.roleKey !== task.roleKey) {
-          throw validationFailed('The task is for someone in that role.', 'assigneeId');
-        }
-        const onTeam = env.team.some((u) => u.id === assignee.id);
-        if (actor.roleKey === 'rd_lead' && !onTeam) {
+        const assignee = people.find((p) => p.id === body.assigneeId);
+        if (!assignee) {
           throw validationFailed(
-            'A Lead can give work only to people on the project team.',
+            "This work goes to someone who holds its role and reports to the role's lead.",
             'assigneeId',
           );
         }
-        if (!onTeam) {
+        if (assignee.id === task.assigneeId) {
+          throw validationFailed(`${assignee.name} already has this.`, 'assigneeId');
+        }
+        // Whoever is given a step's work joins the project team, so they can act on its step.
+        if (!env.team.some((u) => u.id === assignee.id)) {
           await addMembers(tx, ctx.orgId, env.project.id, [assignee], actor.userId);
           log.audit({
             action: 'project.team_changed',
             recordType: 'project',
             recordId: env.project.id,
-            after: { added: [assignee.id], by: 'reassign' },
+            after: { added: [assignee.id], by: 'assign' },
           });
           log.event({
             type: 'project.team_changed',
@@ -567,7 +592,7 @@ export const rndRoutes = [
         }
         const updated = await assignTask(tx, task, assignee.id, actor.userId);
         log.audit({
-          action: 'task.reassigned',
+          action: 'task.assigned',
           recordType: 'task',
           recordId: task.id,
           before: { assigneeId: task.assigneeId, queueRole: task.queueRole },
@@ -577,7 +602,11 @@ export const rndRoutes = [
           type: 'task.assigned',
           projectId: env.project.id,
           stepKey: task.stepKey,
-          payload: { taskId: task.id, assigneeId: assignee.id },
+          payload: {
+            taskId: task.id,
+            assigneeId: assignee.id,
+            previousAssigneeId: task.assigneeId,
+          },
         });
         return presentTask(tx, ctx.orgId, updated, deps.now());
       }),
@@ -589,4 +618,37 @@ export const rndRoutes = [
       }),
     },
   ),
+
+  implement(listAssignChoices, async ({ deps, ctx, actor, params }) => {
+    const task = await findTask(deps.db, ctx.orgId, params.id);
+    if (!task) throw notFound('task');
+    const { env, people } = await whoCanTake(deps.db, ctx.orgId, actor, task);
+    const today = dateOfInstant(deps.now());
+    const [open, cal] = await Promise.all([
+      activeTasksOf(
+        deps.db,
+        ctx.orgId,
+        people.map((p) => p.id),
+      ),
+      loadCalendar(deps.db, ctx.orgId),
+    ]);
+    return {
+      people: people.map((p) => {
+        // The same count as My team shows for the person (docs/my-team.md#the-measures).
+        const load = loadNow(
+          cal,
+          open.filter((t) => t.assigneeId === p.id),
+          today,
+          endOfWeek(today),
+        );
+        return {
+          person: { id: p.id, name: p.name },
+          position: positionSeed(p.positionKey)?.title ?? '',
+          onTeam: env.team.some((u) => u.id === p.id),
+          current: p.id === task.assigneeId,
+          now: { open: load.open, late: load.late, dueThisWeek: load.dueThisWeek },
+        };
+      }),
+    };
+  }),
 ];

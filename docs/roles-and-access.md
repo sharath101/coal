@@ -159,7 +159,8 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Put on hold, resume, drop | VP; the Board can drop only while step 4 or 23 is open ⚠ |
 | Change the team | Lead (of the product line) or Head |
 | Raise a corrective action | The Lead, while the case study is open ⚠ |
-| Claim a queued task; give a task to someone | Anyone with the role; the VP or Head; the Lead within the project team |
+| Give a step's waiting work to someone, or move it | The lead of its role and anyone above them on the org chart, to the lead's own people ([who gets a task](#the-lead-assigns)) |
+| Claim a task from a role's queue | Anyone with the role, for a sign-off or the work of a role with no lead ([queues](#queues-that-are-claimed-from)) |
 | Make a task for yourself, assign work or make a request | Anyone: [the org chart](#assigning-work-and-making-requests) decides whether it is assigned or asked. Tying it to a project, or to one of its steps, needs the person to be in the project's scope ([tasks given at a step](#tasks-given-at-a-step)) |
 | Mark work done, with the document it asked for | The person it was given to. The file becomes a source of the step, whether or not they could add one to it themselves |
 | Reopen finished work | Only the person who gave or asked for it ⚠ ([W27](./open-questions.md#workflow)) |
@@ -193,7 +194,7 @@ The reporting line is [the org chart](#the-org-chart): MD → VP → R&D Head �
 | DARD Lead, Asst. Manager R&D Ops, Asst. Manager PME | The people who report to them | Request to anyone else |
 | Everyone else | Themselves | Request to anyone |
 
-One pure rule decides it (`howToGive` in `rules.ts`), and `POST /tasks` follows it: the person never picks "assign" or "request" themselves.
+One pure rule decides it (`howToGive` in `rules.ts`), and `POST /tasks` follows it: the person never picks "assign" or "request" themselves. This is work given by hand; a step's own work that waits for someone is given out by [the lead of its role](#the-lead-assigns).
 
 - **Assigning.** An assigned task lands in the person's task list. It shows who assigned it, and whether it came through the AI (the Workstation).
 - **Requests.** A request asks someone for something. They can accept it (it becomes their task, under way at once; marking it done also accepts it) or decline it, with a reason. The person who asked is told either way, and sees the reason on the task under "Given by me"; the notification itself never carries it.
@@ -215,17 +216,47 @@ Who prepares and who signs a document doesn't say who is holding up the work beh
 
 When a step opens, the engine creates one task for each doer role on the step, plus a sign-off task when the step is submitted (and review tasks as documents are submitted, later). Where the doer is "the project team", every team member without another task at the step gets one ⚠ ([W18](./open-questions.md#workflow)). Each task goes to the first match in this order:
 
-1. The project team member who holds that role, when exactly one does. If several do, the one in the role's leading position gets it: for R&D Ops, the Asst. Manager, R&D Ops, even when the Operations analyst is on the team too ([P155](./decisions.md)). Otherwise the task goes to the role's queue.
-2. For the Lead role: the Lead of the project's product line. For VP and Head: the person holding that role. Each only when exactly one person qualifies; with several, the task goes to the queue ⚠ ([W20](./open-questions.md#workflow)).
-3. Otherwise: the role's queue. Anyone with that role can claim it.
+1. The project team member who holds that role, when exactly one does. For R&D Ops, with several on the team, the Asst. Manager, R&D Ops gets it, even when the Operations analyst is on the team too ([P155](./decisions.md)).
+2. For the Lead role: the Lead of the project's product line. For VP and Head: the person holding that role. Each only when exactly one person qualifies.
+3. Otherwise the work **waits for the role's lead to assign it** ([P164](./decisions.md)).
 
-**Claiming.** Anyone with the role can claim a task from the queue (a role queue never shows another role's tasks), except that a Lead can claim only for projects of their own product line. Claiming joins the person to the project team, so they can act on the step. The VP or the Head can give a task to anyone holding its role; the Lead can give it to people already on the project team.
+### The lead assigns
 
-**The starting team.** At Go, the team is the Lead of the product line, the Head, the metallurgy expert and the Asst. Manager, R&D Ops, each when exactly one person holds the position; the VP doesn't choose anyone at Go ([P163](./decisions.md)). Anyone else joins by claiming a task or when the Lead or Head changes the team.
+Nobody takes a step's work for themselves. Work that waits goes to the lead of its role, who gives it to one of their people, judging who has room for it:
+
+| Work for | Waits for |
+|---|---|
+| DARD, QC inspector | The DARD Lead |
+| PME | The Asst. Manager, PME |
+| R&D Ops | The Asst. Manager, R&D Ops |
+| Design engineer | The R&D Lead of the project's product line |
+| AEMS, R&D Lead | The R&D Head |
+| R&D Head | The VP |
+
+- **Who the lead is.** The role's own position that stands above its others (the DARD Lead over the DARD engineers), or else the position its people report to (a line's Lead over its design engineers). [The org chart](#the-org-chart) says it (`leadPositionOfRole` in `org/chart.ts`), and nothing about it is stored on the task: with the lead's seat empty, the work waits for the nearest person above, as reporting does.
+- **Who may assign.** The lead, and anyone above them on the chart (the Head, the VP), so work does not wait while a lead is away. It shows up for the lead alone: under **To assign** in My tasks, and as a number on My work ([dashboard.md](./dashboard.md#my-work)). The Board never assigns. A project's R&D Lead does not give out another group's work on their project: that is its own lead's ([P112](./decisions.md) stays for work given by hand, deviations and delay names).
+- **To whom.** The people who hold the role and report to the lead (of the project's product line, for design engineers and Leads), and the lead themself when they hold the role, as the DARD Lead and the Asst. Managers do. The box that asks lists them, each with their open work, how much of it is late and how much is due this week, counted as [My team](./my-team.md#the-measures) counts it.
+- **Joining the team.** Being given the work joins the person to the project team, so they can act on the step. As the only one with the role on the team, they then get the project's later work for that role directly (rule 1): a lead assigns once for a project.
+- **Moving it.** The same people can move a step's work from one of the lead's people to another, and the person it left is told. Both stay on the team, so the role's next work on that project waits for the lead again.
+- **Corrective actions.** One raised with no person named, while the line has no single Lead, waits for the Head the same way. Once someone has it, it is not moved this way: its words are content of its project.
+- **Late.** Work that waits is reminded like any step's work, to the lead: [dashboard.md](./dashboard.md#deadlines-alerts-and-deviations).
+
+One pure rule decides who may assign (`handsOut`), and `POST /tasks/{id}/assign` checks it and that the person is one of the lead's own (`assignableTo`).
+
+### Queues that are claimed from
+
+Two kinds of task still wait in a role's **queue**, where anyone with the role claims them. Claiming joins the person to the project team, and a Lead claims only for projects of their own product line.
+
+- **A sign-off** whose signer role has no single holder: any holder of the role signs, so no lead hands it out ⚠ ([W31](./open-questions.md#workflow)).
+- **The work of a role with no lead on the chart**: Company QA, Quality Control, Production and Marketing, whose departments COAL's chart does not hold ⚠ ([A16](./open-questions.md#people-and-access)), and the VP's and the Board's own.
+
+A role queue never shows another role's tasks.
+
+**The starting team.** At Go, the team is the Lead of the product line, the Head, the metallurgy expert and the Asst. Manager, R&D Ops, each when exactly one person holds the position; the VP doesn't choose anyone at Go ([P163](./decisions.md)). Anyone else joins when their lead gives them work of the project, or when the Lead or Head changes the team.
 
 **Board tasks** go to every Board member, because both must sign ⚠. If nobody holds the Board role yet, the task goes to the Board queue.
 
-**Previews show gaps.** When a task would land in a queue, the preview at Go or at assignment says so ("No DARD user yet, so this goes to the DARD queue").
+**Previews show gaps.** When a task would go to nobody yet, the preview at Go or at a step's action says who it waits for ("No DARD is on the team, so this waits for Dina Example to assign it"), or that it goes to a queue.
 
 ## The admin
 

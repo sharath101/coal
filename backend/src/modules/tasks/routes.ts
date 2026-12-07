@@ -29,6 +29,7 @@ import { assertCanAccess } from '../permissions';
 import { howToGive } from '../permissions/rules';
 import { factsOf, loadEnv, scopeOf } from '../rnd/env';
 import { findProject, onLineTeam } from '../rnd/projects';
+import { linesOfProjectIds } from '../rnd/service';
 import { recompute } from '../schedule/service';
 import { findTypeByCode } from '../templates/service';
 import { actorOf, findUser, personOf } from '../users/service';
@@ -71,7 +72,15 @@ export const tasksRoutes = [
   implement(getTask, async ({ deps, ctx, actor, params }) => {
     const task = await findTask(deps.db, ctx.orgId, params.id);
     if (!task) throw notFound('task');
-    assertCanAccess('tasks.readOne', actor, task);
+    // Whoever hands a waiting task out reads it too: that is asked with its project's line.
+    const lines =
+      task.assigneeId === null && task.subjectType === 'project' && task.subjectId
+        ? await linesOfProjectIds(deps.db, ctx.orgId, [task.subjectId])
+        : null;
+    assertCanAccess('tasks.readOne', actor, {
+      ...task,
+      productLineId: (task.subjectId && lines?.get(task.subjectId)?.id) || null,
+    });
     return presentTask(deps.db, ctx.orgId, task, deps.now());
   }),
 
