@@ -11,9 +11,12 @@ import type { Tx } from '../../core/db/client';
 import { findDeviation } from '../deviations/store';
 import { pendingSignersOf } from '../documents/service';
 import type { OutboxEvent, Subscription } from '../events/dispatcher';
+import { assignersOf } from '../org/chart';
 import { DOCUMENT_KEEPER_ROLES } from '../permissions/rules';
 import { changeWords } from '../process/setup';
+import { roleName } from '../rnd/routing';
 import { loadCalendar, loadSettings } from '../schedule/calendar';
+import { everyonePlaced, hasLead } from '../tasks/assigning';
 import { SIGNERS_REMINDED, findTask, activeTasksOfStep, signOffWaits } from '../tasks/service';
 import { findUser, findActiveUsersByRole, findUsersByIds, type UserRow } from '../users/service';
 import { holdersOf, projectContext, nextUp, type ProjectContext } from './audience';
@@ -62,7 +65,10 @@ async function context(tx: Tx, event: OutboxEvent): Promise<ProjectContext | nul
   return event.projectId ? projectContext(tx, event.orgId, event.projectId) : null;
 }
 
-/** A task was made: tell the person it is for (or the holders of the role whose queue it joined). */
+/**
+ * A task was made: tell the person it is for. With nobody to have it yet, tell the lead who gives
+ * it to someone (P164), or the holders of the role whose queue it joined.
+ */
 async function onTaskCreated(event: OutboxEvent, tx: Tx) {
   if ((event.payload as Payload).given) return onTaskGiven(event, tx);
   const ctx = await context(tx, event);
@@ -71,6 +77,9 @@ async function onTaskCreated(event: OutboxEvent, tx: Tx) {
   if (!ctx || !step) return;
   const assigneeId = str(p.assigneeId);
   const queueRole = str(p.queueRole);
+  if (!assigneeId && queueRole && p.kind !== 'sign' && hasLead(queueRole)) {
+    return onWorkWaiting(event, tx, ctx, queueRole);
+  }
   const people = assigneeId
     ? await findUsersByIds(tx, event.orgId, [assigneeId])
     : queueRole
@@ -91,6 +100,35 @@ async function onTaskCreated(event: OutboxEvent, tx: Tx) {
         due: shortDate(str(p.dueOn)),
       },
     }),
+  );
+}
+
+/**
+ * A step's work waits for the lead of its role to give it to one of their people (P164): the lead
+ * hears. Nobody has the work yet, so the words are COAL's own, not the route's "your part".
+ */
+async function onWorkWaiting(event: OutboxEvent, tx: Tx, ctx: ProjectContext, queueRole: string) {
+  const p = event.payload as Payload;
+  const assigners = assignersOf(
+    queueRole,
+    ctx.project.productLineId,
+    await everyonePlaced(tx, event.orgId),
+  );
+  const due = str(p.dueOn) ? ` Due ${shortDate(str(p.dueOn))}.` : '';
+  await notify(
+    tx,
+    event.orgId,
+    assigners.map((lead) => ({
+      userId: lead.id,
+      kind: 'work_message' as const,
+      eventType: event.type,
+      title: `To assign: ${str(p.title) ?? 'New task'}`,
+      body: `${roleName(queueRole)} work on ${ctx.project.code} waits for you to give to one of your people.${due}`,
+      link: '/tasks?scope=assign',
+      projectId: ctx.project.id,
+      stepKey: event.stepKey,
+      dedupeKey: `event:${event.id}`,
+    })),
   );
 }
 
@@ -211,12 +249,15 @@ async function onRequestAnswered(event: OutboxEvent, tx: Tx) {
   ]);
 }
 
-/** A task was claimed or given to someone: tell them, unless they did it themselves. */
+/**
+ * A task was claimed or given to someone: tell them, unless they did it themselves. When it was
+ * moved from someone else, that person hears that it is no longer theirs (P164).
+ */
 async function onTaskAssigned(event: OutboxEvent, tx: Tx) {
   const p = event.payload as Payload;
   const assigneeId = str(p.assigneeId);
   const taskId = str(p.taskId);
-  if (!assigneeId || !taskId || assigneeId === event.actorId) return;
+  if (!assigneeId || !taskId) return;
   const [ctx, task, people] = await Promise.all([
     context(tx, event),
     findTask(tx, event.orgId, taskId),
@@ -224,6 +265,24 @@ async function onTaskAssigned(event: OutboxEvent, tx: Tx) {
   ]);
   const step = ctx?.route.steps.find((s) => s.key === event.stepKey);
   if (!ctx || !task || !step) return;
+  const previousId = str(p.previousAssigneeId);
+  if (previousId && previousId !== assigneeId && previousId !== event.actorId) {
+    const to = people[0]?.name ?? 'someone else';
+    await notify(tx, event.orgId, [
+      {
+        userId: previousId,
+        kind: 'work_message',
+        eventType: event.type,
+        title: `Given to ${to}: ${task.title}`,
+        body: `This is no longer yours: it was given to ${to}.`,
+        link: linkTo(ctx.project.id, event.stepKey),
+        projectId: ctx.project.id,
+        stepKey: event.stepKey,
+        dedupeKey: `event:${event.id}`,
+      },
+    ]);
+  }
+  if (assigneeId === event.actorId) return;
   await notify(
     tx,
     event.orgId,

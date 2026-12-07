@@ -2,10 +2,17 @@ import { dateOfInstant, workingDaysBetween, type MessageKey } from '@coal/shared
 import type { Tx } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
 import { getRuns } from '../process/service';
+import { roleName } from '../rnd/routing';
 import { loadCalendar, loadSettings } from '../schedule/calendar';
+import { everyonePlaced, withAssigners } from '../tasks/assigning';
 import { activeTasksOf, activeTasksOfStep, isGiven, type TaskRow } from '../tasks/service';
 import { taskLink } from './subscriptions';
-import { findActiveUsersByRole, findUsersByIds, type UserRow } from '../users/service';
+import {
+  findActiveUsersByRole,
+  findUsersByIds,
+  type PlacedUser,
+  type UserRow,
+} from '../users/service';
 import { holdersOf, nextUp, projectContext, type ProjectContext } from './audience';
 import { notify, renderMessage, shortDate, stepVars, type NewNotification } from './service';
 
@@ -37,6 +44,7 @@ export async function runReminders(
     };
 
     const out: NewNotification[] = [];
+    let everyone: PlacedUser[] | undefined;
     for (const task of due) {
       if (runs.get(task.runId as string)?.status !== 'active') continue;
       const ctx = await contextOf(task.subjectId as string);
@@ -84,7 +92,22 @@ export async function runReminders(
         });
         continue;
       }
-      if (!assignee) continue;
+      if (!assignee) {
+        // Work nobody has yet is its lead's to give out (P164): the lead is reminded in its place.
+        everyone ??= await everyonePlaced(tx, orgId);
+        const [waiting] = await withAssigners(tx, orgId, [task], everyone);
+        if (waiting && waiting.assigners.length > 0) {
+          out.push(
+            ...(await toAssignReminders(tx, orgId, ctx, task, waiting.assigners, {
+              step: step.key,
+              stepName: step.name,
+              untilDue,
+              settings,
+            })),
+          );
+        }
+        continue;
+      }
       // Doers waiting for a signature aren't reminded: the signature's own reminders cover it.
       if (task.status === 'waiting') continue;
       if (untilDue > 0 && untilDue <= settings.reminderBeforeWorkingDays) {
@@ -134,6 +157,105 @@ export async function runReminders(
     out.push(...(await givenWorkReminders(tx, orgId, tasks, { cal, today, settings })));
     return notify(tx, orgId, out);
   });
+}
+
+/**
+ * A step's work that waits for its lead to give it to someone (P164) is reminded at the same
+ * points as work someone has: before its date and on the day, to the lead; once it is late, to
+ * the people above the lead, and then to the Head and the VP. Nobody has the work, so the words
+ * are COAL's own.
+ */
+async function toAssignReminders(
+  tx: Tx,
+  orgId: string,
+  ctx: ProjectContext,
+  task: TaskRow,
+  assigners: UserRow[],
+  o: {
+    step: string;
+    stepName: string;
+    untilDue: number;
+    settings: {
+      reminderBeforeWorkingDays: number;
+      escalateToLadderWorkingDays: number;
+      escalateToExceptionListWorkingDays: number;
+    };
+  },
+): Promise<NewNotification[]> {
+  const dueOn = task.dueOn as string;
+  const late = -o.untilDue;
+  const work = `${roleName(task.queueRole ?? '')} work on step ${o.step}, ${o.stepName}, of ${ctx.project.code}`;
+  const names = assigners.map((p) => p.name).join(' or ');
+  const out: NewNotification[] = [];
+  const tell = (
+    people: UserRow[],
+    kind: NewNotification['kind'],
+    title: string,
+    body: string,
+    dedupe: string,
+    link: string,
+  ) => {
+    for (const p of new Map(people.map((x) => [x.id, x])).values()) {
+      out.push({
+        userId: p.id,
+        kind,
+        eventType: `${kind}.to_assign`,
+        title,
+        body,
+        link,
+        projectId: ctx.project.id,
+        stepKey: o.step,
+        dedupeKey: `${dedupe}:${dueOn}:${task.id}`,
+      });
+    }
+  };
+  const stepLink = `/projects/${ctx.project.id}?step=${encodeURIComponent(o.step)}`;
+  if (o.untilDue > 0 && o.untilDue <= o.settings.reminderBeforeWorkingDays) {
+    tell(
+      assigners,
+      'reminder',
+      `Still to assign: step ${o.step}`,
+      `${work} is due ${shortDate(dueOn)} and nobody has it yet. Give it to one of your people.`,
+      'assign-soon',
+      '/tasks?scope=assign',
+    );
+  }
+  if (o.untilDue === 0) {
+    tell(
+      assigners,
+      'reminder',
+      `Still to assign: step ${o.step}`,
+      `${work} is due today and nobody has it yet. Give it to one of your people.`,
+      'assign-today',
+      '/tasks?scope=assign',
+    );
+  }
+  const lateWords = `${work} is ${late} working days late and nobody has it yet. ${names} gives it to someone.`;
+  if (late >= o.settings.escalateToLadderWorkingDays) {
+    const above = (await Promise.all(assigners.map((a) => nextUp(tx, orgId, ctx, a)))).flat();
+    tell(
+      above.filter((p) => !assigners.some((a) => a.id === p.id)),
+      'escalation',
+      `Not assigned yet: step ${o.step}`,
+      lateWords,
+      'assign-ladder',
+      stepLink,
+    );
+  }
+  if (late >= o.settings.escalateToExceptionListWorkingDays) {
+    tell(
+      [
+        ...(await findActiveUsersByRole(tx, orgId, 'rd_head')),
+        ...(await findActiveUsersByRole(tx, orgId, 'vp')),
+      ],
+      'escalation',
+      `On the exception list: step ${o.step}`,
+      lateWords,
+      'assign-list',
+      stepLink,
+    );
+  }
+  return out;
 }
 
 /**

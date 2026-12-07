@@ -149,7 +149,9 @@ Code: the parts of a bar and the months shown are pure rules in `shared/src/rule
 | A signature waiting | Reminders when due and every 2 working days after. An overdue VP or Board signature isn't escalated above them; the people who asked for it (those still holding the step's tasks) are told instead |
 | Whenever the doers choose | **Remind them**, on the step, the doer's task or My tasks: each signer who has not signed yet gets the route's signature reminder, naming who sent it. Once a day per step, and recorded ([P110](./decisions.md)) |
 
-Reminders aren't sent for a project on hold, or for a task nobody holds yet (one waiting in a queue).
+Reminders aren't sent for a project on hold, or for a task waiting in a queue to be claimed.
+
+**Work nobody has yet.** A step's work that waits for its lead to give it to someone ([P164](./decisions.md)) is reminded at the same four points, in COAL's own words: two working days before and on the due date, the lead ("Still to assign"); two working days late, the person the lead reports to; five working days late, the R&D Head and the VP. The work does not wait unseen because nobody has it.
 
 **Deviations.** When a task will be late, or is, the assignee (or the Lead of the line, or the Head) records, from the task:
 
@@ -175,8 +177,9 @@ These are not the prerequisites some steps wait for, such as "material received"
 
 | Event | Who is told |
 |---|---|
-| A task is made for me; my part of a step opens | The assignee, or everyone who can claim it from a queue, with a work message |
-| A task is claimed or given to me by someone else | Me |
+| A task is made for me; my part of a step opens | The assignee, with a work message. With nobody to have it yet: the lead who gives it to someone ("To assign"), or everyone who can claim it from a queue ([who gets a task](./roles-and-access.md#who-gets-a-task)) |
+| A task is given to me by someone else | Me |
+| A task of mine is given to someone else | Me: it is no longer mine |
 | A signature is requested | The signer |
 | The doers remind the signers of a handed-in step | The signers who have not signed yet |
 | Work is returned for rework | The people still holding the step's tasks |

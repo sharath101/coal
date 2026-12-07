@@ -31,6 +31,14 @@ const cal = makeCalendar();
 const noon = (date: string) => new Date(`${date}T06:30:00Z`);
 const fresh = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`;
 
+/** The VP gives the Head's work at step 1 to one of the two Heads (it waits for the VP, P164). */
+async function give(projectId: string, to: string) {
+  const task = (await w.stepOf(projectId, '1')).tasks.find(
+    (x: any) => x.title.startsWith('Work on') && x.mayAssign,
+  );
+  return ok(call('POST', `/tasks/${task.id}/assign`, 'vp', { assigneeId: w.who[to]!.user.id }));
+}
+
 describe('work messages', () => {
   it('tells each person their part, written from the route template', async () => {
     const id = await w.go(fresh('Messages'));
@@ -47,10 +55,22 @@ describe('work messages', () => {
 
     // Step 2 is the R&D Ops person's.
     expect((await texts('ops')).some((b) => b.includes('step 2, Market study'))).toBe(true);
-    // A role with two holders puts the task in its queue, and both are told.
+    // Two people hold the Head's role, so its work waits for the VP to say whose it is (P164):
+    // the VP is told, and neither Head yet.
+    const toAssign = (await inbox('vp')).items.find(
+      (n) => n.projectId === id && n.stepKey === '1' && n.title.startsWith('To assign: '),
+    );
+    expect(toAssign.body).toMatch(
+      /^R&D Head work on SPN-\d\d-\d+ waits for you to give to one of your people\. Due \d+ \w{3}\.$/,
+    );
+    expect(toAssign.link).toBe('/tasks?scope=assign');
     for (const as of ['head', 'head2']) {
-      expect((await texts(as)).some((b) => b.includes('step 1, Project inception'))).toBe(true);
+      expect((await texts(as)).some((b) => b.includes('step 1, Project inception'))).toBe(false);
     }
+    // Given to one Head, they hear their part, and are the project's Head from then on.
+    await give(id, 'head');
+    await drain();
+    expect((await texts('head')).some((b) => b.includes('step 1, Project inception'))).toBe(true);
     // Nobody is told about work that isn't theirs.
     expect((await texts('designer')).some((b) => b.includes('step 1,'))).toBe(false);
 
@@ -60,6 +80,23 @@ describe('work messages', () => {
     await drain();
     const proposal = (await texts('head')).find((b) => b.includes('step 3, Project proposal'));
     expect(proposal).toContain('Input: Project Initiation Document; Market Research Survey.');
+  });
+
+  it('tells the person a task was moved away from that it is no longer theirs', async () => {
+    const id = await w.go(fresh('Moved'));
+    await give(id, 'head');
+    await give(id, 'head2');
+    await drain();
+    const moved = (await inbox('head')).items.find(
+      (n) => n.projectId === id && n.title.startsWith('Given to Hana Example: '),
+    );
+    expect(moved.body).toBe('This is no longer yours: it was given to Hana Example.');
+    expect(moved.link).toBe(`/projects/${id}?step=1`);
+    expect((await inbox('head2')).items.some((n) => n.projectId === id && n.stepKey === '1')).toBe(
+      true,
+    );
+    // The VP, who moved it, is told nothing about their own act.
+    expect((await inbox('vp')).items.some((n) => n.title.startsWith('Given to '))).toBe(false);
   });
 
   it('sends a notification once, however often the events are delivered', async () => {
@@ -226,6 +263,47 @@ describe('reminders and escalation', () => {
       const list = await onStep2(as, id, 'escalation');
       expect(
         list.some((n) => n.title === 'On the exception list: step 2'),
+        as,
+      ).toBe(true);
+    }
+  });
+
+  it('reminds the lead of work nobody has yet, and tells the people above when it is late', async () => {
+    // Two Heads, so the Head's work at step 1 waits for the VP to give to one of them (P164).
+    const id = await w.go(fresh('Unassigned'));
+    const task = (await w.stepOf(id, '1')).tasks.find((x: any) => x.queueRole?.key === 'rd_head');
+    const due = task.dueOn as string;
+    const onStep1 = async (as: string, kind: string) =>
+      (await sent(as, id, kind)).filter((n) => n.stepKey === '1');
+
+    await runReminders(t.deps, DEFAULT_ORG_ID, noon(addWorkingDays(cal, due, -2)));
+    const soon = await onStep1('vp', 'reminder');
+    expect(soon).toHaveLength(1);
+    expect(soon[0].title).toBe('Still to assign: step 1');
+    expect(soon[0].body).toMatch(
+      /^R&D Head work on step 1, Project inception, of SPN-\d\d-\d+ is due \d+ \w{3} and nobody has it yet\. Give it to one of your people\.$/,
+    );
+    expect(soon[0].link).toBe('/tasks?scope=assign');
+    // Neither Head is reminded of work that is not theirs yet.
+    expect(await onStep1('head', 'reminder')).toHaveLength(0);
+
+    await runReminders(t.deps, DEFAULT_ORG_ID, noon(due));
+    expect((await onStep1('vp', 'reminder')).some((n) => n.body.includes('is due today'))).toBe(
+      true,
+    );
+
+    // Two working days late: the people above the lead. Five: the exception list.
+    await runReminders(t.deps, DEFAULT_ORG_ID, noon(addWorkingDays(cal, due, 2)));
+    const above = await onStep1('md', 'escalation');
+    expect(above).toHaveLength(1);
+    expect(above[0].title).toBe('Not assigned yet: step 1');
+    expect(above[0].body).toMatch(
+      /is 2 working days late and nobody has it yet\. Vera Example gives it to someone\.$/,
+    );
+    await runReminders(t.deps, DEFAULT_ORG_ID, noon(addWorkingDays(cal, due, 5)));
+    for (const as of ['head', 'head2', 'vp']) {
+      expect(
+        (await onStep1(as, 'escalation')).some((n) => n.title === 'On the exception list: step 1'),
         as,
       ).toBe(true);
     }
