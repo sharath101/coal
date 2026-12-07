@@ -96,10 +96,15 @@ export function IdeaCard({ idea }: { idea: IdeaRef }) {
   const lines = useProductLines();
   const line = lines.data?.find((l) => l.id === idea.productLineId);
 
-  // One box for each person (or waiting queue) with the work they would get.
+  // One box for each person (or whoever would give it out, or the waiting queue) with the work
+  // they would get.
   const boxes = new Map<string, { who: string; work: string[] }>();
   for (const task of idea.preview.tasks) {
-    const who = task.assignee?.name ?? task.queueRole?.name ?? t('nobody');
+    const who =
+      task.assignee?.name ??
+      (task.assigners.length > 0
+        ? t('toAssign', { names: task.assigners.map((p) => p.name).join(', ') })
+        : (task.queueRole?.name ?? t('nobody')));
     const box = boxes.get(who) ?? { who, work: [] };
     box.work.push(task.stepKey ? `${task.stepKey} · ${task.title}` : task.title);
     boxes.set(who, box);

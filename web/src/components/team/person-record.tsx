@@ -186,6 +186,19 @@ export function PersonRecord({
               onOpen={() => setList('signatures')}
               opensLabel={opens}
             />
+            {now.toAssign.waiting > 0 && (
+              <Stat
+                size="sm"
+                label={t('person.toAssign')}
+                value={String(now.toAssign.waiting)}
+                danger={now.toAssign.late > 0}
+                basis={
+                  now.toAssign.late > 0
+                    ? t('person.toAssignLate', { count: now.toAssign.late })
+                    : undefined
+                }
+              />
+            )}
           </div>
         </section>
       </div>

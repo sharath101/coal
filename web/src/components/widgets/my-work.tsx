@@ -11,7 +11,9 @@ import { cardParams, useWidget } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 /** The numbers shown as tiles, in this order. How long the oldest signature has waited sits under "to sign". */
-const TILES = ['late', 'dueThisWeek', 'toSign', 'toConfirm'] as const;
+const TILES = ['late', 'dueThisWeek', 'toSign', 'toAssign', 'toConfirm'] as const;
+/** Most people never have any of these: the tile shows only when there is something. */
+const ONLY_WHEN_ANY: readonly string[] = ['toAssign', 'toConfirm'];
 
 /**
  * My work: the first thing on everyone's Dashboard (P147). A few numbers say how much waits for
@@ -25,10 +27,10 @@ export function MyWork({ info, card, onOpen }: CardProps) {
   const data = widget.data;
   const countOf = (key: string) => data?.counts.find((c) => c.key === key);
   const oldest = countOf('oldestDays')?.value ?? 0;
-  // Nothing to confirm is the usual case, and most people never have any: the tile shows when there is.
+  // Nothing to assign or to confirm is the usual case: those tiles show when there is something.
   const tiles = TILES.flatMap((key) => {
     const c = countOf(key);
-    return c && (key !== 'toConfirm' || (c.value ?? 0) > 0) ? [c] : [];
+    return c && (!ONLY_WHEN_ANY.includes(key) || (c.value ?? 0) > 0) ? [c] : [];
   });
   const headingId = `card-${card.id}`;
 

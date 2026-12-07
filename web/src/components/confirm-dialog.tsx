@@ -21,6 +21,7 @@ export function ConfirmDialog({
   confirmLabel,
   onConfirm,
   pending = false,
+  confirmDisabled = false,
   error,
   destructive = false,
   children,
@@ -32,6 +33,8 @@ export function ConfirmDialog({
   confirmLabel: string;
   onConfirm: () => void;
   pending?: boolean;
+  /** The box asks for a choice first: the yes waits for it. */
+  confirmDisabled?: boolean;
   error?: unknown;
   destructive?: boolean;
   children?: ReactNode;
@@ -63,7 +66,7 @@ export function ConfirmDialog({
         <div className="flex gap-2">
           <Button
             variant={destructive ? 'destructive' : 'default'}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             onClick={onConfirm}
           >
             {confirmLabel}

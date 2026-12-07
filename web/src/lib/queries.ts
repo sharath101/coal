@@ -19,6 +19,7 @@ import {
   getTeamPersonWork,
   getTimeline,
   getWidget,
+  listAssignChoices,
   listAttachments,
   listChats,
   listDeviations,
@@ -217,7 +218,7 @@ export function useActivity(id: string) {
   });
 }
 
-export function useTasks(scope: 'mine' | 'queue' | 'sent', status: 'active' | 'closed') {
+export function useTasks(scope: 'mine' | 'assign' | 'queue' | 'sent', status: 'active' | 'closed') {
   return useInfiniteQuery({
     queryKey: [...queryKeys.tasks, scope, status],
     queryFn: ({ pageParam }) =>
@@ -238,6 +239,15 @@ export const flatten = <T>(pages: { items: T[] }[] | undefined): T[] =>
   pages?.flatMap((p) => p.items) ?? [];
 
 /** Each kind of document, with its active template. Changes only when a template is activated. */
+/** The people a step's work can be given to, with what each has open; asked when the box opens. */
+export const useAssignChoices = (taskId: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...queryKeys.task(taskId), 'assignees'],
+    queryFn: () => api(listAssignChoices, { params: { id: taskId } }),
+    enabled,
+    retry: false,
+  });
+
 /** One task: mine, or one waiting in my role queue. */
 export const useTask = (id: string | undefined) =>
   useQuery({

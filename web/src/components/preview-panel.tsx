@@ -52,7 +52,11 @@ export function PreviewPanel({
                 {task.title} <span className="text-muted-foreground">→</span>{' '}
                 <span className="font-medium">
                   {task.assignee?.name ??
-                    (task.queueRole ? t('unassigned', { role: task.queueRole.name }) : '')}
+                    (task.assigners.length > 0
+                      ? t('waitingFor', { names: task.assigners.map((p) => p.name).join(', ') })
+                      : task.queueRole
+                        ? t('unassigned', { role: task.queueRole.name })
+                        : '')}
                 </span>
               </li>
             ))}

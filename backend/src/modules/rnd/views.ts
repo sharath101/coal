@@ -31,7 +31,9 @@ import {
   stepHistory,
   versionsByIds,
 } from '../process/service';
+import { assignableTo } from '../org/chart';
 import { loadCalendar } from '../schedule/calendar';
+import { everyonePlaced } from '../tasks/assigning';
 import { MILESTONE_ROLES, nextMilestones, presentMilestones } from '../schedule/milestones';
 import {
   activeTasksOfRun,
@@ -220,15 +222,22 @@ export async function presentRoute(
   const stepDocuments = await documentsByStep(ex, env.orgId);
   const today = dateOfInstant(now);
   const tasksByStep = new Map<string, typeof tasks>();
-  // The work this person may give to someone, or move: the lead of its role and those above (P164).
+  // The work this person may give to someone, or move: the lead of its role and those above
+  // (P164). Work someone has is offered only when there is someone else it could go to.
+  const theirs = taskRows.filter(
+    (row) =>
+      canAccess('tasks.assign', env.actor, { ...row, productLineId: env.project.productLineId })
+        .allowed,
+  );
+  const everyone = theirs.some((row) => row.assigneeId) ? await everyonePlaced(ex, env.orgId) : [];
   const mayAssign = new Set(
-    taskRows
+    theirs
       .filter(
         (row) =>
-          canAccess('tasks.assign', env.actor, {
-            ...row,
-            productLineId: env.project.productLineId,
-          }).allowed,
+          row.assigneeId === null ||
+          assignableTo(row.roleKey ?? '', env.project.productLineId, everyone).some(
+            (p) => p.id !== row.assigneeId,
+          ),
       )
       .map((row) => row.id),
   );

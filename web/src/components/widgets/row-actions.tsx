@@ -5,6 +5,7 @@ import { useMutation } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { AssignTaskDialog } from '@/components/assign-task-dialog';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { RecordDeviationDialog } from '@/components/deviation-dialog';
 import { ProblemMessage } from '@/components/problem-message';
@@ -15,11 +16,11 @@ import { api } from '@/lib/api';
 import { isDeviationRequired } from '@/lib/deviation';
 import { useRefreshWork } from '@/lib/queries';
 
-type Dialog = 'late' | 'time' | 'sign' | 'return' | 'remind' | null;
+type Dialog = 'late' | 'time' | 'sign' | 'return' | 'remind' | 'assign' | null;
 
-/** Whether the row has anything to do on it: reassigning needs a page to go to. */
+/** Whether the row has anything to do on it: giving work to someone needs its task. */
 export function rowHasActions(row: WidgetRow): boolean {
-  return row.actions.some((a) => a !== 'reassign' || !!row.link);
+  return row.actions.some((a) => a !== 'reassign' || !!row.ref.taskId);
 }
 
 /**
@@ -103,14 +104,27 @@ export function RowActions({ row }: { row: WidgetRow }) {
             {t('actions.mark_read')}
           </Button>
         )}
-        {row.link && (has('open') || has('reassign')) && (
+        {taskId && has('reassign') && (
+          <Button {...small} onClick={() => setDialog('assign')}>
+            {t('actions.reassign')}
+          </Button>
+        )}
+        {row.link && has('open') && (
           <Button {...small} asChild>
-            <Link href={row.link}>{has('open') ? t('actions.open') : t('actions.reassign')}</Link>
+            <Link href={row.link}>{t('actions.open')}</Link>
           </Button>
         )}
       </div>
       {!hideError && <ProblemMessage error={error} />}
 
+      {taskId && has('reassign') && (
+        <AssignTaskDialog
+          taskId={taskId}
+          title={row.title}
+          open={dialog === 'assign'}
+          onOpenChange={(open) => !open && setDialog(null)}
+        />
+      )}
       {taskId && (
         <>
           <TaskConfirm

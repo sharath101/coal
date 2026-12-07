@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 import { AskAiLink } from '@/components/ask-ai';
+import { AssignTaskDialog } from '@/components/assign-task-dialog';
 import { RecordDeviationDialog } from '@/components/deviation-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { RemindSigners, SignOffWaitText } from '@/components/remind-signers';
@@ -22,13 +23,22 @@ import { formatDate } from '@/lib/format';
 import { queryKeys, useRefreshWork } from '@/lib/queries';
 
 /**
- * One task, with what its person can do: claim from a queue, accept or decline a request, mark it
- * done, ask for more time. A task is under way from the moment its person has it, so there is no
+ * One task, with what its person can do: give it to one of their people (`assign`: work waiting
+ * for me to hand out, P164), claim from a queue, accept or decline a request, mark it done, ask
+ * for more time. A task is under way from the moment its person has it, so there is no
  * starting it (P138). A late task shows how late; one on the route's plan can't
  * be marked done until someone says why it is late, and the dialog for that comes up when the API
  * asks. `sent`: a task I gave someone, shown without their buttons.
  */
-export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) {
+export function TaskRow({
+  task,
+  sent = false,
+  assign = false,
+}: {
+  task: Task;
+  sent?: boolean;
+  assign?: boolean;
+}) {
   const t = useTranslations('tasks');
   const tWait = useTranslations('signOffWait');
   const tWorkstation = useTranslations('workstation');
@@ -38,7 +48,7 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
   const [declining, setDeclining] = useState(false);
   const [confirming, setConfirming] = useState<TaskAction | null>(null);
   // Work someone gave is finished in its own box (a file, a note, why it is late), and reopened by its giver.
-  const [box, setBox] = useState<'done' | 'reopen' | null>(null);
+  const [box, setBox] = useState<'done' | 'reopen' | 'assign' | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: queryKeys.tasks });
   const claim = useMutation({
     mutationFn: () => api(claimTask, { params: { id: task.id } }),
@@ -104,7 +114,14 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
             {task.subject && ' · '}
             {task.stepKey && <>{t('step', { key: stepLabel(task.stepKey) })} · </>}
             {t(`kind.${task.kind}`)}
-            {queued && task.queueRole && <> · {t('queueFor', { role: task.queueRole.name })}</>}
+            {queued && task.queueRole && (
+              <>
+                {' · '}
+                {task.assigners.length > 0
+                  ? t('waitingFor', { names: task.assigners.map((p) => p.name).join(', ') })
+                  : t('queueFor', { role: task.queueRole.name })}
+              </>
+            )}
             {(!open || task.status === 'waiting') && <> · {t(`status.${task.status}`)}</>}
             {open && !wait && task.dueOn && <> · {t('due', { date: formatDate(task.dueOn) })}</>}
           </span>
@@ -180,7 +197,12 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
               }}
               label={tWorkstation('openInWorkstation')}
             />
-            {queued && open && (
+            {queued && open && assign && (
+              <Button size="sm" onClick={() => setBox('assign')}>
+                {t('assign')}
+              </Button>
+            )}
+            {queued && open && !assign && (
               <Button size="sm" onClick={() => setConfirming('claim')} disabled={claim.isPending}>
                 {t('claim')}
               </Button>
@@ -271,6 +293,14 @@ export function TaskRow({ task, sent = false }: { task: Task; sent?: boolean }) 
       <DeclineDialog task={task} open={declining} onOpenChange={setDeclining} />
       {box === 'done' && (
         <TaskDoneDialog task={task} open onOpenChange={(next) => !next && setBox(null)} />
+      )}
+      {box === 'assign' && (
+        <AssignTaskDialog
+          taskId={task.id}
+          title={task.title}
+          open
+          onOpenChange={(next) => !next && setBox(null)}
+        />
       )}
       {box === 'reopen' && (
         <TaskReopenDialog

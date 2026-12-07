@@ -160,6 +160,8 @@
       "withSigner": "With a signer",
       "signaturesWaiting": "Signatures waiting",
       "signaturesWaitingLate": "{count} late",
+      "toAssign": "To assign",
+      "toAssignLate": "{count} late",
       "months": "Finished, month by month",
       "monthsNone": "Nothing was finished in these months.",
       "why": "Why work was late",
@@ -879,6 +881,7 @@
       "label": "New project",
       "whoGetsWhat": "Who would get what",
       "nobody": "Nobody yet",
+      "toAssign": "For {names} to assign",
       "review": "Review and Go",
       "note": "Nothing is created until you press Go."
     }
@@ -1074,6 +1077,7 @@
     "warnings": "Worth knowing",
     "noTasks": "No tasks.",
     "unassigned": "In the {role} queue",
+    "waitingFor": "Waiting for {names} to assign",
     "change": {
       "ready": "opens",
       "submitted": "goes for sign-off",
@@ -1151,6 +1155,9 @@
     "tasks": "Tasks",
     "noTasks": "No open tasks.",
     "queued": "{role} queue",
+    "waitingFor": "Waiting for {names} to assign",
+    "assignWork": "Assign",
+    "moveWork": "Move",
     "notSignedYet": "Not signed yet",
     "checkpoint": "Checkpoint",
     "newStep": "New",
@@ -1213,16 +1220,30 @@
     "decision_recorded": "“{name}” answered",
     "no_open_corrective_actions": "Every corrective action closed"
   },
+  "assign": {
+    "title": "Who should do this?",
+    "text": "“{title}” goes to the person you choose. They are told, and join the project’s team if they aren’t on it.",
+    "moveText": "“{title}” moves to the person you choose. {name} is told it is no longer theirs.",
+    "choose": "Choose a person",
+    "yes": "Assign to {name}",
+    "none": "Nobody can take this yet. It needs someone who holds the role and reports to its lead.",
+    "current": "Has it now",
+    "open": "{count, plural, =0 {Nothing open} one {# open task} other {# open tasks}}",
+    "late": "{count} late",
+    "dueThisWeek": "{count} due this week"
+  },
   "tasks": {
     "title": "My tasks",
-    "intro": "What is assigned to you, what is waiting for your role, and what you asked others for.",
+    "intro": "What is assigned to you, what waits for you to assign, and what you asked others for.",
     "mine": "Assigned to me",
+    "assignScope": "To assign",
     "queue": "In my role’s queue",
     "sent": "Given by me",
     "active": "Open",
     "closed": "Closed",
     "none": "Nothing here.",
     "claim": "Claim",
+    "assign": "Assign",
     "done": "Mark done",
     "moreTime": "More time",
     "openStep": "Open step {key}",
@@ -1270,6 +1291,7 @@
       "cancelled": "Cancelled"
     },
     "queueFor": "In the {role} queue",
+    "waitingFor": "Waiting for {names} to assign",
     "step": "Step {key}",
     "more": "Show more",
     "waitingSignature": "Waiting for my signature",
@@ -1923,6 +1945,7 @@
         "dueThisWeek": "Due this week",
         "toSign": "To sign",
         "oldestDays": "Oldest, in days",
+        "toAssign": "To assign",
         "toConfirm": "To confirm"
       },
       "my-tasks": {
@@ -1986,6 +2009,7 @@
       "heading": "Views",
       "todo": "To do",
       "waiting": "Waiting",
+      "toAssign": "To assign",
       "done": "Done",
       "delays": "Delays",
       "deviations": "Deviations",
@@ -2070,7 +2094,7 @@
       "return": "Return",
       "mark_read": "Mark as read",
       "open": "Open",
-      "reassign": "Reassign",
+      "reassign": "Assign",
       "markAll": "Mark all as read"
     },
     "what": {

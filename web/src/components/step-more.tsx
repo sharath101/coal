@@ -2,6 +2,8 @@
 
 import { stepLabel, type DocumentSummary, type RouteView, type StepView } from '@coal/shared';
 import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { AssignTaskDialog } from '@/components/assign-task-dialog';
 import { AttachmentsAndSources } from '@/components/attachments-sources';
 import { useConditionText } from '@/components/condition-text';
 import { StepPrerequisites } from '@/components/prerequisites';
@@ -36,6 +38,8 @@ export function StepMore({
   const t = useTranslations('step');
   const tTask = useTranslations('tasks');
   const conditionText = useConditionText(route);
+  // The work being given to someone, or moved (P164).
+  const [assigning, setAssigning] = useState<{ id: string; title: string } | null>(null);
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl text-sm">
@@ -113,7 +117,13 @@ export function StepMore({
                     {task.title} <span className="text-muted-foreground">→</span>{' '}
                     <span className="font-medium">
                       {task.assignee?.name ??
-                        (task.queueRole ? t('queued', { role: task.queueRole.name }) : '')}
+                        (task.assigners.length > 0
+                          ? t('waitingFor', {
+                              names: task.assigners.map((p) => p.name).join(', '),
+                            })
+                          : task.queueRole
+                            ? t('queued', { role: task.queueRole.name })
+                            : '')}
                     </span>
                     <span className="text-muted-foreground">
                       {' · '}
@@ -123,6 +133,16 @@ export function StepMore({
                       <span className="ml-1 font-medium text-warning-foreground">
                         {t('daysLate', { count: step.withSigners?.daysLate ?? 0 })}
                       </span>
+                    )}
+                    {task.mayAssign && (
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="ml-2"
+                        onClick={() => setAssigning({ id: task.id, title: task.title })}
+                      >
+                        {t(task.assignee ? 'moveWork' : 'assignWork')}
+                      </Button>
                     )}
                   </li>
                 );
@@ -145,6 +165,19 @@ export function StepMore({
             {t('moreClose')}
           </Button>
         </div>
+        {assigning && (
+          <AssignTaskDialog
+            taskId={assigning.id}
+            title={assigning.title}
+            open
+            onOpenChange={(next) => {
+              if (!next) {
+                setAssigning(null);
+                onChanged();
+              }
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );

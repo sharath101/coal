@@ -151,6 +151,15 @@ const stepOf = async (id: string, key: string) =>
     (s) => s.key === key,
   );
 
+/**
+ * A step's work that waits for its role's lead (P164): the lead gives it to one of their people,
+ * who joins the team and gets the project's later work for that role.
+ */
+async function giveOut(id: string, key: string, role: string, lead: Key, to: Key) {
+  const task = (await stepOf(id, key)).tasks.find((t: any) => t.queueRole?.key === role);
+  await call('POST', `/tasks/${task.id}/assign`, lead, { assigneeId: ids.get(to) });
+}
+
 async function submit(id: string, key: string, line: Line) {
   const step = await stepOf(id, key);
   const as = COOKIE_OF_ROLE[step.doers[0].key]!(line);
@@ -246,12 +255,20 @@ async function finish(id: string, key: string, line: Line) {
 const TEAM: Key[] = ['designer', 'aems', 'pme', 'ops', 'dard', 'qc'];
 
 // 1. A Spine project, 50 days in: the Action Plan is signed, and two design steps are late. The
-// VP's milestones: Board approval, reached on time, and the prototype approval to come.
+// VP's milestones: Board approval, reached on time, and the prototype approval to come. Nobody
+// from DARD started on its team: the DARD Lead gave its first DARD work to her engineer, who has
+// had the project's DARD work since.
 daysAhead = -50;
-const plate = await go('Anterior cervical plate', 'SPN', TEAM, [
-  { stepKey: '4', targetDate: on(-40) },
-  { stepKey: '18', targetDate: on(120) },
-]);
+const plate = await go(
+  'Anterior cervical plate',
+  'SPN',
+  TEAM.filter((k) => k !== 'dard'),
+  [
+    { stepKey: '4', targetDate: on(-40) },
+    { stepKey: '18', targetDate: on(120) },
+  ],
+);
+await giveOut(plate, '2a', 'dard', 'dard', 'dardEngineer');
 for (const key of ['1', '2', '2a', '3']) {
   daysAhead += 1;
   await finish(plate, key, 'SPN');
@@ -296,9 +313,10 @@ await call('POST', `/deviations/${deviation.id}/review`, 'lead', {
   note: 'Agreed.',
 });
 
-// 2. A Trauma project that started today, with no milestones yet.
+// 2. A Trauma project that started today, with no milestones yet. Its DARD work waits for the
+// DARD Lead to give to someone.
 daysAhead = 0;
-await go('Tibial nail, 11 mm', 'TRM', ['designerT', 'pme', 'ops', 'dard']);
+await go('Tibial nail, 11 mm', 'TRM', ['designerT', 'pme', 'ops']);
 
 // 3. A Spine project at the Board checkpoint, waiting for two signatures. Its Board approval
 // milestone is already late; the launch and a meeting in the VP's own words are still to come.

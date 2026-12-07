@@ -13,8 +13,8 @@ import { Button } from '@/components/ui/button';
 import { flatten, useTasks } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
-type Scope = 'mine' | 'queue' | 'sent';
-const SCOPES: Scope[] = ['mine', 'queue', 'sent'];
+type Scope = 'mine' | 'assign' | 'queue' | 'sent';
+const SCOPES: Scope[] = ['mine', 'assign', 'queue', 'sent'];
 
 export default function TasksPage() {
   return (
@@ -24,7 +24,11 @@ export default function TasksPage() {
   );
 }
 
-/** My tasks: what is assigned to me, what is waiting in my role's queue, and what I gave others. */
+/**
+ * My tasks: what is assigned to me, what waits for me to give to one of my people (P164), what
+ * waits in my role's queue, and what I gave others. To assign and the queue are there only for
+ * someone who has anything in them.
+ */
 function Tasks() {
   const t = useTranslations('tasks');
   const asked = useSearchParams().get('scope') as Scope | null;
@@ -33,6 +37,8 @@ function Tasks() {
   const [creating, setCreating] = useState(false);
   const tasks = useTasks(scope, status);
   const items = flatten(tasks.data?.pages);
+  const toAssign = flatten(useTasks('assign', 'active').data?.pages).length;
+  const queued = flatten(useTasks('queue', 'active').data?.pages).length;
 
   const tab = (active: boolean) =>
     cn(
@@ -58,9 +64,16 @@ function Tasks() {
           <button className={tab(scope === 'mine')} onClick={() => setScope('mine')}>
             {t('mine')}
           </button>
-          <button className={tab(scope === 'queue')} onClick={() => setScope('queue')}>
-            {t('queue')}
-          </button>
+          {(toAssign > 0 || scope === 'assign') && (
+            <button className={tab(scope === 'assign')} onClick={() => setScope('assign')}>
+              {t('assignScope')}
+            </button>
+          )}
+          {(queued > 0 || scope === 'queue') && (
+            <button className={tab(scope === 'queue')} onClick={() => setScope('queue')}>
+              {t('queue')}
+            </button>
+          )}
           <button className={tab(scope === 'sent')} onClick={() => setScope('sent')}>
             {t('sent')}
           </button>
@@ -89,7 +102,12 @@ function Tasks() {
             )}
             <ul className="grid gap-3">
               {group.items.map((task) => (
-                <TaskRow key={task.id} task={task} sent={scope === 'sent'} />
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  sent={scope === 'sent'}
+                  assign={scope === 'assign'}
+                />
               ))}
             </ul>
           </section>

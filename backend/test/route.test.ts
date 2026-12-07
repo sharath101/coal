@@ -889,6 +889,12 @@ describe("a role's work waits for its lead to assign it (P164)", () => {
     });
     expect((await shown('lead')).mayAssign).toBe(false);
     expect((await shown('dard2')).mayAssign).toBe(false);
+    // Work someone has is offered to move only when someone else could take it: the line's one
+    // Lead keeps their own.
+    const leadsOwn = (await stepOf(id, '2a', 'head')).tasks.find(
+      (x: any) => x.assignee?.name === 'Leela Example',
+    );
+    expect(leadsOwn.mayAssign).toBe(false);
 
     // A project's Lead runs the project, but DARD's work is the DARD Lead's to give out.
     for (const as of ['lead', 'ops', 'dard2', 'md']) {

@@ -143,8 +143,8 @@ export const PreviewTask = z.object({
   title: z.string(),
   assignee: Person.nullable(),
   queueRole: RoleRef.nullable(),
-  /** Who hands it out, when it waits to be given to someone (P164). */
-  assigners: z.array(Person),
+  /** Who hands it out, when it waits to be given to someone (P164). A preview kept from before has none. */
+  assigners: z.array(Person).default([]),
 });
 
 export const Preview = z.object({
