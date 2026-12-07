@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { POSITIONS } from './catalogue';
 import {
+  assignableTo,
+  assignersOf,
   chartBoxes,
+  handsOut,
   inLineBelow,
   isAboveOnChart,
+  leadPositionOfRole,
   leadsPeople,
   managersOf,
   reportingLines,
@@ -123,6 +127,112 @@ describe('who reports to whom', () => {
         'vp',
       ].sort(),
     );
+  });
+});
+
+describe("who hands out a role's work (P164)", () => {
+  const TEAM = [
+    ...PEOPLE,
+    at('traumaLead', 'rd_lead', 'trauma'),
+    at('dard1', 'dard_engineer'),
+    at('dard2', 'dard_engineer'),
+    at('fea', 'fea_expert'),
+    at('opsManager', 'ops_manager'),
+    at('analyst', 'ops_analyst'),
+    at('admin', 'admin'),
+  ];
+
+  it('finds the box that leads each role, and none where a role keeps its queue', () => {
+    const leads = Object.fromEntries(
+      [...new Set(POSITIONS.map((p) => p.role))].map((role) => [role, leadPositionOfRole(role)]),
+    );
+    expect(leads).toEqual({
+      board: null,
+      vp: null,
+      rd_head: 'vp',
+      rd_lead: 'rd_head',
+      design_engineer: 'rd_lead',
+      aems: 'rd_head',
+      rd_ops: 'ops_manager',
+      graphics_designer: 'ops_manager',
+      dard: 'dard_lead',
+      qc_inspector: 'dard_lead',
+      pme: 'pme_manager',
+      company_qa: null,
+      quality_control: null,
+      production: null,
+      marketing: null,
+      admin: null,
+    });
+  });
+
+  it('lets the lead and everyone above them hand it out, and never the Board', () => {
+    const may = (role: string, line: string | null) =>
+      TEAM.filter((p) => handsOut(p, role, line)).map((p) => p.id);
+    expect(may('dard', 'spine')).toEqual(['vp', 'head', 'dardLead']);
+    expect(may('qc_inspector', null)).toEqual(['vp', 'head', 'dardLead']);
+    // A Lead only for their own line.
+    expect(may('design_engineer', 'spine')).toEqual(['vp', 'head', 'spineLead']);
+    expect(may('design_engineer', 'trauma')).toEqual(['vp', 'head', 'traumaLead']);
+    expect(may('aems', 'spine')).toEqual(['vp', 'head']);
+    expect(may('rd_ops', 'spine')).toEqual(['vp', 'head', 'opsManager']);
+    expect(may('rd_head', 'spine')).toEqual(['vp']);
+    expect(may('company_qa', 'spine')).toEqual([]);
+    expect(may('vp', 'spine')).toEqual([]);
+  });
+
+  it('names who hands it out now: the lead, or the nearest person above an empty seat', () => {
+    const who = (role: string, line: string | null, people = TEAM) =>
+      ids(assignersOf(role, line, people));
+    expect(who('dard', 'spine')).toEqual(['dardLead']);
+    expect(who('design_engineer', 'spine')).toEqual(['spineLead']);
+    // No Lead for Trauma among these people: the Head.
+    expect(who('design_engineer', 'trauma', PEOPLE)).toEqual(['head']);
+    expect(
+      who(
+        'dard',
+        'spine',
+        TEAM.filter((p) => p.id !== 'dardLead'),
+      ),
+    ).toEqual(['head']);
+    // Nobody below the Board: nobody.
+    expect(who('rd_head', 'spine', [at('md', 'managing_director'), at('head', 'rd_head')])).toEqual(
+      [],
+    );
+    expect(who('marketing', 'spine')).toEqual([]);
+    // Two people in the lead's box both hand it out.
+    expect(who('dard', 'spine', [...TEAM, at('dardLead2', 'dard_lead')])).toEqual([
+      'dardLead',
+      'dardLead2',
+    ]);
+  });
+
+  it('gives it to the people who report to the lead and hold the role, and the lead who holds it', () => {
+    const to = (role: string, line: string | null, people = TEAM) =>
+      ids(assignableTo(role, line, people));
+    expect(to('dard', 'spine')).toEqual(['dardLead', 'dard1', 'dard2']);
+    // The DARD Lead leads the QC inspectors without holding their role.
+    expect(to('qc_inspector', 'spine')).toEqual(['qc']);
+    expect(to('design_engineer', 'spine')).toEqual(['spineDesigner']);
+    expect(to('rd_ops', 'spine')).toEqual(['opsManager', 'analyst']);
+    expect(to('aems', 'spine')).toEqual(['metallurgy', 'fea']);
+    // With no Lead in either line the Head hands out design work, to the project's line only.
+    expect(
+      to(
+        'design_engineer',
+        'trauma',
+        PEOPLE.filter((p) => p.id !== 'spineLead'),
+      ),
+    ).toEqual(['traumaDesigner']);
+    // With the lead's seat empty the Head hands DARD work to the engineers, and cannot keep it.
+    expect(
+      to(
+        'dard',
+        'spine',
+        TEAM.filter((p) => p.id !== 'dardLead'),
+      ),
+    ).toEqual(['dard1', 'dard2']);
+    expect(to('company_qa', 'spine')).toEqual([]);
   });
 });
 

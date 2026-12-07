@@ -70,16 +70,23 @@ const isBoardBox = (positionKey: string) => roleOfPosition(positionKey) === 'boa
  */
 export function managersOf<P extends ChartPerson>(person: Placed, everyone: readonly P[]): P[] {
   for (let up = positionAbove(person.positionKey); up; up = positionAbove(up)) {
-    const box = up;
-    const perLine = positionSeed(box)?.perProductLine;
-    const holders = isBoardBox(box)
-      ? everyone.filter((p) => isBoardBox(p.positionKey))
-      : everyone.filter(
-          (p) => p.positionKey === box && (!perLine || p.productLineId === person.productLineId),
-        );
+    const holders = holdersOf(up, person.productLineId, everyone);
     if (holders.length > 0) return holders;
   }
   return [];
+}
+
+/** The people in a box. The Board is one box; a box with a seat per line holds only that line's. */
+function holdersOf<P extends ChartPerson>(
+  box: string,
+  productLineId: string | null,
+  everyone: readonly P[],
+): P[] {
+  if (isBoardBox(box)) return everyone.filter((p) => isBoardBox(p.positionKey));
+  const perLine = positionSeed(box)?.perProductLine;
+  return everyone.filter(
+    (p) => p.positionKey === box && (!perLine || p.productLineId === productLineId),
+  );
 }
 
 /** Who reports to whom among these people (docs/my-team.md#who-is-in-my-team). */
@@ -160,6 +167,80 @@ export function inLineBelow(above: Placed, below: Placed): boolean {
     if (isBoardBox(up)) return true;
   }
   return false;
+}
+
+/**
+ * The box that hands out a role's step work (P164, docs/roles-and-access.md#who-gets-a-task): the
+ * role's own box that stands above its others (the DARD Lead over the DARD engineers), or else the
+ * one box its positions report to (the Lead of a line over its design engineers). Null where the
+ * role has no such box, or only the Board's: that role keeps its queue.
+ */
+export function leadPositionOfRole(roleKey: string): string | null {
+  if (roleKey === 'board' || roleKey === 'admin') return null;
+  const boxes = POSITIONS.filter((p) => p.role === roleKey);
+  const keys = new Set(boxes.map((p) => p.key));
+  const tops = boxes.filter((p) => !p.reportsTo || !keys.has(p.reportsTo));
+  const [top] = tops;
+  if (!top) return null;
+  if (tops.length === 1 && boxes.length > 1) return top.key;
+  const above = new Set(tops.map((p) => p.reportsTo));
+  if (above.size !== 1 || !top.reportsTo || isBoardBox(top.reportsTo)) return null;
+  return top.reportsTo;
+}
+
+/**
+ * May this person hand out a role's work on a project of this line? They sit in the role's lead
+ * box (their own line's, where the box has a seat per line) or anywhere above it, so the Head and
+ * the VP cover a lead who is away. Never the Board, which only reads a project at a checkpoint.
+ */
+export function handsOut(person: Placed, roleKey: string, productLineId: string | null): boolean {
+  const lead = leadPositionOfRole(roleKey);
+  if (!lead || isBoardBox(person.positionKey)) return false;
+  for (let box: string | null = lead; box; box = positionAbove(box)) {
+    if (box !== person.positionKey) continue;
+    return !positionSeed(box)?.perProductLine || person.productLineId === productLineId;
+  }
+  return false;
+}
+
+/**
+ * Who hands out a role's work now: whoever holds the role's lead box, or with nobody in it the
+ * nearest box above with anyone in it, as `managersOf` does. Empty where the role has no lead, or
+ * nobody below the Board could take it.
+ */
+export function assignersOf<P extends ChartPerson>(
+  roleKey: string,
+  productLineId: string | null,
+  everyone: readonly P[],
+): P[] {
+  const lead = leadPositionOfRole(roleKey);
+  for (let box = lead; box && !isBoardBox(box); box = positionAbove(box)) {
+    const holders = holdersOf(box, productLineId, everyone);
+    if (holders.length > 0) return holders;
+  }
+  return [];
+}
+
+/**
+ * Who a role's work can be given to: the people holding the role who report to whoever hands it
+ * out (of the project's line, where their box has a seat per line), and that person themself when
+ * they hold the role, as the DARD Lead does.
+ */
+export function assignableTo<P extends ChartPerson>(
+  roleKey: string,
+  productLineId: string | null,
+  everyone: readonly P[],
+): P[] {
+  const assigners = new Set(assignersOf(roleKey, productLineId, everyone).map((p) => p.id));
+  if (assigners.size === 0) return [];
+  return everyone.filter((p) => {
+    if (roleOfPosition(p.positionKey) !== roleKey) return false;
+    if (assigners.has(p.id)) return true;
+    if (positionSeed(p.positionKey)?.perProductLine && p.productLineId !== productLineId) {
+      return false;
+    }
+    return managersOf(p, everyone).some((m) => assigners.has(m.id));
+  });
 }
 
 /** A box as the whole chart is drawn from: what `chartBoxes` needs of a position. */
