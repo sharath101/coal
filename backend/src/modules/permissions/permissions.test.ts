@@ -102,6 +102,7 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'notifications.markAllRead': SIGNED_IN,
   'widgets.read': SIGNED_IN,
   'team.read': SIGNED_IN,
+  'team.chart': ['vp', 'board'],
   // Only the admin sets up what each role's Dashboard shows (P150).
   'dashboards.read': ['admin'],
   'dashboards.write': ['admin'],

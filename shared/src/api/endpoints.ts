@@ -21,7 +21,7 @@ import {
   putAiLimits,
   withdrawAiRequest,
 } from '../schemas/ai-use';
-import { getMyTeam, getTeamPerson, getTeamPersonWork } from '../schemas/team';
+import { getMyTeam, getTeamChart, getTeamPerson, getTeamPersonWork } from '../schemas/team';
 import { getWidget, listWidgets } from '../schemas/widgets';
 import {
   confirmProposal,
@@ -254,6 +254,7 @@ export const ENDPOINTS = [
   createDashboard,
   updateDashboard,
   getMyTeam,
+  getTeamChart,
   getTeamPerson,
   getTeamPersonWork,
   createProposal,

@@ -52,6 +52,8 @@
   --chart-plan: #dfe5ee;
   --chart-expected: #8fa3f2;
   --chart-late-expected: #f0857d;
+  /* The lines that join the boxes of the org chart: darker than a border, so they read on the ground. */
+  --chart-tree: #b3bfd0;
 }
 
 @theme inline {
@@ -89,6 +91,7 @@
   --color-chart-plan: var(--chart-plan);
   --color-chart-expected: var(--chart-expected);
   --color-chart-late-expected: var(--chart-late-expected);
+  --color-chart-tree: var(--chart-tree);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -317,6 +320,141 @@
 /* The small label over a group of things inside a box. */
 @utility group-label {
   @apply font-sans text-xs font-semibold tracking-wide text-muted-foreground;
+}
+
+/*
+ * The whole org chart (P162): a row for each level, joined by lines drawn here. A level (`ul`) of
+ * nodes (`li`): a stem down from the box above, a bar across the boxes of the level and a drop
+ * into each. Boxes with nobody under them stack in one column (`org-stack`) on a rail down their
+ * left side; leaf boxes beside branching ones share such a column (`org-group`).
+ */
+.org-tree {
+  --org-box: 11rem;
+  --org-gap: 1.5rem;
+  --org-pad: 0.375rem;
+  --org-rail: 0.875rem;
+  --org-w: 1.5px;
+  --org-line: var(--org-w) solid var(--chart-tree);
+  --org-round: 0.75rem;
+  width: max-content;
+  margin-inline: auto;
+}
+.org-level {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding-top: var(--org-gap);
+}
+.org-tree > .org-level {
+  padding-top: 0;
+}
+.org-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: var(--org-gap) var(--org-pad) 0;
+}
+.org-tree > .org-level > .org-node {
+  padding-top: 0;
+}
+.org-node::before,
+.org-node::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: var(--org-gap);
+  border-top: var(--org-line);
+}
+.org-node::before {
+  right: 50%;
+}
+.org-node::after {
+  left: 50%;
+  border-left: var(--org-line);
+}
+.org-node:first-child::before {
+  border-top: 0;
+}
+.org-node:first-child::after {
+  border-top-left-radius: var(--org-round);
+}
+.org-node:last-child::after {
+  border: 0;
+}
+.org-node:last-child::before {
+  right: calc(50% - var(--org-w));
+  border-right: var(--org-line);
+  border-top-right-radius: var(--org-round);
+}
+.org-node:only-child::before {
+  border: 0;
+}
+.org-node:only-child::after {
+  border-top: 0;
+  border-left: var(--org-line);
+  border-radius: 0;
+}
+.org-tree > .org-level > .org-node::before,
+.org-tree > .org-level > .org-node::after {
+  display: none;
+}
+/* The stem from a box down to the bar under it. */
+.org-node > .org-level::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: var(--org-gap);
+  border-left: var(--org-line);
+}
+/* A column of boxes with nobody under them, on a rail from the box above. */
+.org-stack {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  padding-left: calc(var(--org-rail) * 2);
+}
+.org-leaf {
+  position: relative;
+  padding-top: 0.75rem;
+}
+.org-leaf::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: calc(var(--org-rail) * -1);
+  width: var(--org-rail);
+  height: calc(0.75rem + 1.25rem);
+  border-left: var(--org-line);
+  border-bottom: var(--org-line);
+  border-bottom-left-radius: var(--org-round);
+}
+.org-leaf:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--org-rail) * -1);
+  border-left: var(--org-line);
+}
+/* Leaf boxes beside branching ones: the drop lands on the rail, not the middle. */
+.org-group > .org-stack {
+  width: var(--org-box);
+}
+.org-group::before {
+  right: auto;
+  left: 0;
+  width: calc(var(--org-pad) + var(--org-rail) + var(--org-w));
+}
+.org-group::after {
+  left: calc(var(--org-pad) + var(--org-rail));
+  width: auto;
+  right: 0;
+}
+.org-group:last-child::before {
+  right: auto;
 }
 
 @layer base {

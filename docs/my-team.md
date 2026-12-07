@@ -43,9 +43,19 @@ One piece of code answers it: `reportingLines` in `backend/src/modules/org/chart
 - **Print summary** prints the record as it stands, on one page, without the bar and the buttons: for an appraisal meeting.
 - **Their team,** under the record, when they manage people: the same view as My team, for them. Opening one of their people is how the page goes down the chart.
 
+**The org chart** (`/team/chart`) is for the VP and the Board only, opened from My team's **See the whole org chart** ([P162](./decisions.md)). It draws the whole chart as a flow chart, from the Board down, level by level:
+
+- **A box for each position**, with its people. The Board is one box, the MD and the CEO each with their title. A box with a seat per product line is drawn once for each line, so each Lead's box has their own line's design engineers under it.
+- **What a box says:** the position and the product line, the people in it (a box with nobody says so), the seats still open, and how many people sit below a box that has boxes under it. **No numbers about work**: those are on the records the names open.
+- **Boxes with nobody under them stack** in one column on a line down their left side, so the chart stays about seven boxes wide; on a phone it scrolls sideways inside its own space and opens on the top.
+- **A name opens the person's record** where the viewer may open it, by the same rule as My team: the VP opens everyone below them, not the MD's or the CEO's; the Board opens everyone in R&D. The viewer's own box is marked *You*.
+- **Works with R&D:** Company QA, Quality Control, Production and Marketing, which are on nobody's chart, in a row below it, with no lines.
+
+The boxes are where people sit, not who manages whom when a box is empty: Trauma's design engineers stay in their box under the empty Lead's seat, while they report to the Head ([above](#who-is-in-my-team)).
+
 Someone with nobody below them has no My team in the bar; `/team` takes them to their own record. The Dashboard's two cards about people open the same records from their rows.
 
-Code: `web/src/app/(app)/team/`, `web/src/components/team/`. The chart is drawn by hand (`month-bars.tsx`), with its colours named in `globals.css` and checked for people who see colour differently.
+Code: `web/src/app/(app)/team/`, `web/src/components/team/`. The org chart's boxes are built by the pure `chartBoxes` (`backend/src/modules/org/chart.ts`) and drawn by `org-chart.tsx`, its lines by the `org-*` styles in `globals.css`. The month chart is drawn by hand (`month-bars.tsx`), with its colours named in `globals.css` and checked for people who see colour differently.
 
 ## The measures
 

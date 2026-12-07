@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { POSITIONS } from './catalogue';
 import {
+  chartBoxes,
   inLineBelow,
   isAboveOnChart,
   leadsPeople,
@@ -122,5 +123,84 @@ describe('who reports to whom', () => {
         'vp',
       ].sort(),
     );
+  });
+});
+
+describe('the whole chart, as boxes', () => {
+  const positions = POSITIONS.map((p) => ({
+    key: p.key,
+    title: p.title,
+    roleKey: p.role,
+    reportsTo: p.reportsTo,
+    perProductLine: p.perProductLine ?? false,
+    seats: p.seats,
+    selfService: p.selfService ?? true,
+  }));
+  const productLines = [
+    { id: 'spine', name: 'Spine' },
+    { id: 'trauma', name: 'Trauma' },
+  ];
+  const { boxes, outside } = chartBoxes(positions, productLines, [
+    ...PEOPLE,
+    at('admin', 'admin'),
+    at('pme1', 'pme_staff'),
+    at('pme2', 'pme_staff'),
+  ]);
+  const box = (id: string) => boxes.find((b) => b.id === id)!;
+  const who = (id: string) => box(id).people.map((p) => p.person.id);
+
+  it('draws the Board as one box at the top, each person with their own title', () => {
+    expect(boxes[0]?.id).toBe('board');
+    expect(box('board').parentId).toBeNull();
+    expect(box('board').title).toBeNull();
+    expect(box('board').people.map((p) => [p.person.id, p.title])).toEqual([
+      ['md', 'Managing Director'],
+      ['ceo', 'CEO'],
+    ]);
+    expect(box('vp').parentId).toBe('board');
+    expect(box('rd_head').parentId).toBe('vp');
+  });
+
+  it("draws a box with a seat per line once for each line, with that line's people under its Lead", () => {
+    expect(box('rd_lead:spine').parentId).toBe('rd_head');
+    expect(box('rd_lead:trauma').parentId).toBe('rd_head');
+    expect(who('rd_lead:spine')).toEqual(['spineLead']);
+    expect(who('rd_lead:trauma')).toEqual([]);
+    expect(box('design_engineer:spine').parentId).toBe('rd_lead:spine');
+    expect(who('design_engineer:spine')).toEqual(['spineDesigner']);
+    // Trauma's engineer reports to the Head while its Lead's seat is empty, but sits in its box.
+    expect(box('design_engineer:trauma').parentId).toBe('rd_lead:trauma');
+    expect(who('design_engineer:trauma')).toEqual(['traumaDesigner']);
+  });
+
+  it('counts the seats still open, by line, and none for a box with no limit', () => {
+    expect(box('rd_lead:trauma').openSeats).toBe(1);
+    expect(box('rd_lead:spine').openSeats).toBe(0);
+    expect(box('design_engineer:spine').openSeats).toBe(4);
+    expect(box('qc_inspector').openSeats).toBe(2);
+    expect(box('pme_staff').openSeats).toBeNull();
+    expect(box('board').openSeats).toBe(0);
+  });
+
+  it('counts everyone under each box', () => {
+    // vp, head, spineLead, spineDesigner, traumaDesigner, dardLead, qc, metallurgy, two PME staff.
+    expect(box('board').below).toBe(10);
+    expect(box('rd_head').below).toBe(8);
+    expect(box('rd_lead:spine').below).toBe(1);
+    expect(box('rd_lead:trauma').below).toBe(1);
+    expect(box('dard_lead').below).toBe(1);
+    expect(box('qc_inspector').below).toBe(0);
+  });
+
+  it('puts the departments R&D works with apart, and leaves the admin out', () => {
+    expect(outside.map((b) => b.id)).toEqual([
+      'company_qa',
+      'quality_control',
+      'production',
+      'marketing',
+    ]);
+    expect(outside[0]?.people.map((p) => p.person.id)).toEqual(['qa']);
+    expect(boxes.some((b) => b.id === 'company_qa')).toBe(false);
+    expect([...boxes, ...outside].some((b) => b.id === 'admin')).toBe(false);
   });
 });

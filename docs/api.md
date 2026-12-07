@@ -191,6 +191,7 @@ Reading only, and never the assistant's (`none`: it has no tool for them). The r
 | Endpoint | Purpose | Tier |
 |---|---|---|
 | `GET /team?of=&period=3m\|6m\|12m` | My team, or the team of someone below me (`of`): `chain` (from me down to them), `totals` (everyone below them, pooled, with the period before and the most loaded person), `members` (the people who report to them, each with their own numbers and their team's), `attention` (people anywhere below with late work or late signatures, worst first, with the managers on the way) and `openSeats`. Empty for someone with nobody below | none |
+| `GET /team/chart` | The whole org chart for the VP and the Board only: `boxes` from the Board down (each with its `parentId`, title, product line, people, open seats and how many are `below`) and `outside`, the departments on nobody's chart. Each person says whether the viewer may open their record (`opens`, the `team.read` rule) | none |
 | `GET /team/people/{id}?period=` | One person's record: who they report to, where they stand `now`, the `current` period and the `previous` one, why late work was late (`lateReasons`), finished work by `months`, and their `projects` with health | none |
 | `GET /team/people/{id}/work?list=open\|late\|finished\|finishedLate\|sentBack\|signed\|signatures&period=` | The rows behind one number: where each belongs, its dates and how late it was, and the recorded reason of a delay. A task's `title` only for whoever may read it (`wordsHidden` otherwise); a document's title never | none |
 

@@ -10,6 +10,8 @@ import {
   type Deviation,
   type MeasurePeriod,
   type PersonRecord,
+  type ProductLine,
+  type TeamChart,
   type TeamView,
   type User,
   type WorkItem,
@@ -20,15 +22,16 @@ import { notFound } from '../../core/http/errors';
 import { presentDeviations } from '../deviations/service';
 import { deviationsOfTasks } from '../deviations/store';
 import { placesOfVersions } from '../documents/store';
-import { reportsOf } from '../org/chart';
+import { chartBoxes, reportsOf, type ChartBox } from '../org/chart';
 import { listPositions } from '../org/service';
-import { assertCanAccess, canSeeContent } from '../permissions';
+import { assertCanAccess, canAccess, canSeeContent } from '../permissions';
 import { taskWordsVisible } from '../permissions/rules';
 import { listProductLines } from '../rnd/service';
 import { lateReasonsOf, tasksByIds, type TaskRow } from '../tasks/service';
 import { findTypesById } from '../templates/service';
 import {
   findUsersByIds,
+  listActiveUsers,
   personOf,
   positionOf,
   present,
@@ -178,6 +181,35 @@ export async function teamOf(
     attention,
     openSeats: await openSeatsUnder(deps, ctx, head, below),
   };
+}
+
+/**
+ * The whole chart, for the VP and the Board (docs/my-team.md#the-org-chart): where everyone sits,
+ * and which records the viewer may open, by the same rule as My team's.
+ */
+export async function chartOf(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+): Promise<TeamChart> {
+  const [rows, positions, productLines] = await Promise.all([
+    listActiveUsers(deps.db, ctx.orgId),
+    listPositions(deps.db, ctx.orgId),
+    listProductLines(deps.db, ctx.orgId),
+  ]);
+  const people: PlacedUser[] = rows.map((row) => ({ ...row, positionKey: positionOf(row) }));
+  const { boxes, outside } = chartBoxes(positions, productLines, people);
+  const show = (box: ChartBox<PlacedUser, ProductLine>) => ({
+    ...box,
+    people: box.people.map(({ person, title }) => ({
+      id: person.id,
+      name: person.name,
+      title,
+      opens: canAccess('team.read', actor, { userId: person.id, person: personOf(person) }).allowed,
+      me: person.id === actor.userId,
+    })),
+  });
+  return { boxes: boxes.map(show), outside: outside.map(show) };
 }
 
 /** How many months of finished work a record draws: the period, and never fewer than six. */

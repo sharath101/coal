@@ -161,6 +161,58 @@ describe('whose team, and whose record', () => {
   });
 });
 
+describe('the whole org chart (P162)', () => {
+  const chart = (as: string) => call('GET', '/team/chart', as);
+  /** Where a person sits on the chart, and what the viewer may do with their name. */
+  const place = (body: any, of: string) => {
+    for (const box of [...body.boxes, ...body.outside]) {
+      const person = box.people.find((p: any) => p.id === id(of));
+      if (person) return { box, person };
+    }
+    return null;
+  };
+
+  it('draws the whole chart for the VP, with links to the records below them', async () => {
+    const body = await ok(chart('vp'));
+    expect(body.boxes[0]).toMatchObject({ id: 'board', parentId: null, title: null });
+    expect(place(body, 'md')?.person).toMatchObject({ title: 'Managing Director', opens: false });
+    expect(place(body, 'ceo')?.person).toMatchObject({ title: 'CEO', opens: false });
+    expect(place(body, 'vp')?.person).toMatchObject({ me: true, opens: true });
+    expect(place(body, 'head')?.box.parentId).toBe('vp');
+    for (const below of ['head', 'lead', 'designer', 'aems', 'qc', 'pme']) {
+      expect(place(body, below)?.person, below).toMatchObject({ opens: true, me: false });
+    }
+    // A Lead's box, and its line's design engineers under it.
+    expect(place(body, 'lead')?.box).toMatchObject({
+      id: `rd_lead:${w.spine}`,
+      productLine: expect.objectContaining({ id: w.spine }),
+    });
+    expect(place(body, 'designer')?.box.parentId).toBe(`rd_lead:${w.spine}`);
+    // The departments R&D works with, apart from the tree; the VP may not open them.
+    expect(body.outside.map((b: any) => b.id)).toEqual(
+      expect.arrayContaining(['company_qa', 'marketing']),
+    );
+    expect(place(body, 'qa')?.person.opens).toBe(false);
+    expect(body.boxes.some((b: any) => b.parentId === null && b.id !== 'board')).toBe(false);
+  });
+
+  it("gives the Board the same chart, opening R&D's records and not the other departments'", async () => {
+    const body = await ok(chart('md'));
+    expect(place(body, 'md')?.person).toMatchObject({ me: true, opens: true });
+    expect(place(body, 'ceo')?.person.opens).toBe(false);
+    expect(place(body, 'vp')?.person.opens).toBe(true);
+    expect(place(body, 'qc')?.person.opens).toBe(true);
+    expect(place(body, 'outsider')?.person.opens).toBe(false);
+  });
+
+  it('is refused to everyone else', async () => {
+    for (const as of ['head', 'lead', 'designer', 'qa']) {
+      expect((await chart(as)).status, as).toBe(403);
+    }
+    expect((await chart(null as never)).status).toBe(401);
+  });
+});
+
 describe('what a record counts', () => {
   let projectId: string;
   let step: string;

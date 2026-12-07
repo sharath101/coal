@@ -14,6 +14,7 @@ import {
   getResearch,
   getStep,
   getTask,
+  getTeamChart,
   getTeamPerson,
   getTeamPersonWork,
   getTimeline,
@@ -75,6 +76,7 @@ export const queryKeys = {
   // My team: a team and a person's record hang under one key, so one refresh reaches both.
   team: ['team'] as const,
   teamOf: (of: string | null, period: string) => ['team', 'of', of ?? 'me', period] as const,
+  teamChart: ['team', 'chart'] as const,
   teamPerson: (id: string, period: string) => ['team', 'person', id, period] as const,
   teamWork: (id: string, period: string, list: string) =>
     ['team', 'person', id, period, 'work', list] as const,
@@ -133,6 +135,10 @@ export const useTeam = (of: string | null, period: MeasurePeriod) =>
     queryFn: () => api(getMyTeam, { query: { period, ...(of && { of }) } }),
     placeholderData: keepPreviousData,
   });
+
+/** The whole org chart, for the VP and the Board (docs/my-team.md#the-org-chart). */
+export const useTeamChart = () =>
+  useQuery({ queryKey: queryKeys.teamChart, queryFn: () => api(getTeamChart) });
 
 /** One person's record over a period. */
 export const useTeamPerson = (id: string, period: MeasurePeriod) =>

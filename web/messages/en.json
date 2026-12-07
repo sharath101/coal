@@ -234,6 +234,19 @@
       "confirmed": "Confirmed",
       "lateReason": "Reason: {reason}",
       "openStep": "Open the step"
+    },
+    "orgChart": {
+      "open": "See the whole org chart",
+      "title": "Org chart",
+      "intro": "Everyone in R&D, from the Board down. Press a name to open their record.",
+      "label": "R&D's org chart",
+      "board": "Board",
+      "empty": "No one yet",
+      "openSeats": "{count, plural, one {# open seat} other {# open seats}}",
+      "below": "{count, plural, one {# person below} other {# people below}}",
+      "openPerson": "Open {name}'s record",
+      "outside": "Works with R&D",
+      "outsideIntro": "These departments work with R&D but are not on its chart."
     }
   },
   "setup": {

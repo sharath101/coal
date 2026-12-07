@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ProblemMessage } from '@/components/problem-message';
+import { Initial } from '@/components/team/initial';
 import { Stat, useMeasureText } from '@/components/team/measure';
 import { teamHref } from '@/components/team/period';
 import { Button } from '@/components/ui/button';
@@ -21,18 +22,6 @@ const positionOf = (
 
 /** How many people the attention list shows before it is asked for all of them. */
 const ATTENTION_FIRST = 6;
-
-/** The person's initial, as their picture. */
-function Initial({ name }: { name: string }) {
-  return (
-    <span
-      aria-hidden
-      className="flex size-9 shrink-0 items-center justify-center rounded-full bg-foreground font-heading text-sm font-bold text-background uppercase"
-    >
-      {name.trim().charAt(0)}
-    </span>
-  );
-}
 
 /** One person who reports to the head of the team: their numbers, and their own team's in a line. */
 function MemberCard({ member, period }: { member: TeamReport; period: MeasurePeriod }) {

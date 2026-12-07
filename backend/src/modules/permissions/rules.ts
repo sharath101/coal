@@ -569,6 +569,7 @@ export const RULES = {
   'notifications.markAllRead': { endpoint: signedIn },
   'widgets.read': { endpoint: signedIn },
   'team.read': { endpoint: signedIn, resource: ownOrBelow },
+  'team.chart': { endpoint: onlyRoles('vp', 'board') },
   // What each role's Dashboard shows is the admin's to set, and only the admin's (P149, P150).
   'dashboards.read': { endpoint: onlyRoles('admin') },
   'dashboards.write': { endpoint: onlyRoles('admin') },

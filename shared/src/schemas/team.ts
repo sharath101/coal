@@ -123,6 +123,53 @@ export const getMyTeam = defineEndpoint({
   response: TeamView,
 });
 
+/** One person in a box of the whole chart. */
+const ChartPerson = z.object({
+  id: Id,
+  name: z.string(),
+  /** Their own title, where the box holds several positions (the Board). */
+  title: z.string().nullable(),
+  /** The viewer may open their record: it is their own, or they are below the viewer. */
+  opens: z.boolean(),
+  me: z.boolean(),
+});
+
+/** A box of the whole chart (docs/my-team.md#the-org-chart). */
+export const OrgChartBox = z.object({
+  /** The position's key, with the product line's id where the box has a seat per line. */
+  id: z.string(),
+  /** The box above; null at the top. */
+  parentId: z.string().nullable(),
+  /** The position's title; null for the Board, whose people each keep their own. */
+  title: z.string().nullable(),
+  productLine: ProductLine.nullable(),
+  people: z.array(ChartPerson),
+  /** Seats still open; null when the box has no limit. */
+  openSeats: z.number().int().nullable(),
+  /** Everyone in the boxes under this one. */
+  below: z.number().int(),
+});
+export type OrgChartBox = z.infer<typeof OrgChartBox>;
+
+export const TeamChart = z.object({
+  /** The chart from the Board down, top first. */
+  boxes: z.array(OrgChartBox),
+  /** The departments R&D works with, which are on nobody's chart. */
+  outside: z.array(OrgChartBox),
+});
+export type TeamChart = z.infer<typeof TeamChart>;
+
+export const getTeamChart = defineEndpoint({
+  id: 'team.chart',
+  method: 'GET',
+  path: '/team/chart',
+  summary: 'The whole org chart, from the Board down, for the VP and the Board',
+  auth: 'session',
+  permission: 'team.chart',
+  aiTier: 'none',
+  response: TeamChart,
+});
+
 /** Why finished work was late, as the records say: counted over the late finishes of a period. */
 export const LateReasons = z.object({
   /** The person is named as the cause. */

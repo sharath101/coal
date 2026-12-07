@@ -161,3 +161,129 @@ export function inLineBelow(above: Placed, below: Placed): boolean {
   }
   return false;
 }
+
+/** A box as the whole chart is drawn from: what `chartBoxes` needs of a position. */
+export interface ChartBoxPosition {
+  key: string;
+  title: string;
+  roleKey: string;
+  reportsTo: string | null;
+  perProductLine: boolean;
+  seats: number | null;
+  selfService: boolean;
+}
+
+/** One box of the whole chart (docs/my-team.md#the-org-chart). */
+export interface ChartBox<P, L> {
+  /** The position's key; with a seat per product line, the key and the line; `board` for the Board. */
+  id: string;
+  /** The box above it; null at the top. */
+  parentId: string | null;
+  /** The position's title; null for the Board, whose people each keep their own. */
+  title: string | null;
+  productLine: L | null;
+  /** The people in the box, each with their own title where the box has several positions. */
+  people: { person: P; title: string | null }[];
+  /** Seats still open; null when the box has no limit. */
+  openSeats: number | null;
+  /** Everyone in the boxes under this one. */
+  below: number;
+}
+
+const BOARD_BOX = 'board';
+
+/**
+ * The whole chart as boxes, top first, for the VP's and the Board's page. The Board is one box;
+ * a box with a seat per product line is drawn once for each line, under its parent of the same
+ * line, so a line's design engineers hang under their own Lead. The admin's box is left out. The
+ * boxes that reach no one above (the departments R&D works with) come apart, as `outside`.
+ * The chart says where people sit; who reports to whom when a box is empty is `reportingLines`.
+ */
+export function chartBoxes<P extends ChartPerson, L extends { id: string }>(
+  positions: readonly ChartBoxPosition[],
+  lines: readonly L[],
+  everyone: readonly P[],
+): { boxes: ChartBox<P, L>[]; outside: ChartBox<P, L>[] } {
+  const shown = positions.filter((p) => p.selfService);
+  const byKey = new Map(shown.map((p) => [p.key, p]));
+  const isBoard = (p: ChartBoxPosition) => p.roleKey === 'board';
+  const all: ChartBox<P, L>[] = [];
+  const open = (seats: number | null, taken: number) =>
+    seats === null ? null : Math.max(seats - taken, 0);
+
+  // The Board: every position of its role in one box.
+  const board = shown.filter(isBoard);
+  if (board.length > 0) {
+    const people = board.flatMap((p) =>
+      everyone.filter((u) => u.positionKey === p.key).map((person) => ({ person, title: p.title })),
+    );
+    const seats = board.some((p) => p.seats === null)
+      ? null
+      : board.reduce((sum, p) => sum + (p.seats ?? 0), 0);
+    all.push({
+      id: BOARD_BOX,
+      parentId: null,
+      title: null,
+      productLine: null,
+      people,
+      openSeats: open(seats, people.length),
+      below: 0,
+    });
+  }
+
+  /** The box a position's people of this line sit under. */
+  const parentOf = (position: ChartBoxPosition, line: L | null): string | null => {
+    const parent = position.reportsTo ? byKey.get(position.reportsTo) : undefined;
+    if (!parent) return null;
+    if (isBoard(parent)) return BOARD_BOX;
+    if (!parent.perProductLine) return parent.key;
+    // Under a box with a seat per line: its own line's, or the first line's when it has none.
+    const lineId = line?.id ?? lines[0]?.id;
+    return lineId ? `${parent.key}:${lineId}` : null;
+  };
+
+  for (const position of shown) {
+    if (isBoard(position)) continue;
+    for (const line of position.perProductLine ? lines : [null]) {
+      const people = everyone
+        .filter((u) => u.positionKey === position.key && (!line || u.productLineId === line.id))
+        .map((person) => ({ person, title: null }));
+      all.push({
+        id: line ? `${position.key}:${line.id}` : position.key,
+        parentId: parentOf(position, line),
+        title: position.title,
+        productLine: line,
+        people,
+        openSeats: open(position.seats, people.length),
+        below: 0,
+      });
+    }
+  }
+
+  // How many people sit under each box: counted from the bottom up.
+  const children = new Map<string, ChartBox<P, L>[]>();
+  for (const box of all) {
+    if (box.parentId) children.set(box.parentId, [...(children.get(box.parentId) ?? []), box]);
+  }
+  const count = (box: ChartBox<P, L>): number => {
+    box.below = (children.get(box.id) ?? []).reduce(
+      (sum, c) => sum + c.people.length + count(c),
+      0,
+    );
+    return box.below;
+  };
+  const roots = all.filter((b) => b.parentId === null);
+  for (const root of roots) count(root);
+
+  // The tree under the Board, and apart from it the boxes that reach no one above.
+  const inTree = new Set<string>();
+  const mark = (id: string) => {
+    inTree.add(id);
+    for (const c of children.get(id) ?? []) mark(c.id);
+  };
+  if (board.length > 0) mark(BOARD_BOX);
+  return {
+    boxes: all.filter((b) => inTree.has(b.id)),
+    outside: all.filter((b) => !inTree.has(b.id)),
+  };
+}

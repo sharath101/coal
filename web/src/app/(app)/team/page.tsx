@@ -1,13 +1,17 @@
 'use client';
 
+import { Network } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Suspense, useEffect } from 'react';
-import { PeriodPicker, usePeriod } from '@/components/team/period';
+import { WHOLE_CHART_ROLES } from '@/components/team/org-chart';
+import { PeriodPicker, teamHref, usePeriod } from '@/components/team/period';
 import { TeamSection } from '@/components/team/team-section';
+import { Button } from '@/components/ui/button';
 import { useMe } from '@/lib/queries';
 
-function MyTeam() {
+function MyTeam({ wholeChart }: { wholeChart: boolean }) {
   const t = useTranslations('team');
   const [period, setPeriod] = usePeriod();
   return (
@@ -17,7 +21,17 @@ function MyTeam() {
           <h1 className="page-title">{t('title')}</h1>
           <p className="mt-1.5 text-[15px] text-muted-foreground">{t('intro')}</p>
         </div>
-        <PeriodPicker period={period} onChange={setPeriod} />
+        <div className="flex flex-wrap items-center gap-3">
+          {wholeChart && (
+            <Button asChild variant="outline">
+              <Link href={teamHref('/team/chart', period)}>
+                <Network aria-hidden />
+                {t('orgChart.open')}
+              </Link>
+            </Button>
+          )}
+          <PeriodPicker period={period} onChange={setPeriod} />
+        </div>
       </header>
       <TeamSection of={null} period={period} />
     </div>
@@ -38,7 +52,7 @@ export default function TeamPage() {
   if (!me || noTeam) return null;
   return (
     <Suspense fallback={null}>
-      <MyTeam />
+      <MyTeam wholeChart={WHOLE_CHART_ROLES.includes(me.role.key)} />
     </Suspense>
   );
 }
