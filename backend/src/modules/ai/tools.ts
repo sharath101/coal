@@ -217,9 +217,9 @@ const TOOLS: AiToolDef[] = [
     name: 'my_tasks',
     endpoint: listTasks,
     description:
-      "The person's tasks: assigned to them (mine), waiting in their role's queue (queue), or work and requests they gave others (sent). Open ones unless `closed` is set. Each has a due date and how many working days late it is. A task with status `waiting` was handed in and waits on its signers: `waitingOn` says who has not signed yet and how late they are; that lateness is the signers', not the person's.",
+      "The person's tasks: assigned to them (mine), a step's work waiting for them to give to one of their people (assign), waiting in their role's queue to be claimed (queue), or work and requests they gave others (sent). Open ones unless `closed` is set. Work that waits to be assigned has no assignee yet: `waitsToBeAssignedBy` names who gives it to someone, and only they or someone above them can. Each has a due date and how many working days late it is. A task with status `waiting` was handed in and waits on its signers: `waitingOn` says who has not signed yet and how late they are; that lateness is the signers', not the person's.",
     input: z.object({
-      scope: z.enum(['mine', 'queue', 'sent']).default('mine'),
+      scope: z.enum(['mine', 'assign', 'queue', 'sent']).default('mine'),
       closed: z.boolean().default(false).describe('Show finished, declined and cancelled ones'),
     }),
     call: ({ scope, closed }) => ({
@@ -228,9 +228,11 @@ const TOOLS: AiToolDef[] = [
     label: ({ scope }) =>
       scope === 'queue'
         ? 'Looked at your role’s queue'
-        : scope === 'sent'
-          ? 'Looked at what you gave others'
-          : 'Looked at your tasks',
+        : scope === 'assign'
+          ? 'Looked at the work you have to assign'
+          : scope === 'sent'
+            ? 'Looked at what you gave others'
+            : 'Looked at your tasks',
     shape: (out) => ({
       data: out.items.map((t) => ({
         id: t.id,
@@ -244,6 +246,7 @@ const TOOLS: AiToolDef[] = [
         daysLate: t.daysLate,
         waitingOn: t.waitingOn && signOffWaitData(t.waitingOn),
         assignee: t.assignee?.name ?? null,
+        ...(t.assigners.length > 0 && { waitsToBeAssignedBy: t.assigners.map((p) => p.name) }),
         givenBy: t.assignedBy?.name ?? null,
         request: t.request,
       })),
@@ -1042,7 +1045,13 @@ const TOOLS: AiToolDef[] = [
         tasks: preview.tasks.map((t) => ({
           step: t.stepKey,
           title: t.title,
-          to: t.assignee?.name ?? (t.queueRole ? `the ${t.queueRole.name} queue` : null),
+          to:
+            t.assignee?.name ??
+            (t.assigners.length > 0
+              ? `${t.assigners.map((p) => p.name).join(' or ')}, to assign to one of their people`
+              : t.queueRole
+                ? `the ${t.queueRole.name} queue`
+                : null),
         })),
         team: preview.team.map((p) => p.name),
         warnings: preview.warnings,
