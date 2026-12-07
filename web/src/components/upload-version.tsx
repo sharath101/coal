@@ -11,13 +11,18 @@ import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
 import { ACCEPT_ALL, uploadFile } from '@/lib/upload';
 
-/** An uploaded document has no form: a new version is a new file. */
+/**
+ * An uploaded document has no form: a new version is a new file. Shown in a box over the document's
+ * box (P163), which gives the title and says that saving makes a new version.
+ */
 export function UploadVersion({
   doc,
   onChanged,
+  onCancel,
 }: {
   doc: DocumentDetail;
   onChanged: (doc: DocumentDetail) => void;
+  onCancel: () => void;
 }) {
   const t = useTranslations('document');
   const [file, setFile] = useState<File | null>(null);
@@ -39,14 +44,14 @@ export function UploadVersion({
 
   return (
     <form
-      className="surface grid gap-3 p-5"
+      className="grid gap-4 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
         if (file) upload.mutate(file);
       }}
     >
       <div className="grid gap-1.5">
-        <Label htmlFor="new-version-file">{t('uploadNewVersion')}</Label>
+        <Label htmlFor="new-version-file">{t('newFile')}</Label>
         <Input
           key={inputKey}
           id="new-version-file"
@@ -64,11 +69,13 @@ export function UploadVersion({
           onChange={(e) => setNote(e.target.value)}
         />
       </div>
-      <p className="text-muted-foreground">{t('savingMakesNew')}</p>
       <ProblemMessage error={upload.error} />
-      <div>
-        <Button type="submit" size="sm" disabled={!file || upload.isPending}>
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!file || upload.isPending}>
           {upload.isPending ? t('saving') : t('uploadSave')}
+        </Button>
+        <Button type="button" variant="ghost" disabled={upload.isPending} onClick={onCancel}>
+          {t('cancel')}
         </Button>
       </div>
     </form>

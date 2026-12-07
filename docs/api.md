@@ -230,7 +230,7 @@ The events, in order, each as `event: <type>` and `data: <json>` (the shapes are
 | `activity` | A lookup started, finished or failed (`id`, `tool`, `label`, `state`). A long one sends `start` again with a new label as it goes, such as each search a look on the web makes |
 | `card` | An action card was prepared or changed (`proposalId`) |
 | `draft` | The assistant saved a draft of a document (`documentId`, `versionNo`, `title`, `projectId`, `gaps`) |
-| `idea` | The assistant worked out a project from an idea (`name`, `description`, `productLineId`, `teamUserIds`, `preview`) |
+| `idea` | The assistant worked out a project from an idea (`name`, `description`, `productLineId`, `preview`) |
 | `web` | The assistant looked on the web (`lookupId`, `question`, `lookFor`, `sites`, `searches`, `pages`, `status`) |
 | `done` | The reply is saved (`message`, with citations resolved: tags the AI made up are gone) |
 | `title` | A short title for a new chat |

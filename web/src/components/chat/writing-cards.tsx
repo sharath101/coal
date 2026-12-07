@@ -84,7 +84,6 @@ export function goHref(idea: IdeaRef): string {
     description: idea.description,
     productLineId: idea.productLineId,
   });
-  if (idea.teamUserIds.length > 0) params.set('team', idea.teamUserIds.join(','));
   return `/projects/new?${params.toString()}`;
 }
 

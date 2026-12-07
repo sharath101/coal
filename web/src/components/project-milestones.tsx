@@ -16,6 +16,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog';
 import { ProblemMessage } from '@/components/problem-message';
 import { Pill } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
@@ -153,6 +154,163 @@ export function MilestoneFields({
   );
 }
 
+/**
+ * A milestone being added, in a box over the page (P163). The form is inside the box, so it starts
+ * empty each time the box opens. Used on the project page and when starting a project.
+ */
+export function MilestoneDialog({
+  open,
+  onOpenChange,
+  stages,
+  steps,
+  pending = false,
+  error = null,
+  onAdd,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  stages: readonly { no: number; name: string }[];
+  steps: readonly StepChoice[];
+  pending?: boolean;
+  error?: unknown;
+  onAdd: (draft: MilestoneDraft) => void;
+}) {
+  const t = useTranslations('milestones');
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogTitle className="text-xl font-bold">{t('add')}</DialogTitle>
+        <DialogDescription className="text-sm text-muted-foreground">
+          {t('addText')}
+        </DialogDescription>
+        <AddMilestoneForm
+          stages={stages}
+          steps={steps}
+          pending={pending}
+          error={error}
+          onAdd={onAdd}
+          onCancel={() => onOpenChange(false)}
+        />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddMilestoneForm({
+  stages,
+  steps,
+  pending,
+  error,
+  onAdd,
+  onCancel,
+}: {
+  stages: readonly { no: number; name: string }[];
+  steps: readonly StepChoice[];
+  pending: boolean;
+  error: unknown;
+  onAdd: (draft: MilestoneDraft) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations('milestones');
+  const [draft, setDraft] = useState<MilestoneDraft>(emptyDraft);
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onAdd(draft);
+      }}
+    >
+      <MilestoneFields
+        idPrefix="new-milestone"
+        draft={draft}
+        onChange={setDraft}
+        stages={stages}
+        steps={steps}
+      />
+      <ProblemMessage error={error} />
+      <div className="flex gap-2">
+        <Button type="submit" disabled={pending || !draftComplete(draft)}>
+          {t('addSubmit')}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          {t('cancel')}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Changing a milestone that isn't reached: its date, and its words when they are your own (P163). */
+function EditMilestoneDialog({
+  milestone,
+  onClose,
+  pending,
+  error,
+  onSave,
+}: {
+  milestone: ProjectMilestone;
+  onClose: () => void;
+  pending: boolean;
+  error: unknown;
+  onSave: (change: { title?: string; targetDate: string | null }) => void;
+}) {
+  const t = useTranslations('milestones');
+  const [title, setTitle] = useState(milestone.title);
+  const [targetDate, setTargetDate] = useState(milestone.targetDate ?? '');
+  const own = milestone.kind === 'own';
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogTitle className="text-xl font-bold">{t('editTitle')}</DialogTitle>
+        <DialogDescription className="text-sm text-muted-foreground">
+          {milestone.title}
+        </DialogDescription>
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onSave({ ...(own && { title: title.trim() }), targetDate: targetDate || null });
+          }}
+        >
+          {own && (
+            <div className="grid gap-2">
+              <Label htmlFor={`milestone-${milestone.id}-title`}>{t('ownTitle')}</Label>
+              <Input
+                id={`milestone-${milestone.id}-title`}
+                minLength={2}
+                maxLength={120}
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+              />
+            </div>
+          )}
+          <div className="grid gap-2">
+            <Label htmlFor={`milestone-${milestone.id}-date`}>{t('target')}</Label>
+            <Input
+              id={`milestone-${milestone.id}-date`}
+              type="date"
+              min={todayIst()}
+              value={targetDate}
+              onChange={(e) => setTargetDate(e.target.value)}
+            />
+          </div>
+          <ProblemMessage error={error} />
+          <div className="flex gap-2">
+            <Button type="submit" disabled={pending}>
+              {t('save')}
+            </Button>
+            <Button type="button" variant="ghost" onClick={onClose}>
+              {t('cancel')}
+            </Button>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 type Ask = { kind: 'remove' | 'reach' | 'unreach'; milestone: ProjectMilestone };
 
 /**
@@ -175,10 +333,7 @@ export function ProjectMilestones({
   const t = useTranslations('milestones');
   const tConfirm = useTranslations('milestones.confirm');
   const [adding, setAdding] = useState(false);
-  const [draft, setDraft] = useState<MilestoneDraft>(emptyDraft);
-  const [editing, setEditing] = useState<{ id: string; title: string; targetDate: string } | null>(
-    null,
-  );
+  const [editing, setEditing] = useState<ProjectMilestone | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [note, setNote] = useState('');
   const id = project.id;
@@ -187,14 +342,14 @@ export function ProjectMilestones({
 
   const done = () => {
     setAdding(false);
-    setDraft(emptyDraft());
     setEditing(null);
     setAsk(null);
     setNote('');
     onChanged();
   };
   const add = useMutation({
-    mutationFn: () => api(addMilestone, { params: { id }, body: toMilestoneInput(draft) }),
+    mutationFn: (draft: MilestoneDraft) =>
+      api(addMilestone, { params: { id }, body: toMilestoneInput(draft) }),
     onSuccess: done,
   });
   const save = useMutation({
@@ -229,14 +384,14 @@ export function ProjectMilestones({
         <h2 id="milestones-heading" className="section-title">
           {t('title')}
         </h2>
-        {can.editMilestones && !adding && (
+        {can.editMilestones && (
           <Button size="xs" variant="outline" onClick={() => setAdding(true)}>
             {t('add')}
           </Button>
         )}
       </div>
 
-      {project.milestones.length === 0 && !adding && (
+      {project.milestones.length === 0 && (
         <p className="text-sm text-muted-foreground">
           {can.editMilestones ? t('noneEditor') : t('none')}
         </p>
@@ -279,131 +434,70 @@ export function ProjectMilestones({
               </dl>
               {m.note && <p className="text-xs">{m.note}</p>}
 
-              {editing?.id === m.id ? (
-                <form
-                  className="grid gap-2"
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    save.mutate({
-                      id: m.id,
-                      ...(m.kind === 'own' && { title: editing.title.trim() }),
-                      targetDate: editing.targetDate || null,
-                    });
-                  }}
-                >
-                  {m.kind === 'own' && (
-                    <Input
-                      aria-label={t('ownTitle')}
-                      minLength={2}
-                      maxLength={120}
-                      required
-                      value={editing.title}
-                      onChange={(e) => setEditing({ ...editing, title: e.target.value })}
-                    />
-                  )}
-                  <div className="grid gap-1">
-                    <Label htmlFor={`milestone-${m.id}-date`}>{t('target')}</Label>
-                    <Input
-                      id={`milestone-${m.id}-date`}
-                      type="date"
-                      min={todayIst()}
-                      value={editing.targetDate}
-                      onChange={(e) => setEditing({ ...editing, targetDate: e.target.value })}
-                    />
-                  </div>
-                  <ProblemMessage error={save.error} />
-                  <div className="flex gap-2">
-                    <Button type="submit" size="sm" disabled={save.isPending}>
-                      {t('save')}
-                    </Button>
+              {(can.editMilestones || (can.reachMilestones && m.kind === 'own')) && (
+                <div className="flex flex-wrap gap-2">
+                  {can.reachMilestones && m.kind === 'own' && (
                     <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditing(null)}
+                      size="xs"
+                      variant="outline"
+                      onClick={() =>
+                        setAsk({
+                          kind: m.status === 'reached' ? 'unreach' : 'reach',
+                          milestone: m,
+                        })
+                      }
                     >
-                      {t('cancel')}
+                      {m.status === 'reached' ? t('markNotReached') : t('markReached')}
                     </Button>
-                  </div>
-                </form>
-              ) : (
-                (can.editMilestones || (can.reachMilestones && m.kind === 'own')) && (
-                  <div className="flex flex-wrap gap-2">
-                    {can.reachMilestones && m.kind === 'own' && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() =>
-                          setAsk({
-                            kind: m.status === 'reached' ? 'unreach' : 'reach',
-                            milestone: m,
-                          })
-                        }
-                      >
-                        {m.status === 'reached' ? t('markNotReached') : t('markReached')}
-                      </Button>
-                    )}
-                    {can.editMilestones && m.status !== 'reached' && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        onClick={() =>
-                          setEditing({ id: m.id, title: m.title, targetDate: m.targetDate ?? '' })
-                        }
-                      >
-                        {t('edit')}
-                      </Button>
-                    )}
-                    {can.editMilestones && (
-                      <Button
-                        size="xs"
-                        variant="ghost"
-                        onClick={() => setAsk({ kind: 'remove', milestone: m })}
-                      >
-                        {t('remove')}
-                      </Button>
-                    )}
-                  </div>
-                )
+                  )}
+                  {can.editMilestones && m.status !== 'reached' && (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => {
+                        save.reset();
+                        setEditing(m);
+                      }}
+                    >
+                      {t('edit')}
+                    </Button>
+                  )}
+                  {can.editMilestones && (
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setAsk({ kind: 'remove', milestone: m })}
+                    >
+                      {t('remove')}
+                    </Button>
+                  )}
+                </div>
               )}
             </li>
           ))}
         </ul>
       )}
 
-      {adding && (
-        <form
-          className="well grid gap-3 p-3.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add.mutate();
-          }}
-        >
-          <MilestoneFields
-            idPrefix="new-milestone"
-            draft={draft}
-            onChange={setDraft}
-            stages={stages}
-            steps={choices}
-          />
-          <ProblemMessage error={add.error} />
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" disabled={add.isPending || !draftComplete(draft)}>
-              {t('addSubmit')}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() => {
-                setAdding(false);
-                setDraft(emptyDraft());
-              }}
-            >
-              {t('cancel')}
-            </Button>
-          </div>
-        </form>
+      <MilestoneDialog
+        open={adding}
+        onOpenChange={(open) => {
+          add.reset();
+          setAdding(open);
+        }}
+        stages={stages}
+        steps={choices}
+        pending={add.isPending}
+        error={add.error}
+        onAdd={(draft) => add.mutate(draft)}
+      />
+      {editing && (
+        <EditMilestoneDialog
+          milestone={editing}
+          onClose={() => setEditing(null)}
+          pending={save.isPending}
+          error={save.error}
+          onSave={(change) => save.mutate({ id: editing.id, ...change })}
+        />
       )}
 
       {ask && (

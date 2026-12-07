@@ -207,7 +207,6 @@ describe('turning an idea into a project', () => {
     name: 'Cervical plate, low profile',
     description: 'Need: a thinner plate. Target markets: India.',
     productLineId: w.spine,
-    teamUserIds: [] as string[],
     ...extra,
   });
 

@@ -1,6 +1,6 @@
 'use client';
 
-import { createProject, type EndpointOutput } from '@coal/shared';
+import { createProject, stepLabel, type EndpointOutput } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -8,19 +8,19 @@ import { Suspense, useState } from 'react';
 import { PreviewPanel } from '@/components/preview-panel';
 import { ProblemMessage } from '@/components/problem-message';
 import {
-  MilestoneFields,
-  draftComplete,
-  emptyDraft,
+  MilestoneDialog,
   toMilestoneInput,
   type MilestoneDraft,
 } from '@/components/project-milestones';
 import { selectClass } from '@/components/ui/select-class';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
-import { queryKeys, useMe, usePeople, useProcess, useProductLines } from '@/lib/queries';
+import { formatDate } from '@/lib/format';
+import { queryKeys, useMe, useProcess, useProductLines } from '@/lib/queries';
 
 type GoResult = EndpointOutput<typeof createProject>;
 
@@ -33,8 +33,11 @@ export default function NewProjectPage() {
 }
 
 /**
- * Go: the VP turns a concept into a project. Preview first, then create (docs/workflow.md#decisions-recorded-at-steps).
- * An idea the assistant worked out in the Workstation arrives filled in, from the address, to review.
+ * Go: the VP turns a concept into a project. Preview first, in a box over the page, then Go from
+ * that box (docs/workflow.md#decisions-recorded-at-steps). The starting team is not chosen here: the
+ * Head, the line's Lead, the Asst. Manager, R&D Ops and the AEMS expert join by themselves, and the
+ * Head or the Lead changes the team on the project's page (P163). An idea the assistant worked out
+ * in the Workstation arrives filled in, from the address, to review.
  */
 function NewProject() {
   const t = useTranslations('newProject');
@@ -44,14 +47,11 @@ function NewProject() {
   const queryClient = useQueryClient();
   const { data: me } = useMe();
   const productLines = useProductLines();
-  const people = usePeople();
   const [name, setName] = useState(() => params.get('name') ?? '');
   const [description, setDescription] = useState(() => params.get('description') ?? '');
   const [productLineId, setProductLineId] = useState(() => params.get('productLineId') ?? '');
-  const [team, setTeam] = useState<string[]>(
-    () => params.get('team')?.split(',').filter(Boolean) ?? [],
-  );
   const [milestones, setMilestones] = useState<MilestoneDraft[]>([]);
+  const [addingMilestone, setAddingMilestone] = useState(false);
   const [preview, setPreview] = useState<GoResult | null>(null);
   const process = useProcess('rnd-route');
 
@@ -59,7 +59,6 @@ function NewProject() {
     name,
     description,
     productLineId,
-    teamUserIds: team,
     milestones: milestones.map(toMilestoneInput),
   };
   const previewMutation = useMutation({
@@ -80,19 +79,9 @@ function NewProject() {
     return <p className="p-6 text-sm text-muted-foreground">{t('onlyVp')}</p>;
   }
 
-  const changed = () => setPreview(null);
-  const toggle = (id: string) => {
-    setTeam((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
-    changed();
-  };
-  const setMilestone = (i: number, draft: MilestoneDraft | null) => {
-    setMilestones((all) =>
-      draft ? all.map((m, j) => (j === i ? draft : m)) : all.filter((_, j) => j !== i),
-    );
-    changed();
-  };
   const routeSteps = (process.data?.steps ?? []).filter((s) => !s.done_at_go);
-  const ready = name.trim().length >= 3 && productLineId !== '' && milestones.every(draftComplete);
+  const stepName = (key: string) => routeSteps.find((s) => s.key === key)?.name ?? '';
+  const ready = name.trim().length >= 3 && productLineId !== '';
 
   return (
     <div className="mx-auto grid w-full max-w-2xl gap-6 px-4 pt-8 pb-16 sm:px-8">
@@ -105,8 +94,7 @@ function NewProject() {
         className="grid gap-5 rounded-card bg-card p-6 shadow-card sm:p-7"
         onSubmit={(e) => {
           e.preventDefault();
-          if (preview) create.mutate();
-          else previewMutation.mutate();
+          previewMutation.mutate();
         }}
       >
         <div className="grid gap-2">
@@ -119,7 +107,6 @@ function NewProject() {
             value={name}
             onChange={(e) => {
               setName(e.target.value);
-              changed();
             }}
           />
         </div>
@@ -131,7 +118,6 @@ function NewProject() {
             value={description}
             onChange={(e) => {
               setDescription(e.target.value);
-              changed();
             }}
           />
         </div>
@@ -144,7 +130,6 @@ function NewProject() {
             value={productLineId}
             onChange={(e) => {
               setProductLineId(e.target.value);
-              changed();
             }}
           >
             <option value="" disabled>
@@ -158,27 +143,7 @@ function NewProject() {
           </select>
         </div>
 
-        <fieldset className="grid gap-2">
-          <legend className="text-sm font-medium">{t('team')}</legend>
-          <p className="text-sm text-muted-foreground">{t('teamHint')}</p>
-          <ul className="well grid max-h-56 gap-1.5 overflow-auto p-3.5 text-sm">
-            {(people.data ?? [])
-              .filter((p) => p.status === 'active')
-              .map((p) => (
-                <li key={p.id}>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={team.includes(p.id)}
-                      onChange={() => toggle(p.id)}
-                    />
-                    <span className="font-medium">{p.name}</span>
-                    <span className="text-muted-foreground">· {p.role.name}</span>
-                  </label>
-                </li>
-              ))}
-          </ul>
-        </fieldset>
+        <p className="well p-3.5 text-sm text-muted-foreground">{t('teamNote')}</p>
 
         <fieldset className="grid gap-2">
           <legend className="text-sm font-medium">{tM('optional')}</legend>
@@ -186,26 +151,27 @@ function NewProject() {
           {milestones.length > 0 && (
             <ul className="grid gap-2">
               {milestones.map((m, i) => (
-                <li key={i} className="well grid gap-2 p-3.5">
-                  <MilestoneFields
-                    idPrefix={`go-milestone-${i}`}
-                    draft={m}
-                    onChange={(draft) => setMilestone(i, draft)}
-                    stages={process.data?.stages ?? []}
-                    steps={routeSteps.filter(
-                      (s) =>
-                        s.key === m.stepKey ||
-                        !milestones.some((o) => o.kind === 'step' && o.stepKey === s.key),
-                    )}
-                  />
+                <li
+                  key={m.kind === 'step' ? m.stepKey : `own-${i}`}
+                  className="well flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                >
+                  <span className="grid gap-0.5">
+                    <span className="font-medium">
+                      {m.kind === 'step'
+                        ? tM('stepOption', { key: stepLabel(m.stepKey), name: stepName(m.stepKey) })
+                        : m.title.trim()}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {m.targetDate ? formatDate(m.targetDate) : tM('noTarget')}
+                    </span>
+                  </span>
                   <Button
                     type="button"
                     size="xs"
                     variant="ghost"
-                    className="justify-self-start"
-                    onClick={() => setMilestone(i, null)}
+                    onClick={() => setMilestones((all) => all.filter((_, j) => j !== i))}
                   >
-                    {tM('removeDraft')}
+                    {tM('remove')}
                   </Button>
                 </li>
               ))}
@@ -216,40 +182,68 @@ function NewProject() {
             size="sm"
             variant="outline"
             className="justify-self-start"
-            onClick={() => {
-              setMilestones((all) => [...all, emptyDraft()]);
-              changed();
-            }}
+            onClick={() => setAddingMilestone(true)}
           >
             {tM('add')}
           </Button>
           <ProblemMessage error={process.error} />
         </fieldset>
 
-        {preview && (
-          <div className="grid gap-2">
-            <p className="text-sm text-muted-foreground">{t('previewDone')}</p>
-            <PreviewPanel preview={preview.preview} showTeam />
-          </div>
-        )}
-
-        <ProblemMessage error={previewMutation.error ?? create.error ?? people.error} />
+        <ProblemMessage error={previewMutation.error} />
         <div className="flex gap-2">
-          <Button
-            type="submit"
-            disabled={!ready || previewMutation.isPending || create.isPending}
-            variant={preview ? 'default' : 'outline'}
-          >
-            {preview
-              ? create.isPending
-                ? t('creating')
-                : t('create')
-              : previewMutation.isPending
-                ? t('previewing')
-                : t('preview')}
+          <Button type="submit" disabled={!ready || previewMutation.isPending}>
+            {previewMutation.isPending ? t('previewing') : t('preview')}
           </Button>
         </div>
       </form>
+
+      <MilestoneDialog
+        open={addingMilestone}
+        onOpenChange={setAddingMilestone}
+        stages={process.data?.stages ?? []}
+        steps={routeSteps.filter(
+          (s) => !milestones.some((m) => m.kind === 'step' && m.stepKey === s.key),
+        )}
+        onAdd={(draft) => {
+          setMilestones((all) => [...all, draft]);
+          setAddingMilestone(false);
+        }}
+      />
+
+      {/* What Go will do, in a box over the form; Go is pressed here (P163). */}
+      <Dialog
+        open={preview !== null}
+        onOpenChange={(open) => {
+          if (!open && !create.isPending) {
+            setPreview(null);
+            create.reset();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle className="text-xl font-bold">{t('previewTitle', { name })}</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            {t('previewDone')}
+          </DialogDescription>
+          {preview && <PreviewPanel preview={preview.preview} showTeam />}
+          <ProblemMessage error={create.error} />
+          <div className="flex gap-2">
+            <Button disabled={create.isPending} onClick={() => create.mutate()}>
+              {create.isPending ? t('creating') : t('create')}
+            </Button>
+            <Button
+              variant="ghost"
+              disabled={create.isPending}
+              onClick={() => {
+                setPreview(null);
+                create.reset();
+              }}
+            >
+              {t('back')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

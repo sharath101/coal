@@ -72,7 +72,6 @@ export const IdeaRef = z.object({
   name: z.string(),
   description: z.string(),
   productLineId: Id,
-  teamUserIds: z.array(Id),
   preview: Preview,
 });
 export type IdeaRef = z.infer<typeof IdeaRef>;

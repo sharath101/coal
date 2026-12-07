@@ -13,6 +13,7 @@ import {
 import { ProblemMessage } from '@/components/problem-message';
 import { Pill } from '@/components/status-badge';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -55,6 +56,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
   const closeForm = () => {
     setMode(null);
     setNote('');
+    setDraft(draftOf(d));
   };
   const review = useMutation({
     mutationFn: () =>
@@ -179,7 +181,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
       )}
       <ProblemMessage error={addComment.error} />
 
-      {d.can.review && !mode && (
+      {d.can.review && (
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => setMode('confirm')}>
             {t('confirm')}
@@ -189,42 +191,66 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
           </Button>
         </div>
       )}
-      {d.can.review && mode && (
-        <form
-          className="well grid gap-3 p-3.5"
-          onSubmit={(e) => {
-            e.preventDefault();
-            review.mutate();
-          }}
-        >
-          {mode === 'correct' && (
-            <DeviationFields idPrefix={`${id}-fix`} draft={draft} onChange={setDraft} />
-          )}
-          <div className="grid gap-2">
-            <Label htmlFor={`${id}-note`}>{t('note')}</Label>
-            <Textarea
-              id={`${id}-note`}
-              rows={2}
-              maxLength={500}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          </div>
-          <ProblemMessage error={review.error} />
-          <div className="flex gap-2">
-            <Button
-              type="submit"
-              size="sm"
-              disabled={review.isPending || (mode === 'correct' && !draftComplete(draft))}
-            >
-              {mode === 'correct' ? t('saveCorrection') : t('confirm')}
-            </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={closeForm}>
-              {t('cancel')}
-            </Button>
-          </div>
-        </form>
-      )}
+      {/* Confirming or correcting opens a box over the page (P163). */}
+      <Dialog
+        open={d.can.review && mode !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            review.reset();
+            closeForm();
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogTitle className="text-xl font-bold">
+            {mode === 'correct' ? t('correctTitle') : t('confirmTitle')}
+          </DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            {d.stepKey ? t('stepTitle', { step: d.stepKey }) : t('noStep')} ·{' '}
+            {t(`reasons.${d.reasonCode}`)}
+          </DialogDescription>
+          <form
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              review.mutate();
+            }}
+          >
+            {mode === 'correct' && (
+              <DeviationFields idPrefix={`${id}-fix`} draft={draft} onChange={setDraft} />
+            )}
+            <div className="grid gap-2">
+              <Label htmlFor={`${id}-note`}>{t('note')}</Label>
+              <Textarea
+                id={`${id}-note`}
+                rows={2}
+                maxLength={500}
+                value={note}
+                onChange={(e) => setNote(e.target.value)}
+              />
+            </div>
+            <ProblemMessage error={review.error} />
+            <div className="flex gap-2">
+              <Button
+                type="submit"
+                disabled={review.isPending || (mode === 'correct' && !draftComplete(draft))}
+              >
+                {mode === 'correct' ? t('saveCorrection') : t('confirm')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  review.reset();
+                  closeForm();
+                }}
+              >
+                {t('cancel')}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </li>
   );
 }

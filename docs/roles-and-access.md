@@ -93,8 +93,9 @@ COAL starts with the simplest possible accounts, so we can build and demo everyt
   - the R&D Lead of its product line;
   - the R&D Head;
   - an AEMS metallurgy expert, because the workflow says the metallurgy expert is on every team (the metallurgy expert's position, not the FEA expert's);
-  - the Asst. Manager, R&D Ops, who is the R&D Ops of every step, starting with the Market study at step 2, and gives parts of it to the people below him ([P155](./decisions.md));
-  - anyone the VP adds.
+  - the Asst. Manager, R&D Ops, who is the R&D Ops of every step, starting with the Market study at step 2, and gives parts of it to the people below him ([P155](./decisions.md)).
+
+  The VP doesn't choose anyone else at Go; the team is changed once the project has started ([P163](./decisions.md)).
 - **Step 1 (the PID)** names the final team. When step 1 is signed, the team is confirmed.
 - **Later changes:** the Lead or the Head adds and removes members, and every change is recorded.
 
@@ -220,7 +221,7 @@ When a step opens, the engine creates one task for each doer role on the step, p
 
 **Claiming.** Anyone with the role can claim a task from the queue (a role queue never shows another role's tasks), except that a Lead can claim only for projects of their own product line. Claiming joins the person to the project team, so they can act on the step. The VP or the Head can give a task to anyone holding its role; the Lead can give it to people already on the project team.
 
-**The starting team.** At Go, the team is the Lead of the product line, the Head, the metallurgy expert and the Asst. Manager, R&D Ops, each when exactly one person holds the position, plus anyone the VP ticks. Anyone else joins by claiming a task or when the Lead or Head changes the team.
+**The starting team.** At Go, the team is the Lead of the product line, the Head, the metallurgy expert and the Asst. Manager, R&D Ops, each when exactly one person holds the position; the VP doesn't choose anyone at Go ([P163](./decisions.md)). Anyone else joins by claiming a task or when the Lead or Head changes the team.
 
 **Board tasks** go to every Board member, because both must sign ⚠. If nobody holds the Board role yet, the task goes to the Board queue.
 

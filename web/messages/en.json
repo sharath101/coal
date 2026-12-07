@@ -1057,13 +1057,14 @@
     "description": "The concept, in a few lines",
     "productLine": "Product line",
     "chooseProductLine": "Choose a product line",
-    "team": "Starting team",
-    "teamHint": "The Lead of the product line, the Head, the AEMS expert and the Asst. Manager, R&D Ops join automatically when one person holds each role. Tick anyone else who should join.",
+    "teamNote": "The R&D Head, the Lead of the product line, the Asst. Manager, R&D Ops and the AEMS expert join the team by themselves. Once the project has started, the Head or the Lead can change the team on its page.",
     "preview": "Preview",
     "previewing": "Previewing…",
     "create": "Go",
     "creating": "Starting…",
-    "previewDone": "This is what Go will do. Nothing is saved yet."
+    "back": "Back to the form",
+    "previewDone": "Nothing is saved until you press Go.",
+    "previewTitle": "What Go will do for {name}"
   },
   "preview": {
     "steps": "Steps that change",
@@ -1101,6 +1102,7 @@
     "team": "Team",
     "noTeam": "Nobody is on the team yet.",
     "editTeam": "Change the team",
+    "editTeamText": "Tick everyone who should be on the team. Every change is recorded.",
     "saveTeam": "Save the team",
     "cancel": "Cancel",
     "corrective": "{count, plural, =0 {No open corrective actions} one {# open corrective action} other {# open corrective actions}}",
@@ -1499,6 +1501,7 @@
     "saving": "Saving…",
     "nothingChanged": "Nothing has changed yet.",
     "uploadNewVersion": "Upload a new version of the file",
+    "newFile": "The new file",
     "uploadSave": "Upload as a new version",
     "column_name": "Name",
     "column_role": "Role",
@@ -1592,6 +1595,7 @@
     "none": "No milestones are set for this project.",
     "noneEditor": "No milestones yet. Add the targets you want to track for this project.",
     "add": "Add a milestone",
+    "addText": "A step of the route, reached when the step is finished, or a target in your own words. The date is optional.",
     "addSubmit": "Add milestone",
     "kind": "Kind of milestone",
     "kindStep": "A step of the route",
@@ -1611,8 +1615,8 @@
     "followsStep": "Step {key}: reached when the step is finished",
     "ownWords": "Ticked off by hand",
     "remove": "Remove",
-    "removeDraft": "Remove this milestone",
     "edit": "Change",
+    "editTitle": "Change the milestone",
     "save": "Save changes",
     "cancel": "Cancel",
     "markReached": "Mark reached",
@@ -1711,7 +1715,9 @@
     "correct": "Correct",
     "note": "Note (optional)",
     "quoted": "“{text}”",
-    "saveCorrection": "Save the correction"
+    "saveCorrection": "Save the correction",
+    "confirmTitle": "Confirm the reason",
+    "correctTitle": "Correct the reason"
   },
   "timeline": {
     "loading": "Loading the dates…",

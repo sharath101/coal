@@ -230,7 +230,7 @@ export function DocumentBox({
                       {editing ? t('stopEditing') : t('edit')}
                     </Button>
                   )}
-                  {canUpload && !uploading && (
+                  {canUpload && (
                     <Button size="sm" variant="outline" onClick={() => setUploading(true)}>
                       <Upload aria-hidden />
                       {t('uploadNewVersion')}
@@ -246,16 +246,20 @@ export function DocumentBox({
                   )}
                 </div>
               )}
-              {canUpload && uploading && (
-                <div className="grid gap-2">
-                  <UploadVersion doc={doc} onChanged={changed} />
-                  <div>
-                    <Button size="sm" variant="ghost" onClick={() => setUploading(false)}>
-                      {t('cancel')}
-                    </Button>
-                  </div>
-                </div>
-              )}
+              {/* A new version is chosen in a box over this one (P163). */}
+              <Dialog open={canUpload && uploading} onOpenChange={setUploading}>
+                <DialogContent>
+                  <DialogTitle className="text-xl font-bold">{t('uploadNewVersion')}</DialogTitle>
+                  <DialogDescription className="text-sm text-muted-foreground">
+                    {t('savingMakesNew')}
+                  </DialogDescription>
+                  <UploadVersion
+                    doc={doc}
+                    onChanged={changed}
+                    onCancel={() => setUploading(false)}
+                  />
+                </DialogContent>
+              </Dialog>
               {doc.can.submit && isLatest && current.status === 'draft' && (
                 <SubmitPanel
                   doc={doc}
