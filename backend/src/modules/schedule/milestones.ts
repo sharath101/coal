@@ -309,9 +309,10 @@ export async function updateMilestoneRow(
 }
 
 /**
- * Takes off the milestones set on steps the project no longer has to do, because the route
- * changed under it (docs/route-page.md#projects-under-way): such a milestone could never be
- * reached, and would read as late for good. Reached milestones are history and stay.
+ * Takes off the milestones set on steps that left the project, or whose number now names another
+ * step, because the route changed under it (docs/route-page.md#projects-under-way): such a
+ * milestone could never be reached, or would be reached by a step it was never set on. Reached
+ * milestones are history and stay.
  */
 export async function removeMilestonesAt(
   tx: Tx,
@@ -331,7 +332,7 @@ export async function removeMilestonesAt(
       recordType: 'project_milestone',
       recordId: row.id,
       before: { stepKey: row.stepKey, title: row.title, targetDate: row.targetDate },
-      reason: 'The route changed, and this project no longer has to do the step.',
+      reason: 'The route changed, and this project no longer has the step the target was set on.',
     });
   }
   return rows.length;

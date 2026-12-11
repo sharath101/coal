@@ -79,10 +79,10 @@ export const RouteSetup = z.object({
    */
   reach: z
     .object({
-      /** They follow the change at once. */
-      now: z.number().int(),
-      /** They follow when the step they are working on, which the change touches, is finished. */
-      later: z.number().int(),
+      /** They take the change from the next stage they start: nothing in progress changes. */
+      next: z.number().int(),
+      /** It does not reach them: everything it changes is in stages they have already started. */
+      notReached: z.number().int(),
     })
     .optional(),
 });
@@ -115,7 +115,7 @@ export const changeRoute = defineEndpoint({
   method: 'POST',
   path: '/processes/{key}/versions',
   summary:
-    'Put a changed route into use: the steps, who does and signs each, what each starts after, the send-backs and the stage names. Everything else a route says is carried as it is. Projects started from now on run the new route, and projects under way follow it where they have not started the changed steps. With `preview=true` nothing changes: the change is checked, and the answer says how many projects under way it would reach',
+    'Put a changed route into use: the steps, who does and signs each, what each starts after, the send-backs and the stage names. Everything else a route says is carried as it is. Projects started from now on run the new route, and a project under way takes it from the next stage it starts: nothing in a stage it has started changes. With `preview=true` nothing changes: the change is checked, and the answer says how many projects under way it would reach',
   auth: 'session',
   permission: 'processSetup.write',
   // How Jayon's work runs is for the admin to set, on the page.

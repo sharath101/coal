@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import {
   RouteDefinition,
   currentStage,
-  routeOfRun,
   type Effect,
   type RunState,
   type StepKey,
@@ -13,7 +12,15 @@ import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { notFound } from '../../core/http/errors';
 import { ROLES } from '../org/catalogue';
-import { decisions, milestones, processRuns, processVersions, runSteps, sendBacks } from './tables';
+import {
+  decisions,
+  milestones,
+  processRuns,
+  processVersions,
+  runRoutes,
+  runSteps,
+  sendBacks,
+} from './tables';
 
 export type RunRow = typeof processRuns.$inferSelect;
 export type RunStepRow = typeof runSteps.$inferSelect;
@@ -163,14 +170,60 @@ export async function createRun(
   return { run: run as RunRow, stepIds: new Map(rows.map((r) => [r.stepKey, r.id])) };
 }
 
+/**
+ * The route in use of a version, as a run that starts on it runs it: its steps, without the
+ * steps taken off it, which are kept in the version only so that they can be put back.
+ */
+export function routeInUse(version: Version): RouteDefinition {
+  const { retired_steps: _off, ...route } = version.route;
+  return route;
+}
+
+/**
+ * The route each run runs. A run under way keeps its own steps for the stages it has started
+ * when the route changes, so its route is its own once it has taken a change (`run_routes`, the
+ * newest row); a run that never has runs the route of its version. This is the one place that
+ * answers it: `loadRun` and every list of projects ask here, and anything about a project goes by
+ * this route, never by its version's (docs/route-page.md#projects-under-way).
+ */
+export async function routesOfRuns(
+  ex: Executor,
+  runs: Pick<RunRow, 'id' | 'processVersionId'>[],
+): Promise<Map<string, RouteDefinition>> {
+  if (runs.length === 0) return new Map();
+  const own = await ex
+    .selectDistinctOn([runRoutes.runId], {
+      runId: runRoutes.runId,
+      definition: runRoutes.definition,
+    })
+    .from(runRoutes)
+    .where(
+      inArray(
+        runRoutes.runId,
+        runs.map((r) => r.id),
+      ),
+    )
+    .orderBy(runRoutes.runId, desc(runRoutes.id));
+  const ownOf = new Map(own.map((r) => [r.runId, r.definition]));
+  const versions = await versionsByIds(
+    ex,
+    runs.filter((r) => !ownOf.has(r.id)).map((r) => r.processVersionId),
+  );
+  const routes = new Map<string, RouteDefinition>();
+  for (const run of runs) {
+    const definition = ownOf.get(run.id);
+    const version = versions.get(run.processVersionId);
+    if (definition) routes.set(run.id, RouteDefinition.parse(definition));
+    else if (version) routes.set(run.id, routeInUse(version));
+  }
+  return routes;
+}
+
 export interface LoadedRun {
   run: RunRow;
-  /** The version of the route the run is on, as it is stored. */
+  /** The version of the route in use the run last took: on start, or when the route changed. */
   version: Version;
-  /**
-   * The route as this run runs it: the version's steps, and any step taken off the route after
-   * this run had started it (`routeOfRun`). Everything about a run goes by this one.
-   */
+  /** The route as this run runs it (`routesOfRuns`). Everything about a run goes by this one. */
   route: RouteDefinition;
   state: RunState;
   /** The current iteration's row id for each step. */
@@ -192,7 +245,14 @@ export async function loadRun(
   if (!run) throw notFound('project');
   const version = await versionById(ex, run.processVersionId);
 
-  const [rows, decisionRows, milestoneRows] = await Promise.all([
+  const [ownRoutes, rows, decisionRows, milestoneRows] = await Promise.all([
+    // The run's own route, if it has taken a change while under way (`routesOfRuns`).
+    ex
+      .select({ definition: runRoutes.definition })
+      .from(runRoutes)
+      .where(eq(runRoutes.runId, runId))
+      .orderBy(desc(runRoutes.id))
+      .limit(1),
     ex
       .select()
       .from(runSteps)
@@ -234,7 +294,9 @@ export async function loadRun(
     // Set by the caller, from the run's open corrective-action tasks.
     openCorrectiveActions: 0,
   };
-  return { run, version, route: routeOfRun(version.route, steps), state, stepIds };
+  const own = ownRoutes[0];
+  const route = own ? RouteDefinition.parse(own.definition) : routeInUse(version);
+  return { run, version, route, state, stepIds };
 }
 
 /** The runs still going (active or on hold) on any version of a route, with the version each is on. */
@@ -258,12 +320,13 @@ export async function runningRunsOf(
 }
 
 /**
- * Moves a run to another version of its route, with its steps placed as `followRoute` worked out:
- * a row for each step it gained, and "not needed" for a step it does not have to do. No row is
- * ever removed: a step the run had started stays as it was. Nothing opens here; the caller saves
- * what opens next, as for any action.
+ * Moves a run onto the route that `takeRoute` joined for it: the route is kept as the run's own,
+ * the run is marked as having taken this version, and it gets a waiting row for each step it
+ * gained. No row is removed: a never-opened row whose number left the run is set aside
+ * (`cancelled`), and nothing walks it. Nothing opens here; the caller saves what opens next, as
+ * for any action.
  */
-export async function moveRunToVersion(
+export async function moveRun(
   tx: Tx,
   orgId: string,
   loaded: LoadedRun,
@@ -277,6 +340,13 @@ export async function moveRunToVersion(
     .set({ processVersionId: version.id, updatedAt: now })
     .where(eq(processRuns.id, loaded.run.id))
     .returning();
+  await tx.insert(runRoutes).values({
+    orgId,
+    runId: loaded.run.id,
+    processVersionId: version.id,
+    definition: route,
+    createdAt: now,
+  });
   const stepIds = new Map(loaded.stepIds);
   for (const [key, step] of Object.entries(placed.steps)) {
     const id = loaded.stepIds.get(key);

@@ -406,14 +406,14 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
           <p className="text-muted-foreground">
             {reach.data?.reach
               ? [
-                  tConfirm('reachNow', { count: reach.data.reach.now }),
-                  ...(reach.data.reach.later > 0
-                    ? [tConfirm('reachLater', { count: reach.data.reach.later })]
+                  tConfirm('reachNext', { count: reach.data.reach.next }),
+                  ...(reach.data.reach.next > 0 && reach.data.reach.notReached > 0
+                    ? [tConfirm('reachNot', { count: reach.data.reach.notReached })]
                     : []),
                 ].join(' ')
-              : reach.isPending
-                ? tConfirm('reachLoading')
-                : null}
+              : reach.isError
+                ? tConfirm('reachFailed')
+                : tConfirm('reachLoading')}
           </p>
         </div>
       </ConfirmDialog>

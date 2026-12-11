@@ -14,7 +14,7 @@ import {
   type StepFacts,
   type StepKey,
 } from '@coal/shared';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { ChangeLog } from '../../core/db/change';
 import type { Executor, Tx } from '../../core/db/client';
 import { AppError, validationFailed } from '../../core/http/errors';
@@ -295,6 +295,24 @@ export function validatePlanItems(
     }
     seen.add(id);
   });
+}
+
+/**
+ * Drops the dates being written for steps that left the project because its route changed
+ * (docs/route-page.md#projects-under-way). Signed dates are never touched: a baseline or a
+ * change for a number that left is kept and no longer read.
+ */
+export async function dropDraftDatesAt(tx: Tx, runId: string, stepKeys: string[]): Promise<void> {
+  if (stepKeys.length === 0) return;
+  await tx
+    .delete(timelineItems)
+    .where(
+      and(
+        eq(timelineItems.runId, runId),
+        eq(timelineItems.kind, 'draft'),
+        inArray(timelineItems.stepKey, stepKeys),
+      ),
+    );
 }
 
 /** Replaces the plan being written. */

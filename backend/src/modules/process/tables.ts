@@ -175,3 +175,27 @@ export const sendBacks = pgTable(
   },
   (t) => [index('send_backs_run').on(t.runId)],
 );
+
+/**
+ * The route as one run runs it, where that is no longer the route of the version it is on: a run
+ * under way keeps its own steps for the stages it has started when the route changes, and takes
+ * the route in use for the rest (docs/route-page.md#projects-under-way). The newest row is the
+ * run's route; a run with none runs its version's. Insert-only: what a run ran before is kept.
+ */
+export const runRoutes = pgTable(
+  'run_routes',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    runId: uuid('run_id')
+      .notNull()
+      .references(() => processRuns.id),
+    /** The version of the route in use it was joined with. */
+    processVersionId: uuid('process_version_id')
+      .notNull()
+      .references(() => processVersions.id),
+    definition: jsonb('definition').notNull(),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [index('run_routes_run').on(t.runId)],
+);

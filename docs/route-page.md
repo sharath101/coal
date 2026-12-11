@@ -37,7 +37,7 @@ At `/setup/route`, for the admin only, under the route's own name ("R&D route").
 - **The arrows** move a step up or down in its stage's list. That is the order steps are listed in on a project; what a step waits for is "Starts after". The first step stays first.
 - **Rename** is on each stage.
 - **Nothing changes for anyone until the changes are put into use.** They go into a working copy, shown in a bar at the bottom: how many changes are not in use yet, **Discard** and **Put into use**. The working copy is kept in the browser, so a reload does not lose it; it is dropped if the route has changed meanwhile.
-- **Putting into use asks first** ([P107](./decisions.md)): it lists the changes in plain words, says how many people hold the roles the changed steps name, and how many projects under way follow the change at once and how many when the step they are working on is finished.
+- **Putting into use asks first** ([P107](./decisions.md)): it lists the changes in plain words, says how many people hold the roles the changed steps name, and how many projects under way take the change from their next stage.
 - **Only roles and counts are shown.** The admin sees no project, no person and no document here: how many people hold a role, and how many projects under way a change reaches, never which ([roles-and-access.md](./roles-and-access.md#the-admin)).
 
 There is no stored draft and no approval step ⚠ ([A15](./open-questions.md#people-and-access)): the admin alone puts a change into use, and the VP and the R&D Head are told.
@@ -68,38 +68,43 @@ Every change is checked before it is accepted: on the page as each change is mad
 - **A change is the next version.** The page sends only what may be changed (`RouteEdits`: the steps in order, and the stages' names). The backend builds the next version from the latest one (`buildRoute`), so everything else the route says is carried as it is. "Starts after" is stored as the earlier step being approved, or done where it has no sign-off, by the signers as they are after the change.
 - **Nothing is overwritten.** `process_versions` is insert-only: a version never changes, whoever made it. A version made on the page records who put it into use (`made_by`).
 - **A step taken off is kept**, as it was, in the route's `retired_steps`. So it can be put back with everything it carried, and its number is never given to another step. Nothing that walks the route's steps sees it.
-- **Projects.** A project started after a change runs the new route. A project under way follows it where it has not started the changed steps: [Projects under way](#projects-under-way).
+- **Projects.** A project started after a change runs the new route. A project under way takes it from the next stage it starts: [Projects under way](#projects-under-way).
 - **The route files are where COAL starts.** `rnd-route.v2`, `v3` and `v4` in `shared/src/process/` are loaded on deploy into a database that has none. Once a route has been changed on the page, the page is where it is kept: its files are not loaded again, so a file can never take the number of a version made on the page. A database made afresh (tests, a demo reset) starts from the files again.
 - **Two changes at once.** A change names the version it was made from. If the route has changed since, it is refused and the admin opens the route again.
 - **Recorded.** Each change is in the audit trail (`route.changed`) with the version before, the version after and what changed, step by step. The assistant can't read or change the set-up.
-- **Who is told.** The VP and the R&D Head, who keep the Documents page, get a message saying what changed and which projects under way it reached, in COAL's own words, with a link to the Documents page: a step that is new has no documents until they add them there (the event `process.followed`, written once the projects have followed). Open pages fetch the route again (`process.changed`).
+- **Who is told.** The VP and the R&D Head, who keep the Documents page, get a message saying what changed and which projects under way take it from their next stage, in COAL's own words, with a link to the Documents page: a step that is new has no documents until they add them there (the event `process.followed`, written once the projects have taken it). Open pages fetch the route again (`process.changed`).
 
 ## Projects under way
 
-R&D projects run for a year or more, so a change that reached only new projects would take years to show. A project under way follows a change where it has not started the changed steps ([P160](./decisions.md)). One rule, `followRoute` in `shared/`:
+**A change to the route reaches a project under way only in the stages it has not started. Nothing in progress is affected** ([P166](./decisions.md)). A stage is started once any of its steps has opened. One rule, `takeRoute` in `shared/`:
 
-| The project… | What happens |
+| In a project under way… | What happens |
 |---|---|
-| has ended (launched, closed or dropped) | It stays as it is |
-| has a step open now whose work changed (who does or signs it, its working days, whether it is a checkpoint) | It waits, and follows by itself when that step is finished. The people working on the step were given it as it was |
-| anything else, on hold too | It follows at once |
+| a stage it has started | Stays exactly as the project has it: every step there, whether it is waiting, open or finished, with who does and signs it, what it starts after and its documents |
+| a stage it has not started | Is the route in use: its steps, who does and signs them, what they start after |
+| a project that has ended (launched, closed or dropped) | Stays as it is |
 
-When a project follows:
+So no project waits for anything, and no step is marked. What follows from the rule:
 
-- **What it has done is never changed.** A finished step stays as it was signed, whatever changed about it since. If a finished step gained or lost its sign-off, the steps that wait for it still count it as finished.
-- **A step added ahead of it** waits its turn, and opens with its tasks when the steps before it are finished. If its turn has already come and nothing after it has started, it opens at once ⚠ ([W30](./open-questions.md#workflow)).
-- **A step added behind it** (a step that comes after it has already opened) is **not needed in this project** ⚠ ([W29](./open-questions.md#workflow)). It shows on the project as that, asks nobody for anything, and counts as finished for the steps that wait for it. If work is later sent back to before it, it is on the way again and is done like any step.
-- **A step taken off the route** stays in a project that had started it, as it was: it can be finished, its documents stay, it is never opened again, and nothing waits for it. A project that had not reached it does not have it, and a target the VP set on it is taken off, since it could never be reached.
-- **A project on hold** moves and opens nothing until it is resumed.
-- **Tasks, messages and dates** are made as for any action: a step that opens gives its doers their tasks, and the project's dates are worked out again. A new step has no planned dates, so the forecast can move.
+- **A waiting step in a started stage is not changed either.** A project at step 13 keeps steps 14 to 18 of stage 4 as they were, although none has opened.
+- **"Started" goes by the furthest stage with an opened step.** Step 2a of stage 1 can run long, and a step in a late stage that starts after an early one starts every stage up to it.
+- **A step taken off the route** stays in a project that had started its stage, as any step of that project; a project that had not started the stage does not have it.
+- **A step added inside a started stage** is not in the project. A step of a later stage that waits for it waits, in this project, for what it waited for.
+- **A step moved into a stage the project has started**, which the project has not done, is done at the project's next stage. No step the route still has is lost.
+- **A number given to another step** ([above](#the-rules)): a project that had started the old step 2's stage keeps the old step 2 and its documents; one that had not has the new step 2. A project holds one step under a number, so a project that keeps the old step 2 never gets a new step 2 added to a later stage. What waits for a step goes by the step's id, so a kept old step 2 is never taken for the new one.
+- **Stage names** are the route's for every project: a name is a label, and two stages must not share one.
+- **A step of the next stage whose turn has already come** opens at once, with its tasks. That starts the stage.
+- **A project on hold** takes the change, and opens nothing until it is resumed.
+- **What sat on a step that left** ⚠ ([W32](./open-questions.md#workflow)): the VP's target on it is taken off, and dates being written for it are dropped. Work given at it, files, sources and signed dates stay filed under its number, whatever step has that number afterwards.
 
 How it runs:
 
-- **A project's own route** is the route in use plus any taken-off step the project had started (`routeOfRun`). Everything about a project goes by that: its page, its documents, its tasks, its dates.
-- **When a change is put into use**, every project under way that can follow is moved, each in its own change with its run locked, so one that cannot be moved does not stop the others. The move is recorded on the project as COAL's doing (`project.route_changed`, in its Activity and in the audit trail): the admin is on no project.
-- **A project left waiting** is tried again at the end of every action on it (`performAction`), in the action's own transaction behind a savepoint. So it follows the moment its open step is signed, and the preview of that sign-off shows what following will open.
-- **No row is ever removed.** A step a project does not have to do is `cancelled` in a project that is not dropped (`isNotNeeded`).
-- **The admin sees numbers only**: before putting a change into use, how many projects under way follow at once and how many follow later; never which. The VP and the R&D Head, who see every project, are told which.
+- **A project's own route is stored** (`run_routes`, the newest row; insert-only, so what a project ran before is kept). A project that has never taken a change runs the route of its version. One place answers it (`routesOfRuns`), and everything about a project goes by that route: its page, its documents, its tasks, its dates.
+- **When a change is put into use**, every project under way takes it, each in its own change with its run locked, so one that cannot be moved does not stop the others. It gets a waiting row for each step it gained; no row is removed. The move is recorded on the project as COAL's doing (`project.route_changed`, in the audit trail, and in its Activity when something about its steps changed): the admin is on no project.
+- **The joined route must be a route that can run** (`validateRoute`). If it is not, the project is left as it is, the VP and the R&D Head are told which, and it is tried again at its next action.
+- **Tasks, messages and dates** are made as for any action: a step that opens gives its doers their tasks, and the project's dates are worked out again. A new step has no planned dates, so the forecast can move.
+- **The admin sees numbers only**: before putting a change into use, how many projects under way take it from their next stage, and how many it does not reach; never which. The VP and the R&D Head, who see every project, are told which.
+- **Runs from before this rule** (under P160) had their route worked out each time it was read. A one-off step at deploy stores the route each of them runs (`backfillRunRoutes`), so nothing they are doing changes.
 
 ## What follows the route in use
 
@@ -115,9 +120,11 @@ How it runs:
 |---|---|
 | The pure rules: what may be changed, building the next version, the problems, the choices, taking off and putting back, what changed | `shared/src/process/edit.ts` (tests: `edit.test.ts`) |
 | The route's own check | `validateRoute` in `shared/src/process/definition.ts` |
-| A project following a change: the rule, a project's own route | `followRoute`, `routeOfRun` in `shared/src/process/follow.ts` (tests: `follow.test.ts`); `advance`, `isNotNeeded` in `engine.ts` |
-| Moving a project, and trying again after each action | `followProject`, `followIfBehind` in `backend/src/modules/rnd/actions.ts`; `moveRunToVersion` in `process/service.ts` |
+| A project taking a change: the rule | `takeRoute`, `startedStage` in `shared/src/process/follow.ts` (tests: `follow.test.ts`); `advance` in `engine.ts` |
+| A project's own route, and moving a project onto a joined one | `routesOfRuns`, `moveRun` in `backend/src/modules/process/service.ts`, over `run_routes` |
+| One project taking a change; the repair net after each action | `followProject`, `followIfBehind` in `backend/src/modules/rnd/actions.ts` |
 | The sweep after a change, and the count before it | `backend/src/modules/rnd/follow.ts`, registered by the route's key in `process/followers.ts` |
+| The one-off for runs from before the rule | `backfillRunRoutes` in `backend/src/modules/process/backfill.ts` (test: `route-backfill.test.ts`) |
 | Reading the set-up, putting a change into use, the problems in plain words | `routeSetup`, `changeRoute`, `problemText` in `backend/src/modules/process/setup.ts` |
 | The table, and loading the route files | `process_versions` in `process/tables.ts`, `loadProcessVersions` in `process/service.ts` |
 | The endpoints | `processes.setup`, `processes.change` in `shared/src/schemas/process.ts` ([api.md](./api.md#setting-up)) |

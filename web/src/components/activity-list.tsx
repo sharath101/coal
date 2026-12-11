@@ -29,8 +29,12 @@ export function ActivityList({ projectId, bare = false }: { projectId: string; b
   const label = (type: string, payload: Record<string, unknown>) => {
     // Message keys can't contain dots, so `step.ready` is `step_ready`.
     const key = `type.${type.replace('.', '_')}` as Parameters<typeof tA>[0];
+    if (type === 'project.route_changed' && typeof payload.stage === 'number') {
+      return tA('type.project_route_taken', { stage: payload.stage });
+    }
     if (type === 'project.route_changed') {
-      // The steps the project gained, and those it does not have to do, each as "17a, 9".
+      // From before the next-stage rule (P166): the steps the project gained, and those it did
+      // not have to do, each as "17a, 9".
       const steps = (name: 'added' | 'notNeeded') =>
         typeof payload[name] === 'string' && payload[name] ? payload[name] : null;
       const count = (list: string) => list.split(',').length;

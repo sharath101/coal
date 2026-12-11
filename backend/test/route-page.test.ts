@@ -162,10 +162,14 @@ describe('a change that breaks a rule', () => {
 
 describe('putting a change into use', () => {
   let running: string;
+  let designing: string;
 
   it('makes the next version, and records who made it and what changed', async () => {
+    // Two projects under way: one in stage 1, one in stage 2 with step 9 open.
     running = await w.go('Started before the change');
     await w.advance(running, '2');
+    designing = await w.go('Designing before the change');
+    await w.advance(designing, '5');
     const base = (await setup()).route;
     let edits = withStep(editsOf(base), riskReview);
     edits = change(edits, '18', { startsAfter: ['17a'] });
@@ -179,8 +183,8 @@ describe('putting a change into use', () => {
     const res = await put(edits);
     expect(res.status).toBe(201);
     expect(res.body.version).toBe(5);
-    // One project follows at once; the one with step 3 open follows when step 3 is signed.
-    expect(res.body.reach).toEqual({ now: 1, later: 1 });
+    // Every project under way has a stage ahead of it that the change touches.
+    expect(res.body.reach).toEqual({ next: 3, notReached: 0 });
     const route = res.body.route;
     expect(route.steps).toHaveLength(28);
     expect(route.steps.find((s: any) => s.key === '17a')).toMatchObject({
@@ -260,14 +264,19 @@ describe('putting a change into use', () => {
     expect((await w.stepOf(id, '4')).status).toBe('in_progress');
   });
 
-  it('leaves a project with a changed step open on its route until that step is finished', async () => {
-    // Step 3 is open in it, and the change makes the Head sign step 3 (route-follow.test.ts).
+  it('reaches a project under way only in the stages it has not started', async () => {
+    // In stage 1: its step 3 keeps the VP's sign-off, and the later stages are the route in use.
     const route = await w.route(running);
     const keys = route.steps.map((s: any) => s.key);
-    expect(keys).toContain('9');
-    expect(keys).not.toContain('17a');
-    expect(route.stages[5].name).toBe('Release and launch');
     expect(route.steps.find((s: any) => s.key === '3').signer.key).toBe('vp');
+    expect(keys).not.toContain('9');
+    expect(keys).toContain('17a');
+    // A stage's name is a label, and is the route's for every project.
+    expect(route.stages[5].name).toBe('Release');
+    // In stage 2: step 9, taken off the route, is still this project's step.
+    const own = (await w.route(designing)).steps.map((s: any) => s.key);
+    expect(own).toContain('9');
+    expect(own).toContain('17a');
   });
 
   it('tells the people who keep the Documents page what changed, and nobody else', async () => {
@@ -285,8 +294,7 @@ describe('putting a change into use', () => {
           'Step 17a, Risk review, was added. ' +
           'Step 9, Outsourcing, was taken off. ' +
           'Projects started from now on follow it. ' +
-          'Under way and following it now: SPN-26-001. ' +
-          'Following it once the step they are working on is finished: SPN-26-002. ' +
+          'Under way, and taking it from their next stage: SPN-26-001, SPN-26-002, SPN-26-003. ' +
           'A new step has no documents until they are added on the Documents page.',
         link: '/documents',
       });
@@ -300,8 +308,8 @@ describe('putting a change into use', () => {
     // The row is filed under the step itself: it is on no step of the route in use now.
     expect(orders.stepKeys).toEqual([]);
     expect(orders.takenOffSteps).toEqual([{ id: '9', key: '9', name: 'Outsourcing' }]);
-    // The running project is still at a route with step 9, and still sees its documents.
-    const step9 = await w.stepOf(running, '9');
+    // The project that had started stage 2 still has step 9, and still sees its documents.
+    const step9 = await w.stepOf(designing, '9');
     expect(step9.documents.map((d: any) => d.code)).toContain('ORD');
     // The row can be changed and keeps the step, which reads as taken off in the route in use.
     const renamed = await w.call('PATCH', `/document-types/${orders.id}`, 'vp', {

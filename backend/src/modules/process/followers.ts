@@ -12,10 +12,10 @@ import type { Actor } from '../../core/http/context';
 
 /** How many running things a changed route reaches: numbers only, which is all the admin sees. */
 export interface RouteReach {
-  /** They follow the change at once. */
-  now: number;
-  /** They follow when the step they are working on, which the change touches, is finished. */
-  later: number;
+  /** They take the change from the next stage they start. */
+  next: number;
+  /** It does not reach them: everything it changes is in stages they have already started. */
+  notReached: number;
 }
 
 /** A thing that runs a route, as the people who may see it know it (a project's code). */
@@ -27,12 +27,19 @@ export interface RunLabel {
 export interface RouteFollower {
   /** What a changed route would reach, without changing anything. */
   count(ex: Executor, orgId: string, candidate: RouteDefinition): Promise<RouteReach>;
-  /** Moves everything that can follow to the route in use. `actor` is who changed the route. */
+  /** Has everything under way take the route in use. `actor` is who changed the route. */
   follow(
     deps: AppDeps,
     orgId: string,
     actor: Actor,
-  ): Promise<{ followed: RunLabel[]; waiting: RunLabel[] }>;
+  ): Promise<{
+    /** They take it from their next stage. */
+    taking: RunLabel[];
+    /** It changes nothing for them. */
+    notReached: RunLabel[];
+    /** They could not be moved, and are as they were. */
+    left: RunLabel[];
+  }>;
 }
 
 const followers = new Map<string, RouteFollower>();

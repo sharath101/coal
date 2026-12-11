@@ -1,9 +1,9 @@
-import { routeOfRun, type RouteDefinition, type StepKey } from '@coal/shared';
+import type { RouteDefinition, StepKey } from '@coal/shared';
 import type { Executor } from '../../core/db/client';
 import {
   currentStepsOfRuns,
   getRuns,
-  versionsByIds,
+  routesOfRuns,
   type RunRow,
   type RunStepRow,
 } from '../process/service';
@@ -31,12 +31,10 @@ export async function loadPortfolio(ex: Executor, orgId: string): Promise<Portfo
     orgId,
     projects.map((p) => p.processRunId),
   );
-  const [stepRows, versions, lines, members] = await Promise.all([
+  const [stepRows, routes, lines, members] = await Promise.all([
     currentStepsOfRuns(ex, [...runs.keys()]),
-    versionsByIds(
-      ex,
-      [...runs.values()].map((r) => r.processVersionId),
-    ),
+    // Each project's own route: its own steps for the stages it had started when the route changed.
+    routesOfRuns(ex, [...runs.values()]),
     listProductLines(ex, orgId),
     memberIdsOf(
       ex,
@@ -56,16 +54,15 @@ export async function loadPortfolio(ex: Executor, orgId: string): Promise<Portfo
 
   return projects.flatMap((project) => {
     const run = runs.get(project.processRunId);
-    const version = run ? versions.get(run.processVersionId) : undefined;
+    const route = run ? routes.get(run.id) : undefined;
     const line = lineById.get(project.productLineId);
-    if (!run || !version || !line) return [];
+    if (!run || !route || !line) return [];
     const memberIds = members.get(project.id) ?? [];
     return [
       {
         project,
         run,
-        // The route as this project runs it: with any taken-off step it had already started.
-        route: routeOfRun(version.route, Object.fromEntries(stepsOfRun.get(run.id) ?? [])),
+        route,
         steps: stepsOfRun.get(run.id) ?? new Map(),
         line: { id: line.id, code: line.code, name: line.name },
         memberIds,

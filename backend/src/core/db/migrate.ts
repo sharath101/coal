@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { loadOrgCatalogue } from '../../modules/org/service';
 import { placeUnplacedUsers } from '../../modules/users/service';
+import { backfillRunRoutes } from '../../modules/process/backfill';
 import { loadProcessVersions } from '../../modules/process/service';
 import { loadDocumentTypes } from '../../modules/templates/service';
 import { loadProductLines } from '../../modules/rnd/service';
@@ -22,6 +23,8 @@ export async function migrateAndSeed(databaseUrl: string, orgId: string): Promis
       await placeUnplacedUsers(tx, orgId);
       await loadProductLines(tx, orgId);
       await loadProcessVersions(tx, orgId);
+      // One-off, for runs from before the next-stage rule (P166): see `backfillRunRoutes`.
+      await backfillRunRoutes(tx, orgId);
       await loadDocumentTypes(tx, orgId);
       await loadResearchSources(tx, orgId);
       await loadDashboardViews(tx, orgId);

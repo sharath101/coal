@@ -3,13 +3,12 @@ import {
   OPEN_STATUSES,
   apply,
   dateOfInstant,
-  followRoute,
   startRun,
-  stepLabel,
   stepOf,
+  takeRoute,
   type Action,
   type Effect,
-  type FollowOutcome,
+  type TakeOutcome,
   type MilestoneInput,
   type Preview,
   type StepDefinition,
@@ -36,9 +35,10 @@ import {
   findRunStep,
   latestVersion,
   loadRun,
-  moveRunToVersion,
+  moveRun,
   recordDecision,
   recordSendBack,
+  routeInUse,
   saveOutcome,
   type Attribution,
   type DecisionRow,
@@ -68,6 +68,7 @@ import {
   adoptBaseline,
   assertDelayExplained,
   dueResolver,
+  dropDraftDatesAt,
   recompute,
   splitItems,
   timelineRows,
@@ -736,11 +737,11 @@ export async function performAction(
 }
 
 /**
- * Moves a project to the route in use, if the route has changed since the project took it and the
- * project can follow now (docs/route-page.md#projects-under-way). The run must be locked. What
- * opens is turned into tasks and messages as for any action, the dates are worked out again, and
- * the move is recorded on the project. Returns what was worked out, or null if the project is on
- * the route in use already.
+ * Has a project take a change to the route (docs/route-page.md#projects-under-way): it keeps its
+ * own steps for every stage it has started, and takes the route in use for the rest
+ * (`takeRoute`). The run must be locked. A step that is then ready opens, with tasks and messages
+ * as for any action; the dates are worked out again; and the move is recorded on the project.
+ * Returns what was worked out, or null if the project has taken the route in use already.
  */
 export async function followProject(
   tx: Tx,
@@ -748,24 +749,16 @@ export async function followProject(
   env: Env,
   services: Services,
   c: Collected = newCollected(),
-): Promise<FollowOutcome | null> {
+): Promise<TakeOutcome | null> {
   const before = env.loaded;
   const latest = await latestVersion(tx, env.orgId, before.version.key);
   if (!latest || latest.id === before.version.id) return null;
-  const outcome = followRoute(before.route, latest.route, before.state);
-  if (!outcome.follows) return outcome;
+  const outcome = takeRoute(before.route, routeInUse(latest), before.state);
+  if (!outcome.taken) return outcome;
 
   const now = services.deps.now();
   env.now = now;
-  const moved = await moveRunToVersion(
-    tx,
-    env.orgId,
-    before,
-    latest,
-    outcome.route,
-    outcome.placed,
-    now,
-  );
+  const moved = await moveRun(tx, env.orgId, before, latest, outcome.route, outcome.placed, now);
   env.loaded = moved;
   const saved = await saveOutcome(
     tx,
@@ -789,39 +782,43 @@ export async function followProject(
     undefined,
     hooks,
   );
-  await removeMilestonesAt(tx, log, moved.run.id, outcome.notNeeded, now);
+  // A target or a date being written for a step the project no longer has goes with the step.
+  const gone = [...outcome.removed, ...outcome.replaced];
+  await removeMilestonesAt(tx, log, moved.run.id, gone, now);
+  await dropDraftDatesAt(tx, moved.run.id, outcome.removed);
 
-  const steps = [...latest.route.steps, ...(latest.route.retired_steps ?? [])];
-  const named = (keys: StepKey[]) =>
-    keys.map((key) => ({ key, name: steps.find((s) => s.key === key)?.name ?? key }));
-  const added = named(outcome.added.filter((key) => !outcome.notNeeded.includes(key)));
-  const notNeeded = named(outcome.notNeeded);
   log.audit({
     action: 'project.route_changed',
     recordType: 'project',
     recordId: env.project.id,
     before: { version: before.version.version },
-    after: { version: latest.version, added, notNeeded },
-  });
-  log.event({
-    type: 'project.route_changed',
-    projectId: env.project.id,
-    // Step numbers as people read them: the Activity shows these words to everyone on the project.
-    payload: {
-      added: added.map((s) => stepLabel(s.key)).join(', '),
-      notNeeded: notNeeded.map((s) => stepLabel(s.key)).join(', '),
+    after: {
+      version: latest.version,
+      fromStage: outcome.fromStage,
+      added: outcome.added,
+      removed: outcome.removed,
+      replaced: outcome.replaced,
     },
   });
+  // Said on the project only when something about its steps changed.
+  if (!outcome.same) {
+    log.event({
+      type: 'project.route_changed',
+      projectId: env.project.id,
+      payload: { stage: outcome.fromStage },
+    });
+  }
   await recompute(tx, log, now, env.orgId, env.project.id, moved.run.id);
   env.loaded = { ...moved, state: outcome.state, stepIds: saved.stepIds };
   return outcome;
 }
 
 /**
- * After an action: a project that was waiting to follow a changed route follows it now, if the
- * action finished the step that held it back. It runs in the action's own transaction, behind a
- * savepoint: if following fails, the action still stands, and the project is tried again at its
- * next action. What it opens is part of what the action did, so a preview shows it.
+ * After an action: a project that has not taken the route in use takes it now. Every project is
+ * moved when a change is put into use, so this only repairs: a sweep that stopped half way, or a
+ * project that could not be moved then. It runs in the action's own transaction, behind a
+ * savepoint: if it fails, the action still stands, and the project is tried again at its next
+ * action. What it opens is part of what the action did, so a preview shows it.
  */
 async function followIfBehind(
   tx: Tx,
@@ -937,7 +934,13 @@ export async function goProject(
     input.milestones,
   );
 
-  const loaded: LoadedRun = { run, version, route: version.route, state: start.state, stepIds };
+  const loaded: LoadedRun = {
+    run,
+    version,
+    route: routeInUse(version),
+    state: start.state,
+    stepIds,
+  };
   const env: Env = { orgId: ctx.orgId, actor, project: row, loaded, team, now };
 
   // The VP's click is the Go decision, and it is signed (a confirmed click until passkeys).

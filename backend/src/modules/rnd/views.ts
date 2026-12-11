@@ -7,7 +7,6 @@ import {
   isNotNeeded,
   milestoneOpen,
   milestoneReached,
-  routeOfRun,
   runActionRoles,
   stepActions,
   stepId,
@@ -30,7 +29,7 @@ import {
   currentStepsOfRuns,
   getRuns,
   stepHistory,
-  versionsByIds,
+  routesOfRuns,
 } from '../process/service';
 import { assignableTo } from '../org/chart';
 import { loadCalendar } from '../schedule/calendar';
@@ -74,25 +73,8 @@ export async function presentProjects(
     ),
     currentStepsOfRuns(ex, runIds),
   ]);
-  const versions = await versionsByIds(
-    ex,
-    [...runs.values()].map((r) => r.processVersionId),
-  );
-  // Each project's own route: the route it is on, with any taken-off step it had already started.
-  const rowsOfRun = new Map<string, Record<string, (typeof stepRows)[number]>>();
-  for (const step of stepRows) {
-    const rowsByKey = rowsOfRun.get(step.runId) ?? {};
-    rowsByKey[step.stepKey] = step;
-    rowsOfRun.set(step.runId, rowsByKey);
-  }
-  const routes = new Map(
-    [...runs.values()].flatMap((run) => {
-      const version = versions.get(run.processVersionId);
-      return version
-        ? [[run.id, routeOfRun(version.route, rowsOfRun.get(run.id) ?? {})] as const]
-        : [];
-    }),
-  );
+  // Each project's own route: its own steps for the stages it had started when the route changed.
+  const routes = await routesOfRuns(ex, [...runs.values()]);
   const next = await nextMilestones(
     ex,
     orgId,
@@ -465,7 +447,9 @@ const STATUS_PAYLOAD_KEYS = [
   'value',
   'milestone',
   'project',
-  // A project following a changed route: the numbers of the steps it gained or does not have to do.
+  // A project taking a changed route: the stage it takes it from. (`added` and `notNeeded` are
+  // from events made before the next-stage rule, P166.)
+  'stage',
   'added',
   'notNeeded',
 ];

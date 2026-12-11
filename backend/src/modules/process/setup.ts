@@ -177,10 +177,11 @@ const CHANGED_SINCE = new AppError(
  * Puts a changed route into use, as the next version. Every rule the page checks is checked
  * again here. A version is never changed or removed: the one before stays.
  *
- * Then the projects under way follow it, where they can (docs/route-page.md#projects-under-way):
- * each in its own change, after the new version is saved, so a project that can't be moved
- * leaves the route changed and is tried again at its next action. With `preview`, nothing is
- * saved: the change is checked, and the answer says how many projects it would reach.
+ * Then every project under way takes it, from the next stage it starts
+ * (docs/route-page.md#projects-under-way): each in its own change, after the new version is saved,
+ * so a project that can't be moved leaves the route changed and is tried again at its next
+ * action. With `preview`, nothing is saved: the change is checked, and the answer says how many
+ * projects it would reach.
  */
 export async function changeRoute(
   deps: AppDeps,
@@ -217,7 +218,7 @@ export async function changeRoute(
 
   if (preview) {
     const { route } = await nextVersion(deps.db);
-    const reach = (await follower?.count(deps.db, orgId, route)) ?? { now: 0, later: 0 };
+    const reach = (await follower?.count(deps.db, orgId, route)) ?? { next: 0, notReached: 0 };
     return { ...(await routeSetup(deps.db, orgId, key)), reach };
   }
 
@@ -255,8 +256,12 @@ export async function changeRoute(
     throw error;
   }
 
-  const moved = (await follower?.follow(deps, orgId, actor)) ?? { followed: [], waiting: [] };
-  // Once the projects have followed, the people who keep the Documents page are told all of it.
+  const moved = (await follower?.follow(deps, orgId, actor)) ?? {
+    taking: [],
+    notReached: [],
+    left: [],
+  };
+  // Once the projects have taken it, the people who keep the Documents page are told all of it.
   await change(deps.db, ctx, async (_tx, log) => {
     log.event({
       type: 'process.followed',
@@ -265,13 +270,16 @@ export async function changeRoute(
         version: made.route.version,
         name: made.route.name,
         changes: made.changes,
-        followed: moved.followed.map((run) => run.label),
-        waiting: moved.waiting.map((run) => run.label),
+        taking: moved.taking.map((run) => run.label),
+        left: moved.left.map((run) => run.label),
       },
     });
   });
   return {
     ...(await routeSetup(deps.db, orgId, key)),
-    reach: { now: moved.followed.length, later: moved.waiting.length },
+    reach: {
+      next: moved.taking.length,
+      notReached: moved.notReached.length + moved.left.length,
+    },
   };
 }
