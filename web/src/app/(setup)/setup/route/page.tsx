@@ -7,19 +7,20 @@ import {
   buildRoute,
   changeRoute,
   editsOf,
-  putBackEdit,
+  putBack,
   routeChanges,
   routeProblems,
   specialRules,
+  stepId,
   stepLabel,
+  stepMarks,
   takeOff,
   takenOff,
-  withStep,
   type RouteChange,
   type RouteEdits,
+  type RouteProblem,
   type RouteSetup,
   type StepDefinition,
-  type StepEdit,
 } from '@coal/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus } from 'lucide-react';
@@ -48,8 +49,9 @@ const ROUTE = 'rnd-route';
  * The route page (docs/route-page.md#the-page): the steps a new project goes through, stage by
  * stage, with who does and signs each and what each starts after. The admin changes a step, adds
  * one, takes one off or puts it back, moves a step in its stage's list and renames a stage. Every
- * change is checked as it is made and goes into a working copy; nothing changes for anyone until
- * the admin puts the changes into use. It shows how the work is laid out, never the work.
+ * change is checked as it is made (`attempt`) and goes into a working copy only if the route can
+ * still run; what stops it is said in red. Nothing changes for anyone until the admin puts the
+ * changes into use. It shows how the work is laid out, never the work.
  */
 export default function RoutePage() {
   const t = useTranslations('setup.route');
@@ -75,9 +77,23 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
   const tConfirm = useTranslations('confirm.route');
   const queryClient = useQueryClient();
   const base = setup.route;
-  const [kept] = useState(() => readKept(ROUTE, setup.version));
+  const rules = {
+    roles: setup.roles.map((r) => r.key),
+    everyoneSigns: setup.everyoneSigns,
+  };
+  // A working copy kept from before is used only if it is still a route that can run.
+  const [kept] = useState(() => {
+    const found = readKept(ROUTE, setup.version);
+    if (found.edits && routeProblems(base, found.edits, rules).length > 0) {
+      forget(ROUTE);
+      return { edits: null, dropped: 'unusable' as const };
+    }
+    return found;
+  });
   const [edits, setEdits] = useState<RouteEdits>(() => kept.edits ?? editsOf(base));
   const [box, setBox] = useState<StepBox | null>(null);
+  const [refused, setRefused] = useState<RouteProblem[] | null>(null);
+  const problemText = useProblemText();
   const [renaming, setRenaming] = useState<number | null>(null);
   const [confirming, setConfirming] = useState<'use' | 'discard' | null>(null);
 
@@ -119,24 +135,42 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
 
   const built = buildRoute(base, edits);
   const off = takenOff(base, edits);
-  const kindOf = new Map(changes.flatMap((c) => ('step' in c ? [[c.step, c.type] as const] : [])));
+  const marks = stepMarks(base, edits);
+  const numbersInUse = new Set(edits.steps.map((s) => s.key));
+
+  /** Every change to the working copy goes through here: it is taken only if the route can run. */
+  const attempt = (next: RouteEdits): RouteProblem[] => {
+    const problems = routeProblems(base, next, rules);
+    if (problems.length === 0) setEdits(next);
+    return problems;
+  };
   const roleName = (key: string) =>
     key === TEAM ? t('projectTeam') : (setup.roles.find((r) => r.key === key)?.name ?? key);
   const names = (keys: string[]) => keys.map(roleName).join(', ');
   const labels = (keys: string[]) => keys.map(stepLabel).join(', ');
 
   /** Swaps a step with the one listed before or after it in its stage. */
-  const move = (key: string, by: -1 | 1) =>
-    setEdits((all) => {
-      const step = all.steps.find((s) => s.key === key) as StepEdit;
-      const stage = all.steps.filter((s) => s.stage === step.stage);
-      const other = stage[stage.indexOf(step) + by];
-      if (!other) return all;
-      return {
-        ...all,
-        steps: all.steps.map((s) => (s === step ? other : s === other ? step : s)),
-      };
+  const move = (id: string, by: -1 | 1) => {
+    const step = edits.steps.find((s) => s.id === id);
+    if (!step) return;
+    const stage = edits.steps.filter((s) => s.stage === step.stage);
+    const other = stage[stage.indexOf(step) + by];
+    if (!other) return;
+    const problems = attempt({
+      ...edits,
+      steps: edits.steps.map((s) => (s === step ? other : s === other ? step : s)),
     });
+    if (problems.length > 0) setRefused(problems);
+  };
+
+  /** Puts a taken-off step back as it was; where it can't be, opens it with why, to be put right. */
+  const bringBack = (id: string) => {
+    const next = putBack(base, edits, id);
+    if (!next) return;
+    const problems = attempt(next);
+    const step = next.steps.find((s) => s.id === id);
+    if (problems.length > 0 && step) setBox({ kind: 'putBack', step, problems });
+  };
 
   // The people a change touches: everyone who holds a role that a changed step names, before or after.
   const definitions = new Map<string, StepDefinition>(
@@ -186,7 +220,11 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
         </Button>
       </div>
 
-      {kept.dropped && <p className="well p-3.5 text-sm text-muted-foreground">{t('notKept')}</p>}
+      {kept.dropped && (
+        <p className="well p-3.5 text-sm text-muted-foreground">
+          {t(kept.dropped === 'changed' ? 'notKept' : 'notUsable')}
+        </p>
+      )}
 
       {edits.stages.map((stage) => {
         const steps = edits.steps.filter((s) => s.stage === stage.no);
@@ -209,13 +247,13 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
                     rule.kind === 'waits_for' ? [rule.name] : [],
                   );
                   const sendsTo = [...new Set(step.sendBack.flatMap((r) => r.to))];
-                  const kind = kindOf.get(step.key);
+                  const mark = marks.get(step.id);
                   const above = steps[index - 1];
                   const aboveIsFirst =
                     !!above && specialRules(built, above.key).some((rule) => rule.kind === 'first');
                   return (
                     <li
-                      key={step.key}
+                      key={step.id}
                       className="surface flex flex-wrap items-start gap-4 p-4 sm:p-5"
                     >
                       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-[11px] bg-background font-heading text-[13px] font-bold">
@@ -225,11 +263,9 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
                         <h3 className="flex flex-wrap items-center gap-2 font-heading text-base font-bold">
                           {step.name}
                           {step.checkpoint && <Pill tone="active">{t('checkpoint')}</Pill>}
-                          {kind === 'step_added' && <Pill tone="good">{t('pillNew')}</Pill>}
-                          {kind === 'step_put_back' && <Pill tone="good">{t('pillBack')}</Pill>}
-                          {kind === 'step_changed' && (
-                            <Pill tone="waiting">{t('pillChanged')}</Pill>
-                          )}
+                          {mark === 'added' && <Pill tone="good">{t('pillNew')}</Pill>}
+                          {mark === 'put_back' && <Pill tone="good">{t('pillBack')}</Pill>}
+                          {mark === 'changed' && <Pill tone="waiting">{t('pillChanged')}</Pill>}
                         </h3>
                         <p className="text-sm text-muted-foreground">
                           {[
@@ -275,7 +311,7 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
                               aria-label={t('moveUp', { step: stepLabel(step.key) })}
                               title={t('moveUp', { step: stepLabel(step.key) })}
                               disabled={index === 0 || aboveIsFirst}
-                              onClick={() => move(step.key, -1)}
+                              onClick={() => move(step.id, -1)}
                             >
                               <ArrowUp aria-hidden />
                             </Button>
@@ -286,7 +322,7 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
                               aria-label={t('moveDown', { step: stepLabel(step.key) })}
                               title={t('moveDown', { step: stepLabel(step.key) })}
                               disabled={index === steps.length - 1}
-                              onClick={() => move(step.key, 1)}
+                              onClick={() => move(step.id, 1)}
                             >
                               <ArrowDown aria-hidden />
                             </Button>
@@ -314,23 +350,35 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
           <h2 className="section-title">{t('takenOffTitle')}</h2>
           <p className="text-muted-foreground">{t('takenOffNote')}</p>
           <ul className="grid gap-2">
-            {off.map((step) => (
-              <li key={step.key} className="surface flex items-center justify-between gap-3 p-4">
-                <span className="font-medium">
-                  {t('stepLine', { step: stepLabel(step.key), name: step.name })}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    const back = putBackEdit(base, edits, step.key);
-                    if (back) setBox({ kind: 'putBack', step: back });
-                  }}
+            {off.map((step) => {
+              // Its number is another step's now: that step moves aside first.
+              const inUse = numbersInUse.has(step.key);
+              return (
+                <li
+                  key={stepId(step)}
+                  className="surface flex flex-wrap items-center justify-between gap-3 p-4"
                 >
-                  {t('putBack')}
-                </Button>
-              </li>
-            ))}
+                  <span className="grid gap-0.5">
+                    <span className="font-medium">
+                      {t('stepLine', { step: stepLabel(step.key), name: step.name })}
+                    </span>
+                    {inUse && (
+                      <span className="text-xs text-bad-foreground">
+                        {t('numberInUse', { step: stepLabel(step.key) })}
+                      </span>
+                    )}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={inUse}
+                    onClick={() => bringBack(stepId(step))}
+                  >
+                    {t('putBack')}
+                  </Button>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
@@ -360,13 +408,14 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
           setup={setup}
           edits={edits}
           roleName={roleName}
-          onSave={(step) => {
-            setEdits(withStep(edits, step));
+          onSave={(next) => {
+            setEdits(next);
             setBox(null);
           }}
-          onTakeOff={(key) => {
-            setEdits(takeOff(base, edits, key));
-            setBox(null);
+          onTakeOff={(id) => {
+            const problems = attempt(takeOff(base, edits, id));
+            if (problems.length === 0) setBox(null);
+            return problems;
           }}
           onClose={() => setBox(null)}
         />
@@ -382,6 +431,24 @@ function RouteEditor({ setup }: { setup: RouteSetup }) {
           }}
           onClose={() => setRenaming(null)}
         />
+      )}
+      {refused && (
+        <Dialog open onOpenChange={(open) => !open && setRefused(null)}>
+          <DialogContent>
+            <DialogTitle className="text-xl font-bold">{t('refusedTitle')}</DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">
+              {t('refusedHelp')}
+            </DialogDescription>
+            <ul role="alert" className="grid gap-1 text-sm text-destructive">
+              {[...new Set(refused.map(problemText))].map((text) => (
+                <li key={text}>{text}</li>
+              ))}
+            </ul>
+            <div>
+              <Button onClick={() => setRefused(null)}>{t('close')}</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
       <ConfirmDialog
         open={confirming === 'use'}
@@ -451,14 +518,18 @@ function RenameStage({
   const id = useId();
   const problemText = useProblemText();
   const [name, setName] = useState(edits.stages.find((s) => s.no === no)?.name ?? '');
+  const [tried, setTried] = useState(false);
   const next: RouteEdits = {
     ...edits,
     stages: edits.stages.map((s) => (s.no === no ? { ...s, name: name.trim() } : s)),
   };
-  const [problem] = routeProblems(setup.route, next, {
+  // What is wrong with this stage's name comes first; anything else that stops it is said too.
+  const all = routeProblems(setup.route, next, {
     roles: setup.roles.map((r) => r.key),
     everyoneSigns: setup.everyoneSigns,
-  }).filter((p) => p.stage === no);
+  });
+  const own = all.filter((p) => p.stage === no);
+  const problems = [...new Set((own.length > 0 ? own : all).map(problemText))];
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent>
@@ -470,7 +541,8 @@ function RenameStage({
           className="grid gap-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (!problem) onSave(next);
+            if (problems.length === 0) onSave(next);
+            else setTried(true);
           }}
         >
           <div className="grid gap-2">
@@ -481,16 +553,16 @@ function RenameStage({
               maxLength={ROUTE_NAME_MAX}
               onChange={(e) => setName(e.target.value)}
             />
-            {problem && name.trim() !== '' && (
-              <p role="alert" className="text-sm text-destructive">
-                {problemText(problem)}
-              </p>
+            {tried && problems.length > 0 && (
+              <ul role="alert" className="grid gap-1 text-sm text-destructive">
+                {problems.map((text) => (
+                  <li key={text}>{text}</li>
+                ))}
+              </ul>
             )}
           </div>
           <div className="flex gap-2">
-            <Button type="submit" disabled={!!problem}>
-              {t('save')}
-            </Button>
+            <Button type="submit">{t('save')}</Button>
             <Button type="button" variant="ghost" onClick={onClose}>
               {t('cancel')}
             </Button>

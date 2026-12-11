@@ -304,13 +304,12 @@ export function validateRoute(
     if (keys.has(step.key)) problems.push(`Step ${step.key} is defined twice`);
     keys.add(step.key);
   }
-  // A number is one step's for good: a step taken off the route keeps it.
-  const retired = new Set<string>();
-  for (const step of route.retired_steps ?? []) {
-    if (keys.has(step.key) || retired.has(step.key)) {
-      problems.push(`Step ${step.key} is defined twice`);
-    }
-    retired.add(step.key);
+  // An id is one step's for good. A number is not: a step taken off may share its number with
+  // the step that was given it since.
+  const ids = new Set<string>();
+  for (const step of [...route.steps, ...(route.retired_steps ?? [])]) {
+    if (ids.has(stepId(step))) problems.push(`Two steps have the id ${stepId(step)}`);
+    ids.add(stepId(step));
   }
   const milestones = new Map(route.milestones.map((m) => [m.key, m]));
   const stages = new Set(route.stages.map((s) => s.no));

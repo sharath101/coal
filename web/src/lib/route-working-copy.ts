@@ -11,23 +11,35 @@ const Kept = z.object({ basedOn: z.number().int(), edits: RouteEdits });
 
 const placeOf = (route: string) => `coal.route-working-copy.${route}`;
 
+/**
+ * Why a kept working copy was not brought back: the route `changed` since it was made, or it can
+ * no longer be `read` (COAL itself has changed what a working copy holds).
+ */
+export type Dropped = 'changed' | 'unusable';
+
 export function readKept(
   route: string,
   version: number,
-): { edits: RouteEdits | null; dropped: boolean } {
+): { edits: RouteEdits | null; dropped: Dropped | null } {
+  let raw: string | null;
   try {
-    const raw = window.localStorage.getItem(placeOf(route));
-    if (!raw) return { edits: null, dropped: false };
-    const kept = Kept.safeParse(JSON.parse(raw));
-    if (kept.success && kept.data.basedOn === version) {
-      return { edits: kept.data.edits, dropped: false };
-    }
-    window.localStorage.removeItem(placeOf(route));
-    return { edits: null, dropped: kept.success };
+    raw = window.localStorage.getItem(placeOf(route));
   } catch {
     // A browser that keeps nothing (private mode, storage turned off): the page works without.
-    return { edits: null, dropped: false };
+    return { edits: null, dropped: null };
   }
+  if (!raw) return { edits: null, dropped: null };
+  let kept: ReturnType<typeof Kept.safeParse> | null = null;
+  try {
+    kept = Kept.safeParse(JSON.parse(raw));
+  } catch {
+    // Not what the page wrote.
+  }
+  if (kept?.success && kept.data.basedOn === version) {
+    return { edits: kept.data.edits, dropped: null };
+  }
+  forget(route);
+  return { edits: null, dropped: kept?.success ? 'changed' : 'unusable' };
 }
 
 export function keep(route: string, version: number, edits: RouteEdits): void {

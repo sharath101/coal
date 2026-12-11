@@ -57,6 +57,7 @@ const taken = async (id: string) =>
 
 /** A made-up step, added between 17 and 18, in stage 4. */
 const riskReview: StepEdit = {
+  id: 's-risk-review',
   key: '17a',
   name: 'Risk review',
   stage: 4,
@@ -299,6 +300,7 @@ describe('a later change', () => {
     const base = (await setup()).route;
     const supplierAudit: StepEdit = {
       ...riskReview,
+      id: 's-supplier-audit',
       key: '9b',
       name: 'Supplier audit',
       stage: 3,

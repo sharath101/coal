@@ -70,6 +70,10 @@ export function problemText(problem: RouteProblem): string {
       return `Stage ${problem.stage} needs a name: ${NAME_RULE}.`;
     case 'stage_name_twice':
       return 'Two stages have the same name.';
+    case 'id_twice':
+      return `Step ${step} is listed twice.`;
+    case 'number_fixed':
+      return `Step ${step} is on the route, so it keeps its number. To use another number, take it off and add a new step.`;
     case 'number_invalid':
       return `"${step}" can't be a step's number. Use a number, with a letter after it if you like: 17 or 17a.`;
     case 'number_taken':
@@ -94,6 +98,8 @@ export function problemText(problem: RouteProblem): string {
       return `Step ${step} starts after nothing, so it could never open. Only the first step starts by itself.`;
     case 'send_back_unknown':
       return `Step ${step} sends work back to step ${other}, which is not on the route.`;
+    case 'send_back_no_decider':
+      return `Step ${step} can send work back, so choose who decides to.`;
     case 'send_back_first':
       return `Step ${step} can't send work back to the first step, which is done when a project is made.`;
     case 'send_back_not_before':

@@ -3,13 +3,16 @@ import { RouteDefinition, directInputs, validateRoute } from './definition';
 import {
   buildRoute,
   editsOf,
-  putBackEdit,
+  putBack,
+  renumber,
   routeChanges,
   routeProblems,
   sendBackChoices,
   specialRules,
   stageChoices,
+  stageLimits,
   startsAfterChoices,
+  stepMarks,
   takeOff,
   takeOffBlockers,
   takenOff,
@@ -45,6 +48,7 @@ const codes = (e: RouteEdits, base = route) => problems(e, base).map((p) => p.co
 
 /** A made-up step, added between 17 and 18. */
 const riskReview: StepEdit = {
+  id: 's-risk-review',
   key: '17a',
   name: 'Risk review',
   stage: 4,
@@ -235,8 +239,10 @@ describe('the rules checked at every change', () => {
       name: 'Plan and design',
     });
     expect(problems(renamed(''))).toEqual([{ code: 'stage_name_invalid', stage: 2 }]);
+    // Two stages with one name: said of both, so whichever is being renamed hears it.
     expect(problems(renamed('idea and go-ahead'))).toEqual([
       { code: 'stage_name_twice', stage: 2 },
+      { code: 'stage_name_twice', stage: 1 },
     ]);
     expect(codes({ ...edits(), stages: edits().stages.slice(0, 5) })).toEqual(['stages_fixed']);
     expect(codes({ ...edits(), stages: [...edits().stages, { no: 7, name: 'After' }] })).toEqual([
@@ -351,12 +357,37 @@ describe('taking a step off the route, and putting it back', () => {
     expect(problems(both)).toEqual([]);
   });
 
-  it('puts a step back as it was, and never gives its number to another step', () => {
+  it('puts back a step taken off in the same edits as if it had never left', () => {
+    // Step 17: step 18 started after it and could send work back to it.
+    const off = takeOff(route, edits(), '17');
+    expect(step(off, '18').startsAfter).toEqual(['16']);
+    const back = putBack(route, off, '17') as RouteEdits;
+    expect(back).toEqual(edits());
+    expect(routeChanges(route, back)).toEqual([]);
+    // Step 21 waits for a prerequisite: step 22 starts after it again, not after the trials.
+    expect(putBack(route, takeOff(route, edits(), '21'), '21')).toEqual(edits());
+    // The first of its stage comes back first.
+    expect(putBack(route, takeOff(route, edits(), '13'), '13')).toEqual(edits());
+  });
+
+  it('leaves alone a step that was changed after the one it started after was taken off', () => {
+    let e = takeOff(route, edits(), '17');
+    e = change(e, '18', { startsAfter: ['16', '15'] });
+    const back = putBack(route, e, '17') as RouteEdits;
+    // Step 17 is back in its place, and step 18 keeps what it was given since.
+    expect(back.steps.map((s) => s.key)).toEqual(edits().steps.map((s) => s.key));
+    expect(step(back, '18').startsAfter).toEqual(['16', '15']);
+    // It no longer comes after step 17, so it does not send work back to it either.
+    expect(step(back, '18').sendBack[0]!.to).not.toContain('17');
+    expect(problems(back)).toEqual([]);
+  });
+
+  it('puts back a step taken off before, last in its stage, with what is still there', () => {
     const v5 = buildRoute(route, takeOff(route, edits(), '9'), { version: 5 });
     expect(routeProblems(v5, editsOf(v5), ctx)).toEqual([]);
-    const back = putBackEdit(v5, editsOf(v5), '9') as StepEdit;
-    expect(back).toEqual(step(edits(), '9'));
-    const e = withStep(editsOf(v5), back);
+    const e = putBack(v5, editsOf(v5), '9') as RouteEdits;
+    expect(step(e, '9')).toEqual(step(edits(), '9'));
+    expect(e.steps.map((s) => s.key).slice(7, 11)).toEqual(['6', '7', '8', '9']);
     expect(routeProblems(v5, e, ctx)).toEqual([]);
     expect(routeChanges(v5, e)).toEqual([
       { type: 'step_put_back', step: '9', name: 'Outsourcing' },
@@ -364,13 +395,112 @@ describe('taking a step off the route, and putting it back', () => {
     const v6 = buildRoute(v5, e, { version: 6 });
     expect(v6.retired_steps).toBeUndefined();
     expect(v6.steps.find((s) => s.key === '9')).toEqual(route.steps.find((s) => s.key === '9'));
-    // A step that comes back loses what is no longer there to start after.
-    const without5 = { ...editsOf(v5), steps: editsOf(v5).steps.filter((s) => s.key !== '5') };
-    expect(putBackEdit(v5, without5, '9')!.startsAfter).toEqual([]);
-    expect(putBackEdit(v5, editsOf(v5), '99')).toBeNull();
-    // The route's own check refuses a number that is on the route and taken off it.
+    // A step that comes back loses what is no longer there to start after, and says so when checked.
+    const without5 = takeOff(v5, takeOff(v5, editsOf(v5), '6'), '7');
+    const lone = putBack(
+      v5,
+      { ...without5, steps: without5.steps.filter((s) => s.key !== '5') },
+      '9',
+    );
+    expect(step(lone as RouteEdits, '9').startsAfter).toEqual([]);
+    expect(putBack(v5, editsOf(v5), '99')).toBeNull();
+  });
+});
+
+describe('a number given to another step', () => {
+  /** A made-up step that takes the number of step 9, Outsourcing, once that is taken off. */
+  const supplierCheck: StepEdit = {
+    ...riskReview,
+    id: 's-supplier-check',
+    key: '9',
+    name: 'Supplier check',
+    stage: 2,
+    startsAfter: ['5'],
+  };
+
+  it('is one step taken off and one added, in the same edits', () => {
+    const e = withStep(takeOff(route, edits(), '9'), supplierCheck);
+    expect(problems(e)).toEqual([]);
+    expect(routeChanges(route, e)).toEqual([
+      { type: 'step_added', step: '9', name: 'Supplier check' },
+      { type: 'step_taken_off', step: '9', name: 'Outsourcing' },
+    ]);
+    expect(stepMarks(route, e).get('s-supplier-check')).toBe('added');
+    const built = buildRoute(route, e, { version: 5 });
+    // The new step carries nothing of the old one: not who outside COAL took part, nor its notes.
+    const now = built.steps.find((s) => s.key === '9')!;
+    expect(now).toMatchObject({ id: 's-supplier-check', name: 'Supplier check', outside: [] });
+    // The old step is kept as it was, and the two share a number.
+    expect(built.retired_steps).toEqual([route.steps.find((s) => s.key === '9')]);
+    expect(validateRoute(built)).toEqual([]);
+    // The old one can't come back while its number is another step's.
+    const both = putBack(route, e, '9') as RouteEdits;
+    expect(codes(both)).toEqual(['number_taken']);
+    // Once the new step is gone, it comes back as it was.
+    expect(putBack(route, takeOff(route, e, 's-supplier-check'), '9')).toEqual(edits());
+  });
+
+  it('is a new step later too, when the old one was taken off before', () => {
+    const v5 = buildRoute(route, takeOff(route, edits(), '9'), { version: 5 });
+    const e = withStep(editsOf(v5), supplierCheck);
+    expect(routeProblems(v5, e, ctx)).toEqual([]);
+    expect(routeChanges(v5, e)).toEqual([
+      { type: 'step_added', step: '9', name: 'Supplier check' },
+    ]);
+    const v6 = buildRoute(v5, e, { version: 6 });
+    expect(v6.steps.find((s) => s.key === '9')!.id).toBe('s-supplier-check');
+    expect(v6.retired_steps!.map((s) => s.name)).toEqual(['Outsourcing']);
+    // That new step taken off as well: two taken-off steps share the number, told apart by id.
+    const v7 = buildRoute(v6, takeOff(v6, editsOf(v6), 's-supplier-check'), { version: 7 });
+    expect(v7.retired_steps!.map((s) => s.name)).toEqual(['Outsourcing', 'Supplier check']);
+    expect(validateRoute(v7)).toEqual([]);
+    const back = putBack(v7, editsOf(v7), 's-supplier-check') as RouteEdits;
+    expect(step(back, '9').name).toBe('Supplier check');
+    expect(routeProblems(v7, back, ctx)).toEqual([]);
+  });
+
+  it('does not let a protected step be replaced through its number', () => {
+    // The baseline step, by its id, is no longer in the edits: a new step has its number.
+    const e: RouteEdits = {
+      ...edits(),
+      steps: edits().steps.map((s) =>
+        s.key === '5' ? { ...s, id: 's-other-plan', name: 'Another plan' } : s,
+      ),
+    };
+    expect(problems(e)).toEqual([{ code: 'protected', step: '5', reason: 'baseline' }]);
+    const launch: RouteEdits = {
+      ...edits(),
+      steps: edits().steps.map((s) => (s.key === '25' ? { ...s, id: 's-other-launch' } : s)),
+    };
+    expect(codes(launch)).toEqual(['protected']);
+  });
+
+  it('keeps the number of a step that is on the route, and lets a new step be renumbered', () => {
+    // The steps that start after step 7 would be left pointing at nothing, too.
+    expect(problems(change(edits(), '7', { key: '7a' }))[0]).toEqual({
+      code: 'number_fixed',
+      step: '7',
+    });
+    // A step added in these edits is not on the route yet: 17a becomes 17b, and step 18 follows.
+    let e = change(withStep(edits(), riskReview), '18', {
+      startsAfter: ['17a'],
+      sendBack: [{ to: ['17a'], decidedBy: 'rd_head' }],
+    });
+    e = renumber(e, 's-risk-review', '17b');
+    expect(step(e, '17b').id).toBe('s-risk-review');
+    expect(step(e, '18')).toMatchObject({
+      startsAfter: ['17b'],
+      sendBack: [{ to: ['17b'], decidedBy: 'rd_head' }],
+    });
+    expect(problems(e)).toEqual([]);
+    expect(renumber(e, 'no-such-step', '40')).toBe(e);
+    // One entry for each step, whatever its number.
+    const twice = { ...edits(), steps: [...edits().steps, { ...riskReview, id: '7' }] };
+    expect(codes(twice)).toContain('id_twice');
+    // The route's own check refuses the same step twice, on the route or taken off it.
+    const v5 = buildRoute(route, takeOff(route, edits(), '9'), { version: 5 });
     expect(validateRoute({ ...v5, steps: [...v5.steps, ...v5.retired_steps!] }).join()).toContain(
-      'Step 9 is defined twice',
+      'Two steps have the id 9',
     );
   });
 });
@@ -443,5 +573,43 @@ describe('what a step carries that the page only shows', () => {
     ]);
     expect(specialRules(route, '7')).toEqual([]);
     expect(specialRules(route, '99')).toEqual([]);
+  });
+});
+
+describe('small things the page relies on', () => {
+  it('puts a step moved to another stage last in that stage, whichever way it moved', () => {
+    const later = withStep(edits(), { ...step(edits(), '9'), stage: 3 });
+    expect(later.steps.map((s) => s.key).slice(10, 14)).toEqual(['10', '11', '12', '9']);
+    const earlier = withStep(later, { ...step(later, '9'), stage: 2 });
+    expect(earlier.steps.map((s) => s.key).slice(7, 11)).toEqual(['6', '7', '8', '9']);
+    // A change that keeps its stage keeps its place.
+    const renamed = withStep(edits(), { ...step(edits(), '7'), name: 'Implant drawings' });
+    expect(renamed.steps.map((s) => s.key)).toEqual(edits().steps.map((s) => s.key));
+  });
+
+  it('says which steps hold a step in its stages', () => {
+    const e = edits();
+    expect(stageLimits(route, e, step(e, '12'))).toEqual({
+      stages: [3, 4],
+      notBefore: ['10', '11'],
+      notAfter: ['13', '15'],
+    });
+    expect(stageLimits(route, e, step(e, '9'))).toMatchObject({ stages: [2, 3, 4, 5, 6] });
+    expect(stageLimits(route, e, step(e, '9')).notAfter).toEqual([]);
+  });
+
+  it('asks who decides when a step can send work back', () => {
+    const e = change(edits(), '10', { sendBack: [{ to: ['7'], decidedBy: '' }] });
+    expect(problems(e)).toEqual([{ code: 'send_back_no_decider', step: '10' }]);
+  });
+
+  it('marks each step that is part of a change, by the step and not its number', () => {
+    let e = withStep(edits(), riskReview);
+    e = change(e, '14', { days: 12 });
+    expect([...stepMarks(route, e)]).toEqual([
+      ['14', 'changed'],
+      ['s-risk-review', 'added'],
+    ]);
+    expect(stepMarks(route, edits()).size).toBe(0);
   });
 });

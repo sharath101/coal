@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import {
+  StepId,
   StepKey,
   TEAM,
   directInputs,
+  stepId,
   stepOf,
   validateRoute,
   type Condition,
@@ -15,10 +17,19 @@ import {
  * changed there (`RouteEdits`); `buildRoute` makes the next version from the latest one, so
  * everything else a route says is carried as it is. The rules are pure, so the page checks each
  * change as it is made and the backend checks the same rules again before a change is put into use.
+ *
+ * A step is told apart by its **id**, never by its number (P166). An id the route already has is
+ * that step: what the page cannot change about it is carried, and its number stays. An id the
+ * route does not have is a new step, with nothing carried, whatever its number: so step 2 can be
+ * taken off and another step made step 2. What a step starts after and sends work back to is
+ * said by number, as people say it.
  */
 
 /** What may be changed about a step on the route page. */
 export const StepEdit = z.strictObject({
+  /** Which step it is. A new step's is made by the page. */
+  id: StepId,
+  /** Its number. A step already on the route keeps it; a new step takes any free one. */
   key: StepKey,
   name: z.string().max(200),
   stage: z.number().int().min(1),
@@ -82,6 +93,7 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
 
 export function stepEditOf(step: StepDefinition): StepEdit {
   return {
+    id: stepId(step),
     key: step.key,
     name: step.name,
     stage: step.stage,
@@ -127,19 +139,20 @@ const blankStep = (key: StepKey): StepDefinition => ({
 });
 
 /**
- * The route with the edits made. A step keeps everything the page cannot change (its questions,
- * its path, the prerequisites it waits for, what its sign-off needs). "Starts after" is written
- * as the earlier step being approved, or done where it has no sign-off, by the signers as they
- * are after the edits. A step left out of the edits is taken off the route and kept in
- * `retired_steps`; one of those named in the edits is put back.
+ * The route with the edits made. A step the route already has, told by its id, keeps everything
+ * the page cannot change (its questions, its path, the prerequisites it waits for, what its
+ * sign-off needs); a new step carries nothing. "Starts after" is written as the earlier step being
+ * approved, or done where it has no sign-off, by the signers as they are after the edits. A step
+ * left out of the edits is taken off the route and kept in `retired_steps`; one of those named in
+ * the edits is put back.
  */
 export function buildRoute(
   base: RouteDefinition,
   edits: RouteEdits,
   options: { version?: number } = {},
 ): RouteDefinition {
-  const live = new Map(base.steps.map((s) => [s.key, s]));
-  const retired = new Map((base.retired_steps ?? []).map((s) => [s.key, s]));
+  const live = new Map(base.steps.map((s) => [stepId(s), s]));
+  const retired = new Map((base.retired_steps ?? []).map((s) => [stepId(s), s]));
   const signerOf = new Map(edits.steps.map((s) => [s.key, s.signer]));
   const finished = (key: StepKey): Condition =>
     signerOf.get(key) ? { step_approved: key } : { step_done: key };
@@ -149,11 +162,15 @@ export function buildRoute(
   };
 
   const build = (edit: StepEdit): StepDefinition => {
-    const prior = live.get(edit.key) ?? retired.get(edit.key) ?? blankStep(edit.key);
+    const known = live.get(edit.id) ?? retired.get(edit.id);
+    const prior = known ?? blankStep(edit.key);
     const startedAfter = prior.starts_when.flatMap((c) => stepConditionKey(c) ?? []);
     const carried = prior.starts_when.filter((c) => stepConditionKey(c) === null);
     return {
       ...prior,
+      key: edit.key,
+      // A step COAL started with has no id written: it is its number. A new step's is its own.
+      ...(!known && edit.id !== edit.key && { id: edit.id }),
       name: edit.name,
       stage: edit.stage,
       doers: [...edit.doers],
@@ -171,11 +188,11 @@ export function buildRoute(
     };
   };
 
-  const kept = new Set(edits.steps.map((s) => s.key));
+  const kept = new Set(edits.steps.map((s) => s.id));
   const names = new Map(edits.stages.map((s) => [s.no, s.name]));
   const takenOff = [
-    ...(base.retired_steps ?? []).filter((s) => !kept.has(s.key)),
-    ...base.steps.filter((s) => !kept.has(s.key)),
+    ...(base.retired_steps ?? []).filter((s) => !kept.has(stepId(s))),
+    ...base.steps.filter((s) => !kept.has(stepId(s))),
   ];
   const route: RouteDefinition = {
     ...base,
@@ -300,10 +317,11 @@ function blockers(
 export function takeOffBlockers(
   base: RouteDefinition,
   edits: RouteEdits,
-  key: StepKey,
+  id: string,
 ): ProtectedReason[] {
+  const key = edits.steps.find((s) => s.id === id)?.key;
   const built = buildRoute(base, edits);
-  const step = stepOf(built, key);
+  const step = key === undefined ? undefined : stepOf(built, key);
   if (!step) return [];
   return blockers(
     base,
@@ -316,8 +334,10 @@ export type RouteProblemCode =
   | 'stages_fixed'
   | 'stage_name_invalid'
   | 'stage_name_twice'
+  | 'id_twice'
   | 'number_invalid'
   | 'number_taken'
+  | 'number_fixed'
   | 'name_invalid'
   | 'stage_unknown'
   | 'no_doer'
@@ -328,6 +348,7 @@ export type RouteProblemCode =
   | 'starts_after_twice'
   | 'starts_after_nothing'
   | 'send_back_unknown'
+  | 'send_back_no_decider'
   | 'send_back_first'
   | 'send_back_not_before'
   | 'loop'
@@ -385,9 +406,10 @@ export function routeProblems(
   ctx: RouteRulesContext,
 ): RouteProblem[] {
   const problems: RouteProblem[] = [];
-  const live = new Map(base.steps.map((s) => [s.key, s]));
-  const retired = new Map((base.retired_steps ?? []).map((s) => [s.key, s]));
+  const live = new Map(base.steps.map((s) => [stepId(s), s]));
+  const retired = new Map((base.retired_steps ?? []).map((s) => [stepId(s), s]));
   const roles = new Set(ctx.roles);
+  const first = base.steps.find((s) => s.done_at_go);
 
   // The stages: the same ones, with names that tell them apart.
   const stageNos = base.stages.map((s) => s.no);
@@ -397,36 +419,51 @@ export function routeProblems(
   ) {
     problems.push({ code: 'stages_fixed' });
   }
-  const stageNames = new Set<string>();
+  const stageNames = new Map<string, number>();
   for (const stage of edits.stages) {
     if (nameProblem(stage.name)) problems.push({ code: 'stage_name_invalid', stage: stage.no });
     const name = stage.name.trim().toLowerCase();
-    if (stageNames.has(name)) problems.push({ code: 'stage_name_twice', stage: stage.no });
-    stageNames.add(name);
+    const other = stageNames.get(name);
+    // Said of both stages, so whichever of them is being renamed hears it.
+    if (other !== undefined) {
+      problems.push({ code: 'stage_name_twice', stage: stage.no });
+      problems.push({ code: 'stage_name_twice', stage: other });
+    }
+    stageNames.set(name, stage.no);
   }
 
+  // Which step is which: one entry for each, a number of its own, and its own number kept.
+  const ids = new Set<string>();
   const keys = new Set<StepKey>();
   for (const step of edits.steps) {
+    const known = live.get(step.id) ?? retired.get(step.id);
+    if (ids.has(step.id)) problems.push({ code: 'id_twice', step: step.key });
     if (keys.has(step.key)) problems.push({ code: 'number_taken', step: step.key });
-    else if (!live.has(step.key) && !retired.has(step.key) && !NEW_STEP_NUMBER.test(step.key)) {
+    else if (known && known.key !== step.key) {
+      problems.push({ code: 'number_fixed', step: known.key });
+    } else if (!known && !NEW_STEP_NUMBER.test(step.key)) {
       problems.push({ code: 'number_invalid', step: step.key });
     }
+    ids.add(step.id);
     keys.add(step.key);
   }
 
   for (const step of edits.steps) {
     const at = { step: step.key };
-    const prior = live.get(step.key) ?? retired.get(step.key);
+    const prior = live.get(step.id) ?? retired.get(step.id);
     if (nameProblem(step.name)) problems.push({ code: 'name_invalid', ...at });
     if (!stageNos.includes(step.stage)) problems.push({ code: 'stage_unknown', ...at });
 
     if (step.doers.every((d) => d === TEAM)) problems.push({ code: 'no_doer', ...at });
     if (new Set(step.doers).size !== step.doers.length)
       problems.push({ code: 'role_twice', ...at });
+    if (step.sendBack.some((r) => r.decidedBy === '')) {
+      problems.push({ code: 'send_back_no_decider', ...at });
+    }
     const named = [
       ...step.doers.filter((d) => d !== TEAM),
       ...(step.signer ? [step.signer] : []),
-      ...step.sendBack.map((r) => r.decidedBy),
+      ...step.sendBack.map((r) => r.decidedBy).filter((role) => role !== ''),
     ];
     for (const role of unique(named)) {
       if (!roles.has(role)) problems.push({ code: 'role_unknown', ...at, role });
@@ -444,7 +481,7 @@ export function routeProblems(
     for (const other of unique(step.sendBack.flatMap((r) => r.to))) {
       if (!keys.has(other)) problems.push({ code: 'send_back_unknown', ...at, other });
       // The first step is done when the project is made: there is no work at it to do again.
-      else if (live.get(other)?.done_at_go) {
+      else if (first && other === first.key) {
         problems.push({ code: 'send_back_first', ...at, other });
       }
     }
@@ -461,8 +498,7 @@ export function routeProblems(
   }
 
   // The first step is the idea, done when the project is made: only its name is the page's to change.
-  const first = base.steps.find((s) => s.done_at_go);
-  const firstEdit = first && edits.steps.find((s) => s.key === first.key);
+  const firstEdit = first && edits.steps.find((s) => s.id === stepId(first));
   if (first && firstEdit) {
     const was = stepEditOf(first);
     const differs = (f: StepField) => JSON.stringify(firstEdit[f]) !== JSON.stringify(was[f]);
@@ -473,8 +509,10 @@ export function routeProblems(
   if (problems.length > 0) return problems;
 
   const built = buildRoute(base, edits);
+  // A step is off the route when the edits no longer have it: by its id, so another step that
+  // was given its number does not stand in for it.
   for (const step of base.steps) {
-    if (keys.has(step.key)) continue;
+    if (ids.has(stepId(step))) continue;
     for (const reason of blockers(base, step, built.steps)) {
       problems.push({ code: 'protected', step: step.key, reason });
     }
@@ -512,16 +550,43 @@ export function routeProblems(
   }));
 }
 
-/** The edits with a step added or replaced by `draft`. A new step goes last in its stage. */
+/** Where a step goes when it joins a stage: after the last step of that stage, or of an earlier one. */
+const endOfStage = (steps: StepEdit[], stage: number): number =>
+  steps.reduce((last, s, index) => (s.stage <= stage ? index : last), -1) + 1;
+
+/**
+ * The edits with a step added or replaced by `draft`, told by its id. A new step goes last in
+ * its stage, and so does a step that was moved to another stage: the list reads stage by stage.
+ */
 export function withStep(edits: RouteEdits, draft: StepEdit): RouteEdits {
-  const at = edits.steps.findIndex((s) => s.key === draft.key);
-  if (at >= 0) {
-    return { ...edits, steps: edits.steps.map((s, i) => (i === at ? draft : s)) };
+  const was = edits.steps.find((s) => s.id === draft.id);
+  if (was && was.stage === draft.stage) {
+    return { ...edits, steps: edits.steps.map((s) => (s.id === draft.id ? draft : s)) };
   }
-  const lastOfStage = edits.steps.reduce((last, s, i) => (s.stage <= draft.stage ? i : last), -1);
+  const others = edits.steps.filter((s) => s.id !== draft.id);
+  const at = endOfStage(others, draft.stage);
+  return { ...edits, steps: [...others.slice(0, at), draft, ...others.slice(at)] };
+}
+
+/**
+ * The edits with a step given another number, and every step that started after it or sent work
+ * back to it following. For a step that is not on the route yet: one that is keeps its number.
+ */
+export function renumber(edits: RouteEdits, id: string, key: StepKey): RouteEdits {
+  const old = edits.steps.find((s) => s.id === id)?.key;
+  if (old === undefined || old === key) return edits;
+  const moved = (k: StepKey) => (k === old ? key : k);
   return {
     ...edits,
-    steps: [...edits.steps.slice(0, lastOfStage + 1), draft, ...edits.steps.slice(lastOfStage + 1)],
+    steps: edits.steps.map((s) =>
+      s.id === id
+        ? { ...s, key }
+        : {
+            ...s,
+            startsAfter: s.startsAfter.map(moved),
+            sendBack: s.sendBack.map((r) => ({ ...r, to: r.to.map(moved) })),
+          },
+    ),
   };
 }
 
@@ -537,26 +602,36 @@ export function startsAfterChoices(
   const all = withStep(edits, { ...draft, startsAfter: [] });
   const later = stepsAfter(inputsOf(buildRoute(base, all)), draft.key);
   return all.steps
-    .filter((s) => s.key !== draft.key && s.stage <= draft.stage && !later.has(s.key))
+    .filter((s) => s.id !== draft.id && s.stage <= draft.stage && !later.has(s.key))
     .map((s) => s.key);
 }
 
 /**
  * The stages `draft` may be in: not before a step it starts after, and not after a step that
- * starts after it.
+ * starts after it. `limits` names the steps that hold it there, so the page can say why.
  */
-export function stageChoices(base: RouteDefinition, edits: RouteEdits, draft: StepEdit): number[] {
+export function stageLimits(
+  base: RouteDefinition,
+  edits: RouteEdits,
+  draft: StepEdit,
+): { stages: number[]; notBefore: StepKey[]; notAfter: StepKey[] } {
   const built = buildRoute(base, withStep(edits, draft));
   const inputs = inputsOf(built);
   const stageOf = new Map(built.steps.map((s) => [s.key, s.stage]));
-  const stages = (keys: StepKey[]) => keys.map((k) => stageOf.get(k) as number);
-  const earliest = Math.max(0, ...stages(inputs.get(draft.key) ?? []));
-  const latest = Math.min(
-    Infinity,
-    ...stages([...inputs].filter(([, waits]) => waits.includes(draft.key)).map(([k]) => k)),
-  );
-  return base.stages.map((s) => s.no).filter((no) => no >= earliest && no <= latest);
+  const stage = (key: StepKey) => stageOf.get(key) as number;
+  const before = inputs.get(draft.key) ?? [];
+  const after = [...inputs].filter(([, waits]) => waits.includes(draft.key)).map(([k]) => k);
+  const earliest = Math.max(0, ...before.map(stage));
+  const latest = Math.min(Infinity, ...after.map(stage));
+  return {
+    stages: base.stages.map((s) => s.no).filter((no) => no >= earliest && no <= latest),
+    notBefore: before.filter((k) => stage(k) === earliest),
+    notAfter: after.filter((k) => stage(k) === latest),
+  };
 }
+
+export const stageChoices = (base: RouteDefinition, edits: RouteEdits, draft: StepEdit): number[] =>
+  stageLimits(base, edits, draft).stages;
 
 /** The steps `draft` may send work back to: the steps that come before it, but for the first. */
 export function sendBackChoices(
@@ -571,30 +646,39 @@ export function sendBackChoices(
   return all.steps.filter((s) => earlier.has(s.key) && s.key !== first).map((s) => s.key);
 }
 
+/** What taking a step off does to a step that started after it or sent work back to it. */
+function withoutStep(
+  step: Pick<StepEdit, 'key' | 'startsAfter' | 'sendBack'>,
+  key: StepKey,
+  waitedFor: StepKey[],
+): Pick<StepEdit, 'startsAfter' | 'sendBack'> {
+  return {
+    startsAfter: step.startsAfter.includes(key)
+      ? unique(step.startsAfter.flatMap((k) => (k === key ? waitedFor : [k]))).filter(
+          (k) => k !== step.key,
+        )
+      : step.startsAfter,
+    sendBack: step.sendBack
+      .map((r) => ({ ...r, to: r.to.filter((k) => k !== key) }))
+      .filter((r) => r.to.length > 0),
+  };
+}
+
 /**
  * The edits with a step taken off the route. The steps that started after it now start after
  * what it waited for, so the route stays joined up, and no step sends work back to it.
  */
-export function takeOff(base: RouteDefinition, edits: RouteEdits, key: StepKey): RouteEdits {
+export function takeOff(base: RouteDefinition, edits: RouteEdits, id: string): RouteEdits {
+  const key = edits.steps.find((s) => s.id === id)?.key;
   const built = buildRoute(base, edits);
-  const step = stepOf(built, key);
-  if (!step) return edits;
+  const step = key === undefined ? undefined : stepOf(built, key);
+  if (key === undefined || !step) return edits;
   const waitedFor = directInputs(built, step);
   return {
     ...edits,
     steps: edits.steps
-      .filter((s) => s.key !== key)
-      .map((s) => ({
-        ...s,
-        startsAfter: s.startsAfter.includes(key)
-          ? unique(s.startsAfter.flatMap((k) => (k === key ? waitedFor : [k]))).filter(
-              (k) => k !== s.key,
-            )
-          : s.startsAfter,
-        sendBack: s.sendBack
-          .map((r) => ({ ...r, to: r.to.filter((k) => k !== key) }))
-          .filter((r) => r.to.length > 0),
-      })),
+      .filter((s) => s.id !== id)
+      .map((s) => ({ ...s, ...withoutStep(s, key, waitedFor) })),
   };
 }
 
@@ -604,26 +688,66 @@ export function takenOff(base: RouteDefinition, edits: RouteEdits): StepDefiniti
 }
 
 /**
- * A taken-off step as it would come back: as it was, without what is no longer there to start
- * after or send back to. The page opens it in the Change box, so it is checked before it is back.
+ * The edits with a taken-off step put back, as it was.
+ *
+ * A step taken off in these same edits comes back as an undo: where it was in the list, and with
+ * the steps that started after it, or sent work back to it, doing so again, wherever they still
+ * have exactly what taking it off gave them. A step taken off before comes back last in its
+ * stage, without what is no longer there to start after or send work back to.
+ *
+ * What comes back is checked like any change (`routeProblems`): its number may be another step's
+ * by now, or what it started after may have moved.
  */
-export function putBackEdit(
-  base: RouteDefinition,
-  edits: RouteEdits,
-  key: StepKey,
-): StepEdit | null {
-  const step = takenOff(base, edits).find((s) => s.key === key);
+export function putBack(base: RouteDefinition, edits: RouteEdits, id: string): RouteEdits | null {
+  const step = takenOff(base, edits).find((s) => stepId(s) === id);
   if (!step) return null;
+  const numbers = new Map(edits.steps.map((s) => [s.key, s.stage]));
+  const here = (k: StepKey) => numbers.has(k);
   const was = stepEditOf(step);
-  const stageOf = new Map(edits.steps.map((s) => [s.key, s.stage]));
-  const here = (k: StepKey) => stageOf.has(k);
-  return {
+  const back: StepEdit = {
     ...was,
-    startsAfter: was.startsAfter.filter((k) => here(k) && (stageOf.get(k) as number) <= was.stage),
+    startsAfter: was.startsAfter.filter((k) => here(k) && (numbers.get(k) as number) <= was.stage),
     sendBack: was.sendBack
       .map((r) => ({ ...r, to: r.to.filter(here) }))
       .filter((r) => r.to.length > 0),
   };
+  const before = base.steps.findIndex((s) => stepId(s) === id);
+  // Taken off before these edits: it joins its stage like a new step.
+  if (before < 0) return withStep(edits, back);
+
+  // Taken off in these edits. What taking it off did to another step is undone where that step
+  // has not been changed since.
+  const waitedFor = directInputs(base, step);
+  const original = new Map(base.steps.map((s) => [stepId(s), stepEditOf(s)]));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const steps = edits.steps.map((s) => {
+    const first = original.get(s.id);
+    if (!first) return s;
+    const after = withoutStep(first, step.key, waitedFor);
+    // Both or neither: a step can send work back only to a step it still comes after.
+    if (!same(s.startsAfter, after.startsAfter) || !same(s.sendBack, after.sendBack)) return s;
+    return {
+      ...s,
+      startsAfter: first.startsAfter.filter((k) => k === step.key || here(k)),
+      sendBack: first.sendBack
+        .map((r) => ({ ...r, to: r.to.filter((k) => k === step.key || here(k)) }))
+        .filter((r) => r.to.length > 0),
+    };
+  });
+  // Back where it was: after the nearest step before it that is still in its stage.
+  const present = new Set(steps.map((s) => s.id));
+  const neighbour = base.steps
+    .slice(0, before)
+    .reverse()
+    .find((s) => present.has(stepId(s)) && s.stage === was.stage);
+  const at = neighbour
+    ? steps.findIndex((s) => s.id === stepId(neighbour)) + 1
+    : Math.max(
+        0,
+        steps.findIndex((s) => s.stage >= was.stage),
+      );
+  const index = steps.some((s) => s.stage >= was.stage) || neighbour ? at : steps.length;
+  return { ...edits, steps: [...steps.slice(0, index), back, ...steps.slice(index)] };
 }
 
 export type RouteChange =
@@ -634,13 +758,17 @@ export type RouteChange =
   | { type: 'stage_renamed'; stage: number; from: string; to: string }
   | { type: 'order_changed' };
 
-/** What the edits change, one entry per step or stage: for the page's count, its question and the record. */
+/**
+ * What the edits change, one entry per step or stage: for the page's count, its question and the
+ * record. Steps are told apart by id, so a step taken off and another given its number are two
+ * entries, each with the number they share.
+ */
 export function routeChanges(base: RouteDefinition, edits: RouteEdits): RouteChange[] {
   const changes: RouteChange[] = [];
   const was = editsOf(base);
-  const old = new Map(was.steps.map((s) => [s.key, s]));
-  const retired = new Set((base.retired_steps ?? []).map((s) => s.key));
-  const now = new Set(edits.steps.map((s) => s.key));
+  const old = new Map(was.steps.map((s) => [s.id, s]));
+  const retired = new Set((base.retired_steps ?? []).map(stepId));
+  const now = new Set(edits.steps.map((s) => s.id));
 
   for (const stage of edits.stages) {
     const from = was.stages.find((s) => s.no === stage.no)?.name;
@@ -649,10 +777,10 @@ export function routeChanges(base: RouteDefinition, edits: RouteEdits): RouteCha
     }
   }
   for (const step of edits.steps) {
-    const prior = old.get(step.key);
+    const prior = old.get(step.id);
     if (!prior) {
       changes.push({
-        type: retired.has(step.key) ? 'step_put_back' : 'step_added',
+        type: retired.has(step.id) ? 'step_put_back' : 'step_added',
         step: step.key,
         name: step.name,
       });
@@ -664,23 +792,41 @@ export function routeChanges(base: RouteDefinition, edits: RouteEdits): RouteCha
     }
   }
   for (const step of was.steps) {
-    if (!now.has(step.key))
+    if (!now.has(step.id))
       changes.push({ type: 'step_taken_off', step: step.key, name: step.name });
   }
   // The same steps listed another way round, within a stage.
-  const order = (steps: StepEdit[]) =>
-    steps
-      .filter((s) => old.has(s.key) && now.has(s.key))
-      .sort((a, b) => a.stage - b.stage)
-      .map((s) => s.key);
-  const moved = new Set(
-    changes.flatMap((c) =>
-      c.type === 'step_changed' && c.fields.includes('stage') ? [c.step] : [],
-    ),
+  const movedStage = new Set(
+    edits.steps.filter((s) => old.has(s.id) && old.get(s.id)?.stage !== s.stage).map((s) => s.id),
   );
-  const listed = (steps: StepEdit[]) => order(steps).filter((k) => !moved.has(k));
+  const listed = (steps: StepEdit[]) =>
+    steps
+      .filter((s) => old.has(s.id) && now.has(s.id) && !movedStage.has(s.id))
+      .sort((a, b) => a.stage - b.stage)
+      .map((s) => s.id);
   if (!sameList(listed(was.steps), listed(edits.steps))) changes.push({ type: 'order_changed' });
   return changes;
+}
+
+/**
+ * Which change, if any, each step of the edits is part of: for the mark beside a step on the
+ * page. By id, since a number may be shared by a step taken off and one just added.
+ */
+export function stepMarks(
+  base: RouteDefinition,
+  edits: RouteEdits,
+): Map<string, 'added' | 'put_back' | 'changed'> {
+  const old = new Map(editsOf(base).steps.map((s) => [s.id, s]));
+  const retired = new Set((base.retired_steps ?? []).map(stepId));
+  const marks = new Map<string, 'added' | 'put_back' | 'changed'>();
+  for (const step of edits.steps) {
+    const prior = old.get(step.id);
+    if (!prior) marks.set(step.id, retired.has(step.id) ? 'put_back' : 'added');
+    else if (STEP_FIELDS.some((f) => JSON.stringify(prior[f]) !== JSON.stringify(step[f]))) {
+      marks.set(step.id, 'changed');
+    }
+  }
+  return marks;
 }
 
 /** What a step carries that the route page shows and cannot change. */

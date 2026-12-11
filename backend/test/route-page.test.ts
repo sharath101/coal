@@ -64,6 +64,7 @@ const versions = () =>
 
 /** A made-up step, added between 17 and 18. */
 const riskReview: StepEdit = {
+  id: 's-risk-review',
   key: '17a',
   name: 'Risk review',
   stage: 4,
@@ -367,11 +368,12 @@ describe('putting a change into use', () => {
     expect((await versions()).at(-1)!.version).toBe(5);
   });
 
-  it('puts a step back as it was, and never gives its number to another step', async () => {
+  it('puts a step back as it was', async () => {
     const s = await setup();
     const was = loadRoute('rnd-route', 4).steps.find((x) => x.key === '9')!;
     expect(s.route.retired_steps).toEqual([was]);
     const back: StepEdit = {
+      id: '9',
       key: '9',
       name: was.name,
       stage: 2,
@@ -391,6 +393,102 @@ describe('putting a change into use', () => {
     expect(res.body.route.steps.find((x: any) => x.key === '9')).toEqual(was);
   });
 
+  it('gives the number of a step taken off to a new step, which is another step', async () => {
+    // Step 9 is back on the route, with a document of its own again.
+    const types = async () => (await w.ok(w.call('GET', '/document-types', 'vp'))).items;
+    const orders = (await types()).find((x: any) => x.code === 'ORD');
+    const filed = await w.call('PATCH', `/document-types/${orders.id}`, 'vp', {
+      steps: ['6', '9'],
+    });
+    expect(filed.body).toMatchObject({ stepKeys: ['6', '9'], takenOffSteps: [] });
+
+    // In one change: step 9 comes off, and a new step is numbered 9.
+    const s = await setup();
+    const visit: StepEdit = {
+      id: 's-supplier-visit',
+      key: '9',
+      name: 'Supplier visit',
+      stage: 2,
+      doers: ['rd_lead'],
+      signer: 'rd_head',
+      allMustSign: false,
+      checkpoint: false,
+      days: 2,
+      startsAfter: ['5'],
+      sendBack: [],
+    };
+    const res = await put(withStep(takeOff(s.route, editsOf(s.route), '9'), visit));
+    expect(res.status).toBe(201);
+    expect(res.body.version).toBe(7);
+    expect(res.body.route.steps.find((x: any) => x.key === '9')).toMatchObject({
+      id: 's-supplier-visit',
+      name: 'Supplier visit',
+    });
+    expect(res.body.route.retired_steps.map((x: any) => [x.key, x.name])).toEqual([
+      ['9', 'Outsourcing'],
+    ]);
+    // One step taken off and one added, never one step changed.
+    const [event] = await t.deps.db
+      .select({ payload: outboxEvents.payload })
+      .from(outboxEvents)
+      .where(
+        sql`${outboxEvents.type} = 'process.followed' and ${outboxEvents.payload}->>'version' = '7'`,
+      );
+    expect((event!.payload as any).changes.map((c: any) => [c.type, c.step, c.name])).toEqual([
+      ['step_added', '9', 'Supplier visit'],
+      ['step_taken_off', '9', 'Outsourcing'],
+    ]);
+
+    // The new step starts with no documents: the old step's stay with the old step.
+    const row = (await types()).find((x: any) => x.code === 'ORD');
+    expect(row.stepKeys).toEqual(['6']);
+    expect(row.takenOffSteps).toEqual([{ id: '9', key: '9', name: 'Outsourcing' }]);
+    // A project that had started that stage still does the old step 9, with its documents.
+    const old = await w.stepOf(designing, '9');
+    expect(old.name).toBe('Outsourcing');
+    expect(old.documents.map((d: any) => d.code)).toContain('ORD');
+    // A project that had not takes the new step 9, which has none.
+    const fresh = await w.stepOf(running, '9');
+    expect(fresh.name).toBe('Supplier visit');
+    expect(fresh.documents).toEqual([]);
+    // A document filed under step 9 from now on is the new step's alone.
+    const pid = (await types()).find((x: any) => x.code === 'PID');
+    const added = await w.call('PATCH', `/document-types/${pid.id}`, 'vp', { steps: ['1', '9'] });
+    expect(added.body).toMatchObject({ stepKeys: ['1', '9'], takenOffSteps: [] });
+    expect((await w.stepOf(running, '9')).documents.map((d: any) => d.code)).toEqual(['PID']);
+    expect((await w.stepOf(designing, '9')).documents.map((d: any) => d.code)).not.toContain('PID');
+  });
+
+  it('never lets a number hide which step it is', async () => {
+    const s = await setup();
+    const edits = editsOf(s.route);
+    const refused = async (next: RouteEdits, words: RegExp) => {
+      const res = await put(next);
+      expect(res.status).toBe(400);
+      expect(res.body.errors.map((e: any) => e.message).join(' ')).toMatch(words);
+    };
+    // A step on the route keeps its number.
+    await refused(
+      { ...edits, steps: edits.steps.map((x) => (x.id === '7' ? { ...x, key: '7x' } : x)) },
+      /Step 7 is on the route, so it keeps its number/,
+    );
+    // The launch can't be taken off by giving its number to another step.
+    const launch = edits.steps.find((x) => x.key === '25')!;
+    await refused(
+      {
+        ...edits,
+        steps: edits.steps.map((x) => (x === launch ? { ...x, id: 's-not-the-launch' } : x)),
+      },
+      /Step 25 is the launch: .* so it can't be taken off/,
+    );
+    // Two steps can't share a number.
+    await refused(
+      withStep(edits, { ...launch, id: 's-second', key: '7', stage: 2, startsAfter: ['5'] }),
+      /Two steps are numbered 7/,
+    );
+    expect((await setup()).version).toBe(7);
+  });
+
   it('never changes or removes a version', async () => {
     const db = t.deps.db;
     await expect(
@@ -405,17 +503,17 @@ describe('when COAL is deployed again', () => {
   it('leaves a route kept on the page alone, whatever its files say', async () => {
     const orgId = t.deps.config.orgId;
     await t.deps.db.transaction((tx) => loadProcessVersions(tx, orgId));
-    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4, 5, 6]);
+    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4, 5, 6, 7]);
     // A file that would take a number the page has used, or change a loaded version, is not loaded.
     const v4 = loadRoute('rnd-route', 4);
     const files = [
       { file: 'rnd-route.v4.yaml', route: { ...v4, name: 'Changed in the file' } },
       { file: 'rnd-route.v5.yaml', route: { ...v4, version: 5 } },
-      { file: 'rnd-route.v7.yaml', route: { ...v4, version: 7 } },
+      { file: 'rnd-route.v8.yaml', route: { ...v4, version: 8 } },
     ];
     await t.deps.db.transaction((tx) => loadProcessVersions(tx, orgId, files));
-    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4, 5, 6]);
-    expect((await setup()).version).toBe(6);
+    expect((await versions()).map((v) => v.version)).toEqual([2, 3, 4, 5, 6, 7]);
+    expect((await setup()).version).toBe(7);
   });
 
   it('still refuses a changed file for a route that was never changed on the page', async () => {

@@ -32,6 +32,7 @@ const stepsOf = async (id: string) =>
   Object.fromEntries((await w.route(id)).steps.map((s: any) => [s.key, s]));
 
 const riskReview: StepEdit = {
+  id: 's-risk-review',
   key: '17a',
   name: 'Risk review',
   stage: 4,
