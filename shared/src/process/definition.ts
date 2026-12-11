@@ -133,11 +133,6 @@ export const StepDefinition = z.strictObject({
    */
   outputs: z.array(z.string()).optional(),
   assumptions: z.array(QuestionId).default([]),
-  /**
-   * Taken off the route after this project had started it (`routeOfRun`): the step stays in the
-   * project as it was, is never opened again, and nothing waits for it. Never stored in a version.
-   */
-  retired: z.boolean().optional(),
 });
 export type StepDefinition = z.infer<typeof StepDefinition>;
 
@@ -220,8 +215,9 @@ export const RouteDefinition = z.strictObject({
   steps: z.array(StepDefinition).min(1),
   /**
    * Steps taken off the route on the route page, as they were (docs/route-page.md). They are kept
-   * so a step can be put back, its number is never given to another step, and a project that did
-   * the step keeps it. Nothing that walks `steps` sees them. Left out when there are none, so a
+   * so a step can be put back, and so the Documents page can name the step a row was filed under.
+   * Nothing that walks `steps` sees them, and a project's own route never has them: a project
+   * that had started a step keeps it among its own steps. Left out when there are none, so a
    * route loaded from a file reads the same as before.
    */
   retired_steps: z.array(StepDefinition).optional(),

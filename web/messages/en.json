@@ -1135,10 +1135,6 @@
     "hide": "Hide"
   },
   "step": {
-    "notNeeded": "Not needed here",
-    "notNeededNote": "This step was added to the route after this project had passed it, so the project does not have to do it.",
-    "takenOff": "No longer on the route",
-    "takenOffNote": "This step was taken off the route after this project had started it. It stays here as it was.",
     "iteration": "Iteration {n}",
     "doers": "Done by",
     "signer": "Signed off by",

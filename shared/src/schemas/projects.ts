@@ -380,13 +380,6 @@ export const StepView = z.object({
   new: z.boolean(),
   iteration: z.number().int(),
   status: StepStatusEnum,
-  /**
-   * This project does not have to do the step: it was added to the route after the project had
-   * passed it (docs/route-page.md#projects-under-way).
-   */
-  notNeeded: z.boolean(),
-  /** The step was taken off the route after this project had started it: it stays here as it was. */
-  takenOff: z.boolean(),
   path: z.string().nullable(),
   doers: z.array(RoleRef),
   signer: RoleRef.nullable(),
