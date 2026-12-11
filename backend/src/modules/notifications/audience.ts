@@ -21,7 +21,7 @@ export interface ProjectContext {
   runId: string;
   lineName: string;
   team: UserRow[];
-  /** The names of each step's documents, from the Documents page: what a step hands to the next. */
+  /** The names of each step's documents, by step id, from the Documents page: what a step hands to the next. */
   produces: Map<string, string[]>;
 }
 

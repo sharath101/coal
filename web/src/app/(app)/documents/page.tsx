@@ -3,6 +3,7 @@
 import {
   documentApprovers,
   documentPreparers,
+  stepId,
   stepLabel,
   updateDocumentType,
   type DocumentTypeView,
@@ -55,21 +56,23 @@ export default function DocumentsPage() {
       .sort((a, b) => b.version - a.version);
 
   // A step taken off the route keeps its documents here while a row still names it: projects
-  // that had already reached the step still use them.
-  const takenOff = (route?.retired_steps ?? []).filter((step) =>
-    inUse.some((x) => x.stepKeys.includes(step.key)),
-  );
+  // that had already started the step still use them. A row is filed under the step itself, so a
+  // new step that was given the same number has none of them.
+  const rowsOfTakenOff = (step: StepDefinition) =>
+    inUse.filter((x) => x.takenOffSteps.some((off) => off.id === stepId(step)));
+  const takenOff = (route?.retired_steps ?? []).filter((step) => rowsOfTakenOff(step).length > 0);
 
-  const stepSection = (step: StepDefinition) => {
-    const rows = inUse.filter((x) => x.stepKeys.includes(step.key));
+  const stepSection = (step: StepDefinition, rows: DocumentTypeView[]) => {
+    // A step taken off and a new step may share a number, so the page tells them apart by id.
+    const id = `step-${stepId(step)}`;
     return (
       <section
-        key={step.key}
-        aria-labelledby={`step-${step.key}`}
+        key={id}
+        aria-labelledby={id}
         className="grid gap-4 rounded-card bg-card p-5 shadow-card sm:p-6"
       >
         <div className="grid gap-0.5">
-          <h3 id={`step-${step.key}`} className="section-title">
+          <h3 id={id} className="section-title">
             {t('step', { step: stepLabel(step.key), name: step.name })}
           </h3>
           <p className="text-sm text-muted-foreground">
@@ -124,7 +127,12 @@ export default function DocumentsPage() {
             <h2 className="section-title">{t('stage', { no: stage.no, name: stage.name })}</h2>
             {route.steps
               .filter((s) => s.stage === stage.no && !s.done_at_go)
-              .map((step) => stepSection(step))}
+              .map((step) =>
+                stepSection(
+                  step,
+                  inUse.filter((x) => x.stepKeys.includes(step.key)),
+                ),
+              )}
           </section>
         ))}
 
@@ -134,7 +142,7 @@ export default function DocumentsPage() {
             <h2 className="section-title">{t('takenOffTitle')}</h2>
             <p className="text-sm text-muted-foreground">{t('takenOffNote')}</p>
           </div>
-          {takenOff.map((step) => stepSection(step))}
+          {takenOff.map((step) => stepSection(step, rowsOfTakenOff(step)))}
         </section>
       )}
 

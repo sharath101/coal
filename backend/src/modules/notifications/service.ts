@@ -1,5 +1,5 @@
 import type { MessageKey, Notification, RouteDefinition, StepDefinition } from '@coal/shared';
-import { directInputs } from '@coal/shared';
+import { directInputs, stepIdOf } from '@coal/shared';
 import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { msOf } from '../../core/db/columns';
@@ -59,7 +59,10 @@ export function stepVars(
   step: StepDefinition,
 ): Partial<MessageVars> {
   const { route, project, lineName } = ctx;
-  const inputs = directInputs(route, step).flatMap((key) => ctx.produces.get(key) ?? []);
+  // What a step hands on is filed under its id (P166).
+  const inputs = directInputs(route, step).flatMap(
+    (key) => ctx.produces.get(stepIdOf(route, key)) ?? [],
+  );
   return {
     project: project.code,
     project_name: project.name,

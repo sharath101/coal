@@ -837,7 +837,13 @@ const TOOLS: AiToolDef[] = [
         .map((t) => ({
           code: t.code,
           name: t.name,
-          steps: t.stepKeys.length > 0 ? t.stepKeys : 'any',
+          // A row with only steps that were taken off the route belongs to no step of it now.
+          steps:
+            t.stepKeys.length > 0
+              ? t.stepKeys
+              : t.takenOffSteps.length > 0
+                ? 'none on the route now'
+                : 'any',
           required: t.required,
           ...(t.kind === 'record' && { template: 'made by COAL' }),
           ...(t.kind === 'template' && {

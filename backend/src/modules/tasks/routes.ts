@@ -13,6 +13,7 @@ import {
   stepLabel,
   updateTask,
   wantsProblem,
+  stepId,
 } from '@coal/shared';
 import { change, previewable } from '../../core/db/change';
 import type { Tx } from '../../core/db/client';
@@ -292,7 +293,7 @@ export const tasksRoutes = [
             !type ||
             type.retiredAt ||
             type.kind === 'record' ||
-            !type.stepKeys.includes(step.key)
+            !type.stepKeys.includes(stepId(step))
           ) {
             throw validationFailed(
               `Step ${stepLabel(step.key)} has no document "${body.documentCode}" to fill.`,

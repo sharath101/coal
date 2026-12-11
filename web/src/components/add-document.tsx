@@ -14,7 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { api } from '@/lib/api';
 import { useOpenLink } from '@/lib/open-link';
-import { queryKeys, useDocumentTypes, useMe } from '@/lib/queries';
+import { queryKeys, useDocumentTypes, useMe, useProjectRoute } from '@/lib/queries';
 import { ACCEPT_ALL, uploadFile } from '@/lib/upload';
 
 /** `template`: filled in COAL from a specification (parked). `copy`: a copy of the blank form. `upload`: the filled-in file. */
@@ -78,12 +78,18 @@ function AddDocumentForm({
   const [title, setTitle] = useState('');
   const [file, setFile] = useState<File | null>(null);
 
-  // COAL makes the records itself; the other kinds on the Documents page are for this step or for any step.
+  // COAL makes the records itself; the other kinds on the Documents page are for this step or for
+  // any step. Which are this step's is the project's own answer: documents are filed under the
+  // step itself, and the step this project has under a number may not be the one new projects have.
+  const route = useProjectRoute(projectId);
+  const ofStep = new Set(
+    route.data?.steps.find((s) => s.key === stepKey)?.documents.map((d) => d.code) ?? [],
+  );
   const options = (types.data ?? []).filter(
     (type) =>
       type.kind !== 'record' &&
       !type.retired &&
-      (type.stepKeys.length === 0 || type.stepKeys.includes(stepKey)),
+      (ofStep.has(type.code) || (type.stepKeys.length === 0 && type.takenOffSteps.length === 0)),
   );
   const type = options.find((o) => o.code === code);
   const active = type?.kind === 'template' ? type.activeTemplate : null;

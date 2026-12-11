@@ -85,8 +85,18 @@ export const ExtraTask = z.strictObject({
   keep_on_reset: z.boolean().default(false),
 });
 
+/**
+ * A step's lasting identity, which nobody sees. A step's number is what people call it, and a
+ * number can pass to another step: step 2 is taken off the route and a different step becomes
+ * step 2. What must stay with the step itself, its documents on the Documents page, is filed
+ * under the id (P166). The steps COAL started with have none written: their id is their number.
+ */
+export const StepId = z.string().regex(/^[A-Za-z0-9_-]{1,24}$/);
+
 export const StepDefinition = z.strictObject({
   key: StepKey,
+  /** Left out for a step whose id is its number: every step of the route COAL started with. */
+  id: StepId.optional(),
   name: z.string().min(1),
   stage: z.number().int().min(1),
   /** A go or no-go point. Approving it records a `checkpoint` decision. */
@@ -272,6 +282,15 @@ export function ancestorsOf(route: RouteDefinition, key: StepKey): StepKey[] {
 export function stepOf(route: RouteDefinition, key: string): StepDefinition | undefined {
   return route.steps.find((s) => s.key === key);
 }
+
+/** A step's lasting identity: its id, or its number where it has none of its own. */
+export const stepId = (step: Pick<StepDefinition, 'id' | 'key'>): string => step.id ?? step.key;
+
+/** The id of the step a route has under a number: what the Documents page files its documents under. */
+export const stepIdOf = (route: RouteDefinition, key: string): string => {
+  const step = stepOf(route, key);
+  return step ? stepId(step) : key;
+};
 
 /**
  * Checks what the schema can't: every reference exists, the graph has no cycles (the steps form a

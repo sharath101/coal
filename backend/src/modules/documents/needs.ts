@@ -1,11 +1,11 @@
-import { missingRequired } from '@coal/shared';
+import { missingRequired, stepIdOf, type RouteDefinition } from '@coal/shared';
 import type { Executor } from '../../core/db/client';
 import { AppError } from '../../core/http/errors';
 import {
   blankFormHashes,
+  documentsByStep,
   findTemplatesById,
   findTypesById,
-  listDocumentTypes,
 } from '../templates/service';
 import { documentsOfRun, versionsOf } from './store';
 
@@ -14,17 +14,23 @@ import { documentsOfRun, versionsOf } from './store';
  * required for the step (docs/documents-page.md#required), made or uploaded, and filled in: a
  * document filled in COAL has its required parts, and a Word form is not still the blank form, so
  * an empty form is never what goes to the signer. A document needn't be signed (S7).
+ *
+ * `route` is the project's own: a step's documents are filed under the step's id, so a project
+ * is asked for the documents of the step it has, whatever step has that number elsewhere (P166).
  */
 export async function documentNeedsOfSteps(
   ex: Executor,
   orgId: string,
   runId: string,
+  route: RouteDefinition,
   stepKeys: string[],
 ): Promise<Map<string, string[]>> {
   const needs = new Map<string, string[]>();
-  const types = (await listDocumentTypes(ex, orgId)).filter((t) => t.required && !t.retired);
+  const byStep = await documentsByStep(ex, orgId);
   const asked = new Map(
-    stepKeys.map((key) => [key, types.filter((t) => t.stepKeys.includes(key))] as const),
+    stepKeys.map(
+      (key) => [key, (byStep.get(stepIdOf(route, key)) ?? []).filter((t) => t.required)] as const,
+    ),
   );
   if ([...asked.values()].every((list) => list.length === 0)) return needs;
 
@@ -90,9 +96,11 @@ export async function assertStepDocuments(
   ex: Executor,
   orgId: string,
   runId: string,
+  route: RouteDefinition,
   stepKey: string,
 ): Promise<void> {
-  const lacking = (await documentNeedsOfSteps(ex, orgId, runId, [stepKey])).get(stepKey) ?? [];
+  const lacking =
+    (await documentNeedsOfSteps(ex, orgId, runId, route, [stepKey])).get(stepKey) ?? [];
   if (lacking.length === 0) return;
   throw new AppError(
     409,

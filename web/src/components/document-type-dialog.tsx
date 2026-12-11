@@ -2,6 +2,7 @@
 
 import {
   createDocumentType,
+  stepId,
   stepLabel,
   updateDocumentType,
   type DocumentTypeView,
@@ -25,6 +26,8 @@ interface Draft {
   required: boolean;
   usesForm: boolean;
   /** Empty: whoever does the step. */
+  /** The ids of the row's taken-off steps it keeps. */
+  takenOff: string[];
   preparedBy: string[];
   namesPreparers: boolean;
   /** Empty: nobody reviews it. */
@@ -36,6 +39,7 @@ const draftOf = (type: DocumentTypeView | null): Draft => ({
   name: type?.name ?? '',
   code: type?.code ?? '',
   steps: type?.stepKeys ?? [],
+  takenOff: type?.takenOffSteps.map((s) => s.id) ?? [],
   required: type?.required ?? false,
   usesForm: type ? type.kind === 'template' : false,
   preparedBy: type?.preparedBy ?? [],
@@ -78,17 +82,25 @@ export function DocumentTypeDialog({
   // A step that is finished the moment a project starts never takes a document.
   const steps = route.steps.filter((s) => !s.done_at_go);
   // A step taken off the route stays on a row that had it, until it is unticked here: projects
-  // that had reached the step still use the row.
-  const takenOff = (route.retired_steps ?? []).filter((s) => type?.stepKeys.includes(s.key));
-  const offered = [...steps, ...takenOff];
+  // that had started the step still use the row. It is the step itself, by its id: a new step
+  // that was given its number is another step.
+  const takenOff = (type?.takenOffSteps ?? []).flatMap(
+    (off) => (route.retired_steps ?? []).find((s) => stepId(s) === off.id) ?? [],
+  );
   // Only the people who do one of the chosen steps can prepare its documents: the route says who works in a step.
   const doers = [
-    ...new Set(offered.filter((s) => d.steps.includes(s.key)).flatMap((s) => s.doers)),
+    ...new Set(
+      [
+        ...steps.filter((s) => d.steps.includes(s.key)),
+        ...takenOff.filter((s) => d.takenOff.includes(stepId(s))),
+      ].flatMap((s) => s.doers),
+    ),
   ];
   const preparedBy = d.namesPreparers ? d.preparedBy.filter((key) => doers.includes(key)) : [];
+  const keptOff = takenOff.map(stepId).filter((id) => d.takenOff.includes(id));
   const body = {
     name: d.name.trim(),
-    steps: offered.filter((s) => d.steps.includes(s.key)).map((s) => s.key),
+    steps: steps.filter((s) => d.steps.includes(s.key)).map((s) => s.key),
     required: d.required,
     usesForm: d.usesForm,
     preparedBy,
@@ -98,7 +110,10 @@ export function DocumentTypeDialog({
   const save = useMutation({
     mutationFn: () =>
       type
-        ? api(updateDocumentType, { params: { id: type.id }, body })
+        ? api(updateDocumentType, {
+            params: { id: type.id },
+            body: { ...body, takenOffSteps: keptOff },
+          })
         : api(createDocumentType, { body: { ...body, code: d.code.trim() } }),
     onSuccess: async () => {
       // Every project's steps show the list, so everything that reads it is fetched again.
@@ -110,7 +125,7 @@ export function DocumentTypeDialog({
 
   const ready =
     body.name.length >= 3 &&
-    body.steps.length > 0 &&
+    body.steps.length + keptOff.length > 0 &&
     (type !== null || /^[A-Z][A-Z0-9_]{1,23}$/.test(d.code.trim()));
 
   const roleBoxes = (
@@ -216,13 +231,13 @@ export function DocumentTypeDialog({
                   <p className="text-xs font-medium text-muted-foreground">{t('takenOffSteps')}</p>
                   <div className="grid gap-1 sm:grid-cols-2">
                     {takenOff.map((s) => (
-                      <label key={s.key} className="flex items-center gap-2 text-sm">
+                      <label key={stepId(s)} className="flex items-center gap-2 text-sm">
                         <input
                           type="checkbox"
-                          name="steps"
+                          name="takenOffSteps"
                           className="size-4"
-                          checked={d.steps.includes(s.key)}
-                          onChange={() => set({ steps: toggled(d.steps, s.key) })}
+                          checked={d.takenOff.includes(stepId(s))}
+                          onChange={() => set({ takenOff: toggled(d.takenOff, stepId(s)) })}
                         />
                         {t('step', { step: stepLabel(s.key), name: s.name })}
                       </label>

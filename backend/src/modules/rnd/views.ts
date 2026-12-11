@@ -10,6 +10,7 @@ import {
   routeOfRun,
   runActionRoles,
   stepActions,
+  stepId,
   stepsWaitingFor,
   waitsFor,
   workingDaysBetween,
@@ -217,6 +218,7 @@ export async function presentRoute(
     ex,
     env.orgId,
     run.id,
+    route,
     route.steps.filter((s) => stepActions(route, state, s.key).submit).map((s) => s.key),
   );
   const stepDocuments = await documentsByStep(ex, env.orgId);
@@ -338,7 +340,8 @@ export async function presentRoute(
       doers: step.doers.map(roleRef),
       signer: step.signer ? roleRef(step.signer) : null,
       outside: step.outside,
-      documents: (stepDocuments.get(step.key) ?? []).map((type) => ({
+      // Filed under the step's id: the documents of the step this project has under the number.
+      documents: (stepDocuments.get(stepId(step)) ?? []).map((type) => ({
         code: type.code,
         name: type.name,
         required: type.required,

@@ -668,7 +668,7 @@ export async function performAction(
   }
   if (action.type === 'submit') {
     // What goes to the signer is the step's documents, never an empty step or a blank template.
-    await assertStepDocuments(tx, env.orgId, loaded.run.id, action.step);
+    await assertStepDocuments(tx, env.orgId, loaded.run.id, loaded.route, action.step);
     // Work that is late can't be handed in until someone says why (docs/dashboard.md#deviations).
     const runStepId = loaded.stepIds.get(action.step);
     if (runStepId) await assertDelayExplained(tx, runStepId, now);

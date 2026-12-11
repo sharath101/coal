@@ -1,4 +1,4 @@
-import { stepLabel, type RouteDefinition } from '@coal/shared';
+import { stepId, stepLabel, type RouteDefinition } from '@coal/shared';
 
 /**
  * Layer 2: what the company and its process are. The route's steps come from the route
@@ -29,7 +29,7 @@ AEMS: Advanced Engineering and Materials Science (FEA and metallurgy experts). C
 /**
  * The steps of each route: how people number it (and its key, where that differs), name, stage, who
  * does and signs it, and what it produces: its documents, as the Documents page names them
- * (`produces`, by step key). Without the last, "what must I hand in at step 7?" has no answer
+ * (`produces`, by step id). Without the last, "what must I hand in at step 7?" has no answer
  * (docs/ai-issues.md, R4).
  */
 export function routeSummary(routes: RouteDefinition[], produces: Map<string, string[]>): string {
@@ -40,7 +40,7 @@ export function routeSummary(routes: RouteDefinition[], produces: Map<string, st
         .map((s) => {
           const label = stepLabel(s.key);
           const shown = label === s.key ? s.key : `${label} (key ${s.key})`;
-          const names = produces.get(s.key) ?? [];
+          const names = produces.get(stepId(s)) ?? [];
           const made = names.length > 0 ? `; produces: ${names.join(', ')}` : '';
           return `${shown} ${s.name} (stage ${s.stage}; does: ${s.doers.join(', ')}; signs: ${s.signer ?? 'nobody'}${s.checkpoint ? '; checkpoint' : ''}${made})`;
         })

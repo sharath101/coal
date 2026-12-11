@@ -31,8 +31,16 @@ export const DocumentTypeView = TypeRef.extend({
   /** `template`: made from Jayon's form; `upload`: any file; `record`: COAL makes it. */
   kind: DocumentKind,
   sensitivity: Sensitivity,
-  /** The steps it belongs to. Empty: any step. */
+  /**
+   * The steps it belongs to, by their numbers on the route in use. Empty, with no
+   * `takenOffSteps` either: any step.
+   */
   stepKeys: z.array(StepKey),
+  /**
+   * Steps it belongs to that are no longer on the route in use. Projects that had already
+   * started such a step still use the row (docs/documents-page.md).
+   */
+  takenOffSteps: z.array(z.object({ id: z.string(), key: z.string(), name: z.string() })),
   /** Its step can't be submitted until it is made. */
   required: z.boolean(),
   /** Role keys that prepare it. Empty: whoever does the step. */
@@ -237,7 +245,13 @@ export const createDocumentType = defineEndpoint({
 /** Only what is sent changes. */
 export const UpdateDocumentTypeBody = z.object({
   name: TypeName.optional(),
-  steps: TypeSteps.optional(),
+  /** Steps on the route in use, by number. With `takenOffSteps`, at least one step must be left. */
+  steps: z.array(StepKey).max(12).optional(),
+  /**
+   * Which of the row's taken-off steps it keeps, by id. Left out: all of them. A taken-off step
+   * can be kept on a row or dropped from it, never added to one.
+   */
+  takenOffSteps: z.array(z.string().max(40)).max(12).optional(),
   usesForm: z.boolean().optional(),
   required: z.boolean().optional(),
   preparedBy: RoleKeys.optional(),

@@ -22,6 +22,8 @@ import {
   type StepDefinition,
   type TemplateSpec,
   type WaitingSignature,
+  stepId,
+  stepLabel,
 } from '@coal/shared';
 import type { Executor, Tx } from '../../core/db/client';
 import { change, previewable } from '../../core/db/change';
@@ -348,9 +350,16 @@ export async function createDocument(
     if (type.kind === 'record') {
       throw validationFailed(`${type.name} is made by COAL, not added by hand.`, 'documentType');
     }
-    if (type.stepKeys.length > 0 && !type.stepKeys.includes(step.key)) {
+    // A row is filed under its steps' ids: the step this project has under the number counts.
+    if (type.stepKeys.length > 0 && !type.stepKeys.includes(stepId(step))) {
+      // Its steps as this project has them, by the numbers people read.
+      const own = env.loaded.route.steps
+        .filter((s) => type.stepKeys.includes(stepId(s)))
+        .map((s) => stepLabel(s.key));
       throw validationFailed(
-        `${type.name} documents belong to step ${type.stepKeys.join(' or ')}.`,
+        own.length > 0
+          ? `${type.name} documents belong to step ${own.join(' or ')}.`
+          : `${type.name} is not a document of any step of this project.`,
         'documentType',
       );
     }

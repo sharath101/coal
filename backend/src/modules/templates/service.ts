@@ -12,8 +12,10 @@ import {
   readable,
   signatureRowsFor,
   specPlaceholders,
+  stepId,
   type DocumentContent,
   type DocumentTypeView,
+  type StepDefinition,
   type FieldValue,
   type TemplateDetail,
   type TemplateSummary,
@@ -196,13 +198,52 @@ export async function activeTemplate(
 const reviewersOf = (t: TypeRow) =>
   t.signaturePlan.rows.includes('reviewed') ? t.signaturePlan.reviewedBy : [];
 
-const presentType = (t: TypeRow, template: TemplateRow | undefined): DocumentTypeView => ({
+/**
+ * The steps of the route in use, and the steps taken off it. A row is filed under its steps' ids
+ * (`step_keys`), which stay with a step whatever number it has (P166); this turns them into the
+ * numbers people read, and the numbers people give back into ids.
+ */
+export interface StepIndex {
+  /** The steps on the route in use, by id. */
+  live: Map<string, StepDefinition>;
+  /** The same steps, by the number people call them. */
+  byNumber: Map<string, StepDefinition>;
+  /** The steps taken off the route, by id. */
+  takenOff: Map<string, StepDefinition>;
+}
+
+export async function loadStepIndex(ex: Executor, orgId: string): Promise<StepIndex> {
+  const versions = await listLatestVersions(ex, orgId);
+  const steps = versions.flatMap((v) => v.route.steps);
+  const off = versions.flatMap((v) => v.route.retired_steps ?? []);
+  return {
+    live: new Map(steps.map((s) => [stepId(s), s])),
+    byNumber: new Map(steps.map((s) => [s.key, s])),
+    takenOff: new Map(off.map((s) => [stepId(s), s])),
+  };
+}
+
+/** The numbers, on the route in use, of the steps a row is filed under. */
+const numbersOf = (ids: string[], index: StepIndex): string[] =>
+  ids.flatMap((id) => index.live.get(id)?.key ?? []);
+
+const presentType = (
+  t: TypeRow,
+  template: TemplateRow | undefined,
+  index: StepIndex,
+): DocumentTypeView => ({
   id: t.id,
   code: t.code,
   name: t.name,
   kind: t.kind,
   sensitivity: t.sensitivity,
-  stepKeys: t.stepKeys,
+  stepKeys: numbersOf(t.stepKeys, index),
+  takenOffSteps: t.stepKeys
+    .filter((id) => !index.live.has(id))
+    .map((id) => {
+      const step = index.takenOff.get(id);
+      return { id, key: step?.key ?? id, name: step?.name ?? '' };
+    }),
   required: t.required,
   preparedBy: t.preparedBy,
   reviewedBy: reviewersOf(t),
@@ -214,8 +255,11 @@ const presentType = (t: TypeRow, template: TemplateRow | undefined): DocumentTyp
     : null,
 });
 
-/** Every kind of document, the ones taken off the list too (marked `retired`). */
-export async function listDocumentTypes(ex: Executor, orgId: string): Promise<DocumentTypeView[]> {
+/** Every row with how it is shown: a row is filed under step ids, and shown with step numbers. */
+async function typesAsShown(
+  ex: Executor,
+  orgId: string,
+): Promise<{ row: TypeRow; view: DocumentTypeView }[]> {
   const types = await ex
     .select()
     .from(documentTypes)
@@ -226,26 +270,37 @@ export async function listDocumentTypes(ex: Executor, orgId: string): Promise<Do
     .from(templates)
     .where(and(eq(templates.orgId, orgId), eq(templates.status, 'active')));
   const byType = new Map(active.map((t) => [t.documentTypeId, t]));
-  return types.map((t) => presentType(t, byType.get(t.id)));
+  const index = await loadStepIndex(ex, orgId);
+  return types.map((row) => ({ row, view: presentType(row, byType.get(row.id), index) }));
+}
+
+/** Every kind of document, the ones taken off the list too (marked `retired`). */
+export async function listDocumentTypes(ex: Executor, orgId: string): Promise<DocumentTypeView[]> {
+  return (await typesAsShown(ex, orgId)).map((t) => t.view);
 }
 
 /**
- * Each step's documents: the rows of the Documents page in use for it, by name. It is the only
- * place that says what a step produces; the route no longer does (P134).
+ * Each step's documents: the rows of the Documents page in use for it. It is the only place that
+ * says what a step produces; the route no longer does (P134).
+ *
+ * Keyed by the step's **id**, never its number: look a step up with `stepId(step)`, taking the
+ * step from the route at hand (a project's own route in a project). So a project still doing a
+ * step that was taken off keeps that step's documents, and a new step that was given its number
+ * starts with none (P166).
  */
 export async function documentsByStep(
   ex: Executor,
   orgId: string,
 ): Promise<Map<string, DocumentTypeView[]>> {
   const out = new Map<string, DocumentTypeView[]>();
-  for (const type of await listDocumentTypes(ex, orgId)) {
-    if (type.retired || type.fixed) continue;
-    for (const key of type.stepKeys) out.set(key, [...(out.get(key) ?? []), type]);
+  for (const { row, view } of await typesAsShown(ex, orgId)) {
+    if (view.retired || view.fixed) continue;
+    for (const id of row.stepKeys) out.set(id, [...(out.get(id) ?? []), view]);
   }
   return out;
 }
 
-/** The names of each step's documents, for the words COAL writes (work messages, the assistant's instructions). */
+/** The names of each step's documents, by step id, for the words COAL writes (work messages, the assistant's instructions). */
 export async function documentNamesByStep(
   ex: Executor,
   orgId: string,
@@ -303,6 +358,7 @@ export async function presentTemplates(
   );
   const nameOf = new Map(people.map((u) => [u.id, u.name]));
   const person = (id: string | null) => (id ? { id, name: nameOf.get(id) ?? 'Unknown' } : null);
+  const index = await loadStepIndex(ex, orgId);
   return rows.map((row) => {
     const type = types.get(row.documentTypeId) as TypeRow;
     return {
@@ -311,7 +367,7 @@ export async function presentTemplates(
       name: row.name,
       version: row.version,
       status: row.status,
-      steps: type.stepKeys,
+      steps: numbersOf(type.stepKeys, index),
       // A template COAL loaded itself has no person behind it.
       addedBy: person(row.addedBy) ?? COAL_PERSON,
       addedAt: row.createdAt.toISOString(),
@@ -849,6 +905,7 @@ const sampleNumber = (code: string, numbering: string) =>
 interface TypeInput {
   code: string;
   name: string;
+  /** The ids of the steps it is filed under: on the route in use, or taken off it and kept. */
   steps: string[];
   numbering: string;
   preparedBy: string[];
@@ -856,44 +913,51 @@ interface TypeInput {
 }
 
 /**
- * What is wrong with a kind of document, as the Documents page would save it: its steps and roles
- * must exist, a named preparer must be one of the roles that do one of its steps (who does a step
- * is the route's to say), and its name, code and numbers must be its own.
+ * The ids of the steps people named by number: steps on the route in use. A number the route
+ * doesn't have is a problem.
+ */
+function idsOfNumbers(numbers: string[], index: StepIndex): { ids: string[]; problems: Problem[] } {
+  const ids: string[] = [];
+  const problems: Problem[] = [];
+  for (const number of numbers) {
+    const step = index.byNumber.get(number);
+    if (step) ids.push(stepId(step));
+    else problems.push({ path: 'steps', message: `There is no step ${number} in the route.` });
+  }
+  return { ids, problems };
+}
+
+/**
+ * What is wrong with a kind of document, as the Documents page would save it: it belongs to a
+ * step, its roles must exist, a named preparer must be one of the roles that do one of its steps
+ * (who does a step is the route's to say), and its name, code and numbers must be its own.
  */
 async function typeProblems(
   ex: Executor,
   orgId: string,
   input: TypeInput,
   self: TypeRow | null,
+  index: StepIndex,
 ): Promise<Problem[]> {
   const problems: Problem[] = [];
-  const versions = await listLatestVersions(ex, orgId);
-  // A step taken off the route stays on a row that had it: projects that had reached the step
-  // still use the row. It can't be added to a row, only kept or dropped.
-  const kept = versions
-    .flatMap((v) => v.route.retired_steps ?? [])
-    .filter((s) => self?.stepKeys.includes(s.key));
-  const routeSteps = [...versions.flatMap((v) => v.route.steps), ...kept];
-  const known = new Set(routeSteps.map((s) => s.key));
-  for (const step of input.steps) {
-    if (!known.has(step)) {
-      problems.push({ path: 'steps', message: `There is no step ${step} in the route.` });
-    }
+  if (input.steps.length === 0) {
+    problems.push({ path: 'steps', message: 'A document belongs to at least one step.' });
   }
+  const routeSteps = input.steps.flatMap(
+    (id) => index.live.get(id) ?? index.takenOff.get(id) ?? [],
+  );
   const roles = new Map((await listRoles(ex, orgId)).map((r) => [r.key, r.name]));
   for (const role of input.reviewedBy) {
     if (!roles.has(role)) {
       problems.push({ path: 'reviewedBy', message: `"${role}" is not a role in COAL.` });
     }
   }
-  const doers = new Set(
-    routeSteps.filter((s) => input.steps.includes(s.key)).flatMap((s) => s.doers),
-  );
+  const doers = new Set(routeSteps.flatMap((s) => s.doers));
   for (const role of input.preparedBy) {
     if (!doers.has(role)) {
       problems.push({
         path: 'preparedBy',
-        message: `${roles.get(role) ?? role} doesn't do step ${input.steps.join(' or ')}, so can't prepare this document. Who does a step is set in the route.`,
+        message: `${roles.get(role) ?? role} doesn't do step ${routeSteps.map((s) => s.key).join(' or ')}, so can't prepare this document. Who does a step is set in the route.`,
       });
     }
   }
@@ -955,12 +1019,16 @@ export async function createDocumentType(
   if (signatureRows.includes('reviewed') && input.reviewedBy.length === 0) {
     problems.push({ path: 'reviewedBy', message: 'Name the roles that review.' });
   }
+  const index = await loadStepIndex(deps.db, orgId);
+  const steps = idsOfNumbers(input.steps, index);
+  problems.push(...steps.problems);
   problems.push(
     ...(await typeProblems(
       deps.db,
       orgId,
-      { ...input, numbering, preparedBy: input.preparedBy },
+      { ...input, steps: steps.ids, numbering, preparedBy: input.preparedBy },
       null,
+      index,
     )),
   );
   if (problems.length > 0) throw invalid(problems);
@@ -974,7 +1042,7 @@ export async function createDocumentType(
         name: input.name,
         departmentCode: 'RND',
         kind: input.usesForm ? 'template' : 'upload',
-        stepKeys: input.steps,
+        stepKeys: steps.ids,
         required: input.required ?? input.usesForm,
         preparedBy: input.preparedBy,
         numberingPattern: numbering,
@@ -996,7 +1064,7 @@ export async function createDocumentType(
     log.event({ type: 'document_type.added', payload: { documentType: added.code } });
     return added;
   });
-  return presentType(row, undefined);
+  return presentType(row, undefined, index);
 }
 
 /** What the audit trail keeps of a row of the Documents page, before and after a change. */
@@ -1040,9 +1108,26 @@ export async function updateDocumentType(
       reviewedBy.length > 0 || before.signaturePlan.rows.length > 1
         ? signatureRowsFor(reviewedBy)
         : ['prepared'];
+    const index = await loadStepIndex(tx, orgId);
+    // The row's steps: those on the route in use, which people name by number, and those taken
+    // off it, which a row may keep or drop and never gain.
+    const hadOff = before.stepKeys.filter((id) => !index.live.has(id));
+    const onRoute =
+      body.steps === undefined
+        ? { ids: before.stepKeys.filter((id) => index.live.has(id)), problems: [] }
+        : idsOfNumbers(body.steps, index);
+    const keptOff = body.takenOffSteps ?? hadOff;
+    const stepProblems: Problem[] = [...onRoute.problems];
+    if (keptOff.some((id) => !hadOff.includes(id))) {
+      stepProblems.push({
+        path: 'takenOffSteps',
+        message:
+          'A step taken off the route can be kept on a document that had it, not added to one.',
+      });
+    }
     const next = {
       name: body.name ?? before.name,
-      stepKeys: body.steps ?? before.stepKeys,
+      stepKeys: [...onRoute.ids, ...keptOff],
       kind:
         body.usesForm === undefined
           ? before.kind
@@ -1061,20 +1146,27 @@ export async function updateDocumentType(
     };
     // A row being taken off the list is not checked: whatever is wrong with it no longer matters.
     if (!next.retiredAt) {
-      const problems = await typeProblems(
-        tx,
-        orgId,
-        {
-          code: before.code,
-          name: next.name,
-          steps: next.stepKeys,
-          numbering: before.numberingPattern,
-          preparedBy: next.preparedBy,
-          reviewedBy,
-        },
-        before,
-      );
+      const problems = [
+        ...stepProblems,
+        ...(await typeProblems(
+          tx,
+          orgId,
+          {
+            code: before.code,
+            name: next.name,
+            steps: next.stepKeys,
+            numbering: before.numberingPattern,
+            preparedBy: next.preparedBy,
+            reviewedBy,
+          },
+          before,
+          index,
+        )),
+      ];
       if (problems.length > 0) throw invalid(problems);
+    } else {
+      // Its steps stay as they were while it is off the list.
+      next.stepKeys = before.stepKeys;
     }
     const [updated] = await tx
       .update(documentTypes)
@@ -1092,5 +1184,9 @@ export async function updateDocumentType(
     log.event({ type: 'document_type.changed', payload: { documentType: after.code } });
     return after;
   });
-  return presentType(row, (await activeTemplate(deps.db, orgId, row.id)) ?? undefined);
+  return presentType(
+    row,
+    (await activeTemplate(deps.db, orgId, row.id)) ?? undefined,
+    await loadStepIndex(deps.db, orgId),
+  );
 }

@@ -29,7 +29,7 @@ Each row is one kind of document (a **document type** in the code and the API).
 |---|---|---|
 | Name | What people call it | `name` |
 | Short code | Goes in the document's number, such as `SPN-26-001-FEA-01` ⚠ (S2). Set when the row is added and never changed after | `code`, `numbering_pattern` |
-| Needed at | The steps it belongs to: one or more | `step_keys` |
+| Needed at | The steps it belongs to: one or more | `step_keys`: the steps' **ids**, not their numbers ([below](#a-row-is-filed-under-the-step-not-its-number)) |
 | Required for the Step | The step can't be submitted until it is made | `required` |
 | Template required | Yes: people start from the approved form in the row. No: any file | `kind`: `template` or `upload` |
 | Select Preparer | "Whoever does the step", or some of the roles that do it | `prepared_by` (empty: whoever does the step) |
@@ -38,7 +38,7 @@ Each row is one kind of document (a **document type** in the code and the API).
 The row also shows who **signs off**: the step's signer, read from the route. It is shown, not set.
 
 - **The page groups rows by stage and step.** A document that belongs to several steps is shown at each. The stages and steps are those of the route in use; when the admin changes the route ([route-page.md](./route-page.md)), the page follows, and the VP and the Head get a message saying what changed.
-- **A step taken off the route keeps its rows,** in a last group, *Steps taken off the route*, for as long as a row names it: a project that had already reached the step still uses them. The VP or the Head moves the row to another step or takes it off the list. Such a step can be kept on a row, never added to one. A step that is new has no rows until they are added.
+- **A step taken off the route keeps its rows,** in a last group, *Steps taken off the route*, for as long as a row names it: a project that had already started the step still uses them. The VP or the Head gives the row a step that is on the route, drops the taken-off one, or takes the row off the list. Such a step can be kept on a row, never added to one. A step that is new has no rows until they are added.
 - **The form's file is in the row,** with Preview and Download for everyone. The VP and the Head add a new one in a box that asks for the file and the reason, and approve it; earlier versions are behind one button, not on the page ([adding a template](./documents-and-signing.md#adding-a-template)).
 - **The page shows little on purpose.** Jayon's people are not technical, so a row holds only what a person needs: the name, "Required" where it is, who prepares, reviews and signs, and the file. Codes, version numbers and explanations stay in the boxes that need them ([P136](./decisions.md)).
 - **COAL's own two kinds are not rows to change:** *Other document* (any file, at any step, signed off by the step's signer) and the *step sign-off record* (made by COAL). They stay as the code has them (`fixed` in `backend/src/modules/templates/catalogue.ts`).
@@ -69,6 +69,15 @@ A step is never submitted with a required document missing. For each row marked 
 - **Separation of duties still holds:** the person who prepared a version can't sign it off. Where the route has one role both do and sign a step (the Lead at step 14), two people must hold it.
 
 How the rows are signed, returned and recorded: [documents-and-signing.md](./documents-and-signing.md#signature-rows).
+
+## A row is filed under the step, not its number
+
+A step has a number that people call it by, and an id that nobody sees ([route-page.md](./route-page.md#what-can-be-changed)). A number can pass to another step: step 2 is taken off the route and a different step becomes step 2. A row is filed under the step's id, so it stays with the step it was made for.
+
+- **A new step that was given an old number starts with no documents.** The old step's rows stay the old step's, in *Steps taken off the route*.
+- **A project is asked for the documents of the step it has.** A project that had started the old step 2 keeps the old step 2's documents, whatever step has that number for a new project. COAL looks a row up with the project's own step (`stepId`).
+- **People and the assistant still say numbers.** The API shows a row's steps by their numbers on the route in use (`stepKeys`), and takes numbers when a row is added or changed. The row's steps that are no longer on the route are listed apart (`takenOffSteps`, each with its id, number and name), and a change says which of them the row keeps.
+- **For every step COAL started with, the id is the number**, so the rows the list started with are unchanged.
 
 ## Changing a row
 
