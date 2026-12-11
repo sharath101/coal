@@ -1,4 +1,5 @@
 import type { AiProvider } from '../modules/ai/provider';
+import type { ModelConverter } from '../modules/documents/model';
 import type { PdfRenderer } from '../modules/documents/pdf';
 import type { VirusScanner } from '../modules/files/scanner';
 import type { FileStorage } from '../modules/files/storage';
@@ -11,6 +12,8 @@ export interface AppDeps {
   db: Db;
   storage: FileStorage;
   pdf: PdfRenderer;
+  /** Makes the 3D view of a STEP file (docs/documents-and-signing.md#the-3d-view-of-a-model). */
+  models: ModelConverter;
   /** Null where no virus scanner is set up (docs/documents-and-signing.md#files-pictures-and-sources). */
   scanner: VirusScanner | null;
   /** The model provider, or null where the AI isn't set up: the chat endpoints then say so. */

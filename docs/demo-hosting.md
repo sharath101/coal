@@ -41,6 +41,7 @@ Set in Railway (`railway variable list --service …`), never in the repository.
 | | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | `${{coal-files.ENDPOINT}}` and the bucket's other values |
 | | `S3_FORCE_PATH_STYLE`, `S3_CREATE_BUCKET` | `false`, `false` |
 | | `GOTENBERG_URL` | `http://${{gotenberg.RAILWAY_PRIVATE_DOMAIN}}:3000` |
+| | `MODEL_CONVERT_MAX_MB`, `MODEL_CONVERT_TIMEOUT_MS` | Optional (50, and 3 minutes). The largest STEP file COAL makes a 3D view of. A 23 MB model takes about half a gigabyte of memory for half a minute, beside the API: lower the limit if the service has little memory ([the 3D view](./documents-and-signing.md#the-3d-view-of-a-model)) |
 | | `COOKIE_SECURE` | `true` |
 | | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` | `anthropic`, and the key and workspace from Madhav. Never the Copilot stand-in ([D19](./decisions.md)) |
 | | `NCBI_API_KEY`, `OPENFDA_API_KEY`, `RESEARCH_CONTACT_EMAIL` | Optional. Free keys and a contact address that raise the public sources' limits for research ([workstation-and-ai.md](./workstation-and-ai.md#researching-what-already-exists)). Research works without them, and the default sources load when the backend migrates. Websites in the source library are searched only on `anthropic` |

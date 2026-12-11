@@ -368,7 +368,7 @@ sequenceDiagram
 
 ### Explaining and checking documents
 
-No new write is needed: the assistant reads. `waiting_signatures` lists what waits for the person; `read_document` returns a version's fields and sections, who signs and has signed, the **gaps** the template still needs and the sections the assistant wrote that nobody has changed; `compare_versions` says what changed, field by field and section by section. The assistant explains in plain words with citations, and never tells the person to sign or not to sign. `/brief` asks "what am I signing, and what changed?" in one click.
+No new write is needed: the assistant reads. `waiting_signatures` lists what waits for the person; `read_document` returns a version's fields and sections, who signs and has signed, the **gaps** the template still needs and the sections the assistant wrote that nobody has changed, and for a 3D model whether COAL has a view of it and its approximate overall size ([the 3D view](./documents-and-signing.md#the-3d-view-of-a-model): no link and no geometry, and never a dimension to make or inspect to); `compare_versions` says what changed, field by field and section by section. The assistant explains in plain words with citations, and never tells the person to sign or not to sign. `/brief` asks "what am I signing, and what changed?" in one click.
 
 ### Researching what already exists
 

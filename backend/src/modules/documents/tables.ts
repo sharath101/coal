@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, index, integer, jsonb, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
-import type { DocumentContent } from '@coal/shared';
+import type { DocumentContent, ModelFacts } from '@coal/shared';
 import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/columns';
 import { files } from '../files/tables';
 import { processRuns, runSteps } from '../process/tables';
@@ -132,4 +132,33 @@ export const signatures = pgTable(
     signedAt: timestamptz('signed_at').notNull().defaultNow(),
   },
   (t) => [index('signatures_subject').on(t.subjectType, t.subjectId)],
+);
+
+/**
+ * The 3D view COAL makes of a STEP file (docs/documents-and-signing.md#the-3d-view-of-a-model).
+ * One row for each file, not for each version: a version carried forward holds the same file, so it
+ * has the same view.
+ */
+export const designSnapshots = pgTable(
+  'design_snapshots',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    /** The STEP file. */
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id),
+    status: text('status', { enum: ['waiting', 'ready', 'failed', 'too_large'] }).notNull(),
+    /** The view itself (a GLB), once it is ready. */
+    modelFileId: uuid('model_file_id').references(() => files.id),
+    /** What COAL measured on the view. Never what the CAD file says of itself. */
+    facts: jsonb('facts').$type<ModelFacts>(),
+    /** Why there is no view, for the people who look after COAL. */
+    error: text('error'),
+    ...timestamps(),
+  },
+  (t) => [
+    unique('design_snapshots_file').on(t.fileId),
+    index('design_snapshots_waiting').on(t.orgId, t.status),
+  ],
 );

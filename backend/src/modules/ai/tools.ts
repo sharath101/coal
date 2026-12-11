@@ -640,7 +640,7 @@ const TOOLS: AiToolDef[] = [
     name: 'read_document',
     endpoint: getDocument,
     description:
-      'Read a document: its versions, who signs and who has signed and, where it is filled in COAL, its fields and written sections, the gaps the template still needs and the sections the assistant wrote that nobody has changed. A Word document (uploadedFile) shows only its file name here: read its words with read_form. Latest version unless `version` is given.',
+      'Read a document: its versions, who signs and who has signed and, where it is filled in COAL, its fields and written sections, the gaps the template still needs and the sections the assistant wrote that nobody has changed. A Word document (uploadedFile) shows only its file name here: read its words with read_form. A 3D model (a STEP file) shows `model3d`: whether COAL has a 3D view of it and its approximate overall size in millimetres, measured on that view; say it is approximate, and never give it as a dimension to make or inspect to. Latest version unless `version` is given.',
     input: z.object({ documentId: id('document'), version: z.number().int().min(1).optional() }),
     call: ({ documentId, version }) => ({
       params: { id: documentId },
@@ -674,6 +674,11 @@ const TOOLS: AiToolDef[] = [
           gaps: d.spec && d.current.content ? missingRequired(d.spec, d.current.content) : [],
           writtenByAssistant: d.current.aiSections,
           uploadedFile: d.current.file?.name ?? null,
+          // The 3D view COAL made of a STEP file: its state and a rough overall size, nothing more.
+          model3d: d.current.model && {
+            view: d.current.model.status,
+            approximateSizeMm: d.current.model.sizeMm,
+          },
           signatures: d.current.signatures.map((s) => `${s.meaning}: ${s.by.name}`),
           waitingOn: d.current.requests
             .filter((r) => r.status === 'pending' || r.status === 'waiting')

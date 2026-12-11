@@ -143,7 +143,7 @@ The likely next steps. Their order is decided as we learn, mostly by what the fi
    - the outside-document reader;
    - vector search;
    - routing by data sensitivity.
-8. **Connectors:** SolidWorks (read and export first), the ERP (read-only first), shop-floor tablets.
+8. **Connectors:** SolidWorks (read and export first; the plan, in phases, is [solidworks.md](./solidworks.md), whose first phase, the 3D view of a model, is built: [P165](./decisions.md)), the ERP (read-only first), shop-floor tablets.
 9. **Other departments,** one at a time, on the same base: their roles, routes, records, widgets and templates ([architecture.md](./architecture.md#growing-to-all-of-jayon)).
 
 ## Later
@@ -160,7 +160,7 @@ Everything deliberately left out of the first release, and why:
 | Sensitivity labels, compartments, row-level security | The simple content rules are enough for made-up data | [roles-and-access.md](./roles-and-access.md#later) |
 | AI runs that start on their own, playbooks, AI work messages and briefings | Decided: the AI runs only when asked, for now | [workstation-and-ai.md](./workstation-and-ai.md#later) |
 | Meeting minutes, outside-document reader, vector search, a patents connector | Useful, but not needed to prove the base | [workstation-and-ai.md](./workstation-and-ai.md#later) |
-| SolidWorks and ERP connectors, shop-floor tablets, machine data | Need Jayon's IT details and the step modules first | [archive/PLAN.md §5.5, §5.6](./archive/PLAN.md#55-cad-the-solidworks-connector) |
+| SolidWorks and ERP connectors, shop-floor tablets, machine data | Need Jayon's IT details and the step modules first. The 3D view of a model, the first phase of the SolidWorks plan, needed neither and is built ([P165](./decisions.md)) | [solidworks.md](./solidworks.md); [archive/PLAN.md §5.5, §5.6](./archive/PLAN.md#55-cad-the-solidworks-connector) |
 | WhatsApp chat and alerts | After the first release. The chat is built channel-neutral, so WhatsApp is a new channel, not a rebuild | [workstation-and-ai.md](./workstation-and-ai.md#channels) |
 | More widgets, trends, email digest | Come with the data they need | [dashboard.md](./dashboard.md#later) |
 | Cost estimates and durations | Not needed to start building; Madhav's figures are archived | [archive/PLAN.md, Part 10](./archive/PLAN.md#part-10--hosting-and-running-cost) |

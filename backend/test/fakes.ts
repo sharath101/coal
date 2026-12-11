@@ -7,6 +7,7 @@ import type {
   WebLookupOutcome,
   WebLookupRun,
 } from '../src/modules/ai/provider';
+import type { ModelConverter, ModelResult } from '../src/modules/documents/model';
 import type { PdfRenderer } from '../src/modules/documents/pdf';
 import type { ScanResult, VirusScanner } from '../src/modules/files/scanner';
 
@@ -24,6 +25,23 @@ export class FakePdfRenderer implements PdfRenderer {
       .replace(/\s+/g, ' ')
       .trim();
     return Buffer.from(`%PDF-1.4\n% fake pdf\n${text}\n%%EOF`);
+  }
+}
+
+/** Stands in for the STEP converter: a "GLB" that carries the file's size, so tests need no CAD kernel. */
+export class FakeModelConverter implements ModelConverter {
+  calls = 0;
+  /** What the next conversions answer instead of a view. */
+  answer: Extract<ModelResult, { ok: false }>['reason'] | null = null;
+
+  async fromStep(step: Buffer): Promise<ModelResult> {
+    this.calls += 1;
+    if (this.answer) return { ok: false, reason: this.answer, detail: 'The stand-in was told to.' };
+    return {
+      ok: true,
+      glb: Buffer.from(`glTF fake view of ${step.byteLength} bytes`),
+      facts: { sizeMm: { x: 60, y: 12, z: 3 }, triangles: 620 },
+    };
   }
 }
 

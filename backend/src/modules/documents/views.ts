@@ -8,11 +8,12 @@ import type {
   VersionDetail,
   VersionSummary,
 } from '@coal/shared';
-import { documentApprovers, documentPreparers, stepActions } from '@coal/shared';
+import { documentApprovers, documentPreparers, stepActions, STEP_MIME } from '@coal/shared';
 import type { Executor } from '../../core/db/client';
 import type { Actor } from '../../core/http/context';
 import { notFound } from '../../core/http/errors';
 import { findFiles } from '../files/service';
+import { modelViewOf, snapshotsOf } from './design';
 import { canAccess } from '../permissions';
 import { canSeeDrafts } from '../permissions/rules';
 import { findTemplatesById, findTypesById, type TypeRow } from '../templates/service';
@@ -254,11 +255,14 @@ async function presentVersionDetail(
   const requests = l.requests.get(x.id) ?? [];
   const preparer = sigs.find((s) => s.meaning === 'prepared')?.userId;
   const [file] = x.fileId ? await findFiles(ex, v.facts.orgId, [x.fileId]) : [];
+  const [snapshot] =
+    file?.mimeType === STEP_MIME ? await snapshotsOf(ex, v.facts.orgId, [file.id]) : [];
   return {
     ...presentVersion(l, x),
     content: x.content,
     aiSections: x.aiSections,
     file: file ? { id: file.id, name: file.name, mimeType: file.mimeType, size: file.size } : null,
+    model: modelViewOf(file, snapshot),
     // A step sign-off record is signed by signing off the step, never on its own.
     requests: requests.map((r) =>
       presentRequest(

@@ -65,6 +65,18 @@ export async function findFiles(ex: Executor, orgId: string, ids: string[]): Pro
     .where(and(eq(files.orgId, orgId), inArray(files.id, [...new Set(ids)])));
 }
 
+/** Every finished upload of one kind, such as the STEP files COAL makes 3D views of. */
+export async function findFilesOfType(
+  ex: Executor,
+  orgId: string,
+  mimeType: string,
+): Promise<FileRow[]> {
+  return ex
+    .select()
+    .from(files)
+    .where(and(eq(files.orgId, orgId), eq(files.mimeType, mimeType), eq(files.status, 'uploaded')));
+}
+
 /**
  * The newest file made from another, such as the sample PDF of a built template's Word file.
  * `mimeType` picks one kind when several were made from the same file (a PDF and a Word copy).

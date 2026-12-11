@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- a dev script that reads the API's JSON as the tests do */
+import { readFile } from 'node:fs/promises';
 import { addCalendarDays, dateOfInstant, stepLabel } from '@coal/shared';
 import { buildApp } from '../app';
 import { newId } from '../core/db/columns';
@@ -7,6 +8,7 @@ import { createRuntime } from '../runtime';
 import { OutboxDispatcher } from '../modules/events/dispatcher';
 import { SUBSCRIPTIONS } from '../modules/events/subscriptions';
 import { todayInIndia } from '../modules/documents/content';
+import { MADE_UP_MODEL } from '../modules/documents/model';
 import { buildDocx } from '../modules/templates/docx-builder';
 import { recomputeAll } from '../modules/schedule/nightly';
 import { createUser } from '../modules/users/service';
@@ -181,26 +183,38 @@ async function attach(id: string, key: string, as: Key) {
   );
   for (const document of required) {
     const bytes = madeUpDocx(document.name, project, step, PEOPLE[as][0]);
-    const { file, upload } = (
-      await call('POST', '/files/upload-url', as, {
-        name: `${document.code}.docx`,
-        size: bytes.length,
-        origin: 'internal',
-      })
-    ).body;
-    const put = await fetch(upload.url, {
-      method: 'PUT',
-      headers: upload.headers,
-      body: new Uint8Array(bytes),
-    });
-    if (!put.ok) throw new Error(`Upload failed: ${put.status}`);
-    await call('POST', `/files/${file.id}/complete`, as);
-    await call('POST', `/projects/${id}/documents`, as, {
-      stepKey: key,
-      documentType: document.code,
-      fileId: file.id,
-    });
+    await attachFile(id, key, as, document.code, `${document.code}.docx`, bytes);
   }
+  // The implant design step also gets a made-up 3D model, so the 3D view has something to show.
+  if (key === '7' && (step.documents as { code: string }[]).some((d) => d.code === 'MDL')) {
+    await attachFile(id, key, as, 'MDL', 'made-up-plate.step', await readFile(MADE_UP_MODEL));
+  }
+}
+
+/** Uploads one file as a document of the step. */
+async function attachFile(
+  id: string,
+  key: string,
+  as: Key,
+  documentType: string,
+  name: string,
+  bytes: Buffer,
+) {
+  const { file, upload } = (
+    await call('POST', '/files/upload-url', as, { name, size: bytes.length, origin: 'internal' })
+  ).body;
+  const put = await fetch(upload.url, {
+    method: 'PUT',
+    headers: upload.headers,
+    body: new Uint8Array(bytes),
+  });
+  if (!put.ok) throw new Error(`Upload failed: ${put.status}`);
+  await call('POST', `/files/${file.id}/complete`, as);
+  await call('POST', `/projects/${id}/documents`, as, {
+    stepKey: key,
+    documentType,
+    fileId: file.id,
+  });
 }
 
 /** A short made-up document: what it is, its project and step, and words that say it is made up. */

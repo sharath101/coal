@@ -97,6 +97,8 @@
 | S19 | May the assistant fill in a Word form with text it reasons out from the project's records, and what must a person check before it is submitted? | Yes, as a new draft version the person owns, with a number check by code and a draft card; the person reads and edits it, and submitting is their own step ([P109](./decisions.md)). Names, standards and wording are held by the instructions, not by code ⚠ (AI14) | R&D Head, company QA |
 | S20 | Which of the documents the Documents page started with are real documents, and what are the rules of each: is it needed, has it a Jayon form, who prepares, reviews and signs it? | The page starts with a row for everything the workflow page says each step produces (48 rows for steps 4 to 25), each as any file, optional, prepared by whoever does the step and signed off by the step's signer. Some may not be documents at all (a purchase, trial sets, a master set, training, launch sets). Jayon corrects the rows on the page ([the starting list](./documents-page.md#the-starting-list)) | VP, R&D Head |
 | S21 | Step 15 produces a study report *or* a justification, by the Head's answer at step 12. How should the Documents page say "one or the other"? | Both are rows of step 15, and both are optional, so neither path is blocked. Marking one required would block projects on the other path | R&D Head |
+| S22 | For a 3D model document, is the STEP file the file that is signed, and do native SolidWorks files go into COAL or stay on Jayon's file server or PDM? | The STEP file is the document and is what is signed; the 3D view is a picture made from it. Native files are not accepted ([P165](./decisions.md), [solidworks.md](./solidworks.md#questions-for-jayon)) | R&D Head, the designers |
+| S23 | Who reviews a design without SolidWorks, and what slows the designers down at steps 7, 8 and 13? It decides what is built after the 3D view | Built: the 3D view only. Nothing else of [solidworks.md](./solidworks.md) is built until this is answered | The designers, R&D Leads |
 
 ## AI
 
@@ -148,6 +150,7 @@ These matter when the [regulatory notes](./regulatory-notes.md) are taken up.
 | I6 | COAL's web domain. Decided at the end (D13). Until then, passkeys work on `localhost`, and passkeys made on a demo host are registered again once the domain is set. The mobile app needs it too | Founders |
 | I7 | Who in Jayon's IT will look after COAL day to day? | Jayon |
 | I9 | Which file types must COAL accept, and how large can they be (for example CAD files, scans, videos of tests)? Assumption in use: PDF, Word, Excel, PowerPoint, CSV, text, PNG, JPEG, WebP, HEIC and STEP, up to 100 MB (`shared/src/rules/files.ts`). **In the AI chat** ([P115](./decisions.md)): documents (PDF, Word, text, CSV) and pictures (PNG, JPEG, WebP), up to three a message and `AI_UPLOAD_MAX_MB` each (10 MB unless set); Excel, PowerPoint, HEIC and CAD are not read yet | Jayon IT, R&D Head |
+| I10 | How large are Jayon's STEP files, and how much memory will COAL's server have? Assumption in use: COAL makes a 3D view of a STEP file up to 50 MB (`MODEL_CONVERT_MAX_MB`) and only offers a larger one for download; one real model of 23 MB took about half a gigabyte of memory and half a minute ([the 3D view](./documents-and-signing.md#the-3d-view-of-a-model)) | Jayon IT, the designers |
 
 ## Business
 

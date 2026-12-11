@@ -8,7 +8,7 @@ import type { AppDeps } from '../src/core/deps';
 import { firstPositionOfRole } from '../src/modules/org/catalogue';
 import { positions } from '../src/modules/org/tables';
 import { S3FileStorage } from '../src/modules/files/storage';
-import { FakePdfRenderer } from './fakes';
+import { FakeModelConverter, FakePdfRenderer } from './fakes';
 import { TEMPLATE_DB, databaseUrl, newTestDbName, withAdmin } from './databases';
 
 /** A fresh copy of the template database, for one test file. */
@@ -46,11 +46,13 @@ export async function createTestApp(
   const storage = new S3FileStorage(config.storage);
   await storage.ensureBucket();
   const pdf = new FakePdfRenderer();
+  const models = new FakeModelConverter();
   const deps: AppDeps = {
     config,
     db: database.db,
     storage,
     pdf,
+    models,
     scanner: null,
     ai: null,
     now: () => new Date(),
@@ -66,6 +68,7 @@ export async function createTestApp(
     app,
     deps,
     pdf,
+    models,
     database,
     async close() {
       await app.close();

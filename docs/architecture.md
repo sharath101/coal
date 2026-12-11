@@ -283,7 +283,8 @@ pg-boss runs:
 - the daily audit-chain check (02:30 Indian time);
 - removing stored Idempotency-Key responses after a day;
 - the virus-scan sweep (every minute, for uploads the scanner couldn't reach);
-- research runs (`research.run`, as each confirmed run's event is delivered, two at a time per worker), and a sweep every minute that sends again a run left waiting and ends one a stopped worker left running.
+- research runs (`research.run`, as each confirmed run's event is delivered, two at a time per worker), and a sweep every minute that sends again a run left waiting and ends one a stopped worker left running;
+- the 3D view of a model (`documents.convert-model`, as the event of a saved STEP file is delivered, one at a time), and a sweep every minute for files that have no view yet. Each file is converted in a process of its own, ended afterwards, so a large model's memory is given back and a file the converter cannot read cannot stop the API ([documents-and-signing.md](./documents-and-signing.md#the-3d-view-of-a-model)).
 
 Documents are rendered while a version is saved, not by a job, so a version never exists without its PDF. The price is that the save holds the project's lock while Gotenberg works (it gives up after 30 seconds, `PDF_TIMEOUT_MS`), and the render uses the save's own database connection so a slow service can't starve the connection pool. Fine for R&D's size; a render job is the answer if saves ever queue up.
 

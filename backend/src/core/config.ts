@@ -82,6 +82,13 @@ const Env = z.object({
   // A PDF is made while a version is saved, holding the project's lock, so a stuck service must give up soon.
   PDF_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   /**
+   * The largest STEP file COAL makes a 3D view of; a larger one is still kept, signed and downloaded
+   * ⚠ (I10: a 23 MB model took about half a gigabyte of memory and half a minute).
+   */
+  MODEL_CONVERT_MAX_MB: z.coerce.number().positive().max(100).default(50),
+  /** A conversion that takes longer than this is ended, and the view is marked as failed. */
+  MODEL_CONVERT_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
+  /**
    * The ClamAV daemon that scans uploads. Unset, uploads stay "not scanned" and can be opened,
    * which is fine only while COAL holds made-up data (docs/documents-and-signing.md#files-pictures-and-sources).
    */
@@ -200,6 +207,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     adminSwitching: e.ADMIN_SWITCHING,
     outboxPollMs: e.OUTBOX_POLL_MS,
     pdf: { url: e.GOTENBERG_URL, timeoutMs: e.PDF_TIMEOUT_MS },
+    models: {
+      maxBytes: Math.round(e.MODEL_CONVERT_MAX_MB * 1024 * 1024),
+      timeoutMs: e.MODEL_CONVERT_TIMEOUT_MS,
+    },
     scan: e.CLAMAV_HOST ? { host: e.CLAMAV_HOST, port: e.CLAMAV_PORT } : null,
     proposals: { expiryHours: e.PROPOSAL_EXPIRY_HOURS },
     ai: {

@@ -70,6 +70,26 @@ export const VersionSummary = z.object({
 });
 export type VersionSummary = z.infer<typeof VersionSummary>;
 
+export const MODEL_VIEW_STATUSES = ['waiting', 'ready', 'failed', 'too_large'] as const;
+
+/** What COAL measures on the 3D view it makes from a STEP file: an approximate size, in millimetres. */
+export const ModelFacts = z.object({
+  sizeMm: z.object({ x: z.number(), y: z.number(), z: z.number() }),
+  triangles: z.number().int(),
+});
+export type ModelFacts = z.infer<typeof ModelFacts>;
+
+/**
+ * The 3D view of a version whose file is a STEP file (docs/documents-and-signing.md#the-3d-view-of-a-model).
+ * The STEP stays the document; the view is a picture made from it.
+ */
+export const ModelView = z.object({
+  status: z.enum(MODEL_VIEW_STATUSES),
+  /** The model's overall size, once the view is ready. Approximate: nobody measures from it. */
+  sizeMm: ModelFacts.shape.sizeMm.nullable(),
+});
+export type ModelView = z.infer<typeof ModelView>;
+
 export const VersionDetail = VersionSummary.extend({
   content: ContentSchema.nullable(),
   /** The written sections the assistant wrote, that no person has changed since: shown as such until someone edits or approves. */
@@ -78,6 +98,8 @@ export const VersionDetail = VersionSummary.extend({
   file: z
     .object({ id: Id, name: z.string(), mimeType: z.string(), size: z.number().int() })
     .nullable(),
+  /** The 3D view of that file, where it is a STEP file. Null for any other file. */
+  model: ModelView.nullable(),
   requests: z.array(RequestView),
   signatures: z.array(SignatureView),
 });
@@ -275,12 +297,17 @@ export const getVersionLinks = defineEndpoint({
   id: 'documents.versionLinks',
   method: 'GET',
   path: '/documents/{id}/versions/{n}/links',
-  summary: "Short-lived links to a version's PDF and to its uploaded file",
+  summary: "Short-lived links to a version's PDF, to its uploaded file and to its 3D view",
   auth: 'session',
   permission: 'documents.read',
   aiTier: 'read',
   params: VersionParams,
-  response: z.object({ pdf: FileLink.nullable(), file: FileLink.nullable() }),
+  response: z.object({
+    pdf: FileLink.nullable(),
+    file: FileLink.nullable(),
+    /** The 3D view made from a STEP file, once it is ready. */
+    model: FileLink.nullable(),
+  }),
 });
 
 export const DiffPartSchema = z.object({

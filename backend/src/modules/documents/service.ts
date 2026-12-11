@@ -63,6 +63,7 @@ import {
   sha256,
   type FieldContext,
 } from './content';
+import { snapshotsOf } from './design';
 import { memberIdsOf, type ProjectFacts } from './facts';
 import {
   approveVersion,
@@ -898,11 +899,18 @@ export async function versionLinks(
     const file = files.find((f) => f.id === fileId);
     return file ? linkTo(deps, file) : null;
   };
+  // The 3D view of a STEP file is opened here and nowhere else: by whoever may open the version.
+  const [snapshot] = version.fileId ? await snapshotsOf(deps.db, ctx.orgId, [version.fileId]) : [];
+  const [view] =
+    snapshot?.status === 'ready' && snapshot.modelFileId
+      ? await findFiles(deps.db, ctx.orgId, [snapshot.modelFileId])
+      : [];
   return {
     pdf: await link(version.pdfFileId),
     // An uploaded PDF is its own PDF; show it once.
     file:
       version.fileId && version.fileId !== version.pdfFileId ? await link(version.fileId) : null,
+    model: view ? await linkTo(deps, view) : null,
   };
 }
 

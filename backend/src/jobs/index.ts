@@ -5,6 +5,7 @@ import type { AppDeps } from '../core/deps';
 import { deleteOldIdempotencyKeys } from '../core/http/idempotency';
 import { systemContext } from '../core/http/context';
 import { verifyAuditChain } from '../modules/audit/service';
+import { convertModel, sweepModels } from '../modules/documents/design';
 import { scanPending } from '../modules/files/service';
 import { runReminders } from '../modules/notifications/reminders';
 import { runResearch } from '../modules/research/assistant';
@@ -22,6 +23,8 @@ export const JOBS = {
   sendReminders: 'notifications.reminders',
   runResearch: 'research.run',
   sweepResearch: 'research.sweep',
+  convertModel: 'documents.convert-model',
+  sweepModels: 'documents.sweep-models',
 } as const;
 
 export async function runAuditChainCheck(db: Db, log: Logger) {
@@ -34,6 +37,11 @@ export async function runAuditChainCheck(db: Db, log: Logger) {
 /** Queues a research run once: a second send for the same run is dropped. */
 export async function sendResearch(boss: PgBoss, runId: string): Promise<void> {
   await boss.send(JOBS.runResearch, { runId }, { singletonKey: runId });
+}
+
+/** Queues the 3D view of a STEP file. A file is converted once, whoever sends it (`convertModel`). */
+export async function sendConvert(boss: PgBoss, fileId: string): Promise<void> {
+  await boss.send(JOBS.convertModel, { fileId }, { singletonKey: fileId });
 }
 
 export async function startJobs(deps: AppDeps, log: Logger) {
@@ -55,6 +63,12 @@ export async function startJobs(deps: AppDeps, log: Logger) {
     expireInSeconds: Math.ceil(deps.config.research.timeoutMs / 1000) + 120,
   });
   await boss.createQueue(JOBS.sweepResearch);
+  // A file's conversion is taken by one worker at a time, so a repeat does nothing.
+  await boss.createQueue(JOBS.convertModel, {
+    retryLimit: 0,
+    expireInSeconds: Math.ceil(deps.config.models.timeoutMs / 1000) + 120,
+  });
+  await boss.createQueue(JOBS.sweepModels);
   await boss.schedule(JOBS.auditChainCheck, '30 2 * * *', null, { tz: 'Asia/Kolkata' });
   await boss.schedule(JOBS.idempotencyCleanup, '0 * * * *', null, { tz: 'Asia/Kolkata' });
   // Uploads whose scan didn't finish (the scanner was down) are tried again.
@@ -64,6 +78,7 @@ export async function startJobs(deps: AppDeps, log: Logger) {
   await boss.schedule(JOBS.recomputeSchedules, '10 0 * * *', null, { tz: 'Asia/Kolkata' });
   await boss.schedule(JOBS.sendReminders, '30 8 * * *', null, { tz: 'Asia/Kolkata' });
   await boss.schedule(JOBS.sweepResearch, '* * * * *', null, { tz: 'Asia/Kolkata' });
+  await boss.schedule(JOBS.sweepModels, '* * * * *', null, { tz: 'Asia/Kolkata' });
 
   await boss.work(JOBS.auditChainCheck, async () => {
     await runAuditChainCheck(deps.db, log);
@@ -94,6 +109,18 @@ export async function startJobs(deps: AppDeps, log: Logger) {
   await boss.work(JOBS.sweepResearch, async () => {
     const swept = await sweepResearch(deps, (runId) => sendResearch(boss, runId));
     if (swept.resent + swept.abandoned > 0) log.info(swept, 'swept research runs');
+  });
+
+  // One model at a time: a large one takes hundreds of megabytes while it is read.
+  await boss.work<{ fileId: string }>(JOBS.convertModel, async (jobs) => {
+    for (const job of jobs) {
+      const status = await convertModel(deps, job.data.fileId);
+      log.info({ fileId: job.data.fileId, status }, '3D view made');
+    }
+  });
+  await boss.work(JOBS.sweepModels, async () => {
+    const sent = await sweepModels(deps, (fileId) => sendConvert(boss, fileId));
+    if (sent > 0) log.info({ sent }, 'sent models that had no 3D view');
   });
 
   // Starting up also makes up for a missed midnight run.

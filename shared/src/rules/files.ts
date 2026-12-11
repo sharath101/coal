@@ -22,6 +22,11 @@ export const UPLOAD_TYPES: Readonly<Record<string, string>> = {
   stp: 'model/step',
 };
 
+/** A 3D model in the exchange format every CAD program writes; COAL makes a 3D view of one. */
+export const STEP_MIME = 'model/step';
+/** The 3D view COAL makes from a STEP file, in the format browsers draw. */
+export const MODEL_VIEW_MIME = 'model/gltf-binary';
+
 export function fileExtension(name: string): string {
   const dot = name.lastIndexOf('.');
   return dot < 0 ? '' : name.slice(dot + 1).toLowerCase();

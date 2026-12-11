@@ -273,6 +273,23 @@ Signatures will use **passkeys**, the standard behind Face ID, fingerprint and W
 - **Add-only and chained.** The database account the backend uses can't change or delete entries. Each entry stores the hash of the one before, so a removed or altered entry breaks the chain, and a daily job checks the chain.
 - **Visible history.** Anyone who can see a record can see its history on the record's Activity tab.
 
+## The 3D view of a model
+
+A document whose file is a **STEP file** (`.step`, `.stp`: the format every CAD program writes) can be looked at in COAL, without SolidWorks ([P165](./decisions.md)). It is built for the "3D model" documents of steps 7 and 8, and works for a STEP file on any document.
+
+- **What a person sees.** The document's box shows the model, to turn and zoom, with its edges drawn; under it the file to download, the model's overall size, and a line saying that the STEP file is the document and the one that is signed. With two or more versions, **Compare versions** opens a large box with two versions side by side, each turned on its own.
+- **The STEP file stays the document.** The view is a picture COAL makes from it. Nothing about the version changes: not its hash, its signatures or its file. Nobody measures from the view, and the size is given as "about", to a tenth of a millimetre.
+- **How it is made.** Saving a version does not wait. Afterwards a job (`documents.convert-model`) reads the STEP with Open CASCADE (the `occt-import-js` package) and writes a GLB, the 3D format browsers draw, with the model's overall size in millimetres, whatever unit the file was written in. A model of 23 MB took about half a minute. Until the view is ready the box says COAL is preparing it and asks again by itself.
+- **One view for each file,** kept in `design_snapshots`. A version carried forward holds the same file, so it has the same view with nothing converted again.
+- **Who can open it.** Whoever may open the version: the view's link comes with the version's other links (`GET /documents/{id}/versions/{n}/links`) after the same check. The view has no uploader, so it is never opened by a file link of its own.
+- **When there is no view.** A file over `MODEL_CONVERT_MAX_MB` (50 ⚠, [I10](./open-questions.md#it-and-data)) is not converted, and one the converter cannot read, or that takes longer than `MODEL_CONVERT_TIMEOUT_MS`, is marked as failed. The box says so in plain words and the file is downloaded as before. A file is tried once.
+- **Virus scans** follow the rule a link follows: an infected file is never read, and where a scanner is set up a file waits until it has been scanned.
+- **Safety of the conversion.** Each file is converted in a process of its own, which is ended afterwards: a large model takes hundreds of megabytes while it is read, and a file the converter cannot cope with must not stop the API. A sweep every minute sends the files that have no view yet (an event was missed, the file waited for its scan, or it was saved before COAL made views) and takes over a conversion a stopped worker left half done.
+- **The assistant** is shown, with the document it already reads (`read_document`), whether there is a view and the approximate size. It gets no link and no geometry, and is told never to give the size as a dimension to make or inspect to.
+- **Not built:** measuring on the view, sections, what the CAD file says of itself (material, mass, properties), native SolidWorks files, and marking up a model. The plan for what comes next is [solidworks.md](./solidworks.md).
+
+Where it lives: `backend/src/modules/documents/model.ts` and `model-worker.mjs` (the converter), `design.ts` (the job, the sweep and what a person is told), `web/src/components/model-frame.tsx`, `model-panel.tsx` and `model-compare-dialog.tsx`. Tests: `backend/test/model.test.ts` (the real converter on a made-up plate) and `design.test.ts`.
+
 ## Files, pictures and sources
 
 - **Storage.** Files are kept in private object storage. They are reached only through short-lived links issued after a permission check.

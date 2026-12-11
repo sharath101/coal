@@ -96,6 +96,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |
 | [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
+| [solidworks.md](./solidworks.md) | A plan in phases: how COAL can help designers, the 3D view of a model (built), and the SolidWorks connector (not built), with the questions for Jayon |
 | [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, how the website looks, process engine, events, AI module, sign-in, jobs, security, hosting |
 | [demo-hosting.md](./demo-hosting.md) | The test deployment on Railway: its pieces and settings, updating, filling and resetting it |
 | [api.md](./api.md) | API conventions, every first-release endpoint with its AI tier, proposals, events |
@@ -130,6 +131,8 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | Which documents a step has or needs, who prepares, reviews or signs a document, or the Documents page | [documents-page.md](./documents-page.md) |
 | A template or the template library | [documents-and-signing.md § The template library](./documents-and-signing.md#the-template-library) |
 | Documents, versions or signing | [documents-and-signing.md](./documents-and-signing.md) |
+| The 3D view of a model (a STEP file shown in COAL) | [documents-and-signing.md § The 3D view of a model](./documents-and-signing.md#the-3d-view-of-a-model) |
+| Design files (3D models, drawings) or the SolidWorks connector | [solidworks.md](./solidworks.md), then [documents-and-signing.md](./documents-and-signing.md) |
 | The repo setup, the stack, hosting or security | [architecture.md](./architecture.md) |
 | Deploying, updating or resetting the test deployment | [demo-hosting.md](./demo-hosting.md) |
 | A new department or process | [architecture.md § Growing to all of Jayon](./architecture.md#growing-to-all-of-jayon), [data-model.md](./data-model.md), [roles-and-access.md](./roles-and-access.md) |

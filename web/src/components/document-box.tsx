@@ -1,7 +1,7 @@
 'use client';
 
 import { getVersionLinks, type DocumentDetail } from '@coal/shared';
-import { Download, Pencil, Sparkles, Upload, X } from 'lucide-react';
+import { Columns2, Download, Pencil, Sparkles, Upload, X } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
@@ -11,6 +11,8 @@ import { ComparePanel } from '@/components/compare-panel';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { DocumentForm } from '@/components/document-form';
 import { RecordView } from '@/components/document-content';
+import { ModelCompareDialog } from '@/components/model-compare-dialog';
+import { ModelPanel } from '@/components/model-panel';
 import { PdfFrame } from '@/components/pdf-frame';
 import { ProblemMessage } from '@/components/problem-message';
 import { SignaturePanel } from '@/components/signature-panel';
@@ -54,6 +56,7 @@ export function DocumentBox({
   const [selected, setSelected] = useState<number | null>(null);
   const [editing, setEditing] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [comparing, setComparing] = useState(false);
   const [more, setMore] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -173,6 +176,13 @@ export function DocumentBox({
                   }
                   className="flex-1"
                 />
+              ) : current.model ? (
+                <ModelPanel
+                  doc={doc}
+                  version={current}
+                  onDownload={() => download(current.versionNo)}
+                  downloading={link.pending}
+                />
               ) : current.file ? (
                 <div className="surface grid gap-3 p-5 text-sm">
                   <div>
@@ -214,7 +224,26 @@ export function DocumentBox({
                   downloading={link.pending}
                 />
                 <ProblemMessage error={link.error} />
+                {current.model && doc.versions.length > 1 && (
+                  <div>
+                    <Button size="sm" variant="outline" onClick={() => setComparing(true)}>
+                      <Columns2 aria-hidden />
+                      {t('compareModels')}
+                    </Button>
+                  </div>
+                )}
               </section>
+              {/* Two versions of a model, side by side, in a box over this one (P163). */}
+              {current.model && (
+                <ModelCompareDialog
+                  key={doc.versions.length}
+                  open={comparing}
+                  onOpenChange={setComparing}
+                  docId={doc.id}
+                  title={doc.title}
+                  versions={doc.versions}
+                />
+              )}
 
               {(canUpload || canEdit || canFill) && (
                 <div className="flex flex-wrap gap-2">
