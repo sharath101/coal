@@ -103,6 +103,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [data-model.md](./data-model.md) | Conventions and the first-release tables; what isn't modelled yet |
 | [regulatory-notes.md](./regulatory-notes.md) | Reference only: what the rules may require, and what's needed before COAL holds official records |
 | [roadmap.md](./roadmap.md) | First release scope and build order, what comes next, what's later, what's not planned |
+| [quotation.md](./quotation.md) | The quotation to Jayon: the price, what it covers, the three new modules (SolidWorks connector, WhatsApp, mobile app), delivery and payment, commercial terms. An offer, not the build plan |
 | [decisions.md](./decisions.md) | Every decision, with why |
 | [open-questions.md](./open-questions.md) | Unanswered questions and the assumptions used meanwhile; inputs needed from Jayon |
 | [glossary.md](./glossary.md) | Words and abbreviations |
