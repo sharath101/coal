@@ -32,7 +32,9 @@ export default function SignInPage() {
       // The sign-in answer lacks what only `GET /me` adds (what is switched on, the demo switcher), so the app asks again.
       queryClient.clear();
       // The admin has no work of their own: they start in the set-up area.
-      router.replace(user.role.key === 'admin' ? '/setup' : '/dashboard');
+      // Signing in from the panel in SolidWorks goes back to it: that page, and no other address.
+      const panel = new URLSearchParams(window.location.search).get('next') === '/panel';
+      router.replace(user.role.key === 'admin' ? '/setup' : panel ? '/panel' : '/dashboard');
     },
   });
 

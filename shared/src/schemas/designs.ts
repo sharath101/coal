@@ -1,0 +1,351 @@
+import { z } from 'zod';
+import { defineEndpoint } from '../api/contract';
+import { BuiltFacts, DesignFacts } from '../design/compare';
+import { DesignSizes, DesignStep, DesignSteps, type SolidStep } from '../design/steps';
+import { Id, IdParams, Timestamp } from './common';
+import { ModelView } from './documents';
+import { FileLink } from './files';
+import { Person } from './projects';
+
+/** The designs of a project, and COAL's panel in SolidWorks (docs/solidworks.md). */
+
+const Line = z.string().trim().max(500).default('');
+
+/**
+ * What a design is for, written down before anything is drawn (docs/solidworks.md#the-brief-comes-first).
+ * Everything later is checked against it.
+ */
+export const DesignBrief = z.object({
+  purpose: Line,
+  fitsWith: Line,
+  material: Line,
+  /** The product on the market it starts from, if any. */
+  startsFrom: Line,
+  /** What stays like that product. */
+  keeps: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+  /** What is different, and why. */
+  changes: z.array(z.string().trim().min(1).max(300)).max(20).default([]),
+  mustNotChange: Line,
+  /** Whether patents were looked at, and by whom. COAL doesn't judge it. */
+  patents: Line,
+});
+export type DesignBrief = z.infer<typeof DesignBrief>;
+
+export const DesignSummary = z.object({
+  id: Id,
+  name: z.string(),
+  /** The newest saved version, if any. */
+  version: z.number().int().nullable(),
+  proposals: z.number().int(),
+  updatedAt: Timestamp,
+  createdBy: Person,
+});
+export type DesignSummary = z.infer<typeof DesignSummary>;
+
+/**
+ * `part`: a whole part, which COAL built itself. `change`: steps and numbers for the part that is
+ * open in SolidWorks, which only SolidWorks can build.
+ */
+export const PROPOSAL_KINDS = ['part', 'change'] as const;
+
+const DimensionChange = z.object({
+  /** SolidWorks' own name of it in the open part. */
+  dimension: z.string().trim().min(1).max(120),
+  to: z.union([z.number().finite(), z.string().max(160)]),
+});
+
+export const DesignProposal = z.object({
+  number: z.number().int(),
+  kind: z.enum(PROPOSAL_KINDS),
+  /** What it is, in one line the designer reads. */
+  title: z.string(),
+  sizes: DesignSizes,
+  steps: z.array(DesignStep),
+  /** The steps with every number worked out: what the add-in builds. */
+  solid: z.array(z.custom<SolidStep>((v) => !!v && typeof v === 'object')),
+  dimensions: z.array(z.object({ dimension: z.string(), to: z.number() })),
+  /** Each step in words. */
+  words: z.array(z.string()),
+  facts: DesignFacts.nullable(),
+  /** What SolidWorks measured when it built it, and how it differs from COAL's build. */
+  built: z
+    .object({ at: Timestamp, by: Person, facts: BuiltFacts, differences: z.array(z.string()) })
+    .nullable(),
+  viaAi: z.boolean(),
+  createdBy: Person,
+  createdAt: Timestamp,
+});
+export type DesignProposal = z.infer<typeof DesignProposal>;
+
+/** What a file of a version is. `native` is SolidWorks' own. */
+export const DESIGN_FILE_ROLES = ['native', 'step', 'drawing', 'picture'] as const;
+export type DesignFileRole = (typeof DESIGN_FILE_ROLES)[number];
+
+export const DesignVersion = z.object({
+  versionNo: z.number().int(),
+  note: z.string(),
+  /** The proposal the part was built from, if it was. */
+  proposal: z.number().int().nullable(),
+  files: z.array(
+    z.object({
+      id: Id,
+      role: z.enum(DESIGN_FILE_ROLES),
+      name: z.string(),
+      size: z.number().int(),
+    }),
+  ),
+  /** The 3D view of its STEP file. */
+  model: ModelView.nullable(),
+  createdBy: Person,
+  createdAt: Timestamp,
+});
+export type DesignVersion = z.infer<typeof DesignVersion>;
+
+export const Design = z.object({
+  id: Id,
+  projectId: Id,
+  projectCode: z.string(),
+  name: z.string(),
+  brief: DesignBrief,
+  /** The sizes of the product it starts from, each with where it was found. */
+  found: DesignSizes,
+  /** The newest proposal, a whole part or a change to the open one. */
+  proposal: DesignProposal.nullable(),
+  /** The newest whole part: it stays in view while small changes are asked for. */
+  part: DesignProposal.nullable(),
+  versions: z.array(DesignVersion),
+  putAway: z.boolean(),
+  createdBy: Person,
+  updatedAt: Timestamp,
+  can: z.object({
+    write: z.boolean(),
+    /** Open the SolidWorks files themselves. */
+    openFiles: z.boolean(),
+  }),
+});
+export type Design = z.infer<typeof Design>;
+
+export const DesignProblemView = z.object({
+  step: z.string().nullable(),
+  code: z.string(),
+  detail: z.string(),
+});
+
+const Numbered = z.object({ id: Id, n: z.coerce.number().int().min(1) });
+
+export const listDesignProjects = defineEndpoint({
+  id: 'designs.projects',
+  method: 'GET',
+  path: '/designs/projects',
+  summary: 'The active projects whose designs I may see: the ones I work on',
+  auth: 'session',
+  permission: 'designs.projects',
+  aiTier: 'read',
+  response: z.object({
+    items: z.array(z.object({ id: Id, code: z.string(), name: z.string() })),
+  }),
+});
+
+export const listDesigns = defineEndpoint({
+  id: 'designs.list',
+  method: 'GET',
+  path: '/projects/{id}/designs',
+  summary: 'The designs of a project, for the people who work on it',
+  auth: 'session',
+  permission: 'designs.read',
+  aiTier: 'read',
+  params: IdParams,
+  response: z.object({ items: z.array(DesignSummary), can: z.object({ write: z.boolean() }) }),
+});
+
+export const createDesign = defineEndpoint({
+  id: 'designs.create',
+  method: 'POST',
+  path: '/projects/{id}/designs',
+  summary: 'Start a design in a project',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'none',
+  params: IdParams,
+  body: z.object({ name: z.string().trim().min(2).max(120) }),
+  response: Design,
+  status: 201,
+});
+
+export const getDesign = defineEndpoint({
+  id: 'designs.get',
+  method: 'GET',
+  path: '/designs/{id}',
+  summary: 'One design: its brief, its sizes, the newest proposal and its versions',
+  auth: 'session',
+  permission: 'designs.read',
+  aiTier: 'read',
+  params: IdParams,
+  response: Design,
+});
+
+export const UpdateDesignBody = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  /** Only the lines given are changed. */
+  brief: z
+    .object({
+      purpose: Line.unwrap(),
+      fitsWith: Line.unwrap(),
+      material: Line.unwrap(),
+      startsFrom: Line.unwrap(),
+      keeps: DesignBrief.shape.keeps.unwrap(),
+      changes: DesignBrief.shape.changes.unwrap(),
+      mustNotChange: Line.unwrap(),
+      patents: Line.unwrap(),
+    })
+    .partial()
+    .optional(),
+  /** The whole table of what was found of the product it starts from. */
+  found: DesignSizes.optional(),
+  putAway: z.boolean().optional(),
+});
+
+export const updateDesign = defineEndpoint({
+  id: 'designs.update',
+  method: 'PATCH',
+  path: '/designs/{id}',
+  summary: 'Change a design’s name, its brief or the sizes found of the product it starts from',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'auto',
+  params: IdParams,
+  body: UpdateDesignBody,
+  response: Design,
+});
+
+export const ProposeDesignBody = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('part'),
+    title: z.string().trim().min(2).max(200),
+    sizes: DesignSizes,
+    steps: DesignSteps,
+  }),
+  z.object({
+    kind: z.literal('change'),
+    title: z.string().trim().min(2).max(200),
+    sizes: DesignSizes,
+    steps: z.array(DesignStep).max(20).default([]),
+    dimensions: z.array(DimensionChange).max(60).default([]),
+  }),
+]);
+
+/** Either the proposal, saved, or what is wrong with it: nothing is saved then. */
+export const ProposeResult = z.object({
+  proposal: DesignProposal.nullable(),
+  problems: z.array(DesignProblemView),
+});
+export type ProposeResult = z.infer<typeof ProposeResult>;
+
+export const proposeDesign = defineEndpoint({
+  id: 'designs.propose',
+  method: 'POST',
+  path: '/designs/{id}/proposals',
+  summary:
+    'Propose a design: COAL checks the steps and builds the part itself. A draft that waits for the designer: nothing happens in SolidWorks',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'auto',
+  params: IdParams,
+  body: ProposeDesignBody,
+  response: ProposeResult,
+  status: 201,
+});
+
+export const getDesignProposal = defineEndpoint({
+  id: 'designs.getProposal',
+  method: 'GET',
+  path: '/designs/{id}/proposals/{n}',
+  summary: 'One proposal of a design',
+  auth: 'session',
+  permission: 'designs.read',
+  aiTier: 'read',
+  params: Numbered,
+  response: DesignProposal,
+});
+
+export const confirmDesignSizes = defineEndpoint({
+  id: 'designs.confirmSizes',
+  method: 'POST',
+  path: '/designs/{id}/proposals/{n}/confirm',
+  summary: 'The designer stands behind sizes that were read off a view or proposed',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'never',
+  params: Numbered,
+  body: z.object({ names: z.array(z.string().max(40)).min(1).max(120) }),
+  response: DesignProposal,
+});
+
+export const getProposalLinks = defineEndpoint({
+  id: 'designs.proposalLinks',
+  method: 'GET',
+  path: '/designs/{id}/proposals/{n}/links',
+  summary: 'Short-lived links to COAL’s own build of a proposal: its 3D view and its STEP file',
+  auth: 'session',
+  permission: 'designs.read',
+  aiTier: 'none',
+  params: Numbered,
+  response: z.object({ view: FileLink.nullable(), step: FileLink.nullable() }),
+});
+
+export const reportDesignBuild = defineEndpoint({
+  id: 'designs.reportBuild',
+  method: 'POST',
+  path: '/designs/{id}/proposals/{n}/built',
+  summary:
+    'What SolidWorks measured when the designer built a proposal, compared with COAL’s build',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'never',
+  params: Numbered,
+  body: z.object({ facts: BuiltFacts }),
+  response: DesignProposal,
+});
+
+export const SaveDesignVersionBody = z.object({
+  note: z.string().trim().max(500).default(''),
+  /** Uploaded first (`POST /files/upload-url` with `purpose: design`). */
+  files: z
+    .array(z.object({ fileId: Id, role: z.enum(DESIGN_FILE_ROLES) }))
+    .min(1)
+    .max(60),
+  proposal: z.number().int().optional(),
+});
+
+export const saveDesignVersion = defineEndpoint({
+  id: 'designs.saveVersion',
+  method: 'POST',
+  path: '/designs/{id}/versions',
+  summary:
+    'Save the designer’s files as a new version of a design. A working copy: nothing is handed in',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'never',
+  params: IdParams,
+  body: SaveDesignVersionBody,
+  response: DesignVersion,
+  status: 201,
+});
+
+export const getDesignVersionLinks = defineEndpoint({
+  id: 'designs.versionLinks',
+  method: 'GET',
+  path: '/designs/{id}/versions/{n}/links',
+  summary:
+    'Short-lived links to a version’s files and its 3D view. The SolidWorks files only for the people who design',
+  auth: 'session',
+  permission: 'designs.read',
+  aiTier: 'none',
+  params: Numbered,
+  response: z.object({
+    view: FileLink.nullable(),
+    files: z.array(
+      z.object({ id: Id, role: z.enum(DESIGN_FILE_ROLES), name: z.string(), link: FileLink }),
+    ),
+  }),
+});

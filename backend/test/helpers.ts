@@ -9,7 +9,7 @@ import { firstPositionOfRole } from '../src/modules/org/catalogue';
 import { positions } from '../src/modules/org/tables';
 import { S3FileStorage } from '../src/modules/files/storage';
 import { createWhatsApp } from '../src/modules/whatsapp/provider';
-import { FakeModelConverter, FakePdfRenderer } from './fakes';
+import { FakeDesignBuilder, FakeModelConverter, FakePdfRenderer } from './fakes';
 import { TEMPLATE_DB, databaseUrl, newTestDbName, withAdmin } from './databases';
 
 /** A fresh copy of the template database, for one test file. */
@@ -33,7 +33,9 @@ export type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 
 export async function createTestApp(
   env: Record<string, string> = {},
-  overrides: Partial<Pick<AppDeps, 'scanner' | 'now' | 'ai' | 'fetchOutside' | 'whatsapp'>> = {},
+  overrides: Partial<
+    Pick<AppDeps, 'scanner' | 'now' | 'ai' | 'fetchOutside' | 'whatsapp' | 'designs'>
+  > = {},
 ) {
   const database = await createTestDatabase();
   const config = loadConfig({
@@ -48,12 +50,14 @@ export async function createTestApp(
   await storage.ensureBucket();
   const pdf = new FakePdfRenderer();
   const models = new FakeModelConverter();
+  const designs = new FakeDesignBuilder();
   const deps: AppDeps = {
     config,
     db: database.db,
     storage,
     pdf,
     models,
+    designs,
     scanner: null,
     ai: null,
     whatsapp: createWhatsApp(config),
@@ -71,6 +75,7 @@ export async function createTestApp(
     deps,
     pdf,
     models,
+    designs,
     database,
     async close() {
       await app.close();

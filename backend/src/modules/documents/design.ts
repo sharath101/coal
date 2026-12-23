@@ -169,6 +169,8 @@ export async function convertModel(deps: AppDeps, fileId: string): Promise<Conve
 export async function sweepModels(
   deps: AppDeps,
   send: (fileId: string) => Promise<void>,
+  /** STEP files another part of COAL holds, such as a design's saved version (docs/solidworks.md). */
+  alsoHeld: string[] = [],
 ): Promise<number> {
   const orgId = deps.config.orgId;
   const stepFiles = await findFilesOfType(deps.db, orgId, STEP_MIME);
@@ -187,8 +189,7 @@ export async function sweepModels(
   const snapshots = new Map((await snapshotsOf(deps.db, orgId, ids)).map((s) => [s.fileId, s]));
   const abandoned = abandonedBefore(deps);
   let sent = 0;
-  for (const { fileId } of held) {
-    if (!fileId) continue;
+  for (const fileId of new Set([...held.flatMap((h) => h.fileId ?? []), ...alsoHeld])) {
     const snapshot = snapshots.get(fileId);
     if (snapshot && !(snapshot.status === 'waiting' && snapshot.updatedAt < abandoned)) continue;
     await send(fileId);

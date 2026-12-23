@@ -18,6 +18,14 @@ import {
   getWidget,
   PrepareTemplateBody,
   listDeviations,
+  DesignBrief,
+  DesignSizes,
+  DesignStep,
+  DesignSteps,
+  getDesign,
+  MAX_COUNT,
+  proposeDesign,
+  updateDesign,
   fieldLabel,
   listDocumentTypes,
   listProductLines,
@@ -117,6 +125,11 @@ export interface AiToolDef {
    * after it the reply only prepares cards.
    */
   outside?: true;
+  /**
+   * Its answer repeats what the assistant itself put in, so it is no source for a number: a size
+   * can't become true by being proposed first (`untrueSources`).
+   */
+  notGround?: true;
   shape(output: never, input: never): ToolShape;
 }
 
@@ -124,6 +137,8 @@ export interface AiToolDef {
 export interface ToolCallEnv {
   /** The chat the reply is in: a tool that reads what is attached to the chat names it. */
   chatId: string;
+  /** The design the chat is about, in COAL's panel in SolidWorks. */
+  designId?: string;
 }
 
 function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
@@ -136,6 +151,7 @@ function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
   shape: (output: EndpointOutput<E>, input: z.infer<I>) => ToolShape;
   maxChars?: number;
   outside?: true;
+  notGround?: true;
 }): AiToolDef {
   return def;
 }
@@ -1413,6 +1429,148 @@ const TOOLS: AiToolDef[] = [
   }),
 ];
 
+const theDesign = ({ designId }: ToolCallEnv) => {
+  if (!designId) throw new Error('A design tool outside a design chat');
+  return { id: designId };
+};
+const designSource = (d: { id: string; name: string; projectId: string }): ToolSource => ({
+  type: 'design',
+  id: d.id,
+  label: d.name,
+  link: `/projects/${d.projectId}`,
+});
+const proposed = (out: EndpointOutput<typeof proposeDesign>): ToolShape => ({
+  data: out.proposal
+    ? {
+        saved: true,
+        proposal: out.proposal.number,
+        builtByCoal: out.proposal.facts && {
+          sizeMm: out.proposal.facts.sizeMm,
+          volumeMm3: out.proposal.facts.volumeMm3,
+        },
+        steps: out.proposal.words,
+        next: 'The designer sees it now and decides whether to build it. Nothing has happened in SolidWorks.',
+      }
+    : {
+        saved: false,
+        problems: out.problems,
+        next: 'Nothing was saved. Put these right and call the tool again with the whole proposal.',
+      },
+  sources: [],
+});
+const ProposalTitle = z
+  .string()
+  .min(2)
+  .max(200)
+  .describe('What it is, in one line the designer reads, such as "Six-hole plate, 2.8 mm thick"');
+
+/**
+ * The tools of a chat about a design (docs/solidworks.md#designing-with-the-assistant). They are
+ * offered only there, and always act on that design: the model never names one.
+ */
+const DESIGN_TOOLS: AiToolDef[] = [
+  aiTool({
+    name: 'read_design',
+    endpoint: getDesign,
+    description:
+      'The design this chat is about: its brief, the sizes found of the product it starts from, the part as last proposed (its sizes with their sources, and its steps), the last change to the open part, and the saved versions.',
+    input: z.object({}),
+    call: (_input, env) => ({ params: theDesign(env) }),
+    label: () => 'Looked at the design',
+    maxChars: 40_000,
+    notGround: true,
+    shape: (d) => ({
+      data: {
+        name: d.name,
+        project: d.projectCode,
+        brief: d.brief,
+        found: d.found,
+        part: d.part && {
+          proposal: d.part.number,
+          title: d.part.title,
+          sizes: d.part.sizes,
+          steps: d.part.steps,
+          builtInSolidWorks: !!d.part.built,
+          differencesInSolidWorks: d.part.built?.differences ?? [],
+        },
+        lastChange:
+          d.proposal?.kind === 'change'
+            ? { proposal: d.proposal.number, title: d.proposal.title, steps: d.proposal.words }
+            : null,
+        versions: d.versions.map((v) => ({
+          version: v.versionNo,
+          note: v.note,
+          savedBy: v.createdBy.name,
+          on: v.createdAt.slice(0, 10),
+          sizeMm: v.model?.sizeMm ?? null,
+        })),
+      },
+      sources: [designSource(d)],
+    }),
+  }),
+
+  aiTool({
+    name: 'save_brief',
+    endpoint: updateDesign,
+    description:
+      'Keep what you learned about the design: lines of its brief (only the ones you give are changed), and "found", the whole table of sizes of the product it starts from. Each size has a source and where it is; a size that matters and is nowhere has value null.',
+    input: z.object({
+      brief: z.object(DesignBrief.shape).partial().optional(),
+      found: DesignSizes.optional(),
+    }),
+    call: (body, env) => ({ params: theDesign(env), body }),
+    label: ({ found }) => (found ? 'Kept the sizes found' : 'Kept the brief'),
+    notGround: true,
+    shape: (d) => ({
+      data: {
+        saved: true,
+        brief: d.brief,
+        sizesFound: d.found.filter((s) => s.value !== null).length,
+        missing: d.found.filter((s) => s.value === null).map((s) => s.name),
+      },
+      sources: [designSource(d)],
+    }),
+  }),
+
+  aiTool({
+    name: 'propose_design',
+    endpoint: proposeDesign,
+    description:
+      'Propose the whole part: every named size with its source, and the building steps that use them. COAL checks it and builds it by itself, without SolidWorks. It answers with what it built, or with the problems to put right. Always send the whole part, not only what changed.',
+    input: z.object({ title: ProposalTitle, sizes: DesignSizes, steps: DesignSteps }),
+    call: (body, env) => ({ params: theDesign(env), body: { kind: 'part', ...body } }),
+    label: ({ title }) => `Drew “${title}”`,
+    maxChars: 20_000,
+    notGround: true,
+    shape: proposed,
+  }),
+
+  aiTool({
+    name: 'propose_change',
+    endpoint: proposeDesign,
+    description: `Propose a change to the part that is open in SolidWorks: steps to add to it (an edge may be picked as "selected"), and new numbers for dimensions it already has, by their full names. Only the change, with the named sizes it uses. Counts go up to ${MAX_COUNT}.`,
+    input: z.object({
+      title: ProposalTitle,
+      sizes: DesignSizes,
+      steps: z.array(DesignStep).max(20).default([]),
+      dimensions: z
+        .array(
+          z.object({
+            dimension: z.string().max(120).describe('Its full name, such as D1@Sketch1'),
+            to: z.string().max(160).describe('A formula over the sizes, such as "=New length"'),
+          }),
+        )
+        .max(60)
+        .default([]),
+    }),
+    call: (body, env) => ({ params: theDesign(env), body: { kind: 'change', ...body } }),
+    label: ({ title }) => `Worked out “${title}”`,
+    maxChars: 20_000,
+    notGround: true,
+    shape: proposed,
+  }),
+];
+
 /** A short description of an endpoint's input, for the list of actions `propose` offers. */
 function signatureOf(schema: z.ZodType | undefined): string {
   if (!schema) return '';
@@ -1546,14 +1704,20 @@ function webNext(status: WebLookup['status'], lookupsLeft: number): string {
 /**
  * The tools of one reply, with the action catalogue written into `propose`. `web`: the person's
  * Web switch is on, and the web can be reached here. `whatsapp`: the chat is on WhatsApp, where
- * this much may be shown.
+ * this much may be shown. `design`: the chat is about a design, in COAL's panel in SolidWorks.
  */
 export function aiToolDefs({
   filling = true,
   web = true,
   whatsapp = null,
-}: { filling?: boolean; web?: boolean; whatsapp?: DetailLevel | null } = {}): AiToolDef[] {
-  const offered = TOOLS.filter(
+  design = false,
+}: {
+  filling?: boolean;
+  web?: boolean;
+  whatsapp?: DetailLevel | null;
+  design?: boolean;
+} = {}): AiToolDef[] {
+  const offered = [...TOOLS, ...(design && !whatsapp ? DESIGN_TOOLS : [])].filter(
     (t) =>
       (filling || !FILLING_TOOLS.includes(t.name)) &&
       (web || t.name !== 'ask_web') &&

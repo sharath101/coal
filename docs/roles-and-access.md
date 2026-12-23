@@ -119,6 +119,7 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Board papers (steps 4 and 23) | All | All | All | Outcome only | — | — | — |
 | Who caused a delay (by name) | All ⚠ ([A3](./open-questions.md#people-and-access)) | All | All | People below them | Themselves | — | — |
 | Productivity measures | Own and people below ⚠ ([A3](./open-questions.md#people-and-access)) | Own and people below | Own and people below | Own and people below | Own, and a manager's people below | Own | Own |
+| Designs of a project, which are working copies ⚠ ([S22](./open-questions.md)) | — | All | All, and changes them | Own product line, and changes them | Their projects; design engineers change them and open the SolidWorks files | — | — |
 | AI chats | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only |
 | Research runs (the brief and results not yet kept) | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only |
 

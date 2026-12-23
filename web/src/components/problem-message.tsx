@@ -3,6 +3,7 @@
 import { ApiError, MAX_UPLOAD_BYTES, type ErrorCode } from '@coal/shared';
 import { useTranslations } from 'next-intl';
 import { formatSize } from '@/lib/format';
+import { SolidWorksError } from '@/lib/solidworks';
 import {
   ALLOWED_EXTENSIONS,
   CHAT_TYPES,
@@ -36,6 +37,11 @@ export function ProblemMessage({
       types: error.chat ? CHAT_TYPES : ALLOWED_EXTENSIONS,
       limit: formatSize(error.chat?.maxBytes ?? MAX_UPLOAD_BYTES),
     });
+  } else if (error instanceof SolidWorksError) {
+    text =
+      error.reason === 'failed'
+        ? t('solidworks_failed', { what: error.message })
+        : t(`solidworks_${error.reason}`);
   } else if (error instanceof UploadTransferError) text = t('upload_transfer');
   else if (code === 'NOT_ALLOWED' && error instanceof ApiError) {
     text = t('NOT_ALLOWED', { who: (error.problem.whoCan ?? []).join(', ') });

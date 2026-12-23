@@ -12,11 +12,12 @@ import {
   type Citation,
   type ErrorCode,
   type MessagePart,
+  type OpenPart,
 } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Globe, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionCard } from '@/components/chat/action-card';
 import {
   ActivityLines,
@@ -288,6 +289,12 @@ interface Props {
   onSelectMessage: (id: string) => void;
   /** Show the sources of the reply picked, on a screen where they are a tab of their own. */
   onShowSources: () => void;
+  /** Shown just above the message box, in the panel in SolidWorks. */
+  above?: ReactNode;
+  /** Called when a reply has ended, whatever it did. */
+  onReplied?: () => void;
+  /** What is open and selected in SolidWorks, read as each message is sent. */
+  openPart?: () => Promise<OpenPart | undefined>;
 }
 
 /** The conversation: messages, the reply as it is written, action cards, and the message box. */
@@ -300,6 +307,9 @@ export function Conversation({
   selectedMessageId,
   onSelectMessage,
   onShowSources,
+  above,
+  onReplied,
+  openPart,
 }: Props) {
   const t = useTranslations('workstation');
   const queryClient = useQueryClient();
@@ -371,12 +381,15 @@ export function Conversation({
         onChatCreated(made);
         void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
       }
+      // A message goes even when SolidWorks can't say what is open: the assistant then asks.
+      const part = await openPart?.().catch(() => undefined);
       for await (const event of streamReply(
         id,
         text,
         controller.signal,
         files.map((f) => f.id),
         me.data?.features.aiWeb ? webOn : undefined,
+        part,
       )) {
         switch (event.type) {
           case 'start':
@@ -435,6 +448,7 @@ export function Conversation({
       replyingIn.current = null;
       abortRef.current = null;
       setLive(null);
+      onReplied?.();
     }
   };
 
@@ -511,6 +525,7 @@ export function Conversation({
           <Welcome
             name={(me.data?.name ?? '').trim().split(/\s+/)[0] ?? ''}
             pinned={kind !== null}
+            design={kind === 'design'}
             examples={examples}
             onAsk={(example) => void send(example)}
           />
@@ -553,6 +568,7 @@ export function Conversation({
           </div>
         )}
       </div>
+      {above}
       <div className="px-4 pt-1 pb-4 sm:px-8">
         <div className="mx-auto grid max-w-3xl gap-2">
           {/* A used limit says so in place of the box, so its refusal needn't show as an error too. */}
@@ -563,7 +579,10 @@ export function Conversation({
                 : (error ?? chat.error)
             }
           />
-          <ContextBox pin={context} intro={empty} {...(!chatId && { onClear: onClearPin })} />
+          {/* The panel's own heading says which design it is about. */}
+          {kind !== 'design' && (
+            <ContextBox pin={context} intro={empty} {...(!chatId && { onClear: onClearPin })} />
+          )}
           {blocked && !live ? (
             <AiUseBlockedNotice use={aiUse.data!} />
           ) : (

@@ -535,6 +535,7 @@ describe('settings', () => {
       template: 'claude-sonnet-5-5',
       research: 'claude-sonnet-5-5',
       web: 'claude-sonnet-5-5',
+      design: 'claude-sonnet-5-5',
     });
     // Turning a sample into a template, and research, stay on the strong model when the everyday one is made cheaper.
     expect(config({ AI_PROVIDER: 'copilot', AI_MODEL_CHAT: 'claude-haiku-5.5' }).ai.models).toEqual(
@@ -545,6 +546,7 @@ describe('settings', () => {
         template: 'claude-sonnet-5.5',
         research: 'claude-sonnet-5.5',
         web: 'claude-sonnet-5.5',
+        design: 'claude-sonnet-5.5',
       },
     );
     // The web assistant follows the research model, unless it has its own.

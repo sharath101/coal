@@ -1,0 +1,883 @@
+[
+  {
+    "key": "plate",
+    "made": [
+      {
+        "what": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 3.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -30.0,
+                -6.0
+              ],
+              "to": [
+                30.0,
+                -6.0
+              ]
+            },
+            {
+              "from": [
+                30.0,
+                -6.0
+              ],
+              "to": [
+                30.0,
+                6.0
+              ]
+            },
+            {
+              "from": [
+                30.0,
+                6.0
+              ],
+              "to": [
+                -30.0,
+                6.0
+              ]
+            },
+            {
+              "from": [
+                -30.0,
+                6.0
+              ],
+              "to": [
+                -30.0,
+                -6.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "First hole",
+        "plane": "XY",
+        "level": 3.0,
+        "depth": 3.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -18.0,
+                0.0
+              ],
+              "diameter": 3.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Hole row",
+        "plane": "XY",
+        "level": 3.0,
+        "depth": 3.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -6.0,
+                0.0
+              ],
+              "diameter": 3.5
+            }
+          ],
+          [
+            {
+              "circle": [
+                6.0,
+                0.0
+              ],
+              "diameter": 3.5
+            }
+          ],
+          [
+            {
+              "circle": [
+                18.0,
+                0.0
+              ],
+              "diameter": 3.5
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sleeve",
+    "made": [
+      {
+        "what": "spin",
+        "name": "Sleeve",
+        "plane": "XZ",
+        "level": 0.0,
+        "depth": 0.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": "Z",
+        "outlines": [
+          [
+            {
+              "from": [
+                1.6,
+                0.0
+              ],
+              "to": [
+                7.0,
+                0.0
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                0.0
+              ],
+              "to": [
+                7.0,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                4.0
+              ],
+              "to": [
+                4.0,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                4.0
+              ],
+              "to": [
+                4.0,
+                40.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                40.0
+              ],
+              "to": [
+                1.6,
+                40.0
+              ]
+            },
+            {
+              "from": [
+                1.6,
+                40.0
+              ],
+              "to": [
+                1.6,
+                0.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Window",
+        "plane": "XZ",
+        "level": -14.0,
+        "depth": 28.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                25.0
+              ],
+              "diameter": 4.0
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "sunk-plate",
+    "made": [
+      {
+        "what": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -20.0,
+                -7.0
+              ],
+              "to": [
+                20.0,
+                -7.0
+              ]
+            },
+            {
+              "from": [
+                20.0,
+                -7.0
+              ],
+              "through": [
+                23.535534,
+                -5.535534
+              ],
+              "to": [
+                25.0,
+                -2.0
+              ]
+            },
+            {
+              "from": [
+                25.0,
+                -2.0
+              ],
+              "to": [
+                25.0,
+                2.0
+              ]
+            },
+            {
+              "from": [
+                25.0,
+                2.0
+              ],
+              "through": [
+                23.535534,
+                5.535534
+              ],
+              "to": [
+                20.0,
+                7.0
+              ]
+            },
+            {
+              "from": [
+                20.0,
+                7.0
+              ],
+              "to": [
+                -20.0,
+                7.0
+              ]
+            },
+            {
+              "from": [
+                -20.0,
+                7.0
+              ],
+              "through": [
+                -23.535534,
+                5.535534
+              ],
+              "to": [
+                -25.0,
+                2.0
+              ]
+            },
+            {
+              "from": [
+                -25.0,
+                2.0
+              ],
+              "to": [
+                -25.0,
+                -2.0
+              ]
+            },
+            {
+              "from": [
+                -25.0,
+                -2.0
+              ],
+              "through": [
+                -23.535534,
+                -5.535534
+              ],
+              "to": [
+                -20.0,
+                -7.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "End hole",
+        "plane": "XY",
+        "level": 4.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                17.0,
+                0.0
+              ],
+              "diameter": 4.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "End hole",
+        "plane": "XY",
+        "level": 4.0,
+        "depth": 1.5,
+        "narrows": 45.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                17.0,
+                0.0
+              ],
+              "diameter": 7.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Other end",
+        "plane": "XY",
+        "level": 4.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -17.0,
+                0.0
+              ],
+              "diameter": 4.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Other end",
+        "plane": "XY",
+        "level": 4.0,
+        "depth": 1.5,
+        "narrows": 45.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -17.0,
+                0.0
+              ],
+              "diameter": 7.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Slot",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -4.0,
+                -2.0
+              ],
+              "to": [
+                4.0,
+                -2.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                -2.0
+              ],
+              "through": [
+                6.0,
+                0.0
+              ],
+              "to": [
+                4.0,
+                2.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                2.0
+              ],
+              "to": [
+                -4.0,
+                2.0
+              ]
+            },
+            {
+              "from": [
+                -4.0,
+                2.0
+              ],
+              "through": [
+                -6.0,
+                0.0
+              ],
+              "to": [
+                -4.0,
+                -2.0
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "knob",
+    "made": [
+      {
+        "what": "pull",
+        "name": "Knob",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 30.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "pull",
+        "name": "Hub",
+        "plane": "XY",
+        "level": 10.0,
+        "depth": 8.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 12.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Shaft hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 18.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 6.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Shaft hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 3.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 9.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Rim hole",
+        "plane": "XY",
+        "level": 10.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                11.0,
+                0.0
+              ],
+              "diameter": 3.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Rim",
+        "plane": "XY",
+        "level": 10.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                5.5,
+                9.526279
+              ],
+              "diameter": 3.0
+            }
+          ],
+          [
+            {
+              "circle": [
+                -5.5,
+                9.526279
+              ],
+              "diameter": 3.0
+            }
+          ],
+          [
+            {
+              "circle": [
+                -11.0,
+                0.0
+              ],
+              "diameter": 3.0
+            }
+          ],
+          [
+            {
+              "circle": [
+                -5.5,
+                -9.526279
+              ],
+              "diameter": 3.0
+            }
+          ],
+          [
+            {
+              "circle": [
+                5.5,
+                -9.526279
+              ],
+              "diameter": 3.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "groove",
+        "name": "Grip",
+        "plane": "XZ",
+        "level": 0.0,
+        "depth": 0.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": "Z",
+        "outlines": [
+          [
+            {
+              "from": [
+                14.0,
+                4.0
+              ],
+              "to": [
+                16.0,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                16.0,
+                4.0
+              ],
+              "to": [
+                16.0,
+                6.0
+              ]
+            },
+            {
+              "from": [
+                16.0,
+                6.0
+              ],
+              "to": [
+                14.0,
+                6.0
+              ]
+            },
+            {
+              "from": [
+                14.0,
+                6.0
+              ],
+              "to": [
+                14.0,
+                4.0
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "bracket",
+    "made": [
+      {
+        "what": "pull",
+        "name": "Angle",
+        "plane": "XZ",
+        "level": -9.0,
+        "depth": 18.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                0.0,
+                0.0
+              ],
+              "to": [
+                25.0,
+                0.0
+              ]
+            },
+            {
+              "from": [
+                25.0,
+                0.0
+              ],
+              "to": [
+                25.0,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                25.0,
+                4.0
+              ],
+              "to": [
+                4.0,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                4.0
+              ],
+              "to": [
+                4.0,
+                25.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                25.0
+              ],
+              "to": [
+                0.0,
+                25.0
+              ]
+            },
+            {
+              "from": [
+                0.0,
+                25.0
+              ],
+              "to": [
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Wall hole",
+        "plane": "YZ",
+        "level": 4.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                16.0
+              ],
+              "diameter": 4.5
+            }
+          ]
+        ]
+      }
+    ]
+  }
+]

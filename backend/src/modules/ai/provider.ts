@@ -32,6 +32,11 @@ export interface ModelTurn {
    * earlier. Each is named in the message text that came with it (`[Attached file: …]`).
    */
   images?: ModelImage[];
+  /**
+   * PDFs attached to this message that the model looks at page by page, pictures and all, in a chat
+   * about a design. Any other chat reads a PDF's words with a tool.
+   */
+  documents?: ModelImage[];
   tools: AiTool[];
   /** The most model calls (one more than the tools it may use) before it must answer. */
   maxSteps: number;

@@ -301,16 +301,26 @@ export class AnthropicProvider implements AiProvider {
         ...turn.history.map((m) => ({ role: m.role, content: m.text })),
         {
           role: 'user' as const,
-          content: turn.images?.length
-            ? [
-                { type: 'text' as const, text: turn.prompt },
-                // Each picture is named before it, so the model can match it to the message that came with it.
-                ...turn.images.flatMap((image) => [
-                  { type: 'text' as const, text: `Picture: ${image.name}` },
-                  { type: 'image' as const, image: image.data, mediaType: image.mediaType },
-                ]),
-              ]
-            : turn.prompt,
+          content:
+            turn.images?.length || turn.documents?.length
+              ? [
+                  // Documents go before the words that ask about them, and are kept ready like the
+                  // instructions: a reply with several steps reads them again each time.
+                  ...(turn.documents ?? []).map((d) => ({
+                    type: 'file' as const,
+                    data: d.data,
+                    mediaType: d.mediaType,
+                    filename: d.name,
+                    providerOptions: CACHED,
+                  })),
+                  { type: 'text' as const, text: turn.prompt },
+                  // Each picture is named before it, so the model can match it to the message that came with it.
+                  ...(turn.images ?? []).flatMap((image) => [
+                    { type: 'text' as const, text: `Picture: ${image.name}` },
+                    { type: 'image' as const, image: image.data, mediaType: image.mediaType },
+                  ]),
+                ]
+              : turn.prompt,
         },
       ],
       tools: Object.fromEntries(

@@ -22,6 +22,16 @@ export const UPLOAD_TYPES: Readonly<Record<string, string>> = {
   stp: 'model/step',
 };
 
+/**
+ * SolidWorks' own files, accepted only for a version of a design (docs/solidworks.md#design-files-a-light-pdm):
+ * a document is still its STEP file or its PDF.
+ */
+export const DESIGN_UPLOAD_TYPES: Readonly<Record<string, string>> = {
+  sldprt: 'application/x-sldprt',
+  sldasm: 'application/x-sldasm',
+  slddrw: 'application/x-slddrw',
+};
+
 /** A 3D model in the exchange format every CAD program writes; COAL makes a 3D view of one. */
 export const STEP_MIME = 'model/step';
 /** The 3D view COAL makes from a STEP file, in the format browsers draw. */
@@ -35,8 +45,13 @@ export function fileExtension(name: string): string {
 export type UploadCheck =
   { ok: true; contentType: string } | { ok: false; reason: 'type' | 'size' | 'empty' };
 
-export function checkUpload(file: { name: string; size: number }): UploadCheck {
-  const contentType = UPLOAD_TYPES[fileExtension(file.name)];
+export function checkUpload(
+  file: { name: string; size: number },
+  { forDesign = false }: { forDesign?: boolean } = {},
+): UploadCheck {
+  const extension = fileExtension(file.name);
+  const contentType =
+    UPLOAD_TYPES[extension] ?? (forDesign ? DESIGN_UPLOAD_TYPES[extension] : undefined);
   if (!contentType) return { ok: false, reason: 'type' };
   if (file.size <= 0) return { ok: false, reason: 'empty' };
   if (file.size > MAX_UPLOAD_BYTES) return { ok: false, reason: 'size' };

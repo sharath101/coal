@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DetailLevel, RouteDefinition } from '@coal/shared';
 import { COMPANY_FACTS, routeSummary } from './company';
+import { DESIGN_RULES } from './design';
 import { PLATFORM_RULES } from './platform';
 import { RESEARCH_RULES } from './research';
 import { roleSummary } from './role';
@@ -63,6 +64,8 @@ export interface InstructionInputs {
   usedWeb?: boolean;
   /** The chat is on WhatsApp, where this much may be shown. */
   whatsapp?: DetailLevel | null;
+  /** The chat is about a design, in COAL's panel in SolidWorks (docs/solidworks.md). */
+  design?: boolean;
 }
 
 /** The layers of the AI's instructions, in order (docs/workstation-and-ai.md#how-the-ai-is-told-what-to-do). */
@@ -104,6 +107,7 @@ export function buildInstructions(i: InstructionInputs): string {
     i.usedWeb ? WEB_CHAT_RULES : '',
     i.hasFile ? OUTSIDE_TEXT_RULES : '',
     i.hasFile && i.templateFilling ? SAMPLE_RULES : '',
+    i.design ? DESIGN_RULES : '',
     // Last, so it settles how the rest is said on a phone.
     i.whatsapp ? WHATSAPP_RULES : '',
     i.whatsapp && i.whatsapp !== 'everything' ? WHATSAPP_STATUS_RULES : '',

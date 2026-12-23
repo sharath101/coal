@@ -49,3 +49,15 @@ jobs:
       - run: pnpm --filter @coal/web build
         env:
           NEXT_TELEMETRY_DISABLED: '1'
+
+  # The SolidWorks add-in (solidworks/README.md): its tests, and that it compiles against
+  # SolidWorks' definitions. Running it needs a Windows PC with SolidWorks.
+  solidworks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: dotnet test solidworks/tests/Coal.Design.Tests
+      - run: dotnet build solidworks/src/Coal.AddIn -c Release

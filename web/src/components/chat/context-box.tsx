@@ -2,6 +2,7 @@
 
 import { documentHref, stepLabel } from '@coal/shared';
 import {
+  DraftingCompass,
   FileText,
   FolderKanban,
   LayoutDashboard,
@@ -14,10 +15,12 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { useDesign } from '@/lib/designs';
 import { useDocument, useProject, useProjectRoute, useTask } from '@/lib/queries';
 import { pinKind, type Pin, type PinKind } from '@/lib/workstation';
 
 const ICONS: Record<PinKind, LucideIcon> = {
+  design: DraftingCompass,
   task: ListChecks,
   document: FileText,
   step: Route,
@@ -73,6 +76,16 @@ function StepName({ projectId, stepKey }: { projectId: string; stepKey: string }
   );
 }
 
+function DesignName({ id, projectId }: { id: string; projectId: string }) {
+  const t = useTranslations('workstation.pin');
+  const design = useDesign(id);
+  return (
+    <Link href={`/panel?project=${projectId}&design=${id}`} className={linkClass}>
+      {design.data?.name ?? t('fallback.design')}
+    </Link>
+  );
+}
+
 function WidgetName({ widgetKey }: { widgetKey: NonNullable<Pin['widgetKey']> }) {
   const t = useTranslations('widgets');
   return (
@@ -103,6 +116,9 @@ export function ContextBox({
   const Icon = ICONS[kind];
 
   let name: ReactNode = null;
+  if (kind === 'design' && pin.designId && pin.projectId) {
+    name = <DesignName id={pin.designId} projectId={pin.projectId} />;
+  }
   if (kind === 'task' && pin.taskId) name = <TaskName id={pin.taskId} />;
   if (kind === 'document' && pin.documentId) {
     name = (

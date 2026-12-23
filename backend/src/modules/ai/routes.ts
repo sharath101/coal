@@ -53,6 +53,16 @@ async function checkContext(
     if (!project) throw notFound('project');
     runId = project.processRunId;
   }
+  if (context.designId) {
+    const impl = implementationOf('designs.get');
+    if (!impl) throw notFound('design');
+    const { output } = await callEndpoint(impl, deps, ctx, actor, {
+      params: { id: context.designId },
+    });
+    if ((output as { projectId: string }).projectId !== context.projectId) {
+      throw validationFailed('A design needs its project.', 'context.projectId');
+    }
+  }
   if (context.taskId) {
     const task = await findTask(deps.db, ctx.orgId, context.taskId);
     if (!task) throw notFound('task');
@@ -123,7 +133,21 @@ export const aiRoutes = [
         await setWebOn(deps.db, chat.id, body.web);
         chat = { ...chat, webOn: body.web };
       }
-      const args = { deps, provider, ctx, actor, chat, text: body.text, files, images, controller };
+      if (body.openPart && !chat.context.designId) {
+        throw validationFailed('Only a chat about a design takes the open part.', 'openPart');
+      }
+      const args = {
+        deps,
+        provider,
+        ctx,
+        actor,
+        chat,
+        text: body.text,
+        files,
+        images,
+        openPart: body.openPart,
+        controller,
+      };
 
       if (!http.request.headers.accept?.includes('text/event-stream')) {
         return answerMessage({ ...args, emit: () => undefined });

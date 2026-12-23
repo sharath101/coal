@@ -1,96 +1,331 @@
-# SolidWorks and design files
+# COAL in SolidWorks
 
-**Read this when** you work on design files (3D models, drawings), the 3D view of a model, or the SolidWorks connector.
-**Related:** [documents-and-signing.md](./documents-and-signing.md) for documents, versions and files, [workflow.md](./workflow.md) for steps 7, 8 and 13, [roadmap.md](./roadmap.md) for where this sits, [ai-safety.md](./ai-safety.md) for the checklist a new AI tool follows.
+**Read this when** you work on design files (3D models, drawings), the 3D view of a model, or the COAL panel in SolidWorks.
+**Related:** [documents-and-signing.md](./documents-and-signing.md) for documents, versions and the 3D view, [workflow.md](./workflow.md) for steps 7, 8 and 13, [documents-page.md](./documents-page.md) for a step's documents, [ai-safety.md](./ai-safety.md) for the checklist a new AI feature follows, [roadmap.md](./roadmap.md) for where this sits.
 
-**This is a plan, and only Phase 1 (the 3D view) is built.** When a phase is built, its facts move to the docs named under it and this page keeps only what is still planned.
+**This is the plan. Built so far:** the [3D view](./documents-and-signing.md#the-3d-view-of-a-model) ([P165](./decisions.md)) and most of [the beta](#the-phases) ([P169](./decisions.md)); **what is built is described in [designs.md](./designs.md)**, and this page says why and what comes next. ⚠ The add-in has not run on a real SolidWorks yet. The founders decided that the assistant designs from the first beta and that COAL keeps the SolidWorks files ([D24](./decisions.md)); how it is done below is a proposal.
 
-⚠ marks an assumption. The questions behind them are listed [below](#questions-for-jayon); those the 3D view rests on are in [open-questions.md](./open-questions.md) (I10, S22, S23).
+⚠ marks an assumption. The questions behind them are [below](#questions).
 
 ---
 
-## Why
+## The idea
 
-Jayon's design engineers make the 3D models and drawings in SolidWorks. In COAL they do steps 7 (implant design) and 8 (instrument design) and take part in step 13; the R&D Lead signs. Today a designer exports a PDF and a STEP file by hand and uploads them in the browser, and a reviewer without SolidWorks can only download the STEP file, not look at it.
+A designer opens SolidWorks and COAL is there, in a panel on the right. It does four jobs:
 
-COAL already has most of the plumbing: uploads with virus scanning, STEP as an allowed file, the "3D model" and "Drawings" kinds of document on steps 7 and 8, versions and signatures, and a backend that accepts a session from a program that is not a browser.
+1. **It designs with you.** Say what you need in words, give it the papers and pictures of a product that exists, or point at an old part. The assistant proposes the design, and SolidWorks builds it as an ordinary part you can carry on with.
+2. **It keeps your files.** Every project's designs, with every version, one click away. No shared folders, no `final_v3_new`.
+3. **It does the dull part.** Drawings, title blocks, parts lists, the facts a form asks for.
+4. **It checks before others do.** What is missing or doesn't add up, before the Lead sees it.
 
-What is missing: a way to look at a model in COAL, a record of what the CAD file says about itself, a safe way to link a PC to a person, and the add-in itself.
+And three things it never does: **sign, release, or build anything the designer didn't press a button for.**
 
-## How COAL can help designers
+## A few words
 
-| # | Help | Waits for |
-|---|---|---|
-| 1 | **See a design in COAL.** A 3D view of every STEP file, in the document's box, with its size. Reviewers turn the model without SolidWorks; two revisions side by side. | **Built** ([Phase 1](#phase-1-see-a-design-in-coal-built)) |
-| 2 | **The assistant knows the design's facts** (size, and later the file's own properties), with the same access as the document. | The size: **built**. The properties: Phase 2 |
-| 3 | **Send to COAL from SolidWorks.** One command: exports the drawing PDF and the STEP, reads the file's properties, and saves a new version of the step's document. No browser, no hand export. | A SolidWorks seat. **Phase 2.** |
-| 4 | **COAL inside SolidWorks.** A side pane showing the project: what step 7 or 8 still needs, my tasks, the chat. | Phase 2 |
-| 5 | **Critical dimensions to QC.** The dimensions marked for inspection go from the drawing to the prototype steps (10, 11). | Jayon's inspection form |
-| 6 | **Checks before sending** (title block filled, material matches step 6). | Jayon's drawing standard |
-| 7 | **Size families and the worst case** for testing at step 13, from the model's configurations. | Jayon's way of choosing |
-| 8 | **What changed between revisions**, for step 21 and for work sent back to 7 or 8. | Phase 2 data |
-| 9 | **A link to PDM**, if Jayon has one. | [I3](./open-questions.md) |
-| 10 | **Literature and standards for designers** at steps 7 and 8 (they cannot run research today: A11). | Jayon's yes |
-| 11 | **The assistant acting in SolidWorks** (running macros). Reopens [P4](./decisions.md) and "people decide; the AI prepares". | Not planned |
-
-Rows 5 to 10 each need Jayon's answer first, so none is designed here.
-
-## Getting SolidWorks to try the add-in on
-
-The add-in can only be tried on a licensed commercial seat: Jayon's, or the 30-day trial a reseller sets up. The 7-day trial runs in a browser and takes no add-ins. The Makers edition is barred from company work and its files don't open on commercial seats. An unlicensed copy is never used.
-
-Only the thin layer that talks to SolidWorks needs a seat. Phase 1 was built without one, and the add-in's library in Phase 2 can be built and tested without one, on any operating system.
-
-## Phase 1: see a design in COAL (built)
-
-Built on 11 December 2026 ([P165](./decisions.md)): a STEP file on a document is shown in the document's box, to turn and zoom, with its overall size, and two versions can be set side by side. How it works, who can open it and what it does not do are in [documents-and-signing.md § The 3D view of a model](./documents-and-signing.md#the-3d-view-of-a-model).
-
-It differs from what was first planned here in four ways:
-
-- **No new endpoint and no new assistant tool.** The view's state and size come with the version COAL already returns, so the assistant sees them through `read_document`, with the document's own access.
-- **Sizes are in millimetres.** The converter gives every length in millimetres and does not say which unit the file was written in.
-- **A file is converted unless it is infected.** Where no virus scanner is set up (the test deployment), a file is converted all the same, by the rule a link already follows.
-- **Nothing is stored yet of what the CAD file says of itself.** That comes with Phase 2, which is where it arrives from.
-
-## Phase 2: Send to COAL from SolidWorks
-
-Starts when a seat is available.
-
-- **A new part, `solidworks/`,** in C#. It imports no other part and uses only the API; AGENTS rule 7 gains that line.
-  - `Coal.Connector`: the COAL client, the linking, and the builder of what is sent. It has no SolidWorks in it, so CI tests it with a made-up CAD document.
-  - `Coal.SolidWorks`: the thin add-in (.NET Framework 4.8, xCAD.NET), compiled in CI on Windows and tried by hand on a seat.
-- **Linking a PC.**
-  - The add-in shows a short code. The designer approves it on the COAL website while signed in, in a "Linked computers" section of the profile page, where they also unlink. No password is typed into SolidWorks.
-  - A linked PC's session is a **device session**: it may call only a short allowed list of endpoints (list projects and kinds of document, upload, save a version). It can never sign a document.
-  - Tables `device_links` and `sessions.kind`; endpoints `devices.*`, none usable by the assistant; a test checks the allowed list against every endpoint.
-- **Send.**
-  - The add-in exports the drawing PDF and the STEP, reads the properties, and uploads through the files flow COAL has.
-  - It saves a new version through `createDocument` and `saveVersion`, which gain an optional `design`: the program and its version, the native file's name and hash, the configuration, and the properties as names and values.
-  - It asks before sending ([P107](./decisions.md)).
-  - The kinds of document come from the Documents page, never from code ([P134](./decisions.md)).
-  - The server makes the 3D view itself, so there is one tested path.
-- **The side pane** shows a COAL web page, signed in as an ordinary web session.
-- **The assistant.** `read_design` then shows the properties. They are treated as outside text (limited in length, labelled, kept out of search), since a property's value is a place to hide an instruction. In the exam: two injection cases and a trick case.
-- **Docs:** this page, and [roles-and-access.md](./roles-and-access.md), [api.md](./api.md), [data-model.md](./data-model.md), [ai-safety.md](./ai-safety.md), [architecture.md](./architecture.md), `AGENTS.md`.
-
-**Checking it works:** the library's tests in CI. Then, on a seat: link the PC, send a made-up part and drawing, and see the new version, its view and its properties in COAL. Confirm a linked PC is refused when it tries to sign.
-
-## Questions for Jayon
-
-| Question | Assumed until answered ⚠ |
+| Word | What it means here |
 |---|---|
-| Which SolidWorks version, PDM, Simulation licences, and how many CAD editors? ([I3](./open-questions.md), open) | No PDM |
-| Do native SolidWorks files go into COAL, or stay in PDM or on the file server? | Not in COAL; COAL keeps the name and hash |
-| How large are the STEP files? | Convert up to a limit, else download |
-| Is the signed file of a 3D model document the STEP? | Yes |
-| How long does a linked PC stay linked, and may IT unlink it? | A setting |
-| Are a CAD file's property values outside text for the assistant? | Yes |
-| How do critical dimensions reach QC at steps 10 and 11? | Not built |
-| What slows designers down at steps 7, 8 and 13? (asked of the designers) | The table above |
+| **Part, assembly, drawing** | SolidWorks' three kinds of file: one solid piece (`.SLDPRT`), several pieces put together (`.SLDASM`), and the 2D sheet made from either (`.SLDDRW`) |
+| **STEP** | The exchange format any CAD program opens. It holds the finished shape, not how it was made |
+| **Predicate** | A product already on the market somewhere in the world, usually another maker's, that the new design starts from. There is no SolidWorks file of it: the designer has a paper, a brochure, a surgeon's guide or a regulator's summary, and the views in them. (Regulators use the same word for the product a new one is compared with. It is often the same one, not always) |
+| **Earlier design** | One of Jayon's own, with its SolidWorks file |
+| **Add-in** | A program that plugs into SolidWorks and starts with it |
+| **Steps** | How a part is made in SolidWorks: draw an outline, pull it up into a solid, cut, repeat, round the edges. SolidWorks keeps the list, so a number in it can be changed later |
+| **PDM** | A system that looks after design files: one store, versions, one editor at a time, release |
+
+## How designers work, and where this helps
+
+As the founders describe it ⚠ (to be confirmed with the designers):
+
+| Where the design starts | How often | What the assistant does |
+|---|---|---|
+| **A predicate,** known from papers, documents and views | Most | Reads them, puts every size in one table with where it comes from, says what is missing, and drafts a new part ([below](#starting-from-a-predicate)) |
+| **A small change** to an existing design, for a custom order | Some | Finds which numbers to change, shows old and new, changes a copy |
+| **A new product** | Rare | Helps look for what exists (COAL's research and web tools), then drafts from the brief |
+
+So **most models are built new,** from documents, and not by changing a file somebody already has. That makes reading the documents and drafting a part the heart of the beta.
+
+After the model come the 2D drawing, the documents, the Lead's review and the sign-off of step 7 or 8.
+
+## The panel
+
+One tab in SolidWorks' strip on the right, in three parts. It follows COAL's rule for people who are not technical: show little, and put the rest behind one plain button.
+
+```
+┌ COAL ───────────────────────────┐
+│ Project: made-up knee plate   ▾ │   only the projects this person works on
+│ [ Designs ]  [ Assistant ]  [ To do ]
+│                                 │
+│ Tibial plate          Saved 14:20│   the open file's design is on top
+│   you have it · version 6       │
+│   [ Save to COAL ]  [ Versions ]│
+│                                 │
+│ Drill guide                     │
+│   Dina Example has it · v2      │   open to look, not to change
+│   [ Open ]                      │
+│                                 │
+│ [ New design ]                  │
+└─────────────────────────────────┘
+```
+
+- **Designs.** The project's designs, each with a picture, who has it, and its versions.
+- **Assistant.** The same assistant as the Workstation, in the project's chat. It also knows the part that is open.
+- **To do.** What step 7 or 8 still needs, comments that came back from the Lead, and the person's own tasks.
+
+The panel shows a page of the COAL website, so it is changed without touching the designers' PCs. Only the thin layer that talks to SolidWorks is installed.
+
+## Designing with the assistant
+
+### The brief comes first
+
+Every design starts with a short **brief**, which the assistant writes by asking: what it is for, what it fits with, the sizes that are fixed, the material, what it is based on, what must not change. The designer corrects it and keeps it with the design.
+
+It is worth the two minutes, because everything later uses it: the draft, the checks, the drawing and the forms. **It is also what gives the assistant the context to review anything.**
+
+**Every size says where it comes from:** given by the designer, stated in a document (with its page), worked out from stated sizes, read off a view, measured on a sample, or proposed by the assistant. One read off a view or proposed is marked until the designer confirms it. A missing size is asked for, never made up.
+
+### Starting from a predicate
+
+1. **Gather.** The designer drops in what they were given: papers, brochures, guides, pictures. What the team kept as the project's sources at steps 0 to 2 is already there. The assistant can look for more in the places COAL already searches: published studies, the US clearances and device list, and makers' pages.
+2. **Read.** The words and tables, and the pages as pictures, because the views matter as much as the words.
+3. **One table of sizes.** From a real public guide of a common straight plate, tried on 23 December 2026:
+
+   | Size | Value | How it is known |
+   |---|---|---|
+   | Length | 33 mm with 2 holes, up to 215 mm with 16 | Stated, page 5 |
+   | Hole spacing | 13 mm | Worked out: each extra hole adds 13 mm |
+   | Width | About 10.8 mm | Read off the straight-on view, using the known length. A published table says 11 |
+   | Thickness | Not found | No number, and no side view |
+   | Shape of the holes | Not found | Seen in a photo, with no sizes |
+
+4. **Read a size off a view** (not built yet). The designer clicks two points whose distance is known, then any other two. Only on a straight-on view: a photo taken at an angle, or a curved plate, gives a wrong size, and the panel says so.
+5. **Close the gaps.** A short list of what is missing. Each is measured on a sample if Jayon has one, found in another document, or decided by the designer.
+6. **Say what Jayon's version changes.** The brief keeps two lists: what stays like the predicate, and what is different and why. The draft is made from Jayon's list, not from the predicate's.
+7. **Draft it,** by the first way below, and lay its outline over the predicate's view to see where they differ.
+
+**For a designer who would rather draw it by hand** (not built yet), the panel puts the view behind their sketch at its true size, to trace over ⚠ (SolidWorks lets a program do this; not tried yet).
+
+**What documents don't give** ⚠ (judged from a few). A guide gives lengths and hole counts, and a regulator's summary gives ranges for a whole family. Neither tends to give one plate's thickness, its edges, its tolerances, or the curve of a plate shaped to the bone. For those, a sample that is measured or scanned is worth more than any paper.
+
+### Three ways to work with it
+
+**1. Build a new part from a list of steps.** For most of the work: a design that starts from a predicate, or a new product. The assistant returns a list, not a program:
+
+```json
+[
+  { "step": "spin",   "name": "Sleeve", "outline": [[1.6,0],[7,0],[7,4],[4,4],[4,40],[1.6,40]] },
+  { "step": "cut",    "name": "Window", "circle": 4, "at": 25, "through": "one wall" },
+  { "step": "round",  "name": "Ends",   "edges": "both ends, outside", "radius": 0.5 }
+]
+```
+
+- **Why a list.** A program could do anything on the PC. A list can only build shapes, a designer can read it, and each kind of step is tested once and then trusted.
+- **Every number gets a name in SolidWorks,** so a part built this way can be re-sized later by the second way.
+- **The kinds of step in the beta:** pull up, spin, cut, hole (plain and countersunk), repeat in a row or round a circle, mirror, round and bevel edges.
+
+**2. Change the numbers of a part that exists.** For custom orders, and for other sizes of a design.
+
+1. The add-in reads the open part: its steps and its sizes.
+2. Sizes in a real part often have no names (`D5`). The assistant says what each one probably is, a click lights it up in SolidWorks, and the designer confirms. The names stay in the part, so this is done once.
+3. The assistant shows a table of old and new numbers. The designer presses **Build**.
+4. The add-in changes **a copy**, rebuilds it, and reports any step that broke.
+
+**3. Ask while you work.** In the middle of a part, the designer clicks a face or an edge and says what they want: "a 3.5 mm hole here, right through", "eight of these, evenly spaced, 10 mm from each end", "round all the outer edges 0.5", "the same on the other side".
+
+1. **"Here" is what they clicked.** The add-in reads the selected face, edge or hole, and the part's steps and sizes.
+2. A click is only roughly placed, so the assistant answers with exact numbers in one line: *Hole 3.5 mm, right through, 10 mm from this end, in the middle of the width.* A missing number is asked for, not guessed.
+3. The designer presses **Do it**. The steps are added to **the open part**, as ordinary SolidWorks steps with named sizes.
+4. **Undo** takes the whole request back at once. If a step fails or breaks a later one, it is taken back and the panel says why.
+
+It uses the same kinds of step as a new part. For one plain hole, a practised designer is as quick by hand; it earns its place where there is counting, spacing, repeating, or changing many things at once. ⚠ Reading what is selected and adding steps to a part somebody else built haven't been tried on a real SolidWorks yet.
+
+### The loop
+
+This is the loop for a new part. A request in the middle of work goes straight to SolidWorks, where the designer sees it at once.
+
+```mermaid
+flowchart LR
+  B["Brief"] --> P["The assistant proposes<br/>steps or new numbers"]
+  P --> K["COAL builds it itself,<br/>without SolidWorks"]
+  K -->|"a step fails"| P
+  K --> S["The designer sees it<br/>in 3D, with its sizes"]
+  S -->|"what is wrong"| P
+  S -->|"Build"| W["SolidWorks builds it"]
+  W --> M["Measured, and compared<br/>with COAL's own build"]
+  M -->|"they differ, or<br/>it isn't right"| P
+  M --> D["The designer carries on<br/>by hand"]
+```
+
+**COAL builds the part itself first,** on the server, with an open-source CAD kernel. This brings three things:
+
+- the assistant finds and corrects most mistakes before the designer sees them;
+- the designer sees the shape in the panel before anything happens in SolidWorks;
+- the assistant can be developed and examined without a SolidWorks PC. Two independent builds that agree are also a strong check.
+
+### What it can't do, and says so
+
+- **Not in the beta:** threads, plates curved to the bone, blends between shapes, and assemblies made of several parts. A designer does these by hand; each kind of step comes later, when a real part needs it. ⚠ Many plates on the market are curved to the bone. For those the beta drafts the flat plate with its holes, and the designer shapes it. If most of Jayon's predicates are like that, this moves up.
+- **It is a draft.** Published tests of AI models drafting CAD parts still show many failures on harder shapes. A designer checks every part, and nothing goes on because the assistant made it.
+- **It doesn't choose** a material grade, a tolerance or a critical dimension. It may propose one, marked as a proposal.
+
+## Design files: a light PDM
+
+COAL keeps the SolidWorks files, the STEP and the drawing together, as one **design** in a project.
+
+| What the designer does | What happens |
+|---|---|
+| **Save to COAL**, at any time | A new version of the design: every SolidWorks file it needs (parts, drawing, library parts), a STEP and a picture. Nothing is overwritten. A short note says why |
+| **Open** a design | Its files are put in a COAL folder on that PC and opened |
+| **Take it to work on** | One person has a design at a time. Others see who, and can open it to look. The Lead can free it when someone is away |
+| **Versions** | Each with its picture, note, who and when. Open an old one to look, put two side by side, or use it again (which makes a new version) |
+| **Hand it in** | The version becomes the step's documents (3D model, drawing), and goes through the signing COAL already has |
+| **Released** | When it is signed, that version is locked, and it is plain everywhere which one is released |
+| **Start from this** | A copy as a new design, in this project or another. It remembers where it came from |
+
+**Rules**
+
+- **Saving is not handing in.** Saved versions are the designer's working copies: no signature, and nobody is told. Handing in is a separate step with its own yes ([P107](./decisions.md)).
+- **What is signed doesn't change:** the STEP and the drawing PDF, as today. The version also records the fingerprint (hash) of each SolidWorks file, so the signed document points at exactly the files it came from.
+- **The same file is stored once,** however many versions hold it.
+- **Working offline is fine.** The files are on the PC. The panel says when something isn't saved to COAL yet, and asks when SolidWorks closes.
+- **Nothing is deleted.** A design can be put away.
+- **Who can open the SolidWorks files** ⚠: the people who do or sign the step. Everyone else who may read the document sees the 3D view and the PDF.
+
+**What it leaves out on purpose:** parts shared live between designs, automatic merging, and replacing Jayon's company-wide file store. Each design holds its own copy of what it needs, which is what keeps this simple. If Jayon already uses a PDM, this is looked at again ([I3](./open-questions.md)).
+
+## Drawings
+
+A program can already keep a drawing's numbers right when a part changes. In the trial its layout was not fit to use: views ran into each other and the sheet had no title block. So:
+
+- **Jayon's own sheet.** The title block fills itself from the design's facts: number, name, material, revision, who and when.
+- **A layout for each kind of part** (which views, sections, scale and dimensions, in what order), made from Jayon's released drawings and the assistant's first proposal. Not one general layout.
+- **The program places the views:** it measures each one, picks the scale and keeps them apart.
+- **Critical dimensions** are marked by the designer, and become the list QC inspects at steps 10 and 11 ⚠.
+- **A person finishes it.** The goal is that most of the work is done, not all of it.
+
+⚠ Designed from Jayon's sample drawings, which the founders will bring. Nothing about the layout is fixed before that.
+
+## Checking a design
+
+An assistant that only sees a shape can't say whether it is right. So the check is in three parts, and says plainly which is which:
+
+| Part | Needs context? | Examples |
+|---|---|---|
+| **1. Checked by the program** | No, exact | A step that failed, an outline not fully sized, a drawing older than its model, views that overlap, a hole with no size, an empty title block, no material, parts that run into each other |
+| **2. Compared with what COAL knows** | COAL has it | Against the **brief** (asked for 102 mm, it is 98), the material approved at step 6, the Lead's last comments, the corrective actions, the predicate's table of sizes, the version before, and similar earlier designs ("the last three plates have 2 mm at the edge, this has 1.2"). Each finding shows its source |
+| **3. Questions for a person** | It says it can't judge | "Is 1.2 mm at the edge strong enough? Nothing in the project says." |
+
+- **It never says a design is good.** It lists what it checked, what it found and what it could not check.
+- **It never blocks.** The designer fixes, explains or leaves each finding, and the Lead sees the list with the design.
+- **For the Lead:** what changed since the last version, as numbers and as the two models side by side (the second is built), so a review starts at the change.
+- **Comments come back into the panel,** beside the design they are about.
+
+## Documents around a design
+
+COAL already fills Jayon's Word forms with the assistant ([how](./workstation-and-ai.md#filling-a-form-with-the-assistant)). The panel gives it the model's own facts (sizes, material, weight, parts list, what changed), so they aren't typed again. Likely ones ⚠, to be confirmed with the designers and set on the Documents page, never in code:
+
+- the comparison with the predicate, from the sizes table;
+- the parts list of an instrument, with what is bought and what is made (step 9);
+- the change note between two versions (step 21);
+- the inspection list of critical dimensions (steps 10 and 11);
+- the design's inputs and how each was met, from the brief;
+- a pack for an outside maker: the drawing and the STEP of the released version (step 9).
+
+The FEA stays with AEMS; COAL keeps its report as today.
+
+## The phases
+
+Each phase is of use by itself, and ends with something seen to work on a real SolidWorks PC. **For now that PC is Jayon's, reached with AnyDesk.**
+
+| Phase | What the designer gets | Waits for |
+|---|---|---|
+| **0. The 3D view** | See any STEP in COAL | **Built** |
+| **1. The beta: design with the assistant** (**built, not yet tried in SolidWorks**: [designs.md](./designs.md)) | The panel; signing in; the brief; a predicate's documents read into a table of sizes; new parts from steps; new numbers in a part; asking while you work (holes, cuts, repeats, rounding on what is selected); **Save to COAL**, versions, open an old one | Made-up parts, and public documents we choose ourselves. Administrator rights once, to install |
+| **1b. What the beta leaves out** | Read a size off a view by clicking two points; a view placed behind the sketch at true size; naming the sizes of a part somebody else built, and re-sizing a copy of it; sizes inside a sketch with their names; a reminder when a part isn't saved to COAL | What the first visits show |
+| **2. Drawings and checks** | The drawing on Jayon's sheet; the program's checks; the comparison with the brief; hand in as the step's documents | Jayon's drawing template and sample drawings |
+| **3. The files, for real** | One person at a time, release, start from this, where a design is used, parts lists | **[Real sign-in and private hosting](#before-any-real-file)** |
+| **4. The library** | Jayon's earlier designs brought in; find the closest one by name, size or picture; a whole size family from one brief; the documents above | Phase 3, and Jayon's yes to bringing them in |
+| **5. More shapes** | Threads; blends; steps on curved faces; simple instruments of several parts | What the designers ask for |
+
+Phase 1 is right when, with made-up parts:
+
+- a designer who didn't build it describes **five** simple parts, and at least **four** come out right within three rounds ⚠;
+- from the public documents of **three** simple products, the table holds the sizes they state, each with its page, and **no size that isn't there**;
+- three changes of size are made on a copy of a made-up part;
+- five requests in the middle of work ("a hole here") do what was meant, and each is undone in one go;
+- a version saved a week ago opens again exactly as it was;
+- nothing in SolidWorks was changed, saved or closed without their yes.
+
+### Working over AnyDesk
+
+Time on that PC is short, so the beta is built to need little of it:
+
+- **Everything is tried here first:** the assistant and the panel against COAL's own kernel, and the add-in with a stand-in for SolidWorks.
+- **A self-test button** in the add-in builds one small part for each kind of step, compares it with COAL's build, and says which passed. One click tests a new version on their PC.
+- **Copy the log** puts what the add-in did on the clipboard, to paste where it is needed.
+- **Files are saved before anything is made from them,** the PC's own templates are searched for, and COAL brings its own if there are none. The trial failed on both.
+
+Three visits are expected: the panel opens and reads a part; the self-test passes; a designer uses it.
+
+## Before any real file
+
+COAL holds made-up data only until real sign-in exists ([README](./README.md#the-plan-on-one-page)), and the test deployment is signed in to by name alone. Design files are Jayon's most valuable data, so before the first real one:
+
+1. real sign-in for the people using the panel;
+2. private hosting with backups, a restore that was tried, and virus scanning;
+3. Jayon's yes to keeping SolidWorks files in COAL, and to what the AI provider may see: the brief, the names and sizes of a part's steps, and pictures, never the file itself ⚠.
+
+Until then the beta uses made-up parts, including when a designer tries it. A predicate's documents are public, but **which product a Jayon project starts from is not**, so for the beta we choose the products ourselves.
+
+## How it is built
+
+What is built, and how, is in [designs.md](./designs.md); the add-in's code is in [`solidworks/`](../solidworks/README.md). Still to design:
+
+- **Drawings:** the sheet, the layouts and the checks of Phase 2, from Jayon's samples.
+- **Who has a design, release, and handing a version in** as a step's documents (Phase 3). Handing in and signing stay on the website; the panel opens it there.
+- **Designers and COAL's research.** They may not use it yet ([A11](./open-questions.md#people-and-access)). A paper is kept as a link with the facts taken from it; the file itself only where Jayon may keep a copy ⚠.
+- **Large files:** the same limits as other uploads ([I9](./open-questions.md#it-and-data)). ⚠ Assemblies may need more, and are not handled yet.
+
+## What has been tried
+
+- **The trial at Jayon, 15 December 2026** (macros and a small helper, made-up parts): a program drove their SolidWorks. A part was re-sized from numbers five times out of five, each in under 2 seconds, and an impossible set was refused. A part drafted by the AI from a description was right first time, though it was one we had chosen. A drawing's numbers followed the model and its layout did not. The helper put a new version in COAL. The one real part we read had no named sizes, no material and no part number in it.
+- **COAL's own build, 23 December 2026:** two of the trial's parts, built from steps without SolidWorks. Size and volume match what SolidWorks measured, and an impossible rounding was refused.
+- **Reading a predicate, 23 and 24 December 2026:** one public guide, first by hand and then by COAL's assistant ([what it found](./designs.md#the-design-exam)). By hand: Lengths and hole counts were stated, the spacing followed from them, and the width read off a view came within 2% of a published figure. The thickness was nowhere in it. One easy document: a flat plate, seen straight on.
+
+## What SolidWorks' own AI does
+
+SolidWorks 2026 has an assistant of its own that changes a model by chat, drafts drawings, checks sketches and turns a STEP into editable steps. According to a reseller ([ohmycad.com](https://ohmycad.com/en/whats-new-in-solidworks-2026/), read 23 December 2026), it needs SolidWorks 2026 connected to Dassault's cloud and paid tokens, so an older version doesn't get it.
+
+So COAL doesn't compete on general SolidWorks skills. What only COAL has is **Jayon's projects**: the brief, the route, the earlier designs, the drawing style, the forms, the signatures. If Jayon upgrades, the first draft of a drawing may come from SolidWorks and the panel does the rest.
+
+## A SolidWorks to test on
+
+The add-in can only be tried on a licensed commercial seat: Jayon's, or the 30-day trial a reseller sets up. The 7-day trial runs in a browser and takes no add-ins. The Makers edition is barred from company work and its files don't open on commercial seats. An unlicensed copy is never used. In the long run, SolidWorks' partner programme is meant for companies that make add-ins.
+
+## Questions
+
+| Question | Assumed until answered ⚠ | Who |
+|---|---|---|
+| How does a design really start, and how long does each part of it take? ([S23](./open-questions.md)) | As [above](#how-designers-work-and-where-this-helps) | Designers |
+| What is a designer given of a predicate: only documents, or also a sample, a scan or a STEP? How are the missing sizes decided? ([S26](./open-questions.md)) | Documents and views only | Designers |
+| Are the sizes of a family in one file, one file each, or in Excel? | Not known. It decides how families work in Phase 4 | Designers |
+| Which documents does a designer prepare, and on which forms? | The list [above](#documents-around-a-design) | Designers, R&D Leads |
+| What must a drawing have before it is released, and who checks it? | From the sample drawings | Designers, R&D Leads |
+| Who may open the SolidWorks files, and what becomes of the shared drive? ([S22](./open-questions.md)) | The people who do or sign the step; the drive stays, and COAL holds the released version | R&D Head |
+| What may the AI provider see of a design? ([S24](./open-questions.md)) | The brief, steps, sizes and pictures; never the file | Jayon |
+| Which SolidWorks version, PDM and Simulation licences, and how many editors? ([I3](./open-questions.md)) | No PDM | Jayon IT |
+| How large are the assemblies? ([I10](./open-questions.md)) | Within today's upload limit | Designers |
+| The offer to Jayon says SolidWorks files are not stored and that help with making models is not part of the delivery. Does it change? ([S25](./open-questions.md)) | This plan goes further than the offer, which stands as written | Founders |
 
 ## Risks
 
-- **The 3D view is not the design.** It is a mesh made from the STEP; nobody should measure from it. The screen says so.
-- **Large files.** A big STEP can use up the worker's memory; hence the limit, the timeout and the fall-back to download.
-- **Units** are read from the STEP, never assumed.
-- **Sign-in is still by name,** so linking is only as strong as that: made-up data only, as today.
+| Risk | What is done about it |
+|---|---|
+| **A wrong part that looks right** | Two builds compared, every size with its source, a designer's check, and the Lead's signature as today |
+| **Designers don't use it** | The beta goes to one designer early, and the files side is useful even to someone who never talks to the assistant |
+| **Work lost or overwritten** | New numbers go into a copy, a request in the open part is undone in one go, versions only add, and the files stay on the PC too |
+| **A design leaks** | Nothing real before [the conditions above](#before-any-real-file) |
+| **A part from outside carries instructions** | Its texts are outside text; the assistant can only propose, and the add-in only knows building steps |
+| **A design too close to another maker's product** (a patent or a registered design). It matters more because most designs start from one | COAL doesn't judge this. The brief keeps what is different and why, and asks whether patents were looked at, and by whom ⚠ |
+| **A wrong size taken from a document** | Each size shows its page; one read off a view is marked until a designer confirms it |
+| **A new SolidWorks version breaks the add-in** | The self-test, run on each version before designers move to it |
+| **The 3D view is measured from** | It is a picture; the screen says so |

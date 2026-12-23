@@ -59,6 +59,17 @@ export async function allProjects(ex: Executor, orgId: string): Promise<ProjectR
     .orderBy(asc(projects.createdAt), asc(projects.id));
 }
 
+/** The projects that are running, newest first. */
+export async function activeProjects(ex: Executor, orgId: string): Promise<ProjectRow[]> {
+  const runIds = await runsByStatus(ex, orgId, ['active']);
+  if (runIds.length === 0) return [];
+  return ex
+    .select()
+    .from(projects)
+    .where(and(eq(projects.orgId, orgId), inArray(projects.processRunId, runIds)))
+    .orderBy(desc(projects.createdAt), desc(projects.id));
+}
+
 /** The active team of each project, as user ids. */
 export async function memberIdsOf(
   ex: Executor,

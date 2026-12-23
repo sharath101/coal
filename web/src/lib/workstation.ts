@@ -40,9 +40,10 @@ export function fromParams(params: URLSearchParams): {
 }
 
 /** What "Ask AI" was pressed on: the most specific thing the chat is pinned to. */
-export type PinKind = 'task' | 'document' | 'step' | 'project' | 'widget';
+export type PinKind = 'design' | 'task' | 'document' | 'step' | 'project' | 'widget';
 
 export function pinKind(pin: Pin): PinKind | null {
+  if (pin.designId) return 'design';
   if (pin.taskId) return 'task';
   if (pin.documentId) return 'document';
   if (pin.projectId && pin.stepKey) return 'step';

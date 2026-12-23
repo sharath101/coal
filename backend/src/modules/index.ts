@@ -4,6 +4,7 @@ import { aiUseRoutes } from './ai/use-routes';
 import { attachmentsRoutes } from './attachments/routes';
 import { authRoutes } from './auth/routes';
 import { deviationsRoutes } from './deviations/routes';
+import { designsRoutes } from './designs/routes';
 import { documentsRoutes } from './documents/routes';
 import { filesRoutes } from './files/routes';
 import { notificationsRoutes } from './notifications/routes';
@@ -35,6 +36,7 @@ export const IMPLEMENTATIONS = [
   ...tasksRoutes,
   ...rndRoutes,
   ...documentsRoutes,
+  ...designsRoutes,
   ...attachmentsRoutes,
   ...scheduleRoutes,
   ...deviationsRoutes,

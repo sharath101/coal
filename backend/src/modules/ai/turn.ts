@@ -4,6 +4,7 @@ import {
   type ChatStreamEvent,
   type Citation,
   type MessagePart,
+  type OpenPart,
   stepLabel,
 } from '@coal/shared';
 import type { AppDeps } from '../../core/deps';
@@ -20,7 +21,8 @@ import { documentNamesByStep } from '../templates/service';
 import { AiProviderError, type AiProvider, type ModelImage, type TurnOutcome } from './provider';
 import { costOf } from './pricing';
 import { buildInstructions, PROMPT_VERSION } from './prompts';
-import { earlierImages, MAX_IMAGES_SHOWN } from './attachments';
+import { DESIGN_PROMPT_VERSION, openPartText } from './prompts/design';
+import { designDocuments, earlierImages, MAX_IMAGES_SHOWN } from './attachments';
 import { assertWithinAllowance } from './allowance';
 import {
   attachedLine,
@@ -109,6 +111,7 @@ async function contextLines(
   if (context.documentId) lines.push(`Document (id ${context.documentId})`);
   if (context.taskId) lines.push(`Task (id ${context.taskId})`);
   if (context.widgetKey) lines.push(`Dashboard widget ${context.widgetKey}`);
+  if (context.designId) lines.push('One design of that project: read_design shows it');
   return lines;
 }
 
@@ -127,6 +130,8 @@ export interface TurnArgs {
   files: FileRow[];
   /** The pictures among them, for the model to look at with the message. */
   images?: ModelImage[];
+  /** What is open in SolidWorks, in a chat about a design. */
+  openPart?: OpenPart | undefined;
   emit: (event: ChatStreamEvent) => void;
   /** Aborts the reply, when the person stops it or goes away. */
   controller: AbortController;
@@ -173,7 +178,9 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     .map((m) => ({ role: m.sender, text: plainText(m.parts) }))
     .filter((m) => m.text);
   // A file from outside makes the whole chat "outside" for good (docs/workstation-and-ai.md#safety-basics).
-  const hasFile = chat.hasOutsideText || args.files.length > 0;
+  const { designId } = chat.context;
+  // The names in the open part were typed by whoever made it, so it is outside text too.
+  const hasFile = chat.hasOutsideText || args.files.length > 0 || !!args.openPart;
   if (hasFile && !chat.hasOutsideText) await markOutsideText(deps.db, chat.id);
   const userRow = await insertMessage(deps.db, {
     orgId: ctx.orgId,
@@ -184,7 +191,16 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       ...args.files.map((f) => ({ type: 'file' as const, fileId: f.id, name: f.name })),
     ],
   });
-  const prompt = [args.text, ...args.files.map((f) => attachedLine(f.name, f.id))].join('\n\n');
+  const papers = designId
+    ? await designDocuments(deps, ctx, actor, chat, args.files)
+    : { shown: [], words: '', notes: [] };
+  const open = args.openPart ? openPartText(args.openPart) : '';
+  const prompt = [
+    args.text,
+    ...args.files.map((f) => attachedLine(f.name, f.id)),
+    ...papers.notes,
+    ...(open ? [open] : []),
+  ].join('\n\n');
   // The pictures of the chat, newest last: this message's, and recent ones the model saw before.
   const images = [...(await earlierImages(deps, ctx, actor, recent)), ...(args.images ?? [])].slice(
     -MAX_IMAGES_SHOWN,
@@ -230,6 +246,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     webLookups: ai.web.lookupsPerReply,
     usedWeb: chat.usedWeb,
     whatsapp,
+    design: !!designId && !whatsapp,
   });
 
   const toolbox = buildToolbox({
@@ -243,6 +260,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     outsideText: hasFile,
     whatsapp,
     web,
+    designId,
+    documents: [papers.words, open].filter(Boolean).join('\n'),
     usedWeb: chat.usedWeb,
     said: [...history.filter((m) => m.role === 'user').map((m) => m.text), args.text].join('\n'),
     answered: history
@@ -254,18 +273,20 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     emit,
   });
 
+  // Turning a sample into a template is the hardest thing asked of it: the strong model, always.
+  const asked = designId ? ai.models.design : hasFile ? ai.models.template : ai.models.chat;
   let written = '';
   let afterTool = 0;
   let outcome: TurnOutcome | null = null;
   let failure: AiProviderError | null = null;
   try {
     outcome = await provider.run({
-      // Turning a sample into a template is the hardest thing asked of it: the strong model, always.
-      model: hasFile ? ai.models.template : ai.models.chat,
+      model: asked,
       system,
       history,
       prompt,
       images,
+      documents: papers.shown,
       tools: toolbox.tools,
       maxSteps: ai.maxToolCalls + 1,
       signal: controller.signal,
@@ -306,7 +327,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
   if (toolbox.choices().length > 0) parts.push({ type: 'choices', options: toolbox.choices() });
 
   const usage = outcome?.usage ?? { calls: 0, inputTokens: 0, outputTokens: 0 };
-  const model = outcome?.model ?? (hasFile ? ai.models.template : ai.models.chat);
+  const model = outcome?.model ?? asked;
   const request = {
     id: requestId,
     orgId: ctx.orgId,
@@ -314,8 +335,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     userId: actor.userId,
     provider: provider.name,
     model,
-    purpose: hasFile ? 'template' : 'chat',
-    promptVersion: PROMPT_VERSION,
+    purpose: designId ? 'design' : hasFile ? 'template' : 'chat',
+    promptVersion: designId ? `${PROMPT_VERSION}+${DESIGN_PROMPT_VERSION}` : PROMPT_VERSION,
     modelCalls: usage.calls,
     toolCalls: toolbox.calls.length,
     inputTokens: usage.inputTokens,

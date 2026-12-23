@@ -42,6 +42,7 @@ flowchart TB
 | Backend | `backend/` | The REST API, the process engine's database side, the AI module, background workers, document generation and the audit trail. **All rules live here.** |
 | Website | `web/` | The Dashboard and Workstation in the browser. |
 | Mobile app | `app/` | **A later phase** (web first). The same features as the website, on iOS and Android, with push notifications and Face ID or fingerprint signing. |
+| SolidWorks add-in | `solidworks/` | In C#, for designers' Windows PCs: a panel that shows the website, and the few actions its page may ask for ([designs.md](./designs.md#the-bridge-and-the-add-in)). |
 | Shared code | `shared/` | Used by the backend and the website, and later the app: API schemas and types, route definitions and the pure engine, widget definitions, and shared rules. |
 
 **Import rules**
@@ -49,6 +50,7 @@ flowchart TB
 - `web/` and `app/` import only from `shared/`, and talk to `backend/` only through the API.
 - `backend/` imports from `shared/`.
 - `shared/` imports from none of them.
+- `solidworks/` imports from none of them either: it is another language. It reads the same steps and messages, and tests on both sides hold them together.
 - Anything two parts need goes in `shared/`.
 
 ## Stack
@@ -120,7 +122,8 @@ coal/
                       proposals (action cards), search, ai (the gateway, tools, instructions,
                       chats), research (the source library, its connectors to public sources,
                       the research assistant's runs), whatsapp (linked phones, messages both
-                      ways, alerts and summaries, the made-up phone)
+                      ways, alerts and summaries, the made-up phone), designs (a project's
+                      designs, COAL's own build of a part, the designers' saved files)
                       Department modules: rnd (product lines, projects, teams, task routing,
                       and the actions that turn the engine's effects into tasks); others later
                       Each module has tables.ts, service.ts and routes.ts
@@ -146,6 +149,8 @@ coal/
       rules/          Small rules both clients and the backend use: names, upload limits, templates and
                       documents, drafting checks, research terms and queries, the working calendar,
                       schedule and health, and the measures
+      design/         A part as sizes and steps, every check on it, and the bridge to SolidWorks
+  solidworks/         The SolidWorks add-in, its tests and its installer (its README says more)
   docs/               This plan
   private/            Jayon's files on this computer, such as templates. Git-ignored: never committed
   docker-compose.yml  The local services

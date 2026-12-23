@@ -5,6 +5,7 @@ import type { AppDeps } from '../core/deps';
 import { deleteOldIdempotencyKeys } from '../core/http/idempotency';
 import { systemContext } from '../core/http/context';
 import { verifyAuditChain } from '../modules/audit/service';
+import { stepFilesOfDesigns } from '../modules/designs/service';
 import { convertModel, sweepModels } from '../modules/documents/design';
 import { scanPending } from '../modules/files/service';
 import { runReminders } from '../modules/notifications/reminders';
@@ -130,7 +131,11 @@ export async function startJobs(deps: AppDeps, log: Logger) {
     if (told.summaries + told.late > 0) log.info(told, 'told people on WhatsApp');
   });
   await boss.work(JOBS.sweepModels, async () => {
-    const sent = await sweepModels(deps, (fileId) => sendConvert(boss, fileId));
+    const sent = await sweepModels(
+      deps,
+      (fileId) => sendConvert(boss, fileId),
+      await stepFilesOfDesigns(deps.db, deps.config.orgId),
+    );
     if (sent > 0) log.info({ sent }, 'sent models that had no 3D view');
   });
 

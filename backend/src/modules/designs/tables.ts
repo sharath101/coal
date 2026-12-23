@@ -1,0 +1,114 @@
+import {
+  DESIGN_FILE_ROLES,
+  PROPOSAL_KINDS,
+  type BuiltFacts,
+  type DesignBrief,
+  type DesignFacts,
+  type DesignSize,
+  type DesignStep,
+  type SolidStep,
+} from '@coal/shared';
+import {
+  boolean,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/columns';
+import { files } from '../files/tables';
+import { users } from '../users/tables';
+
+/** A design of a project: a part being drawn, with its brief (docs/solidworks.md). */
+export const designs = pgTable(
+  'designs',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    projectId: uuid('project_id').notNull(),
+    name: text('name').notNull(),
+    brief: jsonb('brief').$type<DesignBrief>().notNull(),
+    /** The sizes found of the product it starts from. */
+    found: jsonb('found').$type<DesignSize[]>().notNull(),
+    putAway: boolean('put_away').notNull().default(false),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    ...timestamps(),
+  },
+  (t) => [index('designs_project').on(t.orgId, t.projectId)],
+);
+
+/**
+ * What the assistant or a person proposed the part to be: sizes and steps, and COAL's own build of
+ * them. Its shape never changes: only a size's confirmation and what SolidWorks measured are added.
+ */
+export const designProposals = pgTable(
+  'design_proposals',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    designId: uuid('design_id')
+      .notNull()
+      .references(() => designs.id),
+    number: integer('number').notNull(),
+    kind: text('kind', { enum: PROPOSAL_KINDS }).notNull(),
+    title: text('title').notNull(),
+    sizes: jsonb('sizes').$type<DesignSize[]>().notNull(),
+    steps: jsonb('steps').$type<DesignStep[]>().notNull(),
+    /** The steps with every number worked out, as they were when it was proposed. */
+    solid: jsonb('solid').$type<SolidStep[]>().notNull(),
+    dimensions: jsonb('dimensions').$type<{ dimension: string; to: number }[]>().notNull(),
+    facts: jsonb('facts').$type<DesignFacts>(),
+    viewFileId: uuid('view_file_id').references(() => files.id),
+    stepFileId: uuid('step_file_id').references(() => files.id),
+    built: jsonb('built').$type<{ at: string; by: string; facts: BuiltFacts }>(),
+    viaAi: boolean('via_ai').notNull(),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('design_proposals_number').on(t.designId, t.number)],
+);
+
+/** Each time the designer saved their files. Never changed and never removed. */
+export const designVersions = pgTable(
+  'design_versions',
+  {
+    id: idColumn(),
+    orgId: orgIdColumn(),
+    designId: uuid('design_id')
+      .notNull()
+      .references(() => designs.id),
+    versionNo: integer('version_no').notNull(),
+    note: text('note').notNull(),
+    proposal: integer('proposal'),
+    createdBy: uuid('created_by')
+      .notNull()
+      .references(() => users.id),
+    createdAt: timestamptz('created_at').notNull().defaultNow(),
+  },
+  (t) => [unique('design_versions_no').on(t.designId, t.versionNo)],
+);
+
+export const designVersionFiles = pgTable(
+  'design_version_files',
+  {
+    versionId: uuid('version_id')
+      .notNull()
+      .references(() => designVersions.id),
+    fileId: uuid('file_id')
+      .notNull()
+      .references(() => files.id),
+    role: text('role', { enum: DESIGN_FILE_ROLES }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.versionId, t.fileId] }),
+    index('design_version_files_file').on(t.fileId),
+  ],
+);

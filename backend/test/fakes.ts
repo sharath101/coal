@@ -1,3 +1,4 @@
+import type { SolidStep } from '@coal/shared';
 import PizZip from 'pizzip';
 import { AppError } from '../src/core/http/errors';
 import type {
@@ -7,6 +8,7 @@ import type {
   WebLookupOutcome,
   WebLookupRun,
 } from '../src/modules/ai/provider';
+import type { BuildResult, DesignBuilder } from '../src/modules/designs/builder';
 import type { ModelConverter, ModelResult } from '../src/modules/documents/model';
 import type { PdfRenderer } from '../src/modules/documents/pdf';
 import type { ScanResult, VirusScanner } from '../src/modules/files/scanner';
@@ -25,6 +27,28 @@ export class FakePdfRenderer implements PdfRenderer {
       .replace(/\s+/g, ' ')
       .trim();
     return Buffer.from(`%PDF-1.4\n% fake pdf\n${text}\n%%EOF`);
+  }
+}
+
+/** Stands in for COAL's own build of a design, which `builder.test.ts` runs for real. */
+export class FakeDesignBuilder implements DesignBuilder {
+  /** The steps it was asked to build, build by build. */
+  readonly asked: SolidStep[][] = [];
+  /** What the next build answers instead of a part. */
+  next: Extract<BuildResult, { ok: false }> | null = null;
+
+  async build(steps: SolidStep[]): Promise<BuildResult> {
+    this.asked.push(steps);
+    const answer = this.next;
+    this.next = null;
+    return (
+      answer ?? {
+        ok: true,
+        step: Buffer.from(`ISO-10303-21; fake part of ${steps.length} steps`),
+        view: Buffer.from(`glTF fake part of ${steps.length} steps`),
+        facts: { sizeMm: { x: 60, y: 12, z: 3 }, volumeMm3: 2044.55, volumes: [], triangles: 620 },
+      }
+    );
   }
 }
 
@@ -169,4 +193,29 @@ export class ScriptedAi implements AiProvider {
     }
     return { model: turn.model, usage: { calls, ...this.usage } };
   }
+}
+
+/** A one-page PDF with text, written by hand so no tool is needed to make it. */
+export function pdf(lines: string[]) {
+  const content = lines
+    .map((text, i) => `BT /F1 11 Tf 1 0 0 1 72 ${760 - i * 18} Tm (${text}) Tj ET`)
+    .join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objects.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const o of offsets) out += `${String(o).padStart(10, '0')} 00000 n \n`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(out, 'latin1');
 }

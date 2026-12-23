@@ -147,6 +147,8 @@ Anyone can put words in front of the assistant: a supplier in a PDF, a colleague
 - **Research results** are outside material: kept apart, private to the person who ran the research, and unreadable by the assistant until a person keeps them.
 - **The real defence is that the tools can't do the dangerous things.** Even a fully fooled assistant has no tool to sign or send, and every effect on others still needs a card.
 
+**One exception, for designs** ([P169](./decisions.md), [designs.md](./designs.md#the-assistant)). In a chat about a design that holds a paper or the open part, the assistant may still save a design proposal and the design's brief. Both are drafts that wait for the designer: a proposal is built only when they press Build, a size it read or proposed stays marked until they confirm it, and it can't say a number was given or stated when it was not. What it writes can only be sizes and building steps, so a planted instruction has nothing to act with.
+
 ### 7. Nothing leaves COAL but general questions
 
 Two things go outside Jayon, both in general words: the words on a **research card**, which the person confirms, and, while a chat's Web switch is on, the **questions the assistant asks the web**, which COAL checks. Nothing else sends anything: there is no email, message or upload tool.
@@ -420,6 +422,7 @@ These are the patterns behind COAL's assistant that apply to any project that pu
 | Files in a chat: kinds, size, pictures, reading | `backend/src/modules/ai/attachments.ts`, `files/service.ts` (`createUpload`), `shared/src/rules/files.ts` | [workstation-and-ai.md § Safety basics](./workstation-and-ai.md#safety-basics) |
 | Citations; instructions | `backend/src/modules/ai/turn.ts`, `prompts/` | [workstation-and-ai.md § How the AI is told what to do](./workstation-and-ai.md#how-the-ai-is-told-what-to-do) |
 | Checks on what it writes | `shared/src/rules/drafting.ts`, `backend/src/modules/documents/service.ts` (`fillForm`) | [workstation-and-ai.md § Filling a form with the assistant](./workstation-and-ai.md#filling-a-form-with-the-assistant) |
+| Designing a part: true sources, proposals only, COAL's own build, the bridge's fixed list | `shared/src/design/` (`untrueSources`, `solveDesign`, `bridge.ts`), `backend/src/modules/designs/`, `ai/prompts/design.ts`, `solidworks/` | [designs.md](./designs.md) |
 | Research | `backend/src/modules/research/`, `shared/src/rules/research.ts` | [workstation-and-ai.md § Researching what already exists](./workstation-and-ai.md#researching-what-already-exists) |
 | Looking on the web: the brief's checks, the web assistant, the report | `shared/src/rules/web.ts` (`webBriefProblems`), `backend/src/modules/ai/web.ts` (`lookUpWeb`, `shapeReport`), `prompts/web.ts`, `anthropic.ts` (`lookUpWeb`) | [workstation-and-ai.md § Looking things up on the web](./workstation-and-ai.md#looking-things-up-on-the-web) |
 | Web facts into a document: the fill card | `backend/src/modules/documents/routes.ts` (`describe`), `documents/service.ts` (`fillForm`) | [workstation-and-ai.md § Filling a form with the assistant](./workstation-and-ai.md#filling-a-form-with-the-assistant) |

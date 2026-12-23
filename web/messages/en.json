@@ -758,7 +758,9 @@
       "titlePinned": "What would you like to know?",
       "text": "Ask a question, find a document or ask someone to do something.",
       "try": "Try asking",
-      "promise": "The assistant only acts when you ask, and it sees only what you can see."
+      "promise": "The assistant only acts when you ask, and it sees only what you can see.",
+      "titleDesign": "What are we making?",
+      "textDesign": "Say what you need in your own words, or attach papers and pictures of a product that exists. You see the part before anything is built."
     },
     "usedWeb": "This chat has used the web, so the assistant only prepares cards for you to check.",
     "examples": {
@@ -769,6 +771,7 @@
     "pin": {
       "label": "What this chat is about",
       "asking": {
+        "design": "Asking about this design",
         "task": "Asking about this task",
         "document": "Asking about this document",
         "step": "Asking about this step",
@@ -780,11 +783,16 @@
       "onDashboard": "On your Dashboard",
       "fallback": {
         "task": "A task",
-        "document": "A document"
+        "document": "A document",
+        "design": "A design"
       },
       "note": "The assistant looks at it when it answers. You can still ask about anything else.",
       "clear": "Start a chat about nothing in particular",
       "examples": {
+        "design": {
+          "one": "I need a new part. Ask me what you need to know",
+          "two": "I will attach papers of a product on the market. We start from that"
+        },
         "task": {
           "one": "What do I need to do for this task, and by when?",
           "two": "What is this task waiting on?"
@@ -1126,7 +1134,11 @@
     "SOURCE_UNAVAILABLE": "A public source didn't answer. Try again later.",
     "NOT_WITH_SIGNERS": "This step isn't waiting for a sign-off, so there is nobody to remind.",
     "ALREADY_REMINDED": "They were already reminded today. They can be reminded again tomorrow.",
-    "WHATSAPP_OFF": "COAL is not set up for WhatsApp here."
+    "WHATSAPP_OFF": "COAL is not set up for WhatsApp here.",
+    "DESIGN_BUILD_FAILED": "COAL could not build the part just now. Try again in a moment.",
+    "solidworks_failed": "SolidWorks could not do it: {what}",
+    "solidworks_silent": "SolidWorks did not answer. It may be busy, or a box may be open in it. Close it and try again.",
+    "solidworks_none": "This works only in COAL’s panel in SolidWorks."
   },
   "confirm": {
     "cancel": "Cancel",
@@ -2591,5 +2603,130 @@
     "replying": "Answering: {words}",
     "stopReplying": "Don't answer it",
     "reply": "Answer this message"
+  },
+  "panel": {
+    "project": "Project",
+    "pickProject": "Choose a project",
+    "projectNamed": "{code} · {name}",
+    "saved": "Version {n}",
+    "notSaved": "Not saved yet",
+    "none": "No designs in this project yet.",
+    "connected": "Connected to SolidWorks {solidworks} · add-in {addIn}",
+    "outdated": "COAL’s add-in on this computer is an older one. Ask for the new one before you go on.",
+    "notInSolidWorks": "You are looking at this outside SolidWorks. You can talk to the assistant and look at parts here; building and saving happen in SolidWorks.",
+    "back": "All designs",
+    "look": "Look at it",
+    "tabs": {
+      "assistant": "Assistant",
+      "part": "Part",
+      "versions": "Versions"
+    },
+    "new": {
+      "button": "New design",
+      "title": "New design",
+      "text": "Give it a name. The assistant asks the rest.",
+      "name": "Name",
+      "placeholder": "For example: Six-hole plate",
+      "start": "Start"
+    },
+    "sizes": {
+      "missing": "Not known yet",
+      "unknown": "?",
+      "toConfirm": "Check this one",
+      "source": {
+        "given": "You gave it",
+        "stated": "Stated",
+        "worked_out": "Worked out",
+        "measured": "Measured",
+        "read_off": "Read off a view",
+        "proposed": "Proposed"
+      },
+      "unit": {
+        "mm": "mm",
+        "deg": "°",
+        "count": "×"
+      }
+    },
+    "part": {
+      "none": "Nothing is proposed yet. Tell the assistant what you need.",
+      "size": "{x} × {y} × {z} mm",
+      "sizes": "Sizes",
+      "update": "Update the part",
+      "updating": "Updating…",
+      "notANumber": "One of the sizes is not a number.",
+      "confirm": "{count, plural, one {I checked this size} other {I checked these # sizes}}",
+      "agrees": "Built. SolidWorks and COAL measure the same part.",
+      "differs": "SolidWorks built something else than COAL did. Don’t use it before you know why.",
+      "downloadStep": "Download as STEP"
+    },
+    "build": {
+      "build": "Build in SolidWorks",
+      "again": "Build it again",
+      "building": "Building…",
+      "doIt": "Do it",
+      "done": "Done in SolidWorks.",
+      "undo": "Undo",
+      "undone": "Taken back."
+    },
+    "steps": {
+      "button": "How it is made",
+      "title": "How it is made",
+      "text": "SolidWorks makes these steps, in this order. You can change each one there afterwards."
+    },
+    "brief": {
+      "button": "Brief",
+      "title": "Brief",
+      "text": "What this design is for. The assistant fills it in as you talk; correct it here.",
+      "found": "Sizes found of the product it starts from",
+      "save": "Save",
+      "lines": {
+        "purpose": "What it is for",
+        "fitsWith": "What it fits with",
+        "startsFrom": "The product it starts from",
+        "keeps": "What stays like that product (one a line)",
+        "changes": "What is different, and why (one a line)",
+        "mustNotChange": "What must not change",
+        "material": "Material",
+        "patents": "Patents: who looked, and what they found"
+      }
+    },
+    "save": {
+      "button": "Save to COAL",
+      "title": "Save to COAL",
+      "text": "Your open part is saved in SolidWorks and kept in COAL as a new version. It is not handed in, and nobody is told.",
+      "note": "What changed (optional)",
+      "placeholder": "For example: thinner at the ends",
+      "preparing": "Preparing the files…",
+      "sending": "Sending file {n} of {of}…"
+    },
+    "versions": {
+      "none": "No versions yet.",
+      "onlyInSolidWorks": "A version is saved from the panel in SolidWorks.",
+      "version": "Version {n}",
+      "by": "{name} · {when}"
+    },
+    "version": {
+      "title": "Version {n}",
+      "noNote": "No note was written.",
+      "viewComing": "COAL is preparing the 3D view.",
+      "download": "Download",
+      "open": "Open in SolidWorks",
+      "opening": "Opening…"
+    },
+    "test": {
+      "button": "Test SolidWorks",
+      "title": "Test SolidWorks",
+      "text": "Builds five small made-up parts, measures them and closes them again. Your own files are not touched. It takes about a minute.",
+      "run": "Run the test",
+      "running": "Testing…",
+      "allRight": "All five parts are right.",
+      "someWrong": "{count, plural, one {One part is wrong} other {# parts are wrong}}. Don’t build with this add-in yet.",
+      "right": "Right",
+      "wrong": "Wrong",
+      "notRun": "It was not built.",
+      "copyLog": "Copy the log",
+      "copied": "Copied"
+    },
+    "noProjects": "You are not on a project yet. The R&D Lead adds people to a project’s team."
   }
 }

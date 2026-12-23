@@ -57,9 +57,10 @@ export function documentCalls(call: Call, ok: (res: Promise<Res>) => Promise<any
     name: string,
     bytes: Uint8Array,
     origin: 'internal' | 'outside' = 'internal',
+    purpose?: 'design',
   ): Promise<string> {
     const start = await ok(
-      call('POST', '/files/upload-url', as, { name, size: bytes.length, origin }),
+      call('POST', '/files/upload-url', as, { name, size: bytes.length, origin, purpose }),
     );
     const put = await fetch(start.upload.url, {
       method: 'PUT',

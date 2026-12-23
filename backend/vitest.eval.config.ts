@@ -18,6 +18,7 @@ export default defineConfig({
     reporters: ['verbose'],
     fileParallelism: false,
     testTimeout: 900_000,
+    maxConcurrency: 5,
     hookTimeout: 180_000,
   },
 });

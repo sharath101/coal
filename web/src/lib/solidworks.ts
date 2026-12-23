@@ -1,0 +1,94 @@
+import {
+  BRIDGE_ANSWERS,
+  BRIDGE_VERSION,
+  type BridgeAction,
+  type BridgeAnswer,
+  type BridgeQuestions,
+} from '@coal/shared';
+import { useQuery } from '@tanstack/react-query';
+
+/**
+ * How COAL's page talks to the add-in when it is shown in SolidWorks' panel
+ * (docs/solidworks.md#how-it-is-built). In any other browser there is no add-in: the page works,
+ * and only what needs SolidWorks is missing.
+ */
+interface WebView {
+  postMessage(message: unknown): void;
+  addEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+  removeEventListener(type: 'message', listener: (event: { data: unknown }) => void): void;
+}
+
+const webView = (): WebView | null =>
+  typeof window === 'undefined'
+    ? null
+    : ((window as unknown as { chrome?: { webview?: WebView } }).chrome?.webview ?? null);
+
+/** What the add-in said went wrong, in its own words: it is about SolidWorks, not COAL's records. */
+export class SolidWorksError extends Error {
+  constructor(
+    message: string,
+    readonly reason: 'failed' | 'silent' | 'none' = 'failed',
+  ) {
+    super(message);
+    this.name = 'SolidWorksError';
+  }
+}
+
+/** Building and exporting take SolidWorks a while; reading the open part does not. */
+const WAIT_MS: Partial<Record<BridgeAction, number>> = { hello: 3_000, openPart: 10_000 };
+const LONGEST_WAIT_MS = 180_000;
+
+let asked = 0;
+
+/** Asks the add-in one thing and waits for its answer. */
+export function askSolidWorks<A extends BridgeAction>(
+  action: A,
+  question: BridgeQuestions[A],
+): Promise<BridgeAnswer<A>> {
+  const view = webView();
+  if (!view) return Promise.reject(new SolidWorksError('', 'none'));
+  asked += 1;
+  const id = `q${asked}`;
+  return new Promise((resolve, reject) => {
+    const end = () => {
+      clearTimeout(timer);
+      view.removeEventListener('message', hear);
+    };
+    const hear = ({ data }: { data: unknown }) => {
+      const answer = data as { id?: unknown; ok?: unknown; result?: unknown; error?: unknown };
+      if (answer?.id !== id) return;
+      end();
+      if (answer.ok !== true) {
+        reject(new SolidWorksError(typeof answer.error === 'string' ? answer.error : ''));
+        return;
+      }
+      const read = BRIDGE_ANSWERS[action].safeParse(answer.result);
+      if (read.success) resolve(read.data as BridgeAnswer<A>);
+      else reject(new SolidWorksError(`${action}: ${read.error.issues[0]?.message ?? ''}`));
+    };
+    const timer = setTimeout(() => {
+      end();
+      reject(new SolidWorksError('', 'silent'));
+    }, WAIT_MS[action] ?? LONGEST_WAIT_MS);
+    view.addEventListener('message', hear);
+    view.postMessage({ id, do: action, ...question });
+  });
+}
+
+/** Whether the page is in SolidWorks, and with which add-in. */
+export function useSolidWorks() {
+  const hello = useQuery({
+    queryKey: ['solidworks'],
+    queryFn: () => askSolidWorks('hello', {}),
+    enabled: webView() !== null,
+    staleTime: Infinity,
+    retry: 1,
+  });
+  return {
+    /** Null in an ordinary browser, or while nothing answered yet. */
+    version: hello.data ?? null,
+    /** The add-in is of another age than this page: it must be updated first. */
+    outdated: !!hello.data && hello.data.bridge !== BRIDGE_VERSION,
+    ready: hello.data?.bridge === BRIDGE_VERSION,
+  };
+}

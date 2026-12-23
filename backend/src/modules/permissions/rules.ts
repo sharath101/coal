@@ -320,6 +320,21 @@ const templateReadable = (actor: Actor, template: TemplateResource): Decision =>
     ? allow
     : deny(...roleNames(['vp', 'rd_head']));
 
+/**
+ * A project's designs are working copies, like drafts (docs/solidworks.md#design-files-a-light-pdm):
+ * for the people who work on it, and never the Board.
+ */
+const designReadable = (actor: Actor, scope: Scope): Decision =>
+  canSeeDrafts(actor, scope) ? allow : deny('People on the project');
+
+/** ⚠ Who makes and signs designs at steps 7 and 8 (S22): they change them, and open the SolidWorks files. */
+export const DESIGN_ROLES: readonly string[] = ['design_engineer', 'rd_lead', 'rd_head'];
+
+const mayDesign = (actor: Actor, scope: Scope): Decision =>
+  DESIGN_ROLES.includes(actor.roleKey) && inScope(actor, scope)
+    ? allow
+    : deny('The design engineers, the R&D Lead and the R&D Head of the project');
+
 /** A document, and what decides who may read it (docs/roles-and-access.md#content-is-need-to-know). */
 export interface DocumentResource extends Scope {
   sensitivity: 'normal' | 'budget';
@@ -672,6 +687,10 @@ export const RULES = {
   'whatsapp.me': { endpoint: signedIn },
   'whatsapp.phone': { endpoint: signedIn },
   'whatsapp.setup': { endpoint: onlyRoles('admin') },
+  // Shows each person the projects they work on; each project's designs have the rule below.
+  'designs.projects': { endpoint: signedIn },
+  'designs.read': { endpoint: signedIn, resource: designReadable },
+  'designs.write': { endpoint: onlyRoles(...DESIGN_ROLES), resource: mayDesign },
   'research.sources.read': { endpoint: signedIn },
   // ⚠ The VP, the R&D Head and the R&D Leads keep the source library (A11).
   'research.sources.write': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead') },
@@ -684,6 +703,7 @@ export const RULES = {
   | Rule<never>
   | Rule<FileResource>
   | Rule<RoleScope>
+  | Rule<Scope>
   | Rule<TaskResource>
   | Rule<ClaimResource>
   | Rule<AssignResource>

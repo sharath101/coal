@@ -3,6 +3,7 @@ import {
   ApiError,
   ChatStreamEvent,
   fillPath,
+  type OpenPart,
   readProblem,
   sendMessage,
 } from '@coal/shared';
@@ -18,11 +19,17 @@ export async function* streamReply(
   signal: AbortSignal,
   fileIds: string[] = [],
   web?: boolean,
+  openPart?: OpenPart,
 ): AsyncGenerator<ChatStreamEvent> {
   const response = await fetch(API_BASE_PATH + fillPath(sendMessage.path, { id: chatId }), {
     method: 'POST',
     headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
-    body: JSON.stringify({ text, fileIds, ...(web !== undefined && { web }) }),
+    body: JSON.stringify({
+      text,
+      fileIds,
+      ...(web !== undefined && { web }),
+      ...(openPart && { openPart }),
+    }),
     credentials: 'include',
     signal,
   });

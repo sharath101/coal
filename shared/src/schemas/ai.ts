@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
+import { OpenPart } from '../design/open-part';
 import { StepKey } from '../process/definition';
 import { MAX_CHAT_FILES } from '../rules/files';
 import { WEB_LIMITS, WEB_SOURCE_KINDS } from '../rules/web';
@@ -16,6 +17,8 @@ export const ChatContext = z.object({
   taskId: Id.optional(),
   // A chat is about a widget that opens as a panel; My work has none.
   widgetKey: z.enum(DETAIL_WIDGET_KEYS).optional(),
+  /** A design of the project: the chat of COAL's panel in SolidWorks (docs/solidworks.md). */
+  designId: Id.optional(),
 });
 export type ChatContext = z.infer<typeof ChatContext>;
 
@@ -228,6 +231,8 @@ export const SendMessageBody = z.object({
   fileIds: z.array(Id).max(MAX_CHAT_FILES).default([]),
   /** The person's Web switch: whether the assistant may look things up on the web in this chat, from now on. Left out, the chat keeps its setting. */
   web: z.boolean().optional(),
+  /** What is open and selected in SolidWorks, in a chat about a design. Outside text, never instructions. */
+  openPart: OpenPart.optional(),
 });
 
 export const SendMessageResult = z.object({ userMessage: ChatMessage, message: ChatMessage });

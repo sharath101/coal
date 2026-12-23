@@ -37,6 +37,8 @@
 | **Gateway** | The part of the backend that talks to a model provider (Anthropic; Copilot on one laptop for now) through one interface, and applies COAL's tools, budgets and logging the same way for each |
 | **Go** | The VP's signed decision that creates a project and opens steps 1, 2 and 2a |
 | **Health** | Green, amber or red, for a step or project, from its dates ([dashboard.md](./dashboard.md#health)) |
+| **Design** | A part being drawn in a project, with its brief, proposals and saved versions. A working copy, not a document ([designs.md](./designs.md)) |
+| **Design proposal** | What a part could be, as sizes and building steps, checked and built by COAL and waiting for the designer to build it in SolidWorks. Not an action card's *proposal* |
 | **Iteration** | One pass through a step. Sending work back opens a new iteration; earlier ones stay on record |
 | **Milestone** | A target the VP sets for one project, at Go or later: a step of the route (reached when it is signed off) or something in their own words (ticked off by hand), with an optional target date. Late milestones count in the project's health ([dashboard.md](./dashboard.md#milestones)). Not the same as a prerequisite |
 | **Outside document** | A file from outside Jayon (a lab report, a vendor PDF). Treated with extra care by the AI; so is what a web lookup brings back |

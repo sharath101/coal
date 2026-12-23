@@ -214,9 +214,14 @@ export async function createUpload(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
-  input: { name: string; size: number; origin: 'internal' | 'outside' },
+  input: {
+    name: string;
+    size: number;
+    origin: 'internal' | 'outside';
+    purpose?: 'design' | undefined;
+  },
 ) {
-  const check = checkUpload(input);
+  const check = checkUpload(input, { forDesign: input.purpose === 'design' });
   if (!check.ok) throw new AppError(400, 'UPLOAD_NOT_ALLOWED', UPLOAD_REFUSALS[check.reason]);
   // An outside file is one attached to the AI chat: only what the assistant can read, within its limit.
   if (input.origin === 'outside') {

@@ -95,6 +95,13 @@ const OUTSIDE_TEXT_ALLOWED: Record<string, (body: unknown) => boolean> = {
   'ai.web.lookUp': () => true,
   // Shows something to pick, and saves nothing.
   'ai.choices.offer': () => true,
+  // A proposal waits for the designer to build it, as a card waits to be confirmed; and the brief
+  // is where the sizes of a paper are written down, each with its source, for the designer to check.
+  'designs.propose': () => true,
+  'designs.update': (body) => {
+    const b = (body ?? {}) as { name?: unknown; putAway?: unknown };
+    return b.name === undefined && b.putAway === undefined;
+  },
   'documents.create': (body) => {
     const b = (body ?? {}) as { fromForm?: unknown; title?: unknown; fileId?: unknown };
     return b.fromForm === true && b.title === undefined && b.fileId === undefined;

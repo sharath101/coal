@@ -1,0 +1,255 @@
+'use client';
+
+import {
+  confirmDesignSizes,
+  getProposalLinks,
+  mm,
+  needsConfirming,
+  proposeDesign,
+  reportDesignBuild,
+  type Design,
+  type DesignProposal,
+} from '@coal/shared';
+import { useMutation } from '@tanstack/react-query';
+import { useTranslations } from 'next-intl';
+import { useState } from 'react';
+import { SizeTable } from '@/components/design/size-table';
+import { ModelFrame } from '@/components/model-frame';
+import { ProblemMessage } from '@/components/problem-message';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { api } from '@/lib/api';
+import { useRefreshDesign } from '@/lib/designs';
+import { useOpenLink } from '@/lib/open-link';
+import { askSolidWorks, useSolidWorks } from '@/lib/solidworks';
+
+/**
+ * Build a proposal in SolidWorks. A whole part opens in a new window and is held to COAL's own
+ * build; a change goes onto the open part, and one press takes all of it back.
+ */
+export function BuildButton({ design, proposal }: { design: Design; proposal: DesignProposal }) {
+  const t = useTranslations('panel.build');
+  const solidworks = useSolidWorks();
+  const refresh = useRefreshDesign(design);
+  const [undone, setUndone] = useState(false);
+  const build = useMutation({
+    mutationFn: async () => {
+      setUndone(false);
+      if (proposal.kind === 'change') {
+        await askSolidWorks('change', { steps: proposal.solid, dimensions: proposal.dimensions });
+        return;
+      }
+      const { facts } = await askSolidWorks('build', {
+        name: design.name,
+        designId: design.id,
+        proposal: proposal.number,
+        steps: proposal.solid,
+        volumes: proposal.facts?.volumes ?? [],
+      });
+      await api(reportDesignBuild, {
+        params: { id: design.id, n: proposal.number },
+        body: { facts },
+      });
+      await refresh();
+    },
+  });
+  const undo = useMutation({
+    mutationFn: () => askSolidWorks('undo', {}),
+    onSuccess: () => {
+      setUndone(true);
+      build.reset();
+    },
+  });
+  if (!design.can.write || !solidworks.ready) return null;
+  const change = proposal.kind === 'change';
+  return (
+    <div className="grid gap-2">
+      <div className="flex flex-wrap gap-2">
+        <Button className="flex-1" disabled={build.isPending} onClick={() => build.mutate()}>
+          {build.isPending
+            ? t('building')
+            : change
+              ? t('doIt')
+              : proposal.built
+                ? t('again')
+                : t('build')}
+        </Button>
+        {change && build.isSuccess && (
+          <Button variant="outline" disabled={undo.isPending} onClick={() => undo.mutate()}>
+            {t('undo')}
+          </Button>
+        )}
+      </div>
+      {change && build.isSuccess && <p className="text-xs text-good-foreground">{t('done')}</p>}
+      {undone && <p className="text-xs text-muted-foreground">{t('undone')}</p>}
+      <ProblemMessage error={build.error ?? undo.error} />
+    </div>
+  );
+}
+
+/** The steps in words, for a designer who wants to see how it is made. */
+function StepsDialog({ proposal }: { proposal: DesignProposal }) {
+  const t = useTranslations('panel.steps');
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button size="sm" variant="ghost" onClick={() => setOpen(true)}>
+        {t('button')}
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle className="text-xl font-bold">{t('title')}</DialogTitle>
+          <DialogDescription className="text-sm text-muted-foreground">
+            {t('text')}
+          </DialogDescription>
+          <ol className="grid list-decimal gap-2 pl-5 text-sm">
+            {proposal.words.map((words, i) => (
+              <li key={i}>{words}</li>
+            ))}
+          </ol>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+/** What the assistant proposed last: the part in 3D, its sizes to change or confirm, and Build. */
+export function ProposalView({ design }: { design: Design }) {
+  const t = useTranslations('panel.part');
+  const refresh = useRefreshDesign(design);
+  const proposal = design.part;
+  const [typed, setTyped] = useState<Record<string, string>>({});
+  const { open: openLink, pending: opening, error: openError } = useOpenLink();
+
+  const update = useMutation({
+    mutationFn: async (p: DesignProposal) => {
+      const sizes = p.sizes.map((s) =>
+        typed[s.name] === undefined ? s : { ...s, value: Number(typed[s.name]!.replace(',', '.')) },
+      );
+      return api(proposeDesign, {
+        params: { id: design.id },
+        // The assistant's title may name a size that has just changed.
+        body: { kind: 'part', title: design.name, sizes, steps: p.steps },
+      });
+    },
+    onSuccess: async (result) => {
+      if (!result.proposal) return;
+      setTyped({});
+      await refresh();
+    },
+  });
+  const confirm = useMutation({
+    mutationFn: (p: DesignProposal) =>
+      api(confirmDesignSizes, {
+        params: { id: design.id, n: p.number },
+        body: { names: p.sizes.filter(needsConfirming).map((s) => s.name) },
+      }),
+    onSuccess: refresh,
+  });
+
+  if (!proposal) return <p className="empty-note p-4">{t('none')}</p>;
+  const changed = proposal.sizes.some(
+    (s) => typed[s.name] !== undefined && typed[s.name] !== String(s.value ?? ''),
+  );
+  const unreadable = Object.values(typed).some(
+    (v) => !v.trim() || !Number.isFinite(Number(v.replace(',', '.'))),
+  );
+  const open = proposal.sizes.filter(needsConfirming).length;
+  const built = proposal.built;
+  return (
+    <div className="grid gap-4 p-4">
+      <div>
+        <h2 className="font-semibold">{proposal.title}</h2>
+        {proposal.facts && (
+          <p className="text-sm text-muted-foreground">
+            {t('size', {
+              x: mm(proposal.facts.sizeMm.x),
+              y: mm(proposal.facts.sizeMm.y),
+              z: mm(proposal.facts.sizeMm.z),
+            })}
+          </p>
+        )}
+      </div>
+      <ModelFrame
+        key={proposal.number}
+        cacheKey={`design:${design.id}:${proposal.number}`}
+        title={proposal.title}
+        getUrl={async () =>
+          (await api(getProposalLinks, { params: { id: design.id, n: proposal.number } })).view
+            ?.url ?? null
+        }
+        className="h-80"
+      />
+      <BuildButton key={`build-${proposal.number}`} design={design} proposal={proposal} />
+      {built && (
+        <div className="grid gap-1 text-sm">
+          {built.differences.length === 0 ? (
+            <p className="text-good-foreground">{t('agrees')}</p>
+          ) : (
+            <>
+              <p className="font-semibold text-bad-foreground">{t('differs')}</p>
+              <ul className="list-disc pl-5 text-bad-foreground">
+                {built.differences.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
+      <section className="surface grid gap-3 p-4">
+        <h3 className="section-title">{t('sizes')}</h3>
+        <SizeTable
+          sizes={proposal.sizes}
+          {...(design.can.write && {
+            values: typed,
+            onChange: (name: string, value: string) =>
+              setTyped((all) => ({ ...all, [name]: value })),
+          })}
+        />
+        {changed && (
+          <Button disabled={update.isPending || unreadable} onClick={() => update.mutate(proposal)}>
+            {update.isPending ? t('updating') : t('update')}
+          </Button>
+        )}
+        {unreadable && changed && <p className="text-sm text-destructive">{t('notANumber')}</p>}
+        {update.data && !update.data.proposal && (
+          <ul role="alert" className="list-disc pl-5 text-sm text-destructive">
+            {update.data.problems.map((p) => (
+              <li key={p.detail}>{p.step ? `${p.step}: ${p.detail}` : p.detail}</li>
+            ))}
+          </ul>
+        )}
+        {open > 0 && !changed && design.can.write && (
+          <Button
+            variant="outline"
+            disabled={confirm.isPending}
+            onClick={() => confirm.mutate(proposal)}
+          >
+            {t('confirm', { count: open })}
+          </Button>
+        )}
+        <ProblemMessage error={update.error ?? confirm.error} />
+      </section>
+      <div className="flex flex-wrap gap-2">
+        <StepsDialog proposal={proposal} />
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={opening}
+          onClick={() =>
+            openLink(
+              async () =>
+                (await api(getProposalLinks, { params: { id: design.id, n: proposal.number } }))
+                  .step?.url ?? null,
+              { download: true },
+            )
+          }
+        >
+          {t('downloadStep')}
+        </Button>
+      </div>
+      <ProblemMessage error={openError} />
+    </div>
+  );
+}

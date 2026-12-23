@@ -1,10 +1,10 @@
-import { fork } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ModelFacts } from '@coal/shared';
 import type { AppConfig } from '../../core/config';
+import { runInProcess } from '../../core/worker-process';
 
 /** What a conversion gives: the 3D view and what COAL measured, or why there is none. */
 export type ModelResult =
@@ -49,7 +49,12 @@ export class OcctConverter implements ModelConverter {
     const glbPath = join(folder, 'model.glb');
     try {
       await writeFile(stepPath, step);
-      const answer = await this.run(stepPath, glbPath);
+      const ran = await runInProcess<WorkerAnswer>(
+        WORKER,
+        [stepPath, glbPath],
+        this.config.timeoutMs,
+      );
+      const answer = ran.ok ? ran.answer : ran;
       if (!answer.ok) {
         return { ok: false, reason: 'failed', detail: answer.detail ?? answer.reason };
       }
@@ -57,38 +62,5 @@ export class OcctConverter implements ModelConverter {
     } finally {
       await rm(folder, { recursive: true, force: true });
     }
-  }
-
-  private run(stepPath: string, glbPath: string): Promise<WorkerAnswer> {
-    return new Promise((resolve) => {
-      // No loader flags are passed on: the worker is plain JavaScript.
-      const child = fork(WORKER, [stepPath, glbPath], { execArgv: [], stdio: 'ignore' });
-      let answered = false;
-      const end = (answer: WorkerAnswer) => {
-        if (answered) return;
-        answered = true;
-        clearTimeout(timer);
-        child.kill('SIGKILL');
-        resolve(answer);
-      };
-      const timer = setTimeout(
-        () => end({ ok: false, reason: 'timeout', detail: 'It took too long to convert.' }),
-        this.config.timeoutMs,
-      );
-      child.once('message', (answer) => end(answer as WorkerAnswer));
-      child.once('error', (error) => end({ ok: false, reason: 'error', detail: error.message }));
-      // Its answer can arrive just after it has gone, so the exit waits a moment for it.
-      child.once('exit', (code) => {
-        setTimeout(
-          () =>
-            end({
-              ok: false,
-              reason: 'stopped',
-              detail: `The converter stopped (${code ?? 'killed'}).`,
-            }),
-          250,
-        );
-      });
-    });
   }
 }

@@ -25,6 +25,8 @@ export const CreateUploadBody = z.object({
   name: z.string().trim().min(1).max(255),
   size: z.number().int().positive(),
   origin: FileOrigin.default('internal'),
+  /** `design`: a file of a design's version, which may be SolidWorks' own. */
+  purpose: z.literal('design').optional(),
 });
 
 export const CreateUploadResponse = z.object({

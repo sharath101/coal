@@ -132,6 +132,10 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'whatsapp.me': SIGNED_IN,
   'whatsapp.phone': SIGNED_IN,
   'whatsapp.setup': ['admin'],
+  'designs.projects': SIGNED_IN,
+  'designs.read': SIGNED_IN,
+  // ⚠ The people who make and sign designs at steps 7 and 8 (S22).
+  'designs.write': ['design_engineer', 'rd_lead', 'rd_head'],
   'research.sources.read': SIGNED_IN,
   // ⚠ The VP, the Head and the Leads keep the source library; the people of steps C, 1 and 2 research (A11).
   'research.sources.write': ['vp', 'rd_head', 'rd_lead'],
@@ -408,6 +412,34 @@ describe('writing a document under an entries task (P141)', () => {
         permission,
       ).toBe(false);
     }
+  });
+});
+
+describe('a project’s designs', () => {
+  const project = { productLineId: 'line-spine', memberIds: ['user-1'] };
+  const others = { productLineId: 'line-spine', memberIds: ['someone-else'] };
+
+  it('are for the people who work on the project, and never the Board', () => {
+    for (const who of SIGNED_IN) {
+      expect(canAccess('designs.read', actorIn(who), project).allowed, who).toBe(who !== 'board');
+    }
+    const outside = SIGNED_IN.filter(
+      (who) => canAccess('designs.read', actorIn(who, { line: 'line-trauma' }), others).allowed,
+    );
+    expect(outside.sort()).toEqual(['rd_head', 'vp']);
+  });
+
+  it('are changed only by the people who make and sign them, on their own projects', () => {
+    const allowed = (line: string, scope: typeof project) =>
+      ROLE_KEYS.filter((who) => canAccess('designs.write', actorIn(who, { line }), scope).allowed);
+    expect(allowed('line-spine', project).sort()).toEqual([
+      'design_engineer',
+      'rd_head',
+      'rd_lead',
+    ]);
+    // Not on the team: the Lead of the line and the Head still work on it, a designer does not.
+    expect(allowed('line-spine', others).sort()).toEqual(['rd_head', 'rd_lead']);
+    expect(allowed('line-trauma', others)).toEqual(['rd_head']);
   });
 });
 

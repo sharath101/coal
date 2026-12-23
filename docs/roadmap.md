@@ -143,7 +143,7 @@ The likely next steps. Their order is decided as we learn, mostly by what the fi
    - the outside-document reader;
    - vector search;
    - routing by data sensitivity.
-8. **Connectors:** SolidWorks (read and export first; the plan, in phases, is [solidworks.md](./solidworks.md), whose first phase, the 3D view of a model, is built: [P165](./decisions.md)), the ERP (read-only first), shop-floor tablets.
+8. **Connectors:** SolidWorks (a panel where the assistant designs with the designer and COAL keeps the files: [D24](./decisions.md); the plan, in phases, is [solidworks.md](./solidworks.md); its 3D view of a model ([P165](./decisions.md)) and most of its beta ([P169](./decisions.md), [designs.md](./designs.md)) are built, and the beta waits for its first run on a real SolidWorks. It uses made-up parts; real files come after item 1), the ERP (read-only first), shop-floor tablets.
 9. **Other departments,** one at a time, on the same base: their roles, routes, records, widgets and templates ([architecture.md](./architecture.md#growing-to-all-of-jayon)).
 
 ## Later

@@ -1,0 +1,424 @@
+import { describe, expect, it } from 'vitest';
+import { buildDifferences } from './compare';
+import { solveDesign, type SolvedDesign } from './check';
+import { workOut } from './formula';
+import { untrueSources } from './open-part';
+import { SAMPLE_DESIGNS } from './samples';
+import { DesignRecipe, needsConfirming, type DesignSize, type SolidStep } from './steps';
+import { stepInWords } from './words';
+
+const sizes = new Map<string, number | null>([
+  ['Length', 60],
+  ['Hole spacing', 12],
+  ['Holes', 4],
+  ['Edge', null],
+]);
+const value = (text: string) => {
+  const r = workOut(text, sizes, new Set(['Holes']));
+  return r.ok ? r.value : r.reason;
+};
+
+describe('workOut', () => {
+  it('reads named sizes, numbers, the four signs and brackets', () => {
+    expect(value('=Length/2')).toBe(30);
+    expect(value('= Length - Hole spacing * 2')).toBe(36);
+    expect(value('=-(Length - Hole spacing)/2')).toBe(-24);
+    expect(value('=Hole  spacing')).toBe(12);
+    expect(value('=0.1*Length + 0.2*Length')).toBe(18);
+  });
+
+  it('is only ever a number: anything else is refused, never run', () => {
+    for (const text of [
+      '=process.exit(1)',
+      '=Length; 1',
+      '=Length = 2',
+      '=[1]',
+      '=',
+      '=2 Length',
+      '=Length 2',
+      '=(Length',
+      '=`x`',
+      '=Length ** 2',
+    ]) {
+      expect(['unreadable', 'unknown_size'], text).toContain(value(text));
+    }
+    expect(value('=Length/0')).toBe('not_a_number');
+    expect(value('=constructor')).toBe('unknown_size');
+  });
+
+  it('says which size is unknown, and which has no value yet', () => {
+    expect(workOut('=Depth', sizes)).toMatchObject({ reason: 'unknown_size', what: 'Depth' });
+    expect(workOut('=Length - Edge', sizes)).toMatchObject({ reason: 'no_value', what: 'Edge' });
+  });
+
+  it('finds lengths written straight in, but not a scale, or one taken off a count', () => {
+    const bare = (text: string) => {
+      const r = workOut(text, sizes, new Set(['Holes']));
+      return r.ok ? r.bare : null;
+    };
+    expect(bare('=Length/2')).toEqual([]);
+    expect(bare('=Length/2 - 10')).toEqual([10]);
+    expect(bare('=5')).toEqual([5]);
+    expect(bare('=Hole spacing * (Holes - 1) / 2')).toEqual([]);
+    expect(bare('=Hole spacing * (Holes - 1) - 3')).toEqual([3]);
+  });
+});
+
+const solved = (key: string): SolidStep[] => {
+  const s = SAMPLE_DESIGNS.find((d) => d.key === key);
+  const r = solveDesign(s!.recipe);
+  if (!r.ok) throw new Error(JSON.stringify(r.problems));
+  return r.steps;
+};
+
+/** The plain plate with something changed, as the assistant might write it. */
+const plate = (change: (r: { sizes: DesignSize[]; steps: unknown[] }) => void) => {
+  const r = structuredClone(SAMPLE_DESIGNS[0]!.recipe) as { sizes: DesignSize[]; steps: unknown[] };
+  change(r);
+  return DesignRecipe.parse(r);
+};
+const codes = (r: SolvedDesign) => (r.ok ? [] : r.problems.map((p) => p.code));
+const withStep = (step: unknown, more: Partial<DesignSize>[] = []) =>
+  codes(
+    solveDesign(
+      plate((r) => {
+        r.sizes.push(...more.map((m) => ({ unit: 'mm', source: 'given', ...m }) as DesignSize));
+        r.steps.push(step);
+      }),
+    ),
+  );
+
+describe('solveDesign', () => {
+  it('works out every sample, and keeps which numbers are a named size', () => {
+    for (const s of SAMPLE_DESIGNS) expect(solveDesign(s.recipe).ok, s.key).toBe(true);
+    const [body, hole, row] = solved('plate');
+    expect(body).toMatchObject({ from: 0, to: 3, outline: { length: 60, width: 12 } });
+    expect(body?.names).toEqual({
+      'outline.length': 'Length',
+      'outline.width': 'Width',
+      to: 'Thickness',
+    });
+    expect(hole).toMatchObject({ at: [[-18, 0]], diameter: 3.5 });
+    expect(row).toMatchObject({ spacing: 12, count: 4 });
+  });
+
+  it('uses every kind of step between the samples, so the self-test tries them all', () => {
+    const used = new Set(SAMPLE_DESIGNS.flatMap((s) => s.recipe.steps.map((x) => x.do)));
+    expect([...used].sort()).toEqual([
+      'bevel',
+      'cut',
+      'groove',
+      'hole',
+      'mirror',
+      'pull',
+      'repeat_circle',
+      'repeat_row',
+      'round',
+      'spin',
+    ]);
+  });
+
+  it('refuses a length with no name, so every number has a source', () => {
+    const r = solveDesign(
+      plate((x) => {
+        (x.steps[1] as { diameter: unknown }).diameter = 3.5;
+      }),
+    );
+    expect(codes(r)).toEqual(['unnamed_number']);
+    expect(r.ok ? '' : r.problems[0]?.detail).toContain('3.5 (diameter)');
+  });
+
+  it('refuses a size nobody knows yet, instead of making one up', () => {
+    const r = solveDesign(plate((x) => (x.sizes[2]!.value = null)));
+    expect(new Set(codes(r))).toEqual(new Set(['no_value']));
+  });
+
+  it('asks where a size comes from, unless a person gave or measured it', () => {
+    const source = (source: DesignSize['source'], from = '') =>
+      codes(solveDesign(plate((x) => Object.assign(x.sizes[2]!, { source, from }))));
+    expect(source('stated')).toEqual(['no_source']);
+    expect(source('stated', 'the guide, page 5')).toEqual([]);
+    expect(source('proposed')).toEqual(['no_source']);
+    expect(source('given')).toEqual([]);
+    expect(source('measured')).toEqual([]);
+  });
+
+  it('refuses sizes and steps that share a name, and sizes nobody could make', () => {
+    expect(
+      codes(solveDesign(plate((x) => x.sizes.push({ ...x.sizes[0]!, name: 'length' })))),
+    ).toEqual(['size_twice']);
+    expect(codes(solveDesign(plate((x) => (x.sizes[2]!.value = -3))))).toContain('size_range');
+    expect(codes(solveDesign(plate((x) => (x.sizes[4]!.value = 2.5))))).toContain('size_range');
+    expect(withStep({ ...SAMPLE_DESIGNS[0]!.recipe.steps[1]! })).toEqual(['step_twice']);
+  });
+
+  it('starts with material, unless it is added to the open part', () => {
+    const only = (r: DesignRecipe) => ({ ...r, steps: [r.steps[1]!] });
+    const recipe = only(SAMPLE_DESIGNS[0]!.recipe);
+    expect(codes(solveDesign(recipe))).toEqual(['no_material']);
+    expect(solveDesign(recipe, { onOpenPart: true }).ok).toBe(true);
+  });
+
+  it('uses what is selected only on the open part', () => {
+    const round = { do: 'round', name: 'R', edges: [{ pick: 'selected' }], radius: '=R' };
+    expect(withStep(round, [{ name: 'R', value: 0.5 }])).toEqual(['selected']);
+  });
+
+  it.each([
+    [
+      'a repeat of a step that is not there',
+      {
+        do: 'repeat_row',
+        name: 'N',
+        of: 'Gone',
+        axis: 'X',
+        spacing: '=Hole spacing',
+        count: '=Holes',
+      },
+      'no_such_step',
+    ],
+    [
+      'a repeat of a repeat',
+      {
+        do: 'repeat_row',
+        name: 'N',
+        of: 'Hole row',
+        axis: 'Y',
+        spacing: '=Hole spacing',
+        count: '=Holes',
+      },
+      'cannot_repeat',
+    ],
+    [
+      'a step with no depth',
+      {
+        do: 'cut',
+        name: 'N',
+        plane: 'XY',
+        outline: { shape: 'circle', diameter: '=Hole' },
+        from: '=Width',
+        to: '=Width',
+      },
+      'no_depth',
+    ],
+    [
+      'a corner that does not fit',
+      {
+        do: 'cut',
+        name: 'N',
+        plane: 'XY',
+        outline: { shape: 'rectangle', length: '=Width', width: '=Hole', corner: '=Hole' },
+        from: 0,
+        to: '=Width',
+      },
+      'corner',
+    ],
+    [
+      'a slot wider than it is long',
+      {
+        do: 'cut',
+        name: 'N',
+        plane: 'XY',
+        outline: { shape: 'slot', length: '=Hole', width: '=Width', along: 'X' },
+        from: 0,
+        to: '=Width',
+      },
+      'slot',
+    ],
+    [
+      'a slot along a direction its plane has not',
+      {
+        do: 'cut',
+        name: 'N',
+        plane: 'XY',
+        outline: { shape: 'slot', length: '=Width', width: '=Hole', along: 'Z' },
+        from: 0,
+        to: '=Width',
+      },
+      'axis',
+    ],
+    [
+      'an outline that crosses itself',
+      {
+        do: 'cut',
+        name: 'N',
+        plane: 'XY',
+        outline: {
+          shape: 'points',
+          points: [
+            [0, 0],
+            ['=Width', '=Width'],
+            ['=Width', 0],
+            [0, '=Width'],
+          ],
+        },
+        from: 0,
+        to: '=Width',
+      },
+      'outline',
+    ],
+    [
+      'a groove across its own axis',
+      {
+        do: 'groove',
+        name: 'N',
+        plane: 'XZ',
+        axis: 'Z',
+        points: [
+          ['=-Hole', 0],
+          ['=Width', 0],
+          [0, '=Width'],
+        ],
+      },
+      'across_axis',
+    ],
+    [
+      'a countersink narrower than its hole',
+      {
+        do: 'hole',
+        name: 'N',
+        plane: 'XY',
+        at: [[0, 0]],
+        from: '=Width',
+        to: 0,
+        diameter: '=Hole',
+        countersink: { diameter: '=Hole/2', angle: 90 },
+      },
+      'countersink',
+    ],
+    [
+      'two holes in one place',
+      {
+        do: 'hole',
+        name: 'N',
+        plane: 'XY',
+        at: [
+          [0, 0],
+          [0, 0],
+        ],
+        from: '=Width',
+        to: 0,
+        diameter: '=Hole',
+      },
+      'hole_twice',
+    ],
+    [
+      'a repeat that turns out of its plane',
+      { do: 'repeat_circle', name: 'N', of: 'First hole', axis: 'X', count: '=Holes' },
+      'turn',
+    ],
+    [
+      'a countersink deeper than its hole',
+      {
+        do: 'hole',
+        name: 'N',
+        plane: 'XY',
+        at: [[0, 0]],
+        from: '=Thickness',
+        to: 0,
+        diameter: '=Hole',
+        countersink: { diameter: '=Hole spacing', angle: 60 },
+      },
+      'countersink',
+    ],
+    [
+      'a formula with no equals sign',
+      {
+        do: 'hole',
+        name: 'N',
+        plane: 'XY',
+        at: [['Width', 0]],
+        from: '=Width',
+        to: 0,
+        diameter: '=Hole',
+      },
+      'formula',
+    ],
+  ])('refuses %s', (_what, step, code) => {
+    expect(withStep(step)).toEqual([code]);
+  });
+
+  it('tells every problem at once, each with its step', () => {
+    const r = solveDesign(
+      plate((x) => {
+        (x.steps[1] as { diameter: unknown }).diameter = '=Drill';
+        (x.steps[2] as { of: unknown }).of = 'Gone';
+      }),
+    );
+    expect(r.ok ? [] : r.problems.map((p) => [p.step, p.code])).toEqual([
+      ['First hole', 'unknown_size'],
+      ['Hole row', 'no_such_step'],
+    ]);
+  });
+});
+
+describe('what a person must confirm', () => {
+  it('is a size read off a view or proposed, until they do', () => {
+    const size = (source: DesignSize['source'], confirmed = false, v: number | null = 1) =>
+      needsConfirming({ name: 'A', value: v, unit: 'mm', source, from: 'x', confirmed });
+    expect(size('read_off')).toBe(true);
+    expect(size('proposed')).toBe(true);
+    expect(size('proposed', true)).toBe(false);
+    expect(size('stated')).toBe(false);
+    expect(size('proposed', false, null)).toBe(false);
+  });
+});
+
+describe('untrueSources', () => {
+  const size = (name: string, v: number, source: DesignSize['source']): DesignSize => ({
+    name,
+    value: v,
+    unit: 'mm',
+    source,
+    from: 'x',
+    confirmed: false,
+  });
+  const ground = { said: 'A plate 72,5 long with six holes', read: 'Width: 11 mm', known: [] };
+  const untrue = (s: DesignSize, more: object = {}) => untrueSources([s], { ...ground, ...more });
+
+  it('lets a number pass that the person wrote, in digits or in words', () => {
+    expect(untrue(size('Length', 72.5, 'given'))).toEqual([]);
+    expect(untrue(size('Holes', 6, 'given'))).toEqual([]);
+    expect(untrue(size('Holes', 7, 'given'))).toHaveLength(1);
+    expect(untrue(size('Length', 72, 'measured'))).toHaveLength(1);
+  });
+
+  it('lets a stated number pass only when a document here holds it', () => {
+    expect(untrue(size('Width', 11, 'stated'))).toEqual([]);
+    expect(untrue(size('Thickness', 3.3, 'stated'))).toHaveLength(1);
+    // Honest about being a guess: nothing to check, and the designer confirms it.
+    expect(untrue(size('Thickness', 3.3, 'read_off'))).toEqual([]);
+    expect(untrue(size('Thickness', 3.3, 'proposed'))).toEqual([]);
+  });
+
+  it('asks nothing new of a size that was kept before, unless its source changed', () => {
+    const known = [size('Thickness', 3, 'given')];
+    expect(untrue(size('Thickness', 3, 'given'), { known })).toEqual([]);
+    expect(untrue(size('Thickness', 3, 'stated'), { known })).toHaveLength(1);
+  });
+});
+
+describe('stepInWords', () => {
+  it('says each step with its real numbers', () => {
+    expect(solved('sunk-plate').map(stepInWords)).toEqual([
+      'Pull a 50 × 14 rectangle with 5 corners into 4 mm of material',
+      'A hole of 4, 4 mm deep, countersunk to 7 at 90° at X 17, Y 0',
+      'Mirror “End hole” to the other side',
+      'Cut a 12 × 4 slot, 4 mm deep',
+      'Round the outside edge of the back face by 0.5',
+    ]);
+  });
+});
+
+describe('buildDifferences', () => {
+  const facts = (x: number, volumeMm3: number) => ({ sizeMm: { x, y: 12, z: 3 }, volumeMm3 });
+  it('is empty when the two builds agree within the margin', () => {
+    expect(buildDifferences(facts(60, 2044.55), facts(60.005, 2045))).toEqual([]);
+  });
+  it('says which size or volume differs', () => {
+    expect(buildDifferences(facts(60, 2044.55), facts(61, 2100))).toEqual([
+      "Along X it is 61 mm in SolidWorks and 60 mm in COAL's build.",
+      "Its volume is 2100 mm³ in SolidWorks and 2044.55 mm³ in COAL's build.",
+    ]);
+  });
+});

@@ -25,12 +25,15 @@ const ABOUT_SOMETHING: LucideIcon[] = [Search, Clock3];
 export function Welcome({
   name,
   pinned,
+  design = false,
   examples,
   onAsk,
 }: {
   name: string;
   /** The chat is about a task, a document, a step, a project or a widget. */
   pinned: boolean;
+  /** The chat is about a design, in the panel in SolidWorks. */
+  design?: boolean;
   examples: string[];
   onAsk: (example: string) => void;
 }) {
@@ -47,9 +50,11 @@ export function Welcome({
           <Sparkles className="relative size-6" />
         </span>
         <h2 className="page-title animate-rise">
-          {pinned ? t('titlePinned') : t('title', { name })}
+          {design ? t('titleDesign') : pinned ? t('titlePinned') : t('title', { name })}
         </h2>
-        <p className="max-w-md animate-rise text-[15px] text-muted-foreground">{t('text')}</p>
+        <p className="max-w-md animate-rise text-[15px] text-muted-foreground">
+          {t(design ? 'textDesign' : 'text')}
+        </p>
       </div>
 
       <div className="grid w-full gap-3">

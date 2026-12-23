@@ -1,0 +1,484 @@
+[
+  {
+    "key": "plate",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "outline": {
+          "shape": "rectangle",
+          "at": [
+            0,
+            0
+          ],
+          "length": 60,
+          "width": 12,
+          "corner": 0
+        },
+        "from": 0,
+        "to": 3,
+        "names": {
+          "outline.length": "Length",
+          "outline.width": "Width",
+          "to": "Thickness"
+        }
+      },
+      {
+        "do": "hole",
+        "name": "First hole",
+        "plane": "XY",
+        "at": [
+          [
+            -18,
+            0
+          ]
+        ],
+        "from": 3,
+        "to": 0,
+        "diameter": 3.5,
+        "names": {
+          "from": "Thickness",
+          "diameter": "Hole"
+        }
+      },
+      {
+        "do": "repeat_row",
+        "name": "Hole row",
+        "of": "First hole",
+        "axis": "X",
+        "spacing": 12,
+        "count": 4,
+        "names": {
+          "spacing": "Hole spacing",
+          "count": "Holes"
+        }
+      }
+    ],
+    "volumes": [
+      2160,
+      -28.86,
+      -86.59
+    ]
+  },
+  {
+    "key": "sleeve",
+    "steps": [
+      {
+        "do": "spin",
+        "name": "Sleeve",
+        "plane": "XZ",
+        "axis": "Z",
+        "points": [
+          [
+            1.6,
+            0
+          ],
+          [
+            7,
+            0
+          ],
+          [
+            7,
+            4
+          ],
+          [
+            4,
+            4
+          ],
+          [
+            4,
+            40
+          ],
+          [
+            1.6,
+            40
+          ]
+        ],
+        "names": {
+          "points[2][1]": "Collar height",
+          "points[3][1]": "Collar height",
+          "points[4][1]": "Height",
+          "points[5][1]": "Height"
+        }
+      },
+      {
+        "do": "cut",
+        "name": "Window",
+        "plane": "XZ",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            25
+          ],
+          "diameter": 4
+        },
+        "from": -14,
+        "to": 14,
+        "names": {
+          "outline.at[1]": "Window height",
+          "outline.diameter": "Window",
+          "to": "Collar"
+        }
+      }
+    ],
+    "volumes": [
+      2103.61,
+      -67.95
+    ]
+  },
+  {
+    "key": "sunk-plate",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "outline": {
+          "shape": "rectangle",
+          "at": [
+            0,
+            0
+          ],
+          "length": 50,
+          "width": 14,
+          "corner": 5
+        },
+        "from": 0,
+        "to": 4,
+        "names": {
+          "outline.length": "Length",
+          "outline.width": "Width",
+          "outline.corner": "End radius",
+          "to": "Thickness"
+        }
+      },
+      {
+        "do": "hole",
+        "name": "End hole",
+        "plane": "XY",
+        "at": [
+          [
+            17,
+            0
+          ]
+        ],
+        "from": 4,
+        "to": 0,
+        "diameter": 4,
+        "countersink": {
+          "diameter": 7,
+          "angle": 90
+        },
+        "names": {
+          "from": "Thickness",
+          "diameter": "Hole",
+          "countersink.diameter": "Countersink"
+        }
+      },
+      {
+        "do": "mirror",
+        "name": "Other end",
+        "of": [
+          "End hole"
+        ],
+        "plane": "YZ",
+        "names": {}
+      },
+      {
+        "do": "cut",
+        "name": "Slot",
+        "plane": "XY",
+        "outline": {
+          "shape": "slot",
+          "at": [
+            0,
+            0
+          ],
+          "length": 12,
+          "width": 4,
+          "along": "X"
+        },
+        "from": 0,
+        "to": 4,
+        "names": {
+          "outline.length": "Slot length",
+          "outline.width": "Slot width",
+          "to": "Thickness"
+        }
+      },
+      {
+        "do": "round",
+        "name": "Back edge",
+        "edges": [
+          {
+            "pick": "face",
+            "face": "-Z",
+            "which": "outside"
+          }
+        ],
+        "radius": 0.5,
+        "names": {
+          "radius": "Edge round"
+        }
+      }
+    ],
+    "volumes": [
+      2714.16,
+      -67.94,
+      -67.94,
+      -178.27,
+      -6.37
+    ]
+  },
+  {
+    "key": "knob",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Knob",
+        "plane": "XY",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            0
+          ],
+          "diameter": 30
+        },
+        "from": 0,
+        "to": 10,
+        "names": {
+          "outline.diameter": "Knob",
+          "to": "Knob height"
+        }
+      },
+      {
+        "do": "pull",
+        "name": "Hub",
+        "plane": "XY",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            0
+          ],
+          "diameter": 12
+        },
+        "from": 10,
+        "to": 18,
+        "names": {
+          "outline.diameter": "Hub",
+          "from": "Knob height"
+        }
+      },
+      {
+        "do": "hole",
+        "name": "Shaft hole",
+        "plane": "XY",
+        "at": [
+          [
+            0,
+            0
+          ]
+        ],
+        "from": 0,
+        "to": 18,
+        "diameter": 6,
+        "counterbore": {
+          "diameter": 9,
+          "depth": 3
+        },
+        "names": {
+          "diameter": "Shaft",
+          "counterbore.diameter": "Bolt head",
+          "counterbore.depth": "Bolt head depth"
+        }
+      },
+      {
+        "do": "hole",
+        "name": "Rim hole",
+        "plane": "XY",
+        "at": [
+          [
+            11,
+            0
+          ]
+        ],
+        "from": 10,
+        "to": 0,
+        "diameter": 3,
+        "names": {
+          "from": "Knob height",
+          "diameter": "Rim hole"
+        }
+      },
+      {
+        "do": "repeat_circle",
+        "name": "Rim",
+        "of": "Rim hole",
+        "axis": "Z",
+        "count": 6,
+        "angle": 360,
+        "names": {
+          "count": "Rim holes"
+        }
+      },
+      {
+        "do": "groove",
+        "name": "Grip",
+        "plane": "XZ",
+        "axis": "Z",
+        "points": [
+          [
+            14,
+            4
+          ],
+          [
+            16,
+            4
+          ],
+          [
+            16,
+            6
+          ],
+          [
+            14,
+            6
+          ]
+        ],
+        "names": {}
+      },
+      {
+        "do": "bevel",
+        "name": "Hub edge",
+        "edges": [
+          {
+            "pick": "face",
+            "face": "+Z",
+            "which": "outside"
+          }
+        ],
+        "size": 0.8,
+        "names": {
+          "size": "Bevel"
+        }
+      }
+    ],
+    "volumes": [
+      7068.58,
+      904.78,
+      -614.97,
+      -70.69,
+      -353.43,
+      -182.21,
+      -11.53
+    ]
+  },
+  {
+    "key": "bracket",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Angle",
+        "plane": "XZ",
+        "outline": {
+          "shape": "points",
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              25,
+              0
+            ],
+            [
+              25,
+              4
+            ],
+            [
+              4,
+              4
+            ],
+            [
+              4,
+              25
+            ],
+            [
+              0,
+              25
+            ]
+          ]
+        },
+        "from": -9,
+        "to": 9,
+        "names": {
+          "outline.points[1][0]": "Leg",
+          "outline.points[2][0]": "Leg",
+          "outline.points[2][1]": "Wall",
+          "outline.points[3][0]": "Wall",
+          "outline.points[3][1]": "Wall",
+          "outline.points[4][0]": "Wall",
+          "outline.points[4][1]": "Leg",
+          "outline.points[5][1]": "Leg"
+        }
+      },
+      {
+        "do": "hole",
+        "name": "Wall hole",
+        "plane": "YZ",
+        "at": [
+          [
+            0,
+            16
+          ]
+        ],
+        "from": 4,
+        "to": 0,
+        "diameter": 4.5,
+        "names": {
+          "from": "Wall",
+          "diameter": "Hole",
+          "at[0][1]": "Hole height"
+        }
+      },
+      {
+        "do": "round",
+        "name": "Upright corners",
+        "edges": [
+          {
+            "pick": "along",
+            "axis": "Z"
+          }
+        ],
+        "radius": 1,
+        "names": {
+          "radius": "Corner"
+        }
+      },
+      {
+        "do": "bevel",
+        "name": "Hole edges",
+        "edges": [
+          {
+            "pick": "circles",
+            "diameter": 4.5
+          }
+        ],
+        "size": 0.5,
+        "names": {
+          "edges[0].diameter": "Hole",
+          "size": "Hole bevel"
+        }
+      }
+    ],
+    "volumes": [
+      3312,
+      -63.62,
+      -21.46,
+      -3.8
+    ]
+  }
+]

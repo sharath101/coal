@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { buildDocx } from '../src/modules/templates/docx-builder';
-import { ScriptedAi } from './fakes';
+import { pdf, ScriptedAi } from './fakes';
 import { createTestApp, type TestApp } from './helpers';
 import { createWorld, type World } from './world';
 
@@ -33,31 +33,6 @@ const upload = (name: string, bytes: Uint8Array, as = 'head') =>
 
 const PNG_HEAD = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const png = (tag = 'x') => Buffer.concat([Buffer.from(PNG_HEAD), Buffer.from(tag)]);
-
-/** A one-page PDF with text, written by hand so no tool is needed to make it. */
-function pdf(lines: string[]) {
-  const content = lines
-    .map((text, i) => `BT /F1 11 Tf 1 0 0 1 72 ${760 - i * 18} Tm (${text}) Tj ET`)
-    .join('\n');
-  const objects = [
-    '<< /Type /Catalog /Pages 2 0 R >>',
-    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
-    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-  ];
-  let out = '%PDF-1.4\n';
-  const offsets: number[] = [];
-  objects.forEach((o, i) => {
-    offsets.push(out.length);
-    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
-  });
-  const xref = out.length;
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
-  for (const o of offsets) out += `${String(o).padStart(10, '0')} 00000 n \n`;
-  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
-  return Buffer.from(out, 'latin1');
-}
 
 /** What a tool answered, as the model got it. */
 const resultOf = (text: string | undefined) => JSON.parse(text ?? '{}').result;

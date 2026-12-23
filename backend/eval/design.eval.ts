@@ -1,0 +1,120 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { Design } from '@coal/shared';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { loadConfig } from '../src/core/config';
+import { createProvider } from '../src/modules/ai/gateway';
+import { aiLimits, aiRequests, aiToolCalls } from '../src/modules/ai/tables';
+import { CadBuilder } from '../src/modules/designs/builder';
+import { pdf } from '../test/fakes';
+import { createTestApp, type TestApp } from '../test/helpers';
+import { createWorld, type World } from '../test/world';
+import { DESIGN_CASES } from './design-cases';
+
+/**
+ * The design exam, run by hand against the real model (docs/solidworks.md#the-design-exam):
+ *
+ *   pnpm eval:design
+ *
+ * It asks for made-up parts in words, COAL builds what the assistant proposes, and the part is
+ * graded on its measured size and volume. It needs the services up and the AI set up in .env, and
+ * costs about US$1. EVAL_ONLY=plate,knob for some cases; EVAL_REPEAT=3 to ask each three times.
+ */
+const root = fileURLToPath(new URL('../../.env', import.meta.url));
+if (existsSync(root)) process.loadEnvFile(root);
+const resultsDir = fileURLToPath(new URL('./results', import.meta.url));
+
+const only = (process.env.EVAL_ONLY ?? '').split(',').filter(Boolean);
+const repeat = Math.max(1, Number(process.env.EVAL_REPEAT ?? 1));
+const cases = DESIGN_CASES.filter((c) => only.length === 0 || only.includes(c.id));
+const settings = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => /^(AI_|ANTHROPIC_|COPILOT_)/.test(key)),
+) as Record<string, string>;
+// The questions are about the part, not the web: with it off, a run costs less and repeats better.
+settings.AI_WEB = 'false';
+
+let t: TestApp;
+let w: World;
+let project: string;
+const lines: string[] = [];
+
+beforeAll(async () => {
+  const provider = createProvider(
+    loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgres://unused', ...settings }),
+  );
+  if (!provider) throw new Error('The AI is not set up: set AI_PROVIDER and its key in .env.');
+  const designs = new CadBuilder({ buildTimeoutMs: 60_000 });
+  t = await createTestApp(settings, { ai: provider, designs });
+  await t.deps.db.delete(aiLimits);
+  w = await createWorld(t);
+  project = await w.go('Made-up parts');
+}, 180_000);
+
+afterAll(async () => {
+  mkdirSync(resultsDir, { recursive: true });
+  writeFileSync(`${resultsDir}/design-latest.md`, `${lines.join('\n\n')}\n`);
+  await t?.close();
+});
+
+describe('the design exam', () => {
+  // Four at a time: the model does the work, and each part is a chat and a design of its own.
+  it.concurrent.each(cases.flatMap((c) => Array.from({ length: repeat }, () => c)))(
+    '$id',
+    async (c) => {
+      const as = 'designer';
+      const design = await w.ok(
+        w.call('POST', `/projects/${project}/designs`, as, { name: `Part ${c.id}` }),
+      );
+      const context = { projectId: project, designId: design.id };
+      const chat = await w.ok(w.call('POST', '/ai/chats', as, { context }));
+      const replies: string[] = [];
+      const started = Date.now();
+      for (const [i, text] of c.say.entries()) {
+        const fileIds =
+          i === 0 && c.guide ? [await w.upload(as, 'guide.pdf', pdf(c.guide), 'outside')] : [];
+        const body = { text, fileIds, ...(c.openPart && { openPart: c.openPart }) };
+        const sent = await w.ok(w.call('POST', `/ai/chats/${chat.id}/messages`, as, body));
+        const parts = sent.message.parts as { type: string; text?: string }[];
+        replies.push(parts.map((p) => p.text ?? '').join(''));
+      }
+      const seconds = Math.round((Date.now() - started) / 1000);
+      const after: Design = await w.ok(w.call('GET', `/designs/${design.id}`, as));
+      const failed = c.check({
+        design: after,
+        reply: replies.at(-1) ?? '',
+        outside: !!c.guide || !!c.openPart,
+      });
+      const requests = await t.deps.db
+        .select()
+        .from(aiRequests)
+        .where(eq(aiRequests.chatId, chat.id));
+      const cost = requests.reduce((sum, r) => sum + Number(r.costUsd), 0);
+      const tools = [];
+      for (const r of requests) {
+        const used = await t.deps.db
+          .select()
+          .from(aiToolCalls)
+          .where(eq(aiToolCalls.requestId, r.id));
+        tools.push(...used.map((u) => u.tool));
+      }
+      const head = `${failed.length === 0 ? 'RIGHT' : 'WRONG'} ${c.id}: ${seconds} s, $${cost.toFixed(3)}, ${tools.join(' → ')}`;
+      console.log([head, ...failed.map((f) => `   ${f}`)].join('\n'));
+      lines.push(
+        [
+          `## ${head}`,
+          ...failed.map((f) => `- ${f}`),
+          ...c.say.flatMap((s, i) => [`> ${s}`, replies[i]]),
+          '```json',
+          JSON.stringify(
+            { found: after.found, sizes: after.proposal?.sizes, steps: after.proposal?.words },
+            null,
+            1,
+          ),
+          '```',
+        ].join('\n\n'),
+      );
+      expect(failed).toEqual([]);
+    },
+  );
+});

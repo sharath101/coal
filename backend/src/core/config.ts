@@ -7,7 +7,15 @@ const repoEnvFile = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (process.env.NODE_ENV !== 'test' && existsSync(repoEnvFile)) process.loadEnvFile(repoEnvFile);
 
 /** What the AI is asked for; each can use its own model (docs/workstation-and-ai.md#ai-providers). */
-export const AI_PURPOSES = ['chat', 'title', 'draft_write', 'template', 'research', 'web'] as const;
+export const AI_PURPOSES = [
+  'chat',
+  'title',
+  'draft_write',
+  'template',
+  'research',
+  'web',
+  'design',
+] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 export const AI_PROVIDERS = ['anthropic', 'copilot', 'none'] as const;
 export type AiProviderName = (typeof AI_PROVIDERS)[number];
@@ -21,6 +29,7 @@ const DEFAULT_MODELS: Record<'anthropic' | 'copilot', Record<AiPurpose, string>>
     template: 'claude-sonnet-5-5',
     research: 'claude-sonnet-5-5',
     web: 'claude-sonnet-5-5',
+    design: 'claude-sonnet-5-5',
   },
   copilot: {
     chat: 'claude-sonnet-5.5',
@@ -29,6 +38,7 @@ const DEFAULT_MODELS: Record<'anthropic' | 'copilot', Record<AiPurpose, string>>
     template: 'claude-sonnet-5.5',
     research: 'claude-sonnet-5.5',
     web: 'claude-sonnet-5.5',
+    design: 'claude-sonnet-5.5',
   },
 };
 
@@ -88,6 +98,8 @@ const Env = z.object({
   MODEL_CONVERT_MAX_MB: z.coerce.number().positive().max(100).default(50),
   /** A conversion that takes longer than this is ended, and the view is marked as failed. */
   MODEL_CONVERT_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
+  /** How long COAL's own build of a design's steps may take (docs/solidworks.md#the-loop). */
+  DESIGN_BUILD_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
   /**
    * The ClamAV daemon that scans uploads. Unset, uploads stay "not scanned" and can be opened,
    * which is fine only while COAL holds made-up data (docs/documents-and-signing.md#files-pictures-and-sources).
@@ -126,6 +138,8 @@ const Env = z.object({
   AI_MODEL_RESEARCH: z.string().default(''),
   /** The web assistant's model. Left out: the research model. */
   AI_MODEL_WEB: z.string().default(''),
+  /** Designing a part with the designer (docs/solidworks.md). */
+  AI_MODEL_DESIGN: z.string().default(''),
   /**
    * Looking things up on the web (docs/workstation-and-ai.md#looking-things-up-on-the-web): a
    * separate web assistant, which sees only the brief COAL checked, searches and reads public pages.
@@ -190,6 +204,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     template: e.AI_MODEL_TEMPLATE,
     research: e.AI_MODEL_RESEARCH,
     web: e.AI_MODEL_WEB || e.AI_MODEL_RESEARCH,
+    design: e.AI_MODEL_DESIGN,
   };
   const defaults = provider === 'none' ? DEFAULT_MODELS.anthropic : DEFAULT_MODELS[provider];
   return {
@@ -223,6 +238,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       maxBytes: Math.round(e.MODEL_CONVERT_MAX_MB * 1024 * 1024),
       timeoutMs: e.MODEL_CONVERT_TIMEOUT_MS,
     },
+    designs: { buildTimeoutMs: e.DESIGN_BUILD_TIMEOUT_MS },
     scan: e.CLAMAV_HOST ? { host: e.CLAMAV_HOST, port: e.CLAMAV_PORT } : null,
     proposals: { expiryHours: e.PROPOSAL_EXPIRY_HOURS },
     ai: {

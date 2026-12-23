@@ -41,7 +41,7 @@ export interface AiReport {
   }[];
 }
 
-const REPLY_PURPOSES = ['chat', 'template'];
+const REPLY_PURPOSES = ['chat', 'template', 'design'];
 
 export async function collectReports(
   ex: Executor,

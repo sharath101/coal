@@ -1,0 +1,718 @@
+import {
+  buildDifferences,
+  DESIGN_UPLOAD_TYPES,
+  DesignBrief,
+  fileExtension,
+  mm,
+  solveDesign,
+  solveDimensions,
+  STEP_MIME,
+  stepInWords,
+  untrueSources,
+  type Design,
+  type DesignFileRole,
+  type DesignProblem,
+  type DesignProposal,
+  type DesignSize,
+  type DesignSummary,
+  type DesignVersion,
+  type EndpointBody,
+  type proposeDesign,
+  type ProposeResult,
+  type saveDesignVersion,
+  type updateDesign as updateDesignEndpoint,
+} from '@coal/shared';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { change } from '../../core/db/change';
+import type { Executor } from '../../core/db/client';
+import type { AppDeps } from '../../core/deps';
+import type { Actor, RequestContext } from '../../core/http/context';
+import { AppError, notFound, validationFailed } from '../../core/http/errors';
+import { modelViewOf, snapshotsOf } from '../documents/design';
+import {
+  assertUsableEvidence,
+  findFiles,
+  linkTo,
+  storeGeneratedFile,
+  type FileRow,
+} from '../files/service';
+import { assertCanAccess, canAccess } from '../permissions';
+import type { Scope } from '../permissions/rules';
+import { activeMembers, activeProjects, findProject, memberIdsOf } from '../rnd/projects';
+import { findUsersByIds } from '../users/service';
+import { designProposals, designs, designVersionFiles, designVersions } from './tables';
+
+/**
+ * The designs of a project (docs/solidworks.md): each with its brief, the sizes found of the
+ * product it starts from, what was proposed, and the designer's saved files. A design is a working
+ * copy: nothing here is a document, and nothing here is handed in or signed.
+ */
+
+type ProposalRow = typeof designProposals.$inferSelect;
+type VersionRow = typeof designVersions.$inferSelect;
+type Names = Map<string, string>;
+
+const VIEW_MIME = 'model/gltf-binary';
+
+const person = (names: Names, id: string) => ({ id, name: names.get(id) ?? 'Unknown' });
+
+async function namesOf(ex: Executor, orgId: string, ids: string[]): Promise<Names> {
+  return new Map((await findUsersByIds(ex, orgId, ids)).map((u) => [u.id, u.name]));
+}
+
+async function projectOf(ex: Executor, orgId: string, projectId: string) {
+  const project = await findProject(ex, orgId, projectId);
+  if (!project) throw notFound('project');
+  const members = await activeMembers(ex, orgId, project.id);
+  const scope: Scope = {
+    productLineId: project.productLineId,
+    memberIds: members.map((m) => m.user.id),
+  };
+  return { project, scope };
+}
+
+/** Loads a design as this person, who must be allowed to see it, and to change it when they will. */
+async function open(
+  ex: Executor,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  permission: 'designs.read' | 'designs.write',
+) {
+  const [row] = await ex
+    .select()
+    .from(designs)
+    .where(and(eq(designs.orgId, ctx.orgId), eq(designs.id, id)));
+  if (!row) throw notFound('design');
+  const { project, scope } = await projectOf(ex, ctx.orgId, row.projectId);
+  assertCanAccess(permission, actor, scope);
+  return { row, project, scope };
+}
+
+const presentProposal = (row: ProposalRow, names: Names): DesignProposal => ({
+  number: row.number,
+  kind: row.kind,
+  title: row.title,
+  sizes: row.sizes,
+  steps: row.steps,
+  solid: row.solid,
+  dimensions: row.dimensions,
+  words: [
+    ...row.solid.map(stepInWords),
+    ...row.dimensions.map((d) => `Set ${d.dimension} to ${mm(d.to)}`),
+  ],
+  facts: row.facts,
+  built: row.built && {
+    at: row.built.at,
+    by: person(names, row.built.by),
+    facts: row.built.facts,
+    differences: row.facts ? buildDifferences(row.facts, row.built.facts) : [],
+  },
+  viaAi: row.viaAi,
+  createdBy: person(names, row.createdBy),
+  createdAt: row.createdAt.toISOString(),
+});
+
+async function presentVersions(
+  ex: Executor,
+  orgId: string,
+  rows: VersionRow[],
+  names: Names,
+): Promise<DesignVersion[]> {
+  if (rows.length === 0) return [];
+  const held = await ex
+    .select()
+    .from(designVersionFiles)
+    .where(
+      inArray(
+        designVersionFiles.versionId,
+        rows.map((r) => r.id),
+      ),
+    );
+  const files = new Map(
+    (
+      await findFiles(
+        ex,
+        orgId,
+        held.map((h) => h.fileId),
+      )
+    ).map((f) => [f.id, f]),
+  );
+  const stepIds = held.filter((h) => h.role === 'step').map((h) => h.fileId);
+  const views = new Map((await snapshotsOf(ex, orgId, stepIds)).map((s) => [s.fileId, s]));
+  return rows.map((r) => {
+    const own = held.filter((h) => h.versionId === r.id);
+    const step = own.find((h) => h.role === 'step');
+    return {
+      versionNo: r.versionNo,
+      note: r.note,
+      proposal: r.proposal,
+      files: own.flatMap((h) => {
+        const f = files.get(h.fileId);
+        return f ? [{ id: f.id, role: h.role, name: f.name, size: f.size }] : [];
+      }),
+      model: step ? modelViewOf(files.get(step.fileId), views.get(step.fileId)) : null,
+      createdBy: person(names, r.createdBy),
+      createdAt: r.createdAt.toISOString(),
+    };
+  });
+}
+
+const proposalsOf = (ex: Executor, designId: string) =>
+  ex
+    .select()
+    .from(designProposals)
+    .where(eq(designProposals.designId, designId))
+    .orderBy(desc(designProposals.number));
+
+const latestPart = async (ex: Executor, designId: string): Promise<ProposalRow | undefined> => {
+  const [row] = await ex
+    .select()
+    .from(designProposals)
+    .where(and(eq(designProposals.designId, designId), eq(designProposals.kind, 'part')))
+    .orderBy(desc(designProposals.number))
+    .limit(1);
+  return row;
+};
+
+const versionsOf = (ex: Executor, designId: string) =>
+  ex
+    .select()
+    .from(designVersions)
+    .where(eq(designVersions.designId, designId))
+    .orderBy(desc(designVersions.versionNo));
+
+async function present(
+  ex: Executor,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+): Promise<Design> {
+  const { row, project, scope } = await open(ex, ctx, actor, id, 'designs.read');
+  const [latest] = await proposalsOf(ex, id).limit(1);
+  const part = latest?.kind === 'change' ? await latestPart(ex, id) : latest;
+  const versions = await versionsOf(ex, id);
+  const names = await namesOf(ex, ctx.orgId, [
+    row.createdBy,
+    ...versions.map((v) => v.createdBy),
+    ...[latest, part].flatMap((p) => (p ? [p.createdBy, ...(p.built ? [p.built.by] : [])] : [])),
+  ]);
+  const write = canAccess('designs.write', actor, scope).allowed;
+  return {
+    id: row.id,
+    projectId: project.id,
+    projectCode: project.code,
+    name: row.name,
+    brief: row.brief,
+    found: row.found,
+    proposal: latest ? presentProposal(latest, names) : null,
+    part: part ? presentProposal(part, names) : null,
+    versions: await presentVersions(ex, ctx.orgId, versions, names),
+    putAway: row.putAway,
+    createdBy: person(names, row.createdBy),
+    updatedAt: row.updatedAt.toISOString(),
+    can: { write, openFiles: write },
+  };
+}
+
+export const getDesign = (deps: AppDeps, ctx: RequestContext, actor: Actor, id: string) =>
+  present(deps.db, ctx, actor, id);
+
+/** The running projects this person works on: what the panel offers to choose from. */
+export async function listProjects(deps: AppDeps, ctx: RequestContext, actor: Actor) {
+  const rows = await activeProjects(deps.db, ctx.orgId);
+  const teams = await memberIdsOf(
+    deps.db,
+    rows.map((r) => r.id),
+  );
+  return rows
+    .filter(
+      (r) =>
+        canAccess('designs.read', actor, {
+          productLineId: r.productLineId,
+          memberIds: teams.get(r.id) ?? [],
+        }).allowed,
+    )
+    .map((r) => ({ id: r.id, code: r.code, name: r.name }));
+}
+
+export async function listDesigns(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  projectId: string,
+): Promise<{ items: DesignSummary[]; can: { write: boolean } }> {
+  const { scope } = await projectOf(deps.db, ctx.orgId, projectId);
+  assertCanAccess('designs.read', actor, scope);
+  const rows = await deps.db
+    .select()
+    .from(designs)
+    .where(
+      and(
+        eq(designs.orgId, ctx.orgId),
+        eq(designs.projectId, projectId),
+        eq(designs.putAway, false),
+      ),
+    )
+    .orderBy(desc(designs.updatedAt));
+  const ids = rows.map((r) => r.id);
+  const [versions, proposals, names] = await Promise.all([
+    ids.length === 0
+      ? []
+      : deps.db
+          .select({ designId: designVersions.designId, no: designVersions.versionNo })
+          .from(designVersions)
+          .where(inArray(designVersions.designId, ids))
+          .orderBy(asc(designVersions.versionNo)),
+    ids.length === 0
+      ? []
+      : deps.db
+          .select({ designId: designProposals.designId, no: designProposals.number })
+          .from(designProposals)
+          .where(inArray(designProposals.designId, ids))
+          .orderBy(asc(designProposals.number)),
+    namesOf(
+      deps.db,
+      ctx.orgId,
+      rows.map((r) => r.createdBy),
+    ),
+  ]);
+  // Lowest first, so the highest number of each design is the one that stays.
+  const newest = new Map(versions.map((v) => [v.designId, v.no]));
+  const asked = new Map(proposals.map((p) => [p.designId, p.no]));
+  return {
+    items: rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      version: newest.get(r.id) ?? null,
+      proposals: asked.get(r.id) ?? 0,
+      updatedAt: r.updatedAt.toISOString(),
+      createdBy: person(names, r.createdBy),
+    })),
+    can: { write: canAccess('designs.write', actor, scope).allowed },
+  };
+}
+
+export async function createDesign(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  projectId: string,
+  name: string,
+): Promise<Design> {
+  const { project, scope } = await projectOf(deps.db, ctx.orgId, projectId);
+  assertCanAccess('designs.write', actor, scope);
+  return change(deps.db, ctx, async (tx, log) => {
+    const [row] = await tx
+      .insert(designs)
+      .values({
+        orgId: ctx.orgId,
+        projectId: project.id,
+        name,
+        brief: DesignBrief.parse({}),
+        found: [],
+        createdBy: actor.userId,
+      })
+      .returning();
+    log.audit({
+      action: 'design.created',
+      recordType: 'design',
+      recordId: row!.id,
+      after: { projectId: project.id, name },
+    });
+    return present(tx, ctx, actor, row!.id);
+  });
+}
+
+/** What the assistant may not say of a size: that a person settled it, or a source that isn't true. */
+function sizesFromAi(
+  ctx: RequestContext,
+  sizes: DesignSize[],
+  known: readonly DesignSize[],
+): { sizes: DesignSize[]; problems: DesignProblem[] } {
+  const settled = new Set(known.filter((s) => s.confirmed).map((s) => `${s.name}|${s.value}`));
+  const ground = ctx.aiChat?.grounding;
+  return {
+    sizes: sizes.map((s) => ({ ...s, confirmed: settled.has(`${s.name}|${s.value}`) })),
+    problems: untrueSources(sizes, {
+      said: ground?.said ?? '',
+      read: ground?.read() ?? '',
+      known,
+    }).map((detail) => ({ step: null, code: 'untrue_source', detail })),
+  };
+}
+
+/** A person who types a new number gave it, and stands behind it. */
+const sizesFromPerson = (sizes: DesignSize[], known: readonly DesignSize[]): DesignSize[] => {
+  const before = new Map(known.map((s) => [s.name, s]));
+  return sizes.map((s) => {
+    const was = before.get(s.name);
+    return was && was.value !== s.value && s.value !== null
+      ? { ...s, source: 'given', from: '', confirmed: true }
+      : s;
+  });
+};
+
+export async function updateDesign(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  body: EndpointBody<typeof updateDesignEndpoint>,
+): Promise<Design> {
+  const { row } = await open(deps.db, ctx, actor, id, 'designs.write');
+  let found = body.found;
+  if (ctx.viaAi) {
+    if (body.name !== undefined || body.putAway !== undefined) {
+      throw new AppError(403, 'AI_NOT_ALLOWED', 'The designer names a design and puts it away.');
+    }
+    if (found) {
+      const checked = sizesFromAi(ctx, found, row.found);
+      if (checked.problems.length > 0) {
+        throw new AppError(400, 'VALIDATION_FAILED', 'Some sizes have a source that is not true.', {
+          errors: checked.problems.map((p) => ({ path: 'found', message: p.detail })),
+        });
+      }
+      found = checked.sizes;
+    }
+  }
+  return change(deps.db, ctx, async (tx, log) => {
+    const [before] = await tx.select().from(designs).where(eq(designs.id, id)).for('update');
+    const next = {
+      name: body.name ?? before!.name,
+      brief: { ...before!.brief, ...body.brief },
+      found: found ?? before!.found,
+      putAway: body.putAway ?? before!.putAway,
+    };
+    await tx.update(designs).set(next).where(eq(designs.id, id));
+    log.audit({
+      action: 'design.changed',
+      recordType: 'design',
+      recordId: id,
+      before: {
+        name: before!.name,
+        brief: before!.brief,
+        found: before!.found,
+        putAway: before!.putAway,
+      },
+      after: next,
+    });
+    return present(tx, ctx, actor, id);
+  });
+}
+
+/**
+ * Checks a proposal, builds it, and saves it as a draft for the designer. Anything wrong is
+ * answered and nothing is saved, so the assistant can put it right in the same reply.
+ */
+export async function propose(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  body: EndpointBody<typeof proposeDesign>,
+): Promise<ProposeResult> {
+  const { row } = await open(deps.db, ctx, actor, id, 'designs.write');
+  const part = await latestPart(deps.db, id);
+  const known = [...row.found, ...(part?.sizes ?? [])];
+  const checked = ctx.viaAi
+    ? sizesFromAi(ctx, body.sizes, known)
+    : { sizes: sizesFromPerson(body.sizes, part?.sizes ?? []), problems: [] };
+  const refuse = (problems: DesignProblem[]) => ({ proposal: null, problems });
+
+  const solved = solveDesign(
+    { sizes: checked.sizes, steps: body.steps },
+    { onOpenPart: body.kind === 'change' },
+  );
+  const numbers = solveDimensions(checked.sizes, body.kind === 'change' ? body.dimensions : []);
+  const problems = [
+    ...checked.problems,
+    ...(solved.ok ? [] : solved.problems),
+    ...numbers.problems,
+  ];
+  if (problems.length > 0 || !solved.ok) return refuse(problems);
+  if (solved.steps.length + numbers.dimensions.length === 0) {
+    return refuse([{ step: null, code: 'nothing', detail: 'It changes nothing.' }]);
+  }
+
+  // Only SolidWorks can build onto a part it has open; a whole part COAL builds itself first.
+  const build = body.kind === 'part' ? await deps.designs.build(solved.steps) : null;
+  if (build && !build.ok) {
+    if (build.problem) return refuse([build.problem]);
+    throw new AppError(
+      503,
+      'DESIGN_BUILD_FAILED',
+      'COAL could not build the part just now. Try again in a moment.',
+    );
+  }
+
+  return change(deps.db, ctx, async (tx, log) => {
+    await tx.select().from(designs).where(eq(designs.id, id)).for('update');
+    const [last] = await proposalsOf(tx, id).limit(1);
+    const number = (last?.number ?? 0) + 1;
+    // Nobody is their uploader, so they are opened only through the design.
+    const keep = (name: string, bytes: Buffer, contentType: string) =>
+      storeGeneratedFile(deps, tx, ctx.orgId, { name, bytes, contentType, userId: null });
+    const fileName = `${row.name.replace(/[^\w -]+/g, '').trim() || 'design'} ${number}`;
+    const view = build?.ok ? await keep(`${fileName}.glb`, build.view, VIEW_MIME) : null;
+    const step = build?.ok ? await keep(`${fileName}.step`, build.step, STEP_MIME) : null;
+    const [made] = await tx
+      .insert(designProposals)
+      .values({
+        orgId: ctx.orgId,
+        designId: id,
+        number,
+        kind: body.kind,
+        title: body.title,
+        sizes: checked.sizes,
+        steps: body.steps,
+        solid: solved.steps,
+        dimensions: numbers.dimensions,
+        facts: build?.ok ? build.facts : null,
+        viewFileId: view?.id ?? null,
+        stepFileId: step?.id ?? null,
+        viaAi: ctx.viaAi,
+        createdBy: actor.userId,
+      })
+      .returning();
+    await tx.update(designs).set({ updatedAt: deps.now() }).where(eq(designs.id, id));
+    log.audit({
+      action: 'design.proposed',
+      recordType: 'design',
+      recordId: id,
+      after: {
+        number,
+        kind: body.kind,
+        title: body.title,
+        sizes: checked.sizes,
+        steps: body.steps,
+      },
+    });
+    return {
+      proposal: presentProposal(made!, new Map([[actor.userId, actor.name]])),
+      problems: [],
+    };
+  });
+}
+
+async function requireProposal(ex: Executor, designId: string, number: number) {
+  const [row] = await ex
+    .select()
+    .from(designProposals)
+    .where(and(eq(designProposals.designId, designId), eq(designProposals.number, number)));
+  if (!row) throw notFound('proposal');
+  return row;
+}
+
+const proposalNames = (ex: Executor, orgId: string, row: ProposalRow) =>
+  namesOf(ex, orgId, [row.createdBy, ...(row.built ? [row.built.by] : [])]);
+
+export async function getProposal(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  number: number,
+): Promise<DesignProposal> {
+  await open(deps.db, ctx, actor, id, 'designs.read');
+  const row = await requireProposal(deps.db, id, number);
+  return presentProposal(row, await proposalNames(deps.db, ctx.orgId, row));
+}
+
+/** The designer stands behind sizes that were only read off a view or proposed. */
+export async function confirmSizes(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  number: number,
+  sizeNames: string[],
+): Promise<DesignProposal> {
+  await open(deps.db, ctx, actor, id, 'designs.write');
+  return change(deps.db, ctx, async (tx, log) => {
+    await tx.select().from(designs).where(eq(designs.id, id)).for('update');
+    const row = await requireProposal(tx, id, number);
+    const unknown = sizeNames.find((n) => !row.sizes.some((s) => s.name === n && s.value !== null));
+    if (unknown) throw validationFailed(`There is no size “${unknown}” to confirm.`, 'names');
+    const sizes = row.sizes.map((s) =>
+      sizeNames.includes(s.name) ? { ...s, confirmed: true } : s,
+    );
+    const [updated] = await tx
+      .update(designProposals)
+      .set({ sizes })
+      .where(eq(designProposals.id, row.id))
+      .returning();
+    log.audit({
+      action: 'design.sizes_confirmed',
+      recordType: 'design',
+      recordId: id,
+      after: {
+        number,
+        sizes: sizes
+          .filter((s) => sizeNames.includes(s.name))
+          .map((s) => ({ name: s.name, value: s.value })),
+      },
+    });
+    return presentProposal(updated!, await proposalNames(tx, ctx.orgId, updated!));
+  });
+}
+
+async function linkOf(deps: AppDeps, orgId: string, fileId: string | null | undefined) {
+  if (!fileId) return null;
+  const [file] = await findFiles(deps.db, orgId, [fileId]);
+  return file ? linkTo(deps, file) : null;
+}
+
+export async function proposalLinks(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  number: number,
+) {
+  await open(deps.db, ctx, actor, id, 'designs.read');
+  const row = await requireProposal(deps.db, id, number);
+  return {
+    view: await linkOf(deps, ctx.orgId, row.viewFileId),
+    step: await linkOf(deps, ctx.orgId, row.stepFileId),
+  };
+}
+
+/** What SolidWorks measured. The last build counts: a designer may build a proposal again. */
+export async function reportBuild(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  number: number,
+  facts: NonNullable<ProposalRow['built']>['facts'],
+): Promise<DesignProposal> {
+  await open(deps.db, ctx, actor, id, 'designs.write');
+  return change(deps.db, ctx, async (tx, log) => {
+    const row = await requireProposal(tx, id, number);
+    const built = { at: deps.now().toISOString(), by: actor.userId, facts };
+    const [updated] = await tx
+      .update(designProposals)
+      .set({ built })
+      .where(eq(designProposals.id, row.id))
+      .returning();
+    log.audit({
+      action: 'design.built',
+      recordType: 'design',
+      recordId: id,
+      after: { number, facts, differences: row.facts ? buildDifferences(row.facts, facts) : null },
+    });
+    return presentProposal(updated!, await proposalNames(tx, ctx.orgId, updated!));
+  });
+}
+
+/** Whether a file is the kind its place in a version says. */
+function fits(role: DesignFileRole, file: FileRow): boolean {
+  const extension = fileExtension(file.name);
+  if (role === 'native') return extension in DESIGN_UPLOAD_TYPES;
+  if (role === 'step') return file.mimeType === STEP_MIME;
+  if (role === 'drawing') return file.mimeType === 'application/pdf';
+  return file.mimeType.startsWith('image/');
+}
+
+export async function saveVersion(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  body: EndpointBody<typeof saveDesignVersion>,
+): Promise<DesignVersion> {
+  await open(deps.db, ctx, actor, id, 'designs.write');
+  if (!body.files.some((f) => f.role === 'native' || f.role === 'step')) {
+    throw validationFailed('A version holds at least the part itself.', 'files');
+  }
+  if (new Set(body.files.map((f) => f.fileId)).size < body.files.length) {
+    throw validationFailed('A file is listed twice.', 'files');
+  }
+  if (body.files.filter((f) => f.role === 'step').length > 1) {
+    throw validationFailed('A version has one STEP file.', 'files');
+  }
+  if (body.proposal !== undefined) await requireProposal(deps.db, id, body.proposal);
+  return change(deps.db, ctx, async (tx, log) => {
+    for (const [i, f] of body.files.entries()) {
+      const file = await assertUsableEvidence(tx, ctx.orgId, actor, f.fileId, `files.${i}.fileId`);
+      if (!fits(f.role, file)) {
+        throw validationFailed(`${file.name} is not that kind of file.`, `files.${i}.role`);
+      }
+    }
+    await tx.select().from(designs).where(eq(designs.id, id)).for('update');
+    const [last] = await versionsOf(tx, id).limit(1);
+    const versionNo = (last?.versionNo ?? 0) + 1;
+    const [version] = await tx
+      .insert(designVersions)
+      .values({
+        orgId: ctx.orgId,
+        designId: id,
+        versionNo,
+        note: body.note,
+        proposal: body.proposal ?? null,
+        createdBy: actor.userId,
+      })
+      .returning();
+    await tx
+      .insert(designVersionFiles)
+      .values(body.files.map((f) => ({ versionId: version!.id, fileId: f.fileId, role: f.role })));
+    await tx.update(designs).set({ updatedAt: deps.now() }).where(eq(designs.id, id));
+    log.audit({
+      action: 'design.version_saved',
+      recordType: 'design',
+      recordId: id,
+      after: { versionNo, note: body.note, files: body.files },
+    });
+    const names = new Map([[actor.userId, actor.name]]);
+    return (await presentVersions(tx, ctx.orgId, [version!], names))[0]!;
+  });
+}
+
+export async function versionLinks(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  versionNo: number,
+) {
+  const { scope } = await open(deps.db, ctx, actor, id, 'designs.read');
+  const [version] = await versionsOf(deps.db, id).then((rows) =>
+    rows.filter((r) => r.versionNo === versionNo),
+  );
+  if (!version) throw notFound('version');
+  const held = await deps.db
+    .select()
+    .from(designVersionFiles)
+    .where(eq(designVersionFiles.versionId, version.id));
+  const mayOpen = canAccess('designs.write', actor, scope).allowed;
+  const files = new Map(
+    (
+      await findFiles(
+        deps.db,
+        ctx.orgId,
+        held.map((h) => h.fileId),
+      )
+    ).map((f) => [f.id, f]),
+  );
+  const step = held.find((h) => h.role === 'step');
+  const [view] = step ? await snapshotsOf(deps.db, ctx.orgId, [step.fileId]) : [];
+  const links = [];
+  for (const h of held) {
+    const file = files.get(h.fileId);
+    // The SolidWorks files themselves only for the people who design (S22).
+    if (!file || (h.role === 'native' && !mayOpen)) continue;
+    links.push({ id: file.id, role: h.role, name: file.name, link: await linkTo(deps, file) });
+  }
+  return { view: await linkOf(deps, ctx.orgId, view?.modelFileId), files: links };
+}
+
+/** The STEP files saved versions hold, so each gets its 3D view as a document's does. */
+export async function stepFilesOfDesigns(ex: Executor, orgId: string): Promise<string[]> {
+  const rows = await ex
+    .selectDistinct({ fileId: designVersionFiles.fileId })
+    .from(designVersionFiles)
+    .innerJoin(designVersions, eq(designVersions.id, designVersionFiles.versionId))
+    .where(and(eq(designVersions.orgId, orgId), eq(designVersionFiles.role, 'step')));
+  return rows.map((r) => r.fileId);
+}

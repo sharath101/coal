@@ -20,3 +20,8 @@ backend/openapi.json
 backend/eval/results/
 # macOS
 .DS_Store
+
+# The SolidWorks add-in (solidworks/README.md)
+solidworks/**/bin/
+solidworks/**/obj/
+solidworks/dist/

@@ -34,6 +34,10 @@ export interface ToolboxEnv {
   web?: boolean;
   /** The chat is on WhatsApp, where this much may be shown. */
   whatsapp?: DetailLevel | null;
+  /** The design the chat is about, in COAL's panel in SolidWorks: the tools to design with come with it. */
+  designId?: string | undefined;
+  /** The words of the documents in a design chat, and of the open part: what a stated size may rest on. */
+  documents?: string;
   /** The chat used the web in an earlier reply, so nothing is saved without a card. */
   usedWeb?: boolean;
   /** Everything the person has said in this chat, which a draft may rest on. */
@@ -56,7 +60,7 @@ export interface ToolboxEnv {
  */
 export function buildToolbox(env: ToolboxEnv) {
   /** What the tools returned in this reply: a draft's numbers must come from here or from the person. */
-  const read: string[] = [env.today];
+  const read: string[] = [env.today, ...(env.documents ? [env.documents] : [])];
   /** What the web returned in this chat: only a card the person checks may carry it into a document. */
   const webFound: string[] = env.webFound ? [env.webFound] : [];
   /**
@@ -158,7 +162,10 @@ export function buildToolbox(env: ToolboxEnv) {
           env.deps,
           contextFor(callId, def.name),
           env.actor,
-          def.call(parsed.data as never, { chatId: env.chatId }),
+          def.call(parsed.data as never, {
+            chatId: env.chatId,
+            ...(env.designId && { designId: env.designId }),
+          }),
         );
         const shaped = def.shape(output as never, parsed.data as never);
         const refs = shaped.sources.map((s) => ({ ref: cite(s), is: `${s.type}: ${s.label}` }));
@@ -204,7 +211,7 @@ export function buildToolbox(env: ToolboxEnv) {
             return ref ? `[${ref.ref}]` : '';
           });
         }
-        if (!def.outside) read.push(text);
+        if (!def.outside && !def.notGround) read.push(text);
         const limit = def.maxChars ?? MAX_RESULT_CHARS;
         if (text.length > limit) {
           text = `${text.slice(0, limit)}\n…[cut: too long. Ask for something narrower.]`;
@@ -236,6 +243,7 @@ export function buildToolbox(env: ToolboxEnv) {
     filling: env.deps.config.templateFilling,
     web: !!env.web,
     whatsapp: env.whatsapp ?? null,
+    design: !!env.designId,
   }).map((def) => ({
     name: def.name,
     description: def.description,
