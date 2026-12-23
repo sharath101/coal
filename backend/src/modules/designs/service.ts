@@ -22,7 +22,7 @@ import {
   type saveDesignVersion,
   type updateDesign as updateDesignEndpoint,
 } from '@coal/shared';
-import { and, asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { change } from '../../core/db/change';
 import type { Executor } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
@@ -37,7 +37,7 @@ import {
   type FileRow,
 } from '../files/service';
 import { assertCanAccess, canAccess } from '../permissions';
-import type { Scope } from '../permissions/rules';
+import type { DesignResource } from '../permissions/rules';
 import { activeMembers, activeProjects, findProject, memberIdsOf } from '../rnd/projects';
 import { findUsersByIds } from '../users/service';
 import { designProposals, designs, designVersionFiles, designVersions } from './tables';
@@ -48,6 +48,7 @@ import { designProposals, designs, designVersionFiles, designVersions } from './
  * copy: nothing here is a document, and nothing here is handed in or signed.
  */
 
+type DesignRow = typeof designs.$inferSelect;
 type ProposalRow = typeof designProposals.$inferSelect;
 type VersionRow = typeof designVersions.$inferSelect;
 type Names = Map<string, string>;
@@ -64,12 +65,15 @@ async function projectOf(ex: Executor, orgId: string, projectId: string) {
   const project = await findProject(ex, orgId, projectId);
   if (!project) throw notFound('project');
   const members = await activeMembers(ex, orgId, project.id);
-  const scope: Scope = {
+  const scope: DesignResource = {
     productLineId: project.productLineId,
     memberIds: members.map((m) => m.user.id),
   };
   return { project, scope };
 }
+
+/** A part the admin is trying out belongs to no project, so only the rule on test parts opens it. */
+const TEST_PART: DesignResource = { productLineId: null, memberIds: [], testPart: true };
 
 /** Loads a design as this person, who must be allowed to see it, and to change it when they will. */
 async function open(
@@ -84,7 +88,10 @@ async function open(
     .from(designs)
     .where(and(eq(designs.orgId, ctx.orgId), eq(designs.id, id)));
   if (!row) throw notFound('design');
-  const { project, scope } = await projectOf(ex, ctx.orgId, row.projectId);
+  const { project, scope } =
+    row.projectId === null
+      ? { project: null, scope: TEST_PART }
+      : await projectOf(ex, ctx.orgId, row.projectId);
   assertCanAccess(permission, actor, scope);
   return { row, project, scope };
 }
@@ -200,8 +207,8 @@ async function present(
   const write = canAccess('designs.write', actor, scope).allowed;
   return {
     id: row.id,
-    projectId: project.id,
-    projectCode: project.code,
+    projectId: project?.id ?? null,
+    projectCode: project?.code ?? null,
     name: row.name,
     brief: row.brief,
     found: row.found,
@@ -228,7 +235,7 @@ export async function listProjects(deps: AppDeps, ctx: RequestContext, actor: Ac
   return rows
     .filter(
       (r) =>
-        canAccess('designs.read', actor, {
+        canAccess('designs.list', actor, {
           productLineId: r.productLineId,
           memberIds: teams.get(r.id) ?? [],
         }).allowed,
@@ -243,7 +250,7 @@ export async function listDesigns(
   projectId: string,
 ): Promise<{ items: DesignSummary[]; can: { write: boolean } }> {
   const { scope } = await projectOf(deps.db, ctx.orgId, projectId);
-  assertCanAccess('designs.read', actor, scope);
+  assertCanAccess('designs.list', actor, scope);
   const rows = await deps.db
     .select()
     .from(designs)
@@ -255,59 +262,64 @@ export async function listDesigns(
       ),
     )
     .orderBy(desc(designs.updatedAt));
-  const ids = rows.map((r) => r.id);
-  const [versions, proposals, names] = await Promise.all([
-    ids.length === 0
-      ? []
-      : deps.db
-          .select({ designId: designVersions.designId, no: designVersions.versionNo })
-          .from(designVersions)
-          .where(inArray(designVersions.designId, ids))
-          .orderBy(asc(designVersions.versionNo)),
-    ids.length === 0
-      ? []
-      : deps.db
-          .select({ designId: designProposals.designId, no: designProposals.number })
-          .from(designProposals)
-          .where(inArray(designProposals.designId, ids))
-          .orderBy(asc(designProposals.number)),
-    namesOf(
-      deps.db,
-      ctx.orgId,
-      rows.map((r) => r.createdBy),
-    ),
-  ]);
-  // Lowest first, so the highest number of each design is the one that stays.
-  const newest = new Map(versions.map((v) => [v.designId, v.no]));
-  const asked = new Map(proposals.map((p) => [p.designId, p.no]));
   return {
-    items: rows.map((r) => ({
-      id: r.id,
-      name: r.name,
-      version: newest.get(r.id) ?? null,
-      proposals: asked.get(r.id) ?? 0,
-      updatedAt: r.updatedAt.toISOString(),
-      createdBy: person(names, r.createdBy),
-    })),
-    can: { write: canAccess('designs.write', actor, scope).allowed },
+    items: await summaries(deps.db, ctx.orgId, rows),
+    can: { write: canAccess('designs.create', actor, scope).allowed },
   };
 }
 
-export async function createDesign(
+/** Designs as a list shows them: the newest version of each, and what was proposed last. */
+async function summaries(ex: Executor, orgId: string, rows: DesignRow[]): Promise<DesignSummary[]> {
+  if (rows.length === 0) return [];
+  const ids = rows.map((r) => r.id);
+  const versions = await ex
+    .select({ designId: designVersions.designId, no: designVersions.versionNo })
+    .from(designVersions)
+    .where(inArray(designVersions.designId, ids))
+    .orderBy(asc(designVersions.versionNo));
+  const proposals = await ex
+    .select({
+      designId: designProposals.designId,
+      no: designProposals.number,
+      title: designProposals.title,
+    })
+    .from(designProposals)
+    .where(inArray(designProposals.designId, ids))
+    .orderBy(asc(designProposals.number));
+  const names = await namesOf(
+    ex,
+    orgId,
+    rows.map((r) => r.createdBy),
+  );
+  // Lowest first, so the highest number of each design is the one that stays.
+  const newest = new Map(versions.map((v) => [v.designId, v.no]));
+  const asked = new Map(proposals.map((p) => [p.designId, p]));
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    version: newest.get(r.id) ?? null,
+    proposals: asked.get(r.id)?.no ?? 0,
+    latest: asked.get(r.id)?.title ?? null,
+    updatedAt: r.updatedAt.toISOString(),
+    createdBy: person(names, r.createdBy),
+  }));
+}
+
+/** Starts a design, in a project or as a part to try out. */
+async function start(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
-  projectId: string,
-  name: string,
+  projectId: string | null,
+  nameOf: (ex: Executor) => string | Promise<string>,
 ): Promise<Design> {
-  const { project, scope } = await projectOf(deps.db, ctx.orgId, projectId);
-  assertCanAccess('designs.write', actor, scope);
   return change(deps.db, ctx, async (tx, log) => {
+    const name = await nameOf(tx);
     const [row] = await tx
       .insert(designs)
       .values({
         orgId: ctx.orgId,
-        projectId: project.id,
+        projectId,
         name,
         brief: DesignBrief.parse({}),
         found: [],
@@ -318,11 +330,46 @@ export async function createDesign(
       action: 'design.created',
       recordType: 'design',
       recordId: row!.id,
-      after: { projectId: project.id, name },
+      after: { projectId, name },
     });
     return present(tx, ctx, actor, row!.id);
   });
 }
+
+export async function createDesign(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  projectId: string,
+  name: string,
+): Promise<Design> {
+  const { project, scope } = await projectOf(deps.db, ctx.orgId, projectId);
+  assertCanAccess('designs.create', actor, scope);
+  return start(deps, ctx, actor, project.id, () => name);
+}
+
+// The admin's test parts (P170, docs/designs.md#test-parts): the same designs, in no project.
+
+const ofTests = (orgId: string) => and(eq(designs.orgId, orgId), isNull(designs.projectId));
+
+export async function listTestParts(
+  deps: AppDeps,
+  ctx: RequestContext,
+): Promise<{ items: DesignSummary[] }> {
+  const rows = await deps.db
+    .select()
+    .from(designs)
+    .where(and(ofTests(ctx.orgId), eq(designs.putAway, false)))
+    .orderBy(desc(designs.updatedAt));
+  return { items: await summaries(deps.db, ctx.orgId, rows) };
+}
+
+/** It needs no name to start with: it is numbered, and the list says what was made in it. */
+export const createTestPart = (deps: AppDeps, ctx: RequestContext, actor: Actor): Promise<Design> =>
+  start(deps, ctx, actor, null, async (ex) => {
+    const [made] = await ex.select({ n: count() }).from(designs).where(ofTests(ctx.orgId));
+    return `Test part ${(made?.n ?? 0) + 1}`;
+  });
 
 /** What the assistant may not say of a size: that a person settled it, or a source that isn't true. */
 function sizesFromAi(

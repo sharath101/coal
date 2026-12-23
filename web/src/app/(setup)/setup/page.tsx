@@ -1,6 +1,13 @@
 'use client';
 
-import { ArrowRight, Gauge, LayoutDashboard, MessageCircle, Route } from 'lucide-react';
+import {
+  ArrowRight,
+  DraftingCompass,
+  Gauge,
+  LayoutDashboard,
+  MessageCircle,
+  Route,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -79,6 +86,12 @@ export default function SetupPage() {
           title={t('aiUse.title')}
           text={t('aiUse.card')}
           {...(waiting > 0 && { badge: t('aiUse.waitingBadge', { count: waiting }) })}
+        />
+        <SetupCard
+          href="/setup/parts"
+          icon={<DraftingCompass className="size-5" />}
+          title={t('parts.title')}
+          text={t('parts.card')}
         />
       </div>
     </div>

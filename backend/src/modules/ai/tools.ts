@@ -1433,11 +1433,12 @@ const theDesign = ({ designId }: ToolCallEnv) => {
   if (!designId) throw new Error('A design tool outside a design chat');
   return { id: designId };
 };
-const designSource = (d: { id: string; name: string; projectId: string }): ToolSource => ({
+const designSource = (d: { id: string; name: string; projectId: string | null }): ToolSource => ({
   type: 'design',
   id: d.id,
   label: d.name,
-  link: `/projects/${d.projectId}`,
+  // A test part belongs to no project: it is on the admin's own page (P170).
+  link: d.projectId ? `/projects/${d.projectId}` : `/setup/parts?design=${d.id}`,
 });
 const proposed = (out: EndpointOutput<typeof proposeDesign>): ToolShape => ({
   data: out.proposal
@@ -1624,6 +1625,12 @@ const NOT_ON_WHATSAPP = [
   'active_template',
 ];
 
+/**
+ * What a chat about a test part has besides the design tools (P170, docs/designs.md#test-parts): the
+ * papers attached to it, and the web. Nothing that reads what COAL holds: the admin sees none of it.
+ */
+const TEST_PART_TOOLS = ['read_attachment', 'ask_web'];
+
 /** A record's status without the words people wrote in it. */
 type Trim = (data: never) => unknown;
 const without = (keys: string[]) => (row: Record<string, unknown>) =>
@@ -1705,19 +1712,23 @@ function webNext(status: WebLookup['status'], lookupsLeft: number): string {
  * The tools of one reply, with the action catalogue written into `propose`. `web`: the person's
  * Web switch is on, and the web can be reached here. `whatsapp`: the chat is on WhatsApp, where
  * this much may be shown. `design`: the chat is about a design, in COAL's panel in SolidWorks.
+ * `testPart`: that design is one the admin is trying out, in no project.
  */
 export function aiToolDefs({
   filling = true,
   web = true,
   whatsapp = null,
   design = false,
+  testPart = false,
 }: {
   filling?: boolean;
   web?: boolean;
   whatsapp?: DetailLevel | null;
   design?: boolean;
+  testPart?: boolean;
 } = {}): AiToolDef[] {
-  const offered = [...TOOLS, ...(design && !whatsapp ? DESIGN_TOOLS : [])].filter(
+  const general = testPart ? TOOLS.filter((t) => TEST_PART_TOOLS.includes(t.name)) : TOOLS;
+  const offered = [...general, ...(design && !whatsapp ? DESIGN_TOOLS : [])].filter(
     (t) =>
       (filling || !FILLING_TOOLS.includes(t.name)) &&
       (web || t.name !== 'ask_web') &&

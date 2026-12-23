@@ -318,7 +318,9 @@ export function Conversation({
   const [input, setInput] = useState(chatId ? '' : say);
   const [replying, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<unknown>(null);
-  const aiUse = useMyAiUse();
+  // The admin has no bar of their own: they set the limits (docs/ai-use.md).
+  const admin = me.data?.role.key === 'admin';
+  const aiUse = useMyAiUse(!!me.data && !admin);
   const blocked = !!aiUse.data?.blockedBy;
   const [attached, setAttached] = useState<{ id: string; name: string }[]>([]);
   const [uploading, setUploading] = useState(false);
@@ -578,6 +580,7 @@ export function Conversation({
                 ? null
                 : (error ?? chat.error)
             }
+            {...(admin && { overrides: { AI_BUDGET_REACHED: t('adminLimit') } })}
           />
           {/* The panel's own heading says which design it is about. */}
           {kind !== 'design' && (
@@ -599,6 +602,7 @@ export function Conversation({
               onAttach={(picked) => void attach(picked)}
               onDetach={(id) => setAttached((all) => all.filter((f) => f.id !== id))}
               maxFileBytes={maxFileBytes}
+              plain={kind === 'design'}
               {...(me.data?.features.aiWeb && {
                 web: { on: webOn, onChange: (on: boolean) => setWebChoice({ chatId, on }) },
               })}
@@ -606,7 +610,9 @@ export function Conversation({
           )}
           {!(blocked && !live) && (
             <p className="text-center text-xs text-muted-foreground">
-              {busyElsewhere ? t('composer.busyElsewhere') : t('composer.hint')}
+              {busyElsewhere
+                ? t('composer.busyElsewhere')
+                : t(kind === 'design' ? 'composer.hintPlain' : 'composer.hint')}
             </p>
           )}
         </div>

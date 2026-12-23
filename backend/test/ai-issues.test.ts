@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { CASES } from '../eval/cases';
+import { DESIGN_CASES } from '../eval/design-cases';
 import { QUESTIONS } from '../eval/questions';
 import { PEOPLE } from './world';
 
@@ -40,6 +41,7 @@ const entries: Entry[] = register
 const tagged = [
   ...CASES.map((c) => ({ id: c.id, issue: c.issue, where: 'the exam' })),
   ...QUESTIONS.map((q) => ({ id: q.id, issue: q.issue, where: 'the day-to-day questions' })),
+  ...DESIGN_CASES.map((c) => ({ id: c.id, issue: c.issue, where: 'the design exam' })),
 ];
 const isTest = (guard: string) => guard.startsWith('test/');
 

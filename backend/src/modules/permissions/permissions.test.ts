@@ -12,6 +12,7 @@ import {
   documentAccess,
   howToGive,
   isAbove,
+  mayUpload,
   taskWordsVisible,
   type DocumentResource,
   type Person,
@@ -29,6 +30,12 @@ const ANY_SESSION: Who[] = ROLE_KEYS;
 /** The people who work in COAL: everyone signed in but the admin, who only sets it up (P149). */
 const SIGNED_IN: Who[] = ROLE_KEYS.filter((key) => key !== 'admin');
 
+/**
+ * Endpoints the admin's test parts use (P170): the endpoint lets every session in, and its record
+ * rule keeps the admin to parts in no project and to chats about them. Tested record by record below.
+ */
+const WITH_TEST_PARTS: Who[] = ANY_SESSION;
+
 const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'auth.signUp': EVERYONE,
   'auth.signIn': EVERYONE,
@@ -42,7 +49,7 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   // Demo only (P113): an admin who can switch reads the chart, to list the people.
   'org.chart': [...SIGNED_IN, 'admin'],
   'rnd.productLines.read': EVERYONE,
-  'files.upload': SIGNED_IN,
+  'files.upload': WITH_TEST_PARTS,
   'files.read': SIGNED_IN,
   'processes.read': SIGNED_IN,
   'projects.read': SIGNED_IN,
@@ -113,13 +120,13 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'proposals.read': SIGNED_IN,
   'proposals.write': SIGNED_IN,
   'search.read': SIGNED_IN,
-  'ai.chats.create': SIGNED_IN,
-  'ai.chats.list': SIGNED_IN,
-  'ai.chats.read': SIGNED_IN,
-  'ai.chats.write': SIGNED_IN,
-  'ai.feedback': SIGNED_IN,
-  'ai.attachments.read': SIGNED_IN,
-  'ai.web': SIGNED_IN,
+  'ai.chats.create': WITH_TEST_PARTS,
+  'ai.chats.list': WITH_TEST_PARTS,
+  'ai.chats.read': WITH_TEST_PARTS,
+  'ai.chats.write': WITH_TEST_PARTS,
+  'ai.feedback': WITH_TEST_PARTS,
+  'ai.attachments.read': WITH_TEST_PARTS,
+  'ai.web': WITH_TEST_PARTS,
   // Each person's own use of the assistant; the limits and the answers are the admin's (P154).
   'ai.use.read': SIGNED_IN,
   'ai.use.ask': SIGNED_IN,
@@ -133,9 +140,15 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'whatsapp.phone': SIGNED_IN,
   'whatsapp.setup': ['admin'],
   'designs.projects': SIGNED_IN,
-  'designs.read': SIGNED_IN,
+  'designs.read': WITH_TEST_PARTS,
+  'designs.list': SIGNED_IN,
   // ⚠ The people who make and sign designs at steps 7 and 8 (S22).
-  'designs.write': ['design_engineer', 'rd_lead', 'rd_head'],
+  'designs.create': ['design_engineer', 'rd_lead', 'rd_head'],
+  // And the admin, for a test part only (below).
+  'designs.write': ['design_engineer', 'rd_lead', 'rd_head', 'admin'],
+  'designs.tests': ['admin'],
+  // Names people and projects by id: never the admin.
+  'ai.choices': SIGNED_IN,
   'research.sources.read': SIGNED_IN,
   // ⚠ The VP, the Head and the Leads keep the source library; the people of steps C, 1 and 2 research (A11).
   'research.sources.write': ['vp', 'rd_head', 'rd_lead'],
@@ -224,7 +237,7 @@ describe('permission table', () => {
     expect(canAccess(permission, actor, { uploadedBy }).allowed).toBe(expected);
   });
 
-  it('refuses the admin everything but who they are, signing out, set-up and what anyone may read', () => {
+  it('refuses the admin everything but who they are, signing out, set-up, test parts and what anyone may read', () => {
     // Without the demo's switching, an admin has no switcher behind the session.
     const admin: Actor = { ...actorIn('admin'), switcherId: null };
     const open = (Object.keys(ENDPOINT_TABLE) as PermissionKey[]).filter(
@@ -247,6 +260,18 @@ describe('permission table', () => {
         'processSetup.write',
         'rnd.productLines.read',
         'whatsapp.setup',
+        // For test parts only, which their record rules see to (P170).
+        'ai.attachments.read',
+        'ai.chats.create',
+        'ai.chats.list',
+        'ai.chats.read',
+        'ai.chats.write',
+        'ai.feedback',
+        'ai.web',
+        'designs.read',
+        'designs.tests',
+        'designs.write',
+        'files.upload',
       ].sort(),
     );
     // Not even its own account: an admin can't move itself into a seat on the chart.
@@ -412,6 +437,76 @@ describe('writing a document under an entries task (P141)', () => {
         permission,
       ).toBe(false);
     }
+  });
+});
+
+describe('the admin’s test parts (P170)', () => {
+  const admin = actorIn('admin', { userId: 'admin-1' });
+  const testPart = { productLineId: null, memberIds: [], testPart: true };
+  const projectDesign = { productLineId: 'line-spine', memberIds: ['admin-1', 'user-1'] };
+
+  it('are the admin’s alone', () => {
+    for (const permission of ['designs.read', 'designs.write'] as const) {
+      const allowed = ROLE_KEYS.filter(
+        (who) => canAccess(permission, actorIn(who), testPart).allowed,
+      );
+      expect(allowed, permission).toEqual(['admin']);
+    }
+  });
+
+  it('are all the admin sees of designs, even named on a project’s team', () => {
+    const permissions = [
+      'designs.list',
+      'designs.create',
+      'designs.read',
+      'designs.write',
+    ] as const;
+    for (const permission of permissions) {
+      expect(canAccess(permission, admin, projectDesign).allowed, permission).toBe(false);
+    }
+  });
+
+  it('are all the admin’s chats may be about', () => {
+    const about = (context: Record<string, unknown>) =>
+      canAccess('ai.chats.create', admin, { context }).allowed;
+    expect(about({ designId: 'd' })).toBe(true);
+    for (const context of [
+      {},
+      { projectId: 'p' },
+      { designId: 'd', projectId: 'p' },
+      { designId: 'd', taskId: 't' },
+      { widgetKey: 'pipeline' },
+    ]) {
+      expect(about(context), JSON.stringify(context)).toBe(false);
+    }
+    // Nobody else is held to that.
+    expect(canAccess('ai.chats.create', actorIn('vp'), { context: {} }).allowed).toBe(true);
+  });
+
+  it('open no other chat, not even an old one of the admin’s own', () => {
+    const chats = [
+      'ai.chats.read',
+      'ai.chats.write',
+      'ai.feedback',
+      'ai.attachments.read',
+      'ai.web',
+    ];
+    for (const permission of chats as ('ai.chats.read' | 'ai.web')[]) {
+      const may = (userId: string, context: Record<string, unknown>) =>
+        canAccess(permission, admin, { userId, context }).allowed;
+      expect(may('admin-1', { designId: 'd' }), permission).toBe(true);
+      expect(may('admin-1', {}), permission).toBe(false);
+      expect(may('admin-1', { designId: 'd', projectId: 'p' }), permission).toBe(false);
+      expect(may('user-1', { designId: 'd' }), permission).toBe(false);
+    }
+  });
+
+  it('let the admin upload only what such a part needs', () => {
+    const upload = (actor: Actor, forChat: boolean, forDesign: boolean) =>
+      mayUpload(actor, { forChat, forDesign }).allowed;
+    expect([upload(admin, true, false), upload(admin, false, true)]).toEqual([true, true]);
+    expect(upload(admin, false, false)).toBe(false);
+    expect(upload(actorIn('pme'), false, false)).toBe(true);
   });
 });
 
@@ -762,11 +857,13 @@ describe('chat rules', () => {
     'ai.feedback',
     'ai.attachments.read',
     'ai.web',
+    'ai.choices',
   ] as const)('%s: only the person who started the chat, whatever their role', (permission) => {
-    for (const who of ROLE_KEYS) {
+    // The admin's own chats have a rule more: they are about test parts (P170, above).
+    for (const who of SIGNED_IN) {
       const actor = actorFor(who) as Actor;
-      expect(canAccess(permission, actor, { userId: 'user-1' }).allowed).toBe(true);
-      expect(canAccess(permission, actor, { userId: 'user-2' })).toEqual({
+      expect(canAccess(permission, actor, { userId: 'user-1', context: {} }).allowed).toBe(true);
+      expect(canAccess(permission, actor, { userId: 'user-2', context: {} })).toEqual({
         allowed: false,
         code: 'NOT_ALLOWED',
         whoCan: ['The person who started the chat'],

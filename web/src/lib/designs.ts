@@ -3,17 +3,22 @@ import {
   createUpload,
   getDesign,
   getDesignVersionLinks,
+  listChats,
   listDesignProjects,
   listDesigns,
+  listTestParts,
   saveDesignVersion,
+  TEST_PARTS_FOLDER,
   type Design,
 } from '@coal/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
+import { queryKeys } from './queries';
 import { askSolidWorks } from './solidworks';
 
 export const designKeys = {
-  list: (projectId: string) => ['designs', projectId] as const,
+  /** Of a project, or, for null, the admin's test parts. */
+  list: (projectId: string | null) => ['designs', projectId ?? 'tests'] as const,
   one: (id: string) => ['design', id] as const,
 };
 
@@ -29,6 +34,21 @@ export const useDesigns = (projectId: string | null) =>
     queryKey: designKeys.list(projectId ?? ''),
     queryFn: () => api(listDesigns, { params: { id: projectId as string } }),
     enabled: !!projectId,
+  });
+
+/** The parts the admin made to try the design assistant, in no project. */
+export const useTestParts = () =>
+  useQuery({
+    queryKey: designKeys.list(null),
+    queryFn: async () => (await api(listTestParts)).items,
+  });
+
+/** My chat with the assistant about a design: each person has one, the newest. */
+export const useDesignChat = (designId: string) =>
+  useQuery({
+    queryKey: [...queryKeys.chats, 'design', designId],
+    queryFn: async () =>
+      (await api(listChats, { query: { 'filter[design]': designId, limit: 1 } })).items[0] ?? null,
   });
 
 /** One design. Asked again while the 3D view of a saved version is still being made. */
@@ -61,7 +81,7 @@ export async function saveOpenPart(
 ) {
   const { part } = await askSolidWorks('openPart', {});
   const { files } = await askSolidWorks('collect', {
-    project: design.projectCode,
+    project: design.projectCode ?? TEST_PARTS_FOLDER,
     design: design.name,
   });
   const kept = [];
@@ -85,7 +105,7 @@ export async function saveOpenPart(
 export async function openVersion(design: Design, version: number) {
   const { files } = await api(getDesignVersionLinks, { params: { id: design.id, n: version } });
   return askSolidWorks('open', {
-    project: design.projectCode,
+    project: design.projectCode ?? TEST_PARTS_FOLDER,
     design: design.name,
     version,
     files: files.filter((f) => f.role === 'native').map((f) => ({ name: f.name, url: f.link.url })),

@@ -59,7 +59,9 @@ async function checkContext(
     const { output } = await callEndpoint(impl, deps, ctx, actor, {
       params: { id: context.designId },
     });
-    if ((output as { projectId: string }).projectId !== context.projectId) {
+    // A test part has no project, and then none may be named.
+    const { projectId } = output as { projectId: string | null };
+    if (projectId !== (context.projectId ?? null)) {
       throw validationFailed('A design needs its project.', 'context.projectId');
     }
   }
@@ -82,6 +84,8 @@ const sse = (raw: NodeJS.WritableStream & { writableEnded: boolean }, event: Cha
 
 export const aiRoutes = [
   implement(createChat, async ({ deps, ctx, actor, body }) => {
+    // First whether this person may have such a chat at all: the admin's are only about test parts.
+    assertCanAccess('ai.chats.create', actor, body);
     const { runId } = await checkContext(deps, ctx, actor, body.context);
     const row = await deps.db.transaction((tx) =>
       insertChat(tx, { orgId: ctx.orgId, userId: actor.userId, runId, context: body.context }),
@@ -100,6 +104,8 @@ export const aiRoutes = [
       limit: query.limit,
       cursor: query.cursor,
       runId,
+      designId: query['filter[design]'],
+      onlyTestParts: actor.roleKey === 'admin',
     });
   }),
 
@@ -210,7 +216,7 @@ export const aiRoutes = [
   ),
 
   implement(offerChoicesEndpoint, async ({ deps, ctx, actor, params, body }) => {
-    assertCanAccess('ai.chats.write', actor, await requireChat(deps.db, ctx.orgId, params.id));
+    assertCanAccess('ai.choices', actor, await requireChat(deps.db, ctx.orgId, params.id));
     return { options: await choicesOf(deps, ctx, body) };
   }),
 

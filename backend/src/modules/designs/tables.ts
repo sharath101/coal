@@ -23,13 +23,16 @@ import { idColumn, orgIdColumn, timestamps, timestamptz } from '../../core/db/co
 import { files } from '../files/tables';
 import { users } from '../users/tables';
 
-/** A design of a project: a part being drawn, with its brief (docs/solidworks.md). */
+/**
+ * A design of a project: a part being drawn, with its brief (docs/designs.md). With no project it
+ * is a part the admin is only trying out (P170).
+ */
 export const designs = pgTable(
   'designs',
   {
     id: idColumn(),
     orgId: orgIdColumn(),
-    projectId: uuid('project_id').notNull(),
+    projectId: uuid('project_id'),
     name: text('name').notNull(),
     brief: jsonb('brief').$type<DesignBrief>().notNull(),
     /** The sizes found of the product it starts from. */

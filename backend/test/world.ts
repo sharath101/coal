@@ -1,4 +1,12 @@
-import { openSeats, productLineId, signUp, type SignedIn, type TestApp } from './helpers';
+import { createUser } from '../src/modules/users/service';
+import {
+  openSeats,
+  productLineId,
+  sessionCookie,
+  signUp,
+  type SignedIn,
+  type TestApp,
+} from './helpers';
 
 /**
  * The made-up people of the tests: one for each role the route uses. Each is `[name, role]`, with
@@ -242,3 +250,24 @@ export async function createWorld(t: TestApp) {
 }
 
 export type World = Awaited<ReturnType<typeof createWorld>>;
+
+/**
+ * COAL's admin (docs/roles-and-access.md#the-admin), who can't sign up: from then on the calls of
+ * the world may be made as `admin`.
+ */
+export async function addAdmin(t: TestApp, w: World): Promise<void> {
+  await t.deps.db.transaction((tx) =>
+    createUser(
+      tx,
+      t.deps.config.orgId,
+      { name: 'Admin', positionKey: 'admin' },
+      { reserved: true },
+    ),
+  );
+  const res = await t.app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/sign-in',
+    payload: { name: 'Admin' },
+  });
+  w.who.admin = { user: res.json().user, cookie: sessionCookie(res) };
+}

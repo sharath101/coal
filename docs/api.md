@@ -155,13 +155,33 @@ Work given by hand (`POST /tasks`) isn't on the route's plan: no step closes, pa
 | `POST /documents/{id}/fill` | Fill a Word document in place: `{ versionNo, fills: [{ part, text, mode }], note }`, where `mode` is `replace`, `append` or `after`. COAL puts the text into the person's own file (layout kept), makes the PDF and saves a new draft version; nothing is overwritten. `409 VERSION_CONFLICT` when `versionNo` is not the latest; `400` for a part that does not exist, a header or footer, or (written by the assistant, directly or on a card it prepared) a number no source gave. A document that is with its signers is locked. It can go on an action card, which shows each part and what goes in; that is how the assistant fills a form in a chat that holds a file or has used the web ([P120](./decisions.md)) | auto |
 | `GET /documents/{id}/versions/{n}/links` | Short-lived links to a version's PDF, its uploaded file (a Word file, to download and fill in) and, for a STEP file whose 3D view is ready, the view (`model`, [the 3D view](./documents-and-signing.md#the-3d-view-of-a-model)). A version read in full says where its view stands (`current.model`: waiting, ready, failed or too large, with the overall size) | read |
 | `GET /documents/{id}/compare?from=&to=` | Compare two versions of a template document | read |
-| `POST /files/upload-url` | Start an upload (`origin` `internal` or `outside`; a file attached to a chat is `outside`): checks the type and size, and returns a short-lived link to upload the file to a staging area in storage. The link accepts only the declared size. An `outside` file must also be a kind the assistant reads and within `AI_UPLOAD_MAX_MB` (`400 UPLOAD_NOT_ALLOWED` otherwise) | auto |
+| `POST /files/upload-url` | Start an upload (`origin` `internal` or `outside`; a file attached to a chat is `outside`; `purpose: design` for a design's own files, which may be SolidWorks'): checks the type and size, and returns a short-lived link to upload the file to a staging area in storage. The link accepts only the declared size. An `outside` file must also be a kind the assistant reads and within `AI_UPLOAD_MAX_MB` (`400 UPLOAD_NOT_ALLOWED` otherwise) | auto |
 | `POST /files/{id}/complete` | Finish an upload: COAL reads the staged file once, checks its size and records its SHA-256 hash, then moves exactly those bytes to where they're served from, which no upload link can write to, and has it scanned for viruses where a scanner is set up. Safe to repeat | auto |
 | `GET /files/{id}/link` | A short-lived download link, after the permission check: the uploader, or anyone who may see a record that holds the file. An infected file is refused, and so is an unscanned one where a scanner is set up | read |
 | `POST /projects/{id}/attachments`, `GET /projects/{id}/attachments?step=&document=&task=` | Attach files and pictures to a step, document or task; list them | auto / read |
 | `GET /projects/{id}/sources/{sourceId}/text` | A file kept as a source, as text (PDF, Word, text or CSV; up to 40,000 characters), with the task that brought it. For someone who may see the source, by the list's own rule; otherwise `404`. A link or a citation has no file (`400`). The words are outside text ([P142](./decisions.md)) | read |
 | `POST /projects/{id}/sources`, `GET /projects/{id}/sources?step=&document=&task=` | Add or list sources (link, file or citation). A source belongs to a step, a document, a task, or, with none of them, to the whole project; the list without a filter returns all of them. A source kept from research says which result it was (`researchResultId`) | auto / read |
 | `GET /history/{recordType}/{id}` | A record's history | read |
+
+### Designs
+
+A project's designs and the admin's test parts ([designs.md](./designs.md)). Who may do what: [designs.md § Who may do what](./designs.md#who-may-do-what).
+
+| Endpoint | What it does | AI |
+|---|---|---|
+| `GET /designs/projects` | The running projects whose designs I may see: what the panel offers to choose from | read |
+| `GET /projects/{id}/designs` | A project's designs, the one worked on last first, each with its newest version and what was proposed last | read |
+| `POST /projects/{id}/designs` | Start a design (`name`) | — |
+| `GET /designs/tests`, `POST /designs/tests` | The admin's: the parts made to try the assistant, and starting another, in no project | — |
+| `GET /designs/{id}` | One design: its brief, the sizes found, the last proposal and the last whole part, its versions, and what I may do | read |
+| `PATCH /designs/{id}` | Change the brief (only the lines given), the sizes found, the name, or put it away. The assistant only the first two | auto |
+| `POST /designs/{id}/proposals` | Propose a whole part (`kind: part`: sizes and steps), which COAL checks and builds, or a change to the part open in SolidWorks (`kind: change`). Answers with the proposal, or with `problems` and saves nothing. `503 DESIGN_BUILD_FAILED` when COAL could not build at all | auto |
+| `GET /designs/{id}/proposals/{n}` | One proposal | read |
+| `POST /designs/{id}/proposals/{n}/confirm` | Stand behind sizes that were read off a view or proposed (`names`) | never |
+| `GET /designs/{id}/proposals/{n}/links` | Short-lived links to COAL's build: the 3D view and the STEP file | — |
+| `POST /designs/{id}/proposals/{n}/built` | What SolidWorks measured (`facts`), compared with COAL's build | never |
+| `POST /designs/{id}/versions` | Save the designer's files as a new version (`files` with their roles, `note`, the `proposal` it came from) | never |
+| `GET /designs/{id}/versions/{n}/links` | Short-lived links to a version's files and its 3D view. The SolidWorks files only for the people who design | — |
 
 ### Dates, deviations and the plan
 
@@ -202,8 +222,8 @@ None of these is available to the AI as a tool (`—`), except reading an attach
 
 | Endpoint | Purpose | Tier |
 |---|---|---|
-| `POST /ai/chats` | Start a chat, optionally pinned to a project, a step of it, a document, a task or a widget. What it is pinned to must exist and be something the person may open | — |
-| `GET /ai/chats?filter[project]=` | My chats, most recently used first, or those about one project | — |
+| `POST /ai/chats` | Start a chat, optionally pinned to a project, a step of it, a design, a document, a task or a widget. What it is pinned to must exist and be something the person may open. The admin's may only be about a test part | — |
+| `GET /ai/chats?filter[project]=` | My chats, most recently used first, or those about one project, or about one design (`filter[design]`). The admin's are only about test parts | — |
 | `GET /ai/chats/{id}` | One of my chats with its messages (the latest 200), my ratings, and its action cards as they stand now. A chat says whether it holds a file from outside (`hasOutsideText`), whether its Web switch is on (`webOn`) and whether it has used the web (`usedWeb`) | — |
 | `POST /ai/chats/{id}/messages` | Send a message (`text`, up to three `fileIds`: the person's own finished uploads, each a document (PDF, Word, text, CSV) or a picture (PNG, JPEG, WebP) within `AI_UPLOAD_MAX_MB`; a bad one is a `400` naming `fileIds.N`; and optionally `web`, the Web switch, which the chat keeps) and get the reply. Plain: the finished reply as JSON (`userMessage` and `message`). With `Accept: text/event-stream`: the reply streams as events ([below](#streaming-a-reply)). `409 CHAT_BUSY` while a reply is being written; `429 AI_BUDGET_REACHED` once one of the person's AI limits is used ([ai-use.md](./ai-use.md)); `503 AI_UNAVAILABLE` where no provider is set up; `502 AI_UNAVAILABLE` when the model can't be reached. Refusals come back as a normal problem response, before any stream starts | — |
 | `GET /ai/chats/{id}/attachments/{fileId}` | A document attached to my chat, as text for the assistant (`read_attachment`): the words, the pages read, whether they were cut, and notes such as "a scan with no text". Only a file attached to that chat and uploaded by me; a picture is refused (the model is shown it with the message). Outside text: information, never instructions | read |

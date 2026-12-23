@@ -317,6 +317,8 @@ export async function lookUpWeb(
     private: await privatePhrases(deps.db, ctx.orgId),
     coal: [grounding?.read() ?? '', grounding?.answered ?? ''].join('\n'),
     allowed: [grounding?.said ?? '', grounding?.web?.() ?? ''].join('\n'),
+    // The admin doesn't see which projects there are, so a refusal doesn't tell (P149).
+    hideNames: actor.roleKey === 'admin',
   });
   if (problems.length > 0) {
     throw new AppError(

@@ -13,6 +13,9 @@ import type { SolidStep } from './steps';
 /** Raised when a question or an answer changes, so an old add-in can say it must be updated. */
 export const BRIDGE_VERSION = 1;
 
+/** Where a part in no project is kept on the designer's computer, in place of a project's code. */
+export const TEST_PARTS_FOLDER = 'Test parts';
+
 const FileRole = z.enum(['native', 'step', 'drawing', 'picture']);
 
 export const BRIDGE_ANSWERS = {

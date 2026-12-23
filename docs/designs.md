@@ -56,11 +56,13 @@ A chat about a design (`context.designId`) gets four tools and its own instructi
 - **With outside text in the chat** (a file, the open part, the web), a proposal and the brief can still be saved, because each waits for the designer. Everything else is locked as in any chat ([ai-safety.md](./ai-safety.md#6-text-the-ai-reads-is-never-an-instruction)).
 - **The model** is `AI_MODEL_DESIGN` (the strong one unless set).
 
+**What the reply says.** COAL checks the sizes and the steps, not the words beside them. So the reply may state only numbers that are in the proposal or that the designer wrote, and never that something fits or is strong enough; the exam fails any other number ([R6](./ai-issues.md)).
+
 ### The design exam
 
-`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, and three changes to an open part. About US$0.80 and under a minute, so by hand: when the design instructions, tools, steps or model change.
+`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. Every reply is also checked for numbers nobody can vouch for. About US$0.85 and under a minute, so by hand: when the design instructions, tools, steps or model change.
 
-On 24 December 2026 (`claude-sonnet-5-5`): **11 of 11**, twice. A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
+On 24 December 2026 (`claude-sonnet-5-5`): **13 of 13** (and 11 of 11 twice before the last two were added). A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
 
 ## The panel
 
@@ -70,7 +72,19 @@ On 24 December 2026 (`claude-sonnet-5-5`): **11 of 11**, twice. A real public gu
 - **Part.** The last whole part in 3D, its sizes to change or confirm, **Build in SolidWorks**, *How it is made*, and the STEP to download.
 - **Versions.** Every saved version, and **Save to COAL**.
 
-**Brief** opens the brief. In an ordinary browser everything works but building, saving and opening.
+**Brief** opens the brief. In a wide window the assistant stays on the left and the part or the versions are beside it. In an ordinary browser everything works but building, saving and opening.
+
+Designers come to it from SolidWorks: COAL's menu has no link to it ([D26](./decisions.md)). It has no bar at the top, so who is signed in, and **Sign out**, are at the foot of its lists.
+
+## Test parts
+
+The admin tries the design assistant on any part, with no project ([D26, P170](./decisions.md)): **Set-up → Test parts**, or the panel in SolidWorks when the admin signs in there. **New part** starts one at once, numbered, and opens it. From there it is a design like any other: the same assistant tools, checks, COAL build, sizes to change, and in SolidWorks Build, versions and Undo. On the computer its files are in `Documents\COAL\Test parts`.
+
+- **It belongs to no project** (`designs.project_id` is empty), and only the admin sees it.
+- **The admin still sees nothing COAL holds** ([roles-and-access.md](./roles-and-access.md#the-admin)). The chat has the design tools, the papers attached to it and the web, and nothing that reads a record. Asked about projects or people, it says that the page is only for trying parts.
+- **It uses the real assistant,** so it costs what a designer's request costs (about US$0.05 to 0.10), within everyone's limit, and shows under Assistant use as the admin's.
+
+⚠ Whether the page stays once Jayon uses COAL is open.
 
 ## The bridge and the add-in
 
@@ -90,4 +104,4 @@ The page and the add-in pass messages; the add-in knows the actions in `shared/s
 
 ## Who may do what
 
-⚠ Assumed ([S22](./open-questions.md)): everyone who works on the project sees its designs, except the Board; the design engineers, the R&D Lead and the R&D Head of the project change them and may open the SolidWorks files.
+⚠ Assumed ([S22](./open-questions.md)): everyone who works on the project sees its designs, except the Board; the design engineers, the R&D Lead and the R&D Head of the project change them and may open the SolidWorks files. A [test part](#test-parts) is the admin's alone, and is all the admin sees of designs.

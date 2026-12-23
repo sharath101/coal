@@ -482,7 +482,7 @@ describe('the admin', () => {
       '/tasks',
       '/notifications',
       '/search?q=plate',
-      '/ai/chats',
+      '/designs/projects',
       '/document-types',
       '/stream',
     ]) {
@@ -499,6 +499,9 @@ describe('the admin', () => {
     });
     expect(moved.statusCode).toBe(403);
     expect((await post(off, '/auth/switch', cookie, { userId: 'anyone' })).statusCode).toBe(403);
+    // The assistant only for a part of its own to try out, in no project (P170).
+    expect((await get('/ai/chats')).json().items).toEqual([]);
+    expect((await post(off, '/ai/chats', cookie, { context: {} })).statusCode).toBe(403);
     // What anyone may read stays open, and it can sign out.
     expect((await get('/roles')).statusCode).toBe(200);
     expect((await post(off, '/auth/sign-out', cookie)).statusCode).toBeLessThan(300);

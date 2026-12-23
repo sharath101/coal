@@ -9,21 +9,19 @@ import { useMe } from '@/lib/queries';
 
 /**
  * COAL inside SolidWorks: a narrow page with no bar at the top (docs/solidworks.md#the-panel). It
- * is the website, signed in as on the website.
+ * is the website, signed in as on the website. The admin has it too, for test parts.
  */
 export default function PanelLayout({ children }: { children: ReactNode }) {
   const t = useTranslations('app');
   const router = useRouter();
   const me = useMe();
   const signedOut = me.error instanceof ApiError && me.error.code === 'NOT_SIGNED_IN';
-  const admin = me.data?.role.key === 'admin';
 
   useEffect(() => {
     if (signedOut) router.replace('/sign-in?next=/panel');
-    else if (admin) router.replace('/setup');
-  }, [signedOut, admin, router]);
+  }, [signedOut, router]);
 
-  if (me.data && !admin) {
+  if (me.data) {
     return <main className="flex h-[calc(100dvh-2rem)] min-h-0 flex-col">{children}</main>;
   }
   return (

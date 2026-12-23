@@ -233,6 +233,15 @@ export async function rolesWithPeople(
     }));
 }
 
+/** The admin's own account (one seat), for the few places that count what it does itself. */
+export async function listAdmins(ex: Executor, orgId: string): Promise<UserRow[]> {
+  return ex
+    .select()
+    .from(users)
+    .where(and(eq(users.orgId, orgId), eq(users.roleKey, 'admin')))
+    .orderBy(asc(users.createdAt), asc(users.id));
+}
+
 /** Everyone who works in COAL, whether still active or not: never the admin. */
 export async function listPeople(ex: Executor, orgId: string): Promise<UserRow[]> {
   return ex

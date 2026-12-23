@@ -10,13 +10,14 @@ import { BuildButton, ProposalView } from '@/components/design/proposal-view';
 import { VersionPanel } from '@/components/design/version-panel';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useDesign, useRefreshDesign } from '@/lib/designs';
-import { useChats } from '@/lib/queries';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useDesign, useDesignChat, useRefreshDesign } from '@/lib/designs';
 import { askSolidWorks, useSolidWorks } from '@/lib/solidworks';
+import { useWide } from '@/lib/use-wide';
+import { cn } from '@/lib/utils';
 
 /** The last proposal in one line above the message box, so what was proposed is one press away. */
-function LastProposal({ design, onShow }: { design: Design; onShow: () => void }) {
+function LastProposal({ design, onShow }: { design: Design; onShow?: (() => void) | undefined }) {
   const t = useTranslations('panel');
   const { proposal } = design;
   if (!proposal) return null;
@@ -24,7 +25,7 @@ function LastProposal({ design, onShow }: { design: Design; onShow: () => void }
     <div className="mx-4 mb-2 grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl bg-info p-3 text-sm">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate font-semibold">{proposal.title}</p>
-        {proposal.kind === 'part' && (
+        {proposal.kind === 'part' && onShow && (
           <Button size="sm" variant="outline" onClick={onShow}>
             {t('look')}
           </Button>
@@ -35,20 +36,24 @@ function LastProposal({ design, onShow }: { design: Design; onShow: () => void }
   );
 }
 
-function Assistant({ design, onShow }: { design: Design; onShow: () => void }) {
-  const chats = useChats();
+function Assistant({
+  design,
+  onShow,
+}: {
+  design: Design;
+  /** Left out where the part is beside the chat already. */
+  onShow?: (() => void) | undefined;
+}) {
+  const chat = useDesignChat(design.id);
   const refresh = useRefreshDesign(design);
   const solidworks = useSolidWorks();
   const [made, setMade] = useState<string | null>(null);
-  // Each person has one chat with the assistant about a design: the newest.
-  const own = chats.data?.find((c) => c.context.designId === design.id)?.id ?? null;
-  const chatId = made ?? own;
-  if (chats.isPending) return null;
+  if (chat.isPending) return null;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <Conversation
-        chatId={chatId}
-        pin={{ projectId: design.projectId, designId: design.id }}
+        chatId={made ?? chat.data?.id ?? null}
+        pin={{ ...(design.projectId && { projectId: design.projectId }), designId: design.id }}
         onClearPin={() => undefined}
         onChatCreated={setMade}
         selectedMessageId={null}
@@ -65,12 +70,19 @@ function Assistant({ design, onShow }: { design: Design; onShow: () => void }) {
   );
 }
 
-/** One design: talk about it, look at the part, and its saved versions. */
+/**
+ * One design: talk about it, look at the part, and its saved versions. In SolidWorks' narrow panel
+ * they are three tabs; where there is room, the assistant stays on the left and the part or the
+ * versions are beside it.
+ */
 export function DesignView({ id, onBack }: { id: string; onBack: () => void }) {
   const t = useTranslations('panel');
   const design = useDesign(id);
-  const [tab, setTab] = useState('assistant');
+  const wide = useWide();
+  const [picked, setPicked] = useState('assistant');
   const { data } = design;
+  // Beside the chat there is always something to look at: the part, until the versions are picked.
+  const tab = wide && picked === 'assistant' ? 'part' : picked;
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-center gap-2 px-3 pt-3">
@@ -92,26 +104,43 @@ export function DesignView({ id, onBack }: { id: string; onBack: () => void }) {
         </div>
       )}
       {data && (
-        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
-          <TabsList className="m-3 mb-0 self-start">
-            <TabsTrigger value="assistant">{t('tabs.assistant')}</TabsTrigger>
+        <Tabs
+          value={tab}
+          onValueChange={setPicked}
+          className={cn(
+            'flex min-h-0 flex-1 flex-col',
+            wide && 'grid grid-cols-2 grid-rows-[auto_minmax(0,1fr)] gap-x-3 p-3',
+          )}
+        >
+          <TabsList className={cn('m-3 mb-0 self-start', wide && 'col-start-2 justify-self-start')}>
+            {!wide && <TabsTrigger value="assistant">{t('tabs.assistant')}</TabsTrigger>}
             <TabsTrigger value="part">{t('tabs.part')}</TabsTrigger>
             <TabsTrigger value="versions">{t('tabs.versions')}</TabsTrigger>
           </TabsList>
-          {/* Kept in the page while another part is looked at, so a reply goes on being written. */}
-          <TabsContent
-            value="assistant"
-            forceMount
-            className="flex min-h-0 flex-1 flex-col data-[state=inactive]:hidden"
+          {/* Kept in the page while another tab is looked at, so a reply goes on being written. */}
+          <section
+            aria-label={t('tabs.assistant')}
+            className={cn(
+              'flex min-h-0 flex-1 flex-col',
+              !wide && tab !== 'assistant' && 'hidden',
+              wide &&
+                'col-start-1 row-span-2 row-start-1 overflow-hidden rounded-card bg-card shadow-card',
+            )}
           >
-            <Assistant design={data} onShow={() => setTab('part')} />
-          </TabsContent>
-          <TabsContent value="part" className="min-h-0 flex-1 overflow-y-auto">
-            <ProposalView key={data.part?.number ?? 0} design={data} />
-          </TabsContent>
-          <TabsContent value="versions" className="min-h-0 flex-1 overflow-y-auto">
-            <VersionPanel design={data} />
-          </TabsContent>
+            <Assistant design={data} onShow={wide ? undefined : () => setPicked('part')} />
+          </section>
+          {tab !== 'assistant' && (
+            <section
+              aria-label={t(tab === 'versions' ? 'tabs.versions' : 'tabs.part')}
+              className={cn('min-h-0 flex-1 overflow-y-auto', wide && 'col-start-2 row-start-2')}
+            >
+              {tab === 'versions' ? (
+                <VersionPanel design={data} />
+              ) : (
+                <ProposalView key={data.part?.number ?? 0} design={data} />
+              )}
+            </section>
+          )}
         </Tabs>
       )}
     </div>

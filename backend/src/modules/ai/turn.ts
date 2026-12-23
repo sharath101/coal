@@ -12,6 +12,7 @@ import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError } from '../../core/http/errors';
 import { newId } from '../../core/db/columns';
 import { getRole } from '../org/service';
+import { isTestPartChat } from '../permissions/rules';
 import { proposalsOfChat } from '../proposals/service';
 import type { FileRow } from '../files/service';
 import { listLatestVersions, loadRun } from '../process/service';
@@ -111,7 +112,13 @@ async function contextLines(
   if (context.documentId) lines.push(`Document (id ${context.documentId})`);
   if (context.taskId) lines.push(`Task (id ${context.taskId})`);
   if (context.widgetKey) lines.push(`Dashboard widget ${context.widgetKey}`);
-  if (context.designId) lines.push('One design of that project: read_design shows it');
+  if (context.designId) {
+    lines.push(
+      context.projectId
+        ? 'One design of that project: read_design shows it'
+        : 'A test part, in no project: read_design shows it',
+    );
+  }
   return lines;
 }
 
@@ -179,6 +186,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     .filter((m) => m.text);
   // A file from outside makes the whole chat "outside" for good (docs/workstation-and-ai.md#safety-basics).
   const { designId } = chat.context;
+  // A part the admin is trying out: the chat gets the design tools, and nothing of what COAL holds.
+  const testPart = isTestPartChat(chat.context);
   // The names in the open part were typed by whoever made it, so it is outside text too.
   const hasFile = chat.hasOutsideText || args.files.length > 0 || !!args.openPart;
   if (hasFile && !chat.hasOutsideText) await markOutsideText(deps.db, chat.id);
@@ -247,6 +256,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     usedWeb: chat.usedWeb,
     whatsapp,
     design: !!designId && !whatsapp,
+    testPart,
   });
 
   const toolbox = buildToolbox({
@@ -261,6 +271,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     whatsapp,
     web,
     designId,
+    testPart,
     documents: [papers.words, open].filter(Boolean).join('\n'),
     usedWeb: chat.usedWeb,
     said: [...history.filter((m) => m.role === 'user').map((m) => m.text), args.text].join('\n'),
@@ -336,7 +347,9 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     provider: provider.name,
     model,
     purpose: designId ? 'design' : hasFile ? 'template' : 'chat',
-    promptVersion: designId ? `${PROMPT_VERSION}+${DESIGN_PROMPT_VERSION}` : PROMPT_VERSION,
+    promptVersion: designId
+      ? `${testPart ? 'test' : PROMPT_VERSION}+${DESIGN_PROMPT_VERSION}`
+      : PROMPT_VERSION,
     modelCalls: usage.calls,
     toolCalls: toolbox.calls.length,
     inputTokens: usage.inputTokens,

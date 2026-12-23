@@ -5,7 +5,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
-import { SelfTestDialog } from '@/components/design/self-test-dialog';
+import { DesignRows } from '@/components/design/design-rows';
+import { PanelFooter } from '@/components/design/panel-footer';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -14,8 +15,6 @@ import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
 import { api } from '@/lib/api';
 import { designKeys, useDesignProjects, useDesigns } from '@/lib/designs';
-import { formatTime } from '@/lib/format';
-import { useSolidWorks } from '@/lib/solidworks';
 
 /** Asks only for a name: what the design is for is the first thing the assistant asks. */
 function NewDesign({ projectId, onMade }: { projectId: string; onMade: (id: string) => void }) {
@@ -81,7 +80,6 @@ export function DesignList({
   onOpen: (id: string) => void;
 }) {
   const t = useTranslations('panel');
-  const solidworks = useSolidWorks();
   const projects = useDesignProjects();
   const items = projects.data ?? [];
   const designs = useDesigns(projectId);
@@ -116,47 +114,14 @@ export function DesignList({
       <ProblemMessage error={projects.error ?? designs.error} />
       {designs.data && (
         <>
-          <ul className="grid gap-2.5">
-            {designs.data.items.map((d) => (
-              <li key={d.id}>
-                <button
-                  type="button"
-                  className="surface-link grid w-full cursor-pointer gap-0.5 p-4 text-left outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30"
-                  onClick={() => onOpen(d.id)}
-                >
-                  <span className="truncate font-semibold">{d.name}</span>
-                  <span className="text-xs text-muted-foreground">
-                    {d.version ? t('saved', { n: d.version }) : t('notSaved')}
-                    {' · '}
-                    {formatTime(d.updatedAt)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <DesignRows items={designs.data.items} onOpen={onOpen} />
           {designs.data.items.length === 0 && <p className="empty-note">{t('none')}</p>}
           {designs.data.can.write && projectId && (
             <NewDesign projectId={projectId} onMade={onOpen} />
           )}
         </>
       )}
-      <footer className="mt-auto grid gap-2 pt-4 text-xs text-muted-foreground">
-        {solidworks.outdated ? (
-          <p className="text-bad-foreground">{t('outdated')}</p>
-        ) : solidworks.ready ? (
-          <>
-            <p>
-              {t('connected', {
-                solidworks: solidworks.version?.solidworks ?? '',
-                addIn: solidworks.version?.addIn ?? '',
-              })}
-            </p>
-            <SelfTestDialog />
-          </>
-        ) : (
-          <p>{t('notInSolidWorks')}</p>
-        )}
-      </footer>
+      <PanelFooter />
     </div>
   );
 }

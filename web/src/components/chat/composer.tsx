@@ -71,6 +71,8 @@ interface Props {
   onDetach: (id: string) => void;
   /** The largest file the chat takes, in bytes, for the paperclip's hint. */
   maxFileBytes: number;
+  /** A chat about a design: no `/` commands and no `@`, which are for the work in COAL. */
+  plain?: boolean;
   /** The Web switch: whether the assistant may look things up on the web in this chat. Left out where the web can't be reached. */
   web?: { on: boolean; onChange: (on: boolean) => void };
 }
@@ -89,6 +91,7 @@ export function Composer({
   onAttach,
   onDetach,
   maxFileBytes,
+  plain = false,
   web,
 }: Props) {
   const t = useTranslations('workstation');
@@ -114,9 +117,10 @@ export function Composer({
     return () => observer.disconnect();
   }, [inputRef]);
 
-  const slash = value.startsWith('/') && !value.includes(' ') ? value.slice(1).toLowerCase() : null;
+  const slash =
+    !plain && value.startsWith('/') && !value.includes(' ') ? value.slice(1).toLowerCase() : null;
   const commands = slash === null ? [] : COMMANDS.filter((c) => c.key.startsWith(slash));
-  const mention = MENTION.exec(value.slice(0, caret));
+  const mention = plain ? null : MENTION.exec(value.slice(0, caret));
   const found = useSearch(mention && mention[1] && mention[1].length >= 2 ? mention[1] : '');
   const records = mention
     ? (found.data ?? [])
@@ -276,7 +280,7 @@ export function Composer({
           value={value}
           rows={1}
           maxLength={4000}
-          placeholder={t('composer.placeholder')}
+          placeholder={t(plain ? 'composer.placeholderPlain' : 'composer.placeholder')}
           aria-label={t('composer.label')}
           className="block max-h-[min(18rem,40vh)] min-h-12 w-full resize-none overflow-y-hidden bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
           onChange={(e) => {

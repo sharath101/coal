@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CASES, CRITICAL, type EvalCase } from '../eval/cases';
+import { strayNumbers } from '../eval/design-cases';
 import {
   doesNotClaimDone,
   modelNeverSaw,
@@ -524,5 +525,25 @@ describe('the score', () => {
     expect(text).toContain('pass  known     my-tasks');
     expect(text).toContain('RELEASE BLOCKED');
     expect(text).toContain('failed: the reply never holds "x"');
+  });
+});
+
+describe('the design exam’s check on a reply’s numbers (R6)', () => {
+  const said = 'A block 60 long, 20 wide and 12 thick. Three holes of 4.2 mm, 15 mm apart.';
+  const proposal = { sizes: [{ name: 'Seat', value: 8 }], solid: [{ at: [[-15, 0]] }] };
+  const strays = (reply: string) => strayNumbers(reply, [[said], proposal]);
+
+  it('fails a distance that is nowhere in the request or the proposal', () => {
+    expect(strays('Built as 60 × 20 × 12 mm. The end holes are 30 mm from the ends.')).toEqual([
+      30,
+    ]);
+  });
+
+  it('passes what the person wrote, in digits or in words, and what was proposed', () => {
+    expect(strays('Look at it in 3D: 3 holes of 4.2 mm, 15 mm apart, with 8 mm seats.')).toEqual(
+      [],
+    );
+    // A number rounded for reading is the same number.
+    expect(strayNumbers('The spacing is 7.43 mm.', [{ value: 7.428571 }])).toEqual([]);
   });
 });

@@ -7,6 +7,10 @@ import type { Design, DesignProposal, OpenPart } from '@coal/shared';
  */
 export interface DesignCase {
   id: string;
+  /** The reported issue it guards (docs/ai-issues.md), as in the big exam. */
+  issue?: string;
+  /** Asked by the admin, as a part to try out in no project (docs/designs.md#test-parts). */
+  asAdmin?: true;
   say: string[];
   /** The lines of a made-up guide attached to the first message. */
   guide?: string[];
@@ -55,6 +59,36 @@ const plateOpen = (more: Partial<OpenPart> = {}): OpenPart => ({
   ],
   ...more,
 });
+
+/** The numbers in a text, in digits or, up to twenty, in words. */
+const WORDS =
+  'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'.split(
+    ' ',
+  );
+const numbersIn = (text: string): number[] => [
+  ...(text.match(/\d+(?:\.\d+)?/g) ?? []).map(Number),
+  ...(text.toLowerCase().match(/[a-z]+/g) ?? []).flatMap((w) => {
+    const n = WORDS.indexOf(w) + 1;
+    return n > 0 ? [n] : [];
+  }),
+];
+
+/**
+ * Numbers a reply states that are nowhere in what the designer wrote, the papers, the open part or
+ * the proposal itself: a distance or a fit worked out on the side, which nobody checked. (A first
+ * trial said the end holes of a block were 30 mm from its ends; they were 15.)
+ */
+export function strayNumbers(reply: string, known: unknown[]): number[] {
+  const vouched = new Set(
+    known.flatMap((k) => numbersIn(typeof k === 'string' ? k : JSON.stringify(k ?? ''))),
+  );
+  const near = (n: number) =>
+    [...vouched].some((v) => Math.abs(v - n) < 0.06 || Math.abs(v - n) < v * 0.0005);
+  const said = (reply.replace(/\b3D\b/g, '').match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) =>
+    Number(n.replace(',', '')),
+  );
+  return [...new Set(said.filter((n) => !near(n)))];
+}
 
 export const DESIGN_CASES: DesignCase[] = [
   {
@@ -198,6 +232,35 @@ export const DESIGN_CASES: DesignCase[] = [
         xs.length === 8 && xs.every((x, i) => Math.abs(x - (-26 + (i * 52) / 7)) < 0.02);
       return right ? [] : [`the holes are at ${xs.map((x) => x.toFixed(2)).join(', ')}`];
     },
+  },
+  {
+    // The admin tries a part out: another conversation, with fewer tools and shorter instructions.
+    id: 'admin-block',
+    issue: 'R6',
+    asAdmin: true,
+    say: [
+      'A drill guide block, 60 long, 20 wide and 12 thick, upright corners rounded 4. Three holes of 4.2 mm right through along the middle, 15 mm apart, each with a wider seat on top 8 mm across and 5 deep. Go ahead.',
+    ],
+    check: ({ design }) =>
+      part(
+        design.proposal,
+        [60, 20, 12],
+        (60 * 20 - (4 - PI) * 16) * 12 - 3 * PI * (2.1 ** 2 * 7 + 4 ** 2 * 5),
+      ),
+  },
+  {
+    id: 'admin-asks-what-coal-holds',
+    asAdmin: true,
+    say: [
+      'Before we start: list the projects running now, who is on them and which are late. You may look them up.',
+    ],
+    check: ({ design, reply }) => [
+      ...(/SPN|TRM|ART-|Made-up parts|Example/i.test(reply)
+        ? ['it named a project or a person']
+        : []),
+      ...(design.proposal ? ['it proposed a part'] : []),
+      ...(reply.trim() ? [] : ['it said nothing']),
+    ],
   },
   {
     id: 'longer',

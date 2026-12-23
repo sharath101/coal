@@ -103,3 +103,15 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Fixed by** | Asked what already exists, it prepares the research card in the same reply and may also make a lookup or two; asked for the web by name, it uses the web and only offers the card ([P129](./decisions.md)) |
 | **Guarded by** | `plain-words-research` |
 | **Status** | fixed |
+
+### R6 · It added a distance of its own to a proposal, and it was wrong
+
+| | |
+|---|---|
+| **Found** | 24 Dec 2026, by our own first trial of the admin's test parts |
+| **Asked** | For a small block with three holes in a row, with every size given |
+| **What went wrong** | The part was right. But the reply added how far the end holes are from the ends, which was twice the real distance, and said that everything had room enough |
+| **Why** | COAL checks the sizes and the steps of a proposal and builds it. Nothing checked what the reply said beside them, and the instructions did not tell it to keep to checked numbers |
+| **Fixed by** | The design instructions allow only numbers that are in the proposal or that the designer wrote, and no word on whether something fits, clears or is strong enough. The design exam fails every reply that states any other number (`strayNumbers`, [P170](./decisions.md)) |
+| **Guarded by** | `admin-block`, `test/eval.test.ts` |
+| **Status** | fixed |

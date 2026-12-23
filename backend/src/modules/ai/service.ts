@@ -264,10 +264,23 @@ export async function listChats(
   ex: Executor,
   orgId: string,
   userId: string,
-  query: { cursor?: string | undefined; limit: number; runId?: string | undefined },
+  query: {
+    cursor?: string | undefined;
+    limit: number;
+    runId?: string | undefined;
+    designId?: string | undefined;
+    /** The admin's chats: about a part in no project, whatever else may be in the table (P170). */
+    onlyTestParts?: boolean;
+  },
 ): Promise<{ items: Chat[]; nextCursor: string | null }> {
   const conditions: SQL[] = [eq(aiChats.orgId, orgId), eq(aiChats.userId, userId)];
   if (query.runId) conditions.push(eq(aiChats.runId, query.runId));
+  if (query.designId) conditions.push(sql`${aiChats.context}->>'designId' = ${query.designId}`);
+  if (query.onlyTestParts) {
+    conditions.push(
+      sql`${aiChats.context} ? 'designId' and (${aiChats.context} - 'designId') = '{}'::jsonb`,
+    );
+  }
   if (query.cursor) {
     const [at, id] = decodeCursor(query.cursor);
     conditions.push(

@@ -1,12 +1,14 @@
 import {
   confirmDesignSizes,
   createDesign,
+  createTestPart,
   getDesign,
   getDesignProposal,
   getDesignVersionLinks,
   getProposalLinks,
   listDesignProjects,
   listDesigns,
+  listTestParts,
   proposeDesign,
   reportDesignBuild,
   saveDesignVersion,
@@ -25,6 +27,8 @@ export const designsRoutes = [
   implement(createDesign, ({ deps, ctx, actor, params, body }) =>
     service.createDesign(deps, ctx, actor, params.id, body.name),
   ),
+  implement(listTestParts, ({ deps, ctx }) => service.listTestParts(deps, ctx)),
+  implement(createTestPart, ({ deps, ctx, actor }) => service.createTestPart(deps, ctx, actor)),
   implement(getDesign, ({ deps, ctx, actor, params }) =>
     service.getDesign(deps, ctx, actor, params.id),
   ),

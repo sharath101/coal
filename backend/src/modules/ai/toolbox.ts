@@ -36,6 +36,8 @@ export interface ToolboxEnv {
   whatsapp?: DetailLevel | null;
   /** The design the chat is about, in COAL's panel in SolidWorks: the tools to design with come with it. */
   designId?: string | undefined;
+  /** The design is a part the admin is trying out: only the tools to design with are offered (P170). */
+  testPart?: boolean;
   /** The words of the documents in a design chat, and of the open part: what a stated size may rest on. */
   documents?: string;
   /** The chat used the web in an earlier reply, so nothing is saved without a card. */
@@ -244,6 +246,7 @@ export function buildToolbox(env: ToolboxEnv) {
     web: !!env.web,
     whatsapp: env.whatsapp ?? null,
     design: !!env.designId,
+    testPart: !!env.testPart,
   }).map((def) => ({
     name: def.name,
     description: def.description,

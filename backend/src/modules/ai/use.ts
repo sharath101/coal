@@ -23,7 +23,13 @@ import { AppError, notFound, validationFailed } from '../../core/http/errors';
 import { notify } from '../notifications/service';
 import { listRoles } from '../org/service';
 import { assertCanAccess } from '../permissions';
-import { findUsersByIds, listActiveUsers, listPeople, type UserRow } from '../users/service';
+import {
+  findUsersByIds,
+  listActiveUsers,
+  listAdmins,
+  listPeople,
+  type UserRow,
+} from '../users/service';
 import { limitRows, loadUse, useOfPeople, type PersonUse } from './allowance';
 import { aiExtraRequests, aiLimits } from './tables';
 
@@ -218,11 +224,14 @@ async function presentRequests(
 
 export async function aiUseSetup(ex: Executor, orgId: string, now: Date): Promise<AiUseSetup> {
   const limits = await limitRows(ex, orgId);
-  const roles = (await listRoles(ex, orgId)).filter((role) => role.key !== 'admin');
-  const roleNames = new Map(roles.map((role) => [role.key, role.name]));
+  const allRoles = await listRoles(ex, orgId);
+  const roleNames = new Map(allRoles.map((role) => [role.key, role.name]));
+  // Nobody sets a limit for the admin alone: the admin has everyone's.
+  const roles = allRoles.filter((role) => role.key !== 'admin');
   // Use counts everyone who used the assistant, active or not, by the role they hold now; limits
-  // and the company figure count the people who are active.
-  const everyone = await listPeople(ex, orgId);
+  // and the company figure count the people who are active. The admin is counted with them: trying
+  // parts out costs what any other use does (P170).
+  const everyone = [...(await listPeople(ex, orgId)), ...(await listAdmins(ex, orgId))];
   const active = everyone.filter((person) => person.status === 'active');
   const peopleIn = new Map<string, number>();
   for (const person of active) {
@@ -314,7 +323,8 @@ export async function aiUsePeople(
   now: Date,
 ): Promise<{ period: AiPeriod; people: AiPersonUse[] }> {
   const roleNames = new Map((await listRoles(ex, orgId)).map((role) => [role.key, role.name]));
-  const active = await listActiveUsers(ex, orgId);
+  const admins = (await listAdmins(ex, orgId)).filter((person) => person.status === 'active');
+  const active = [...(await listActiveUsers(ex, orgId)), ...admins];
   const uses = await useOfPeople(
     ex,
     orgId,

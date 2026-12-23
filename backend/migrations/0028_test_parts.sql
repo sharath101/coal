@@ -1,0 +1,1 @@
+ALTER TABLE "designs" ALTER COLUMN "project_id" DROP NOT NULL;

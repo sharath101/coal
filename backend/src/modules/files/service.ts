@@ -6,7 +6,8 @@ import { newId } from '../../core/db/columns';
 import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
-import { assertCanAccess } from '../permissions';
+import { assertCanAccess, toError } from '../permissions';
+import { mayUpload } from '../permissions/rules';
 import { isChangedSinceInspected } from './storage';
 import { files } from './tables';
 
@@ -221,6 +222,11 @@ export async function createUpload(
     purpose?: 'design' | undefined;
   },
 ) {
+  const allowed = mayUpload(actor, {
+    forChat: input.origin === 'outside',
+    forDesign: input.purpose === 'design',
+  });
+  if (!allowed.allowed) throw toError(allowed);
   const check = checkUpload(input, { forDesign: input.purpose === 'design' });
   if (!check.ok) throw new AppError(400, 'UPLOAD_NOT_ALLOWED', UPLOAD_REFUSALS[check.reason]);
   // An outside file is one attached to the AI chat: only what the assistant can read, within its limit.

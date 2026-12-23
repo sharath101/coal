@@ -206,7 +206,11 @@ export const listChats = defineEndpoint({
   auth: 'session',
   permission: 'ai.chats.list',
   aiTier: 'none',
-  query: PageQuery.extend({ 'filter[project]': Id.optional() }),
+  query: PageQuery.extend({
+    'filter[project]': Id.optional(),
+    /** My chats about one design: the panel goes on with the newest. */
+    'filter[design]': Id.optional(),
+  }),
   response: pageOf(Chat),
 });
 
@@ -368,7 +372,8 @@ export const offerChoices = defineEndpoint({
   summary:
     'What a question of the assistant can be answered with, in one of my chats. People and projects are named by COAL from its records, so none can be made up. Nothing is saved',
   auth: 'session',
-  permission: 'ai.chats.write',
+  // Its own, not the chat's: it names people and projects by id, which the admin must not see.
+  permission: 'ai.choices',
   aiTier: 'auto',
   params: IdParams,
   body: OfferChoicesBody,

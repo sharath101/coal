@@ -34,7 +34,7 @@ export default function SignInPage() {
       // The admin has no work of their own: they start in the set-up area.
       // Signing in from the panel in SolidWorks goes back to it: that page, and no other address.
       const panel = new URLSearchParams(window.location.search).get('next') === '/panel';
-      router.replace(user.role.key === 'admin' ? '/setup' : panel ? '/panel' : '/dashboard');
+      router.replace(panel ? '/panel' : user.role.key === 'admin' ? '/setup' : '/dashboard');
     },
   });
 

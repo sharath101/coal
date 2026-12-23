@@ -7,6 +7,7 @@ import {
   needsConfirming,
   proposeDesign,
   reportDesignBuild,
+  titleWithoutSizes,
   type Design,
   type DesignProposal,
 } from '@coal/shared';
@@ -128,8 +129,12 @@ export function ProposalView({ design }: { design: Design }) {
       );
       return api(proposeDesign, {
         params: { id: design.id },
-        // The assistant's title may name a size that has just changed.
-        body: { kind: 'part', title: design.name, sizes, steps: p.steps },
+        body: {
+          kind: 'part',
+          title: titleWithoutSizes(p.title, design.name),
+          sizes,
+          steps: p.steps,
+        },
       });
     },
     onSuccess: async (result) => {

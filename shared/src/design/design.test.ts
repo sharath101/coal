@@ -5,7 +5,7 @@ import { workOut } from './formula';
 import { untrueSources } from './open-part';
 import { SAMPLE_DESIGNS } from './samples';
 import { DesignRecipe, needsConfirming, type DesignSize, type SolidStep } from './steps';
-import { stepInWords } from './words';
+import { stepInWords, titleWithoutSizes } from './words';
 
 const sizes = new Map<string, number | null>([
   ['Length', 60],
@@ -407,6 +407,17 @@ describe('stepInWords', () => {
       'Cut a 12 × 4 slot, 4 mm deep',
       'Round the outside edge of the back face by 0.5',
     ]);
+  });
+});
+
+describe('titleWithoutSizes', () => {
+  it('keeps what the part is, and drops the sizes that may have changed', () => {
+    const title = (t: string) => titleWithoutSizes(t, 'Test part 1');
+    expect(title('Drill guide block 60 × 20 × 12, three seated holes')).toBe('Drill guide block');
+    expect(title('Six-hole plate, 2.8 mm thick')).toBe('Six-hole plate');
+    expect(title('A plain plate')).toBe('A plain plate');
+    expect(title('60 mm plate')).toBe('Test part 1');
+    expect(title('Test part 1')).toBe('Test part 1');
   });
 });
 

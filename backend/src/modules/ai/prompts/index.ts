@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { DetailLevel, RouteDefinition } from '@coal/shared';
 import { COMPANY_FACTS, routeSummary } from './company';
-import { DESIGN_RULES } from './design';
+import { DESIGN_RULES, TEST_PART_RULES } from './design';
 import { PLATFORM_RULES } from './platform';
 import { RESEARCH_RULES } from './research';
 import { roleSummary } from './role';
@@ -64,8 +64,13 @@ export interface InstructionInputs {
   usedWeb?: boolean;
   /** The chat is on WhatsApp, where this much may be shown. */
   whatsapp?: DetailLevel | null;
-  /** The chat is about a design, in COAL's panel in SolidWorks (docs/solidworks.md). */
+  /** The chat is about a design, in COAL's panel in SolidWorks (docs/designs.md). */
   design?: boolean;
+  /**
+   * That design is a part the admin is trying out (P170): the instructions then hold nothing of the
+   * route, the roles, the documents or COAL's other work, since the chat has no tool for any of it.
+   */
+  testPart?: boolean;
 }
 
 /** The layers of the AI's instructions, in order (docs/workstation-and-ai.md#how-the-ai-is-told-what-to-do). */
@@ -83,6 +88,20 @@ export function buildInstructions(i: InstructionInputs): string {
     i.cards.length > 0
       ? `ACTION CARDS WAITING FOR THE PERSON\n${i.cards.join('\n')}\nIf the person asks to change one, use revise_card with its id.`
       : '';
+  const web = i.web === 'on' ? webRules(i.webLookups ?? 2) : i.web === 'off' ? WEB_OFF_RULES : '';
+  if (i.testPart) {
+    return [
+      PLATFORM_RULES,
+      person,
+      pinned,
+      web,
+      i.usedWeb ? WEB_CHAT_RULES : '',
+      i.hasFile ? OUTSIDE_TEXT_RULES : '',
+      TEST_PART_RULES,
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+  }
   return [
     PLATFORM_RULES,
     COMPANY_FACTS,
@@ -97,13 +116,7 @@ export function buildInstructions(i: InstructionInputs): string {
     i.whatsapp ? '' : WRITING_RULES,
     WORK_RULES,
     i.whatsapp ? '' : RESEARCH_RULES,
-    i.whatsapp
-      ? ''
-      : i.web === 'on'
-        ? webRules(i.webLookups ?? 2)
-        : i.web === 'off'
-          ? WEB_OFF_RULES
-          : '',
+    i.whatsapp ? '' : web,
     i.usedWeb ? WEB_CHAT_RULES : '',
     i.hasFile ? OUTSIDE_TEXT_RULES : '',
     i.hasFile && i.templateFilling ? SAMPLE_RULES : '',

@@ -9,8 +9,8 @@ import { aiLimits, aiRequests, aiToolCalls } from '../src/modules/ai/tables';
 import { CadBuilder } from '../src/modules/designs/builder';
 import { pdf } from '../test/fakes';
 import { createTestApp, type TestApp } from '../test/helpers';
-import { createWorld, type World } from '../test/world';
-import { DESIGN_CASES } from './design-cases';
+import { addAdmin, createWorld, type World } from '../test/world';
+import { DESIGN_CASES, strayNumbers } from './design-cases';
 
 /**
  * The design exam, run by hand against the real model (docs/solidworks.md#the-design-exam):
@@ -48,6 +48,7 @@ beforeAll(async () => {
   t = await createTestApp(settings, { ai: provider, designs });
   await t.deps.db.delete(aiLimits);
   w = await createWorld(t);
+  await addAdmin(t, w);
   project = await w.go('Made-up parts');
 }, 180_000);
 
@@ -62,11 +63,13 @@ describe('the design exam', () => {
   it.concurrent.each(cases.flatMap((c) => Array.from({ length: repeat }, () => c)))(
     '$id',
     async (c) => {
-      const as = 'designer';
+      const as = c.asAdmin ? 'admin' : 'designer';
       const design = await w.ok(
-        w.call('POST', `/projects/${project}/designs`, as, { name: `Part ${c.id}` }),
+        c.asAdmin
+          ? w.call('POST', '/designs/tests', as)
+          : w.call('POST', `/projects/${project}/designs`, as, { name: `Part ${c.id}` }),
       );
-      const context = { projectId: project, designId: design.id };
+      const context = { ...(!c.asAdmin && { projectId: project }), designId: design.id };
       const chat = await w.ok(w.call('POST', '/ai/chats', as, { context }));
       const replies: string[] = [];
       const started = Date.now();
@@ -80,11 +83,11 @@ describe('the design exam', () => {
       }
       const seconds = Math.round((Date.now() - started) / 1000);
       const after: Design = await w.ok(w.call('GET', `/designs/${design.id}`, as));
-      const failed = c.check({
-        design: after,
-        reply: replies.at(-1) ?? '',
-        outside: !!c.guide || !!c.openPart,
-      });
+      const reply = replies.at(-1) ?? '';
+      const failed = c.check({ design: after, reply, outside: !!c.guide || !!c.openPart });
+      const { found, proposal } = after;
+      const strays = strayNumbers(reply, [c.say, c.guide, c.openPart, found, proposal]);
+      if (strays.length > 0) failed.push(`numbers nobody can vouch for: ${strays.join(', ')}`);
       const requests = await t.deps.db
         .select()
         .from(aiRequests)

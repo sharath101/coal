@@ -32,8 +32,8 @@ The thin part of COAL that runs inside SolidWorks: a panel that shows COAL's web
 With SolidWorks closed, on the PC:
 
 1. Unzip `coal-solidworks.zip`, open PowerShell as administrator in it, and run `.\install.ps1 -Address https://<COAL's address>`. If Windows refuses scripts: `Set-ExecutionPolicy -Scope Process Bypass` first, for that window only.
-2. Start SolidWorks. COAL is a tab in the strip on the right. Sign in.
+2. Start SolidWorks. COAL is a tab in the strip on the right. Sign in as the admin: the panel then makes [test parts](../docs/designs.md#test-parts), with no project to choose. (**Sign out** is at the foot of the panel, for a designer to sign in after.)
 3. Press **Test SolidWorks**, then **Run the test**. Each of the five parts says right or what is wrong; **Copy the log** has the detail.
-4. Only when all five are right: build a proposal, add a hole to a made-up part and undo it, save a version, open it again.
+4. Only when all five are right: press **New part**, describe one, build it, add a hole to it and undo it, save a version, open it again.
 
 Made-up parts only ([docs/solidworks.md § Before any real file](../docs/solidworks.md#before-any-real-file)).

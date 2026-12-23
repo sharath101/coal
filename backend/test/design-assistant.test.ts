@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { aiToolDefs } from '../src/modules/ai/tools';
 import { pdf, ScriptedAi } from './fakes';
 import { createTestApp, type TestApp } from './helpers';
-import { createWorld, type World } from './world';
+import { addAdmin, createWorld, type World } from './world';
 
 /** The assistant in COAL's panel in SolidWorks (docs/solidworks.md#designing-with-the-assistant), with a scripted model. */
 let t: TestApp;
@@ -23,6 +23,7 @@ const answer = () => JSON.parse(ai.results.at(-1) ?? '{}').result;
 beforeAll(async () => {
   t = await createTestApp({}, { ai });
   w = await createWorld(t);
+  await addAdmin(t, w);
   project = await w.go('Made-up plate');
 });
 afterAll(async () => {
@@ -246,5 +247,132 @@ describe('asking while working on a part', () => {
     const other = (await ok(call('POST', '/ai/chats', 'designer', { context: {} }))).id;
     const body = { text: 'A hole here', openPart };
     expect((await call('POST', `/ai/chats/${other}/messages`, 'designer', body)).status).toBe(400);
+  });
+});
+
+describe('the admin trying a part out (P170)', () => {
+  const testChat = async () => {
+    const { id } = await ok(call('POST', '/designs/tests', 'admin'));
+    const context = { designId: id };
+    const started = await ok(call('POST', '/ai/chats', 'admin', { context }));
+    return { design: id as string, chat: started.id as string };
+  };
+  const ask = (id: string, text: string, more: object = {}) =>
+    ok(call('POST', `/ai/chats/${id}/messages`, 'admin', { text, ...more }));
+
+  it('gets the design tools and nothing that reads what COAL holds', async () => {
+    const { design: id, chat: own } = await testChat();
+    ai.reply({ tool: 'propose_design', input: asProposed() }, { say: 'A plain plate.' });
+    await ask(own, 'A plate 60 long');
+    const turn = ai.turns.at(-2)!;
+    expect(turn.tools.map((x) => x.name).sort()).toEqual([
+      'ask_web',
+      'propose_change',
+      'propose_design',
+      'read_attachment',
+      'read_design',
+      'save_brief',
+    ]);
+    expect(answer()).toMatchObject({ saved: true, proposal: 1 });
+    const made = await ok(call('GET', `/designs/${id}`, 'admin'));
+    expect(made.part).toMatchObject({ number: 1, viaAi: true });
+  });
+
+  it('has instructions that hold nothing of the route, the roles, the documents or the projects', async () => {
+    const { chat: own } = await testChat();
+    ai.reply({ say: 'What is it for?' });
+    await ask(own, 'I need a plate');
+    const { system } = ai.turns.at(-2)!;
+    expect(system).toContain('DESIGNING A PART WITH THE DESIGNER');
+    expect(system).toContain('THIS IS A TEST PART');
+    for (const word of ['ABOUT JAYON AND COAL', 'THE PERSON’S ROLE', "THE PERSON'S ROLE"]) {
+      expect(system).not.toContain(word);
+    }
+    const route = await ok(call('GET', `/projects/${project}/route`, 'vp'));
+    const names = route.steps
+      .map((s: { name: string }) => s.name)
+      .filter((n: string) => n.length > 12);
+    expect(names.length).toBeGreaterThan(5);
+    for (const name of [...names, 'Made-up plate']) expect(system, name).not.toContain(name);
+  });
+
+  it('may have no other chat: none on a project, its design, a task, or nothing', async () => {
+    const { design: id } = await testChat();
+    const start = (context: object) => call('POST', '/ai/chats', 'admin', { context });
+    for (const context of [
+      {},
+      { projectId: project },
+      { projectId: project, designId: design },
+      { designId: design },
+      { designId: id, projectId: project },
+      { designId: id, widgetKey: 'pipeline' },
+    ]) {
+      const res = await start(context);
+      expect(res.status, JSON.stringify(context)).toBe(403);
+      expect(JSON.stringify(res.body)).not.toContain('Made-up plate');
+    }
+    // Nobody else's chat opens to the admin, and nobody else opens the admin's.
+    const { chat: own } = await testChat();
+    expect((await call('GET', `/ai/chats/${chat}`, 'admin')).status).toBe(403);
+    expect((await call('GET', `/ai/chats/${own}`, 'vp')).status).toBe(403);
+  });
+
+  it('lists only those chats, and finds the one about a part', async () => {
+    const { design: id, chat: own } = await testChat();
+    const list = async (query = '') => (await ok(call('GET', `/ai/chats${query}`, 'admin'))).items;
+    const all: { context: object }[] = await list();
+    expect(all.length).toBeGreaterThan(0);
+    for (const c of all) expect(Object.keys(c.context)).toEqual(['designId']);
+    const about = `?filter[design]=${id}&limit=1`;
+    expect((await list(about)).map((c: { id: string }) => c.id)).toEqual([own]);
+    // A designer's panel finds its own the same way, however many chats came after it.
+    const mine = await ok(call('GET', `/ai/chats?filter[design]=${design}`, 'designer'));
+    expect(mine.items.map((c: { id: string }) => c.id)).toEqual([chat]);
+    expect((await ok(call('GET', `/ai/chats?filter[design]=${id}`, 'designer'))).items).toEqual([]);
+  });
+
+  it('can’t learn a person or a project through the chat’s other endpoints', async () => {
+    const { chat: own } = await testChat();
+    const offer = (body: object) => call('POST', `/ai/chats/${own}/choices`, 'admin', body);
+    const vera = w.who.vp!.user.id;
+    for (const body of [{ projects: [project] }, { people: [vera] }]) {
+      const res = await offer(body);
+      expect(res.status).toBe(403);
+      expect(JSON.stringify(res.body)).not.toMatch(/SPN-|Vera/);
+    }
+  });
+
+  it('is not told that the words of a web question are a project’s name', async () => {
+    const { chat: own } = await testChat();
+    const brief = { question: 'Which makers sell a made-up plate?', lookFor: ['the makers'] };
+    ai.reply({ tool: 'ask_web', input: brief }, { say: 'I could not look that up.' });
+    await ask(own, 'Which makers sell a made-up plate?');
+    expect(ai.lookups).toHaveLength(0);
+    expect(ai.results.at(-1)).toContain('may not be sent as they are');
+    expect(ai.results.at(-1)).not.toMatch(/project|person/i);
+  });
+
+  it('reads a paper attached to it, and the use counts on the admin’s page', async () => {
+    const { chat: own } = await testChat();
+    const guide = await w.upload(
+      'admin',
+      'guide.pdf',
+      pdf(['Made-up plate: 85 mm long']),
+      'outside',
+    );
+    const found = [
+      { name: 'Length', value: 85, unit: 'mm', source: 'stated', from: 'guide.pdf, page 1' },
+    ];
+    ai.reply({ tool: 'save_brief', input: { found } }, { say: 'Kept.' });
+    await ask(own, 'Start from this', { fileIds: [guide] });
+    expect(ai.turns.at(-2)!.documents).toHaveLength(1);
+    expect(answer()).toMatchObject({ saved: true, sizesFound: 1 });
+    const setup = await ok(call('GET', '/ai-use', 'admin'));
+    const today = setup.periods.find((p: { period: string }) => p.period === 'day');
+    const row = today.byRole.find((r: { key: string }) => r.key === 'admin');
+    expect(row).toMatchObject({ name: 'Admin', people: 1 });
+    expect(row.usedUsd).toBeGreaterThan(0);
+    // But nobody sets a limit for the admin alone.
+    expect(setup.roleOptions.map((r: { key: string }) => r.key)).not.toContain('admin');
   });
 });

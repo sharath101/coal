@@ -191,7 +191,8 @@ describe('the limits', () => {
     const today = setup.periods.find((p: any) => p.period === 'day');
     expect(today.usedUsd).toBeGreaterThan(1);
     const people = setup.roleOptions.reduce((n: number, r: any) => n + r.people, 0);
-    expect(today.figureUsd).toBe(people * 1);
+    // Everyone who works in COAL, and the admin, who may try parts out (P170).
+    expect(today.figureUsd).toBe((people + 1) * 1);
     // Nobody has a limit for the year, so there is no figure for it.
     expect(setup.periods.find((p: any) => p.period === 'year').figureUsd).toBeNull();
     expect(today.byRole[0]).toMatchObject({ key: 'design_engineer', people: 1 });

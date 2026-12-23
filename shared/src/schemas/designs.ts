@@ -37,6 +37,8 @@ export const DesignSummary = z.object({
   /** The newest saved version, if any. */
   version: z.number().int().nullable(),
   proposals: z.number().int(),
+  /** What was proposed last, in a line. */
+  latest: z.string().nullable(),
   updatedAt: Timestamp,
   createdBy: Person,
 });
@@ -103,8 +105,9 @@ export type DesignVersion = z.infer<typeof DesignVersion>;
 
 export const Design = z.object({
   id: Id,
-  projectId: Id,
-  projectCode: z.string(),
+  /** Null for a part the admin is only trying out (docs/designs.md#test-parts). */
+  projectId: Id.nullable(),
+  projectCode: z.string().nullable(),
   name: z.string(),
   brief: DesignBrief,
   /** The sizes of the product it starts from, each with where it was found. */
@@ -152,7 +155,7 @@ export const listDesigns = defineEndpoint({
   path: '/projects/{id}/designs',
   summary: 'The designs of a project, for the people who work on it',
   auth: 'session',
-  permission: 'designs.read',
+  permission: 'designs.list',
   aiTier: 'read',
   params: IdParams,
   response: z.object({ items: z.array(DesignSummary), can: z.object({ write: z.boolean() }) }),
@@ -164,10 +167,33 @@ export const createDesign = defineEndpoint({
   path: '/projects/{id}/designs',
   summary: 'Start a design in a project',
   auth: 'session',
-  permission: 'designs.write',
+  permission: 'designs.create',
   aiTier: 'none',
   params: IdParams,
   body: z.object({ name: z.string().trim().min(2).max(120) }),
+  response: Design,
+  status: 201,
+});
+
+export const listTestParts = defineEndpoint({
+  id: 'designs.listTests',
+  method: 'GET',
+  path: '/designs/tests',
+  summary: 'The parts the admin made to try the design assistant: they belong to no project',
+  auth: 'session',
+  permission: 'designs.tests',
+  aiTier: 'none',
+  response: z.object({ items: z.array(DesignSummary) }),
+});
+
+export const createTestPart = defineEndpoint({
+  id: 'designs.createTest',
+  method: 'POST',
+  path: '/designs/tests',
+  summary: 'Start a part to try the design assistant with, in no project',
+  auth: 'session',
+  permission: 'designs.tests',
+  aiTier: 'none',
   response: Design,
   status: 201,
 });

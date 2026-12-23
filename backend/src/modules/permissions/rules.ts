@@ -100,6 +100,25 @@ const signedIn = (actor: Actor | null): Decision => {
   return isAdmin(actor) ? deny('The people who work in COAL') : allow;
 };
 
+/**
+ * The admin's test parts (P170, docs/designs.md#test-parts): the few endpoints the design panel
+ * uses let the admin in too, and each one's record rule keeps the admin to parts that belong to no
+ * project and to chats about them. Every other endpoint still refuses the admin (`signedIn`).
+ */
+const signedInOrTesting = (actor: Actor | null): Decision => (actor ? allow : notSignedIn);
+
+/** What is about to be uploaded: a file for the assistant to read in a chat, or a design's own file. */
+export interface NewUpload {
+  forChat: boolean;
+  forDesign: boolean;
+}
+
+/** The admin uploads only what a test part needs. */
+export const mayUpload = (actor: Actor, upload: NewUpload): Decision =>
+  !isAdmin(actor) || upload.forChat || upload.forDesign
+    ? allow
+    : deny('The people who work in COAL');
+
 /** Only the person who uploaded a file may finish its upload. */
 const uploaderOnly = (actor: Actor, file: FileResource): Decision =>
   actor.userId === file.uploadedBy ? allow : deny('The person who uploaded it');
@@ -320,20 +339,32 @@ const templateReadable = (actor: Actor, template: TemplateResource): Decision =>
     ? allow
     : deny(...roleNames(['vp', 'rd_head']));
 
+/** A design, by its project; or a part the admin is trying out, which belongs to no project (P170). */
+export interface DesignResource extends Scope {
+  testPart?: boolean;
+}
+
+/** A test part is the admin's alone, and it is all the admin sees of designs. */
+const testPartOnly = (actor: Actor): Decision => (isAdmin(actor) ? allow : deny('The admin'));
+
 /**
- * A project's designs are working copies, like drafts (docs/solidworks.md#design-files-a-light-pdm):
- * for the people who work on it, and never the Board.
+ * A project's designs are working copies, like drafts (docs/designs.md#who-may-do-what): for the
+ * people who work on it, and never the Board or the admin.
  */
-const designReadable = (actor: Actor, scope: Scope): Decision =>
-  canSeeDrafts(actor, scope) ? allow : deny('People on the project');
+const designReadable = (actor: Actor, design: DesignResource): Decision => {
+  if (design.testPart) return testPartOnly(actor);
+  return !isAdmin(actor) && canSeeDrafts(actor, design) ? allow : deny('People on the project');
+};
 
 /** ⚠ Who makes and signs designs at steps 7 and 8 (S22): they change them, and open the SolidWorks files. */
 export const DESIGN_ROLES: readonly string[] = ['design_engineer', 'rd_lead', 'rd_head'];
 
-const mayDesign = (actor: Actor, scope: Scope): Decision =>
-  DESIGN_ROLES.includes(actor.roleKey) && inScope(actor, scope)
+const mayDesign = (actor: Actor, design: DesignResource): Decision => {
+  if (design.testPart) return testPartOnly(actor);
+  return DESIGN_ROLES.includes(actor.roleKey) && inScope(actor, design)
     ? allow
     : deny('The design engineers, the R&D Lead and the R&D Head of the project');
+};
 
 /** A document, and what decides who may read it (docs/roles-and-access.md#content-is-need-to-know). */
 export interface DocumentResource extends Scope {
@@ -533,13 +564,30 @@ export interface ProposalResource {
 const ownProposal = (actor: Actor, p: ProposalResource): Decision =>
   p.forUserId === actor.userId ? allow : deny('The person it was prepared for');
 
+/** What a chat is about. */
+type ChatAbout = Readonly<Record<string, unknown>>;
+
+/** About a part in no project, and about nothing else: the only chats the admin has (P170). */
+export const isTestPartChat = (about: ChatAbout): boolean => {
+  const named = Object.keys(about).filter((key) => about[key] !== undefined);
+  return named.length === 1 && named[0] === 'designId';
+};
+
+/** A chat being started. Whether the person may open what it is about is checked beside this. */
+export interface NewChatResource {
+  context: ChatAbout;
+}
+
+const mayStartChat = (actor: Actor, c: NewChatResource): Decision =>
+  !isAdmin(actor) || isTestPartChat(c.context) ? allow : deny('The people who work in COAL');
+
 /** A chat is private to the person who started it, whatever their role (docs/roles-and-access.md#content-is-need-to-know). */
-export interface ChatResource {
+export interface ChatResource extends NewChatResource {
   userId: string;
 }
 
 const ownChat = (actor: Actor, c: ChatResource): Decision =>
-  c.userId === actor.userId ? allow : deny('The person who started the chat');
+  c.userId === actor.userId ? mayStartChat(actor, c) : deny('The person who started the chat');
 
 /** A request for more assistant use is the asker's to withdraw (docs/ai-use.md#asking-for-more). */
 export interface AiRequestResource {
@@ -586,7 +634,8 @@ export const RULES = {
   // Who reports to whom and who holds each position is open to everyone who works in COAL.
   'org.chart': { endpoint: staffOrSwitcher },
   'rnd.productLines.read': { endpoint: anyone },
-  'files.upload': { endpoint: signedIn, resource: uploaderOnly },
+  // The admin only for a test part's papers and files (`mayUpload`).
+  'files.upload': { endpoint: signedInOrTesting, resource: uploaderOnly },
   'files.read': { endpoint: signedIn, resource: uploaderOrRecord },
   'processes.read': { endpoint: signedIn },
   // Status is open to everyone signed in; content rules come with documents (docs/roles-and-access.md).
@@ -666,14 +715,17 @@ export const RULES = {
   'proposals.write': { endpoint: signedIn, resource: ownProposal },
   // Each result is filtered by the rule of what it is (docs/roles-and-access.md#how-access-is-enforced).
   'search.read': { endpoint: signedIn },
-  'ai.chats.create': { endpoint: signedIn },
-  'ai.chats.list': { endpoint: signedIn },
-  'ai.chats.read': { endpoint: signedIn, resource: ownChat },
-  'ai.chats.write': { endpoint: signedIn, resource: ownChat },
-  'ai.feedback': { endpoint: signedIn, resource: ownChat },
-  'ai.attachments.read': { endpoint: signedIn, resource: ownChat },
+  // The admin only for chats about their own test parts (P170).
+  'ai.chats.create': { endpoint: signedInOrTesting, resource: mayStartChat },
+  'ai.chats.list': { endpoint: signedInOrTesting },
+  'ai.chats.read': { endpoint: signedInOrTesting, resource: ownChat },
+  'ai.chats.write': { endpoint: signedInOrTesting, resource: ownChat },
+  'ai.feedback': { endpoint: signedInOrTesting, resource: ownChat },
+  'ai.attachments.read': { endpoint: signedInOrTesting, resource: ownChat },
+  // It names people and projects by id, so it stays closed to the admin.
+  'ai.choices': { endpoint: signedIn, resource: ownChat },
   // Only through the assistant inside the person's own chat; the handler checks the rest.
-  'ai.web': { endpoint: signedIn, resource: ownChat },
+  'ai.web': { endpoint: signedInOrTesting, resource: ownChat },
   // Each person's own use of the assistant, and asking for more (docs/ai-use.md).
   'ai.use.read': { endpoint: signedIn },
   'ai.use.ask': { endpoint: signedIn },
@@ -689,8 +741,12 @@ export const RULES = {
   'whatsapp.setup': { endpoint: onlyRoles('admin') },
   // Shows each person the projects they work on; each project's designs have the rule below.
   'designs.projects': { endpoint: signedIn },
-  'designs.read': { endpoint: signedIn, resource: designReadable },
-  'designs.write': { endpoint: onlyRoles(...DESIGN_ROLES), resource: mayDesign },
+  'designs.list': { endpoint: signedIn, resource: designReadable },
+  'designs.create': { endpoint: onlyRoles(...DESIGN_ROLES), resource: mayDesign },
+  // One design by its id: a project's, or, for the admin, a test part.
+  'designs.read': { endpoint: signedInOrTesting, resource: designReadable },
+  'designs.write': { endpoint: onlyRoles(...DESIGN_ROLES, 'admin'), resource: mayDesign },
+  'designs.tests': { endpoint: onlyRoles('admin') },
   'research.sources.read': { endpoint: signedIn },
   // ⚠ The VP, the R&D Head and the R&D Leads keep the source library (A11).
   'research.sources.write': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead') },
@@ -703,7 +759,6 @@ export const RULES = {
   | Rule<never>
   | Rule<FileResource>
   | Rule<RoleScope>
-  | Rule<Scope>
   | Rule<TaskResource>
   | Rule<ClaimResource>
   | Rule<AssignResource>
@@ -717,6 +772,8 @@ export const RULES = {
   | Rule<{ userId: string }>
   | Rule<ProposalResource>
   | Rule<ChatResource>
+  | Rule<NewChatResource>
+  | Rule<DesignResource>
   | Rule<AiRequestResource>
 >;
 

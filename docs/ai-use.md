@@ -10,6 +10,7 @@
 - **Each person has their own limits.** The admin sets them for a day, a week, a month and a year. Only a person's own limits ever stop them.
 - **Everyone sees a bar** in the top bar showing how much of their allowance they have used, as a percentage, never as money.
 - **A person who runs short asks the admin for more**, with a few words why. The admin approves with an amount, or declines, and the person is told.
+- **The admin counts too**: trying out [test parts](./designs.md#test-parts) uses the assistant, within everyone's limit, and shows with the rest as the admin's ([P170](./decisions.md)). No limit is set for the admin alone, and the admin has no bar.
 - **The admin sees amounts and names**: what each person and role has used. The admin never sees what anyone asked the assistant.
 
 ## Limits
@@ -17,7 +18,7 @@
 - **Every limit is per person.** There is one set of limits for **everyone**, and a role can have **its own set**. Each person in that role gets the role's set instead of everyone's. For example, the R&D Head at US$10 a day means each R&D Head may use US$10 a day.
 - **A set has four periods:** a day, a week, a month and a year. Any period can be left empty, which means no limit for that period. A role with all four empty has no limit at all.
 - **The periods follow the calendar in Indian time.** A day starts at midnight. A week starts on Monday. A month starts on the 1st. A year starts on 1 April: India's financial year.
-- **The company figure is only a figure.** For a period, it is every active person's own limit added up, plus the extra given in that period. The admin sees it beside what was used. It never stops anyone, because a total running out must not stop someone who still has use left. If anyone has no limit for the period, there is no figure.
+- **The company figure is only a figure.** For a period, it is every active person's own limit added up (the admin's too), plus the extra given in that period. The admin sees it beside what was used. It never stops anyone, because a total running out must not stop someone who still has use left. If anyone has no limit for the period, there is no figure.
 - **The starting limit:** a new organisation starts with US$5 a day for everyone (D18's figure, `STARTING_LIMITS`), so cost can't run away before the admin first sets limits. It is put in once, on deploy, only while there are no limits at all. The admin changes it from then on. There is no setting for it in `.env`.
 - **The amounts are what the replies cost** at Anthropic's list prices ([what a reply costs](./workstation-and-ai.md#what-a-reply-costs)). They are the measure of use, not a bill.
 

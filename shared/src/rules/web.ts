@@ -126,6 +126,11 @@ export interface BriefContext {
   coal: string;
   /** What may be repeated: what the person said in this chat, and what the web returned in it. */
   allowed: string;
+  /**
+   * The person may not know what COAL holds (the admin, trying a part): a refusal then doesn't say
+   * that what they typed is the name of a project.
+   */
+  hideNames?: boolean;
 }
 
 const namesPrivate = (text: string, context: BriefContext) =>
@@ -156,7 +161,9 @@ export function webBriefProblems(brief: WebBriefText, context: BriefContext): st
   const named = namesPrivate(text, context);
   if (named) {
     problems.push(
-      `It holds “${named}”, the name of a project or a person in COAL. Describe the kind of device or the topic in general words instead (for example in the plural).`,
+      context.hideNames
+        ? 'It holds words that may not be sent as they are. Describe the kind of device or the topic in more general words (for example in the plural).'
+        : `It holds “${named}”, the name of a project or a person in COAL. Describe the kind of device or the topic in general words instead (for example in the plural).`,
     );
   }
 

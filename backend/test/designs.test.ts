@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { stepFilesOfDesigns } from '../src/modules/designs/service';
 import { convertModel, sweepModels } from '../src/modules/documents/design';
 import { createTestApp, type TestApp } from './helpers';
-import { createWorld, type World } from './world';
+import { addAdmin, createWorld, type World } from './world';
 
 /** Designs, their proposals and their versions (docs/solidworks.md), with a stand-in for the CAD build. */
 let t: TestApp;
@@ -14,6 +14,7 @@ let project: string;
 beforeAll(async () => {
   t = await createTestApp();
   w = await createWorld(t);
+  await addAdmin(t, w);
   project = await w.go('Made-up plate');
 });
 afterAll(async () => {
@@ -326,5 +327,86 @@ describe('SolidWorks’ own files', () => {
       call('POST', '/files/upload-url', 'designer', { name: 'part.sldprt', size: 10, purpose });
     expect((await upload('design')).status).toBe(201);
     expect(await upload()).toMatchObject({ status: 400, body: { code: 'UPLOAD_NOT_ALLOWED' } });
+  });
+});
+
+describe('a part the admin tries out (P170)', () => {
+  const startTest = async () => (await ok(call('POST', '/designs/tests', 'admin'))).id as string;
+
+  it('belongs to no project, and needs no name', async () => {
+    const first = await ok(call('POST', '/designs/tests', 'admin'));
+    const second = await ok(call('POST', '/designs/tests', 'admin'));
+    expect(first).toMatchObject({ projectId: null, projectCode: null, can: { write: true } });
+    expect([first.name, second.name]).toEqual(['Test part 1', 'Test part 2']);
+    await ok(propose(first.id, { title: 'A plate with four holes' }, 'admin'));
+    const { items } = await ok(call('GET', '/designs/tests', 'admin'));
+    // The one worked on last comes first, and says what was made in it.
+    expect(items[0]).toMatchObject({ id: first.id, latest: 'A plate with four holes' });
+    expect(items).toHaveLength(2);
+  });
+
+  it('is made, changed, built and saved as any design is', async () => {
+    const id = await startTest();
+    const sizes = plate.sizes.map((s) => ({ ...s, source: 'proposed', from: 'usual' }));
+    await ok(propose(id, { sizes }, 'admin'));
+    await ok(call('POST', `/designs/${id}/proposals/1/confirm`, 'admin', { names: ['Width'] }));
+    await ok(call('PATCH', `/designs/${id}`, 'admin', { brief: { purpose: 'A try' } }));
+    const links = await ok(call('GET', `/designs/${id}/proposals/1/links`, 'admin'));
+    expect(await (await fetch(links.view.url)).text()).toContain('glTF');
+    const facts = { sizeMm: { x: 60, y: 12, z: 3 }, volumeMm3: 2044.5 };
+    const built = await ok(call('POST', `/designs/${id}/proposals/1/built`, 'admin', { facts }));
+    expect(built.built.differences).toEqual([]);
+    const native = await file('admin', 'try.sldprt');
+    const files = [{ fileId: native, role: 'native' }];
+    await ok(call('POST', `/designs/${id}/versions`, 'admin', { files }));
+    const saved = await ok(call('GET', `/designs/${id}/versions/1/links`, 'admin'));
+    expect(saved.files.map((f: { role: string }) => f.role)).toEqual(['native']);
+  });
+
+  it('is the admin’s alone', async () => {
+    const id = await startTest();
+    for (const as of ['designer', 'lead', 'head', 'vp', 'md']) {
+      expect((await call('GET', `/designs/${id}`, as)).status, as).toBe(403);
+      expect((await call('GET', '/designs/tests', as)).status, as).toBe(403);
+      expect((await call('POST', '/designs/tests', as)).status, as).toBe(403);
+    }
+    // Nor is it among any project's designs.
+    const list = await ok(call('GET', `/projects/${project}/designs`, 'head'));
+    expect(list.items.map((d: { id: string }) => d.id)).not.toContain(id);
+  });
+
+  it('opens nothing of the projects to the admin', async () => {
+    const id = await start('A project’s own plate');
+    await ok(propose(id));
+    const native = await file('designer', 'plate.sldprt');
+    await ok(
+      call('POST', `/designs/${id}/versions`, 'designer', {
+        files: [{ fileId: native, role: 'native' }],
+      }),
+    );
+    for (const [method, url, body] of [
+      ['GET', `/projects/${project}/designs`],
+      ['POST', `/projects/${project}/designs`, { name: 'Mine' }],
+      ['GET', '/designs/projects'],
+      ['GET', `/designs/${id}`],
+      ['GET', `/designs/${id}/proposals/1`],
+      ['GET', `/designs/${id}/proposals/1/links`],
+      ['GET', `/designs/${id}/versions/1/links`],
+      ['PATCH', `/designs/${id}`, { name: 'Mine' }],
+      ['POST', `/designs/${id}/proposals`, { kind: 'part', title: 'Mine', ...plate }],
+      ['GET', `/files/${native}/link`],
+    ] as [Parameters<World['call']>[0], string, object?][]) {
+      const res = await call(method, url, 'admin', body);
+      expect(res.status, `${method} ${url}`).toBe(403);
+      expect(JSON.stringify(res.body), url).not.toContain('plate');
+    }
+  });
+
+  it('is all the admin may upload files for', async () => {
+    const upload = (more: object) =>
+      call('POST', '/files/upload-url', 'admin', { name: 'x.pdf', size: 10, ...more });
+    expect((await upload({ origin: 'outside' })).status).toBe(201);
+    expect((await upload({ purpose: 'design' })).status).toBe(201);
+    expect((await upload({})).status).toBe(403);
   });
 });

@@ -1,5 +1,15 @@
 import { PLANE_AXES, type SolidEdgePick, type SolidOutline, type SolidStep } from './steps';
 
+/**
+ * What a proposal is called after a person changed its sizes: the assistant's own title as far as
+ * its first number, since a title such as "Bone plate 85 x 11" would now be wrong.
+ */
+export function titleWithoutSizes(title: string, fallback: string): string {
+  if (title === fallback) return fallback;
+  const words = (title.split(/\d/)[0] ?? '').replace(/[\s,;:·×–-]+$/, '').trim();
+  return words.length >= 4 ? words : fallback;
+}
+
 /** A number as a designer writes it: no more digits than it has. */
 export const mm = (n: number): string => String(Math.round(n * 1000) / 1000);
 

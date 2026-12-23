@@ -712,6 +712,14 @@
       "save": "Save",
       "cancel": "Cancel",
       "dayNeeded": "Choose at least one day."
+    },
+    "parts": {
+      "title": "Test parts",
+      "card": "Make any part with the design assistant, to see how well it works. No project needed.",
+      "back": "Set-up",
+      "intro": "Tell the assistant what you need and it draws the part, as it does for designers in SolidWorks. These parts are only for trying it out: they belong to no project, and only the admin sees them.",
+      "new": "New part",
+      "none": "No test parts yet."
     }
   },
   "dashboard": {
@@ -831,7 +839,9 @@
       "webOff": "Web off",
       "webOnHelp": "The assistant may look things up on the public web in this chat. Only its questions leave COAL, after COAL checks them, and you see each one. Click to switch it off.",
       "webOffHelp": "The assistant won't look anything up on the web in this chat. Click to switch it on.",
-      "busyElsewhere": "The assistant is still answering in another chat. You can send here once it has finished."
+      "busyElsewhere": "The assistant is still answering in another chat. You can send here once it has finished.",
+      "placeholderPlain": "Say what you need",
+      "hintPlain": "Enter sends, Shift+Enter starts a new line. The assistant can make mistakes: check every size."
     },
     "commands": {
       "title": "Commands",
@@ -1091,7 +1101,8 @@
       "review": "Review and Go",
       "note": "Nothing is created until you press Go."
     },
-    "fromWhatsApp": "Started on WhatsApp"
+    "fromWhatsApp": "Started on WhatsApp",
+    "adminLimit": "You have used your assistant limit for now. You can raise the limit everyone gets under Set-up, Assistant use."
   },
   "problems": {
     "NOT_SIGNED_IN": "Your session has ended. Sign in again.",
@@ -2727,6 +2738,8 @@
       "copyLog": "Copy the log",
       "copied": "Copied"
     },
-    "noProjects": "You are not on a project yet. The R&D Lead adds people to a project’s team."
+    "noProjects": "You are not on a project yet. The R&D Lead adds people to a project’s team.",
+    "signedInAs": "Signed in as {name}",
+    "signOut": "Sign out"
   }
 }

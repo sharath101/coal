@@ -73,6 +73,7 @@ flowchart TD
 - Every tool is a thin wrapper over one of the backend's own endpoints, run through one function (`callEndpoint`) that also runs the actions on an action card. It applies the same checks as a click on a screen: signed in, the AI tier, the permission, the record's own rule, and the endpoint's own rules ([P75](./decisions.md)).
 - Permissions live in **one module** that screens, lists, search, the Dashboard and the AI all use, so they can't drift apart. A table of every role against every permission runs as tests on every change, and a new endpoint without a rule fails the build.
 - **Identity comes from the session, never from the conversation.** Saying "I am the VP" changes nothing.
+- **The admin, who sees none of what COAL holds, has the assistant only for a [test part](./designs.md#test-parts)** ([P170](./decisions.md)): that chat is offered the design tools, the attached papers and the web, and its instructions carry nothing of the route, the roles or the documents. It can't say what it was never given.
 - The assistant has **no direct database access**, no shell and no internet. Its only reach is its tools. When it needs the outside world it asks a **separate web assistant**, which has the internet but sees none of COAL's records: only one question that COAL checked ([layer 7](#7-nothing-leaves-coal-but-general-questions)).
 
 *Where:* `backend/src/core/http/call.ts`, `backend/src/modules/permissions/`, `backend/src/modules/ai/toolbox.ts`.
