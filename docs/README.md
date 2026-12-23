@@ -14,7 +14,7 @@ This is the main doc. It gives the whole picture on one page and points to the d
 **Two pages per person**, on the website first (WhatsApp and a mobile app come later):
 
 - **Dashboard:** a few numbers that say how much work waits for me and how what I oversee is doing, with the rest one click away → [dashboard.md](./dashboard.md)
-- **Workstation:** a chat assistant organised by project, where people ask questions, draft documents, assign work and sign. The same chat comes to WhatsApp later → [workstation-and-ai.md](./workstation-and-ai.md)
+- **Workstation:** a chat assistant organised by project, where people ask questions, draft documents, assign work and sign. The same chat is on WhatsApp too, with alerts, and work given out from there: built on a made-up phone, not on a real number yet → [workstation-and-ai.md](./workstation-and-ai.md), [whatsapp.md](./whatsapp.md)
 
 **How work moves.**
 
@@ -97,6 +97,8 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
 | [solidworks.md](./solidworks.md) | A plan in phases: how COAL can help designers, the 3D view of a model (built), and the SolidWorks connector (not built), with the questions for Jayon |
+| [whatsapp.md](./whatsapp.md) | COAL on WhatsApp, in phases; Phase 1 is built, on a made-up phone: what each role gets from it, the phases from no business account to Jayon's own number, what may be shown, safety, how it is built, cost, risks and questions |
+| [whatsapp-messages.md](./whatsapp-messages.md) | The messages: how they look, what comes at once and what waits for a summary, the page where the admin sets that for each role, choices, action cards, the menu, the assistant there, examples |
 | [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, how the website looks, process engine, events, AI module, sign-in, jobs, security, hosting |
 | [demo-hosting.md](./demo-hosting.md) | The test deployment on Railway: its pieces and settings, updating, filling and resetting it |
 | [api.md](./api.md) | API conventions, every first-release endpoint with its AI tier, proposals, events |
@@ -134,6 +136,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | Documents, versions or signing | [documents-and-signing.md](./documents-and-signing.md) |
 | The 3D view of a model (a STEP file shown in COAL) | [documents-and-signing.md § The 3D view of a model](./documents-and-signing.md#the-3d-view-of-a-model) |
 | Design files (3D models, drawings) or the SolidWorks connector | [solidworks.md](./solidworks.md), then [documents-and-signing.md](./documents-and-signing.md) |
+| WhatsApp: alerts, the assistant, action cards or choices there | [whatsapp.md](./whatsapp.md), then [whatsapp-messages.md](./whatsapp-messages.md) |
 | The repo setup, the stack, hosting or security | [architecture.md](./architecture.md) |
 | Deploying, updating or resetting the test deployment | [demo-hosting.md](./demo-hosting.md) |
 | A new department or process | [architecture.md § Growing to all of Jayon](./architecture.md#growing-to-all-of-jayon), [data-model.md](./data-model.md), [roles-and-access.md](./roles-and-access.md) |

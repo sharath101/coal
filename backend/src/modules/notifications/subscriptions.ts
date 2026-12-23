@@ -43,6 +43,8 @@ function messageTo(
   options: {
     key: MessageKey;
     kind: NewNotification['kind'];
+    topic: NewNotification['topic'];
+    about?: NewNotification['about'];
     title: string;
     vars: Parameters<typeof renderMessage>[2];
   },
@@ -52,6 +54,8 @@ function messageTo(
     userId: p.id,
     kind: options.kind,
     eventType: event.type,
+    topic: options.topic,
+    about: options.about ?? {},
     title: options.title,
     body,
     link: linkTo(ctx.project.id, event.stepKey),
@@ -94,6 +98,8 @@ async function onTaskCreated(event: OutboxEvent, tx: Tx) {
     messageTo(people, event, ctx, {
       key: sign ? 'signature_requested' : 'task_assigned',
       kind: 'work_message',
+      topic: sign ? 'to_sign' : 'new_work',
+      about: { taskId: str(p.taskId) ?? undefined },
       title: sign ? `Sign off step ${step.key}` : (str(p.title) ?? 'New task'),
       vars: {
         ...stepVars(ctx, step),
@@ -122,6 +128,8 @@ async function onWorkWaiting(event: OutboxEvent, tx: Tx, ctx: ProjectContext, qu
       userId: lead.id,
       kind: 'work_message' as const,
       eventType: event.type,
+      topic: 'to_assign' as const,
+      about: { taskId: str(p.taskId) ?? undefined },
       title: `To assign: ${str(p.title) ?? 'New task'}`,
       body: `${roleName(queueRole)} work on ${ctx.project.code} waits for you to give to one of your people.${due}`,
       link: '/tasks?scope=assign',
@@ -149,6 +157,8 @@ async function onTaskGiven(event: OutboxEvent, tx: Tx) {
       userId: task.assigneeId,
       kind: 'work_message',
       eventType: event.type,
+      topic: task.kind === 'request' ? 'request' : 'new_work',
+      about: { taskId: task.id },
       title: task.kind === 'request' ? `${name} asks: ${task.title}` : task.title,
       body:
         task.kind === 'request'
@@ -188,6 +198,8 @@ async function onGivenTaskDone(event: OutboxEvent, tx: Tx) {
       userId: task.assignedBy,
       kind: 'work_message',
       eventType: event.type,
+      topic: 'answered',
+      about: { taskId: task.id },
       title: `${name} finished: ${task.title}`,
       body:
         task.wants === 'document'
@@ -214,6 +226,8 @@ async function onTaskReopened(event: OutboxEvent, tx: Tx) {
       userId: task.assigneeId,
       kind: 'alert',
       eventType: event.type,
+      topic: 'returned',
+      about: { taskId: task.id },
       title: `${name} reopened: ${task.title}`,
       body: `${name} reopened this.${due} Open it to see why.`,
       link: taskLink(task, '/tasks'),
@@ -237,6 +251,8 @@ async function onRequestAnswered(event: OutboxEvent, tx: Tx) {
       userId: task.assignedBy,
       kind: accepted ? 'work_message' : 'alert',
       eventType: event.type,
+      topic: 'answered',
+      about: { taskId: task.id },
       title: `${name} ${accepted ? 'accepted' : 'declined'}: ${task.title}`,
       body: accepted
         ? `${name} took on your request.`
@@ -273,6 +289,7 @@ async function onTaskAssigned(event: OutboxEvent, tx: Tx) {
         userId: previousId,
         kind: 'work_message',
         eventType: event.type,
+        topic: 'returned',
         title: `Given to ${to}: ${task.title}`,
         body: `This is no longer yours: it was given to ${to}.`,
         link: linkTo(ctx.project.id, event.stepKey),
@@ -289,6 +306,8 @@ async function onTaskAssigned(event: OutboxEvent, tx: Tx) {
     messageTo(people, event, ctx, {
       key: 'task_assigned',
       kind: 'work_message',
+      topic: 'new_work',
+      about: { taskId: task.id },
       title: task.title,
       vars: { ...stepVars(ctx, step), due: shortDate(task.dueOn) },
     }),
@@ -309,6 +328,7 @@ async function onStepReturned(event: OutboxEvent, tx: Tx) {
     messageTo(people, event, ctx, {
       key: 'work_returned',
       kind: 'alert',
+      topic: 'returned',
       title: `Step ${step.key} was returned`,
       vars: stepVars(ctx, step),
     }),
@@ -328,6 +348,7 @@ async function onDecision(event: OutboxEvent, tx: Tx) {
     messageTo(ctx.team, event, ctx, {
       key: 'checkpoint_decided',
       kind: 'alert',
+      topic: 'project',
       title: `${step.name}: decision recorded`,
       vars: {
         ...stepVars(ctx, step),
@@ -348,6 +369,7 @@ const onProject =
       messageTo(ctx.team, event, ctx, {
         key,
         kind: 'alert',
+        topic: 'project',
         title: `${ctx.project.code}: ${title}`,
         vars: { project: ctx.project.code, project_name: ctx.project.name },
       }),
@@ -372,6 +394,8 @@ async function onDeviationRecorded(event: OutboxEvent, tx: Tx) {
   const items = messageTo(reviewers, event, ctx, {
     key: 'deviation_to_review',
     kind: 'work_message',
+    topic: 'delay',
+    about: { deviationId: str((event.payload as Payload).deviationId) ?? undefined },
     title: `A deviation on step ${step.key} needs a look`,
     vars,
   });
@@ -383,6 +407,7 @@ async function onDeviationRecorded(event: OutboxEvent, tx: Tx) {
         ...messageTo([named], event, ctx, {
           key: 'named_as_cause',
           kind: 'alert',
+          topic: 'delay',
           title: `You were named on a delay (step ${step.key})`,
           vars,
         }).map((n) => ({ ...n, dedupeKey: `event:${event.id}:cause` })),
@@ -421,6 +446,8 @@ async function onSignatureRequested(event: OutboxEvent, tx: Tx) {
       ...messageTo(people, event, ctx, {
         key: 'signature_requested',
         kind: 'work_message',
+        topic: 'to_sign',
+        about: { documentId },
         title: `Sign ${request.number}`,
         vars: { ...stepVars(ctx, step), due: shortDate(due) },
       }).map((n) => ({
@@ -466,6 +493,8 @@ async function onSignersReminded(event: OutboxEvent, tx: Tx) {
     messageTo(people, event, ctx, {
       key: 'signature_waiting',
       kind: 'reminder',
+      topic: 'to_sign',
+      about: { remindedBy: by?.name },
       title: `${by?.name ?? 'The team'} reminded you to sign off step ${step.key}`,
       vars: {
         ...stepVars(ctx, step),
@@ -519,6 +548,7 @@ async function onRouteChanged(event: OutboxEvent, tx: Tx) {
       userId: person.id,
       kind: 'alert' as const,
       eventType: event.type,
+      topic: 'other' as const,
       title: `${name} was changed`,
       body,
       link: '/documents',

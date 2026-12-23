@@ -88,7 +88,13 @@ export class OutboxDispatcher {
 export async function startOutboxListener(
   dispatcher: OutboxDispatcher,
   databaseUrl: string,
-  options: { pollMs: number; log?: Logger; reconnectMs?: number },
+  options: {
+    pollMs: number;
+    log?: Logger;
+    reconnectMs?: number;
+    /** Run once the events due have been delivered, and what they told people is saved. */
+    afterDelivery?: () => Promise<void>;
+  },
 ) {
   let running = false;
   let again = false;
@@ -103,6 +109,7 @@ export async function startOutboxListener(
       do {
         again = false;
         await dispatcher.drain();
+        await options.afterDelivery?.();
       } while (again);
     } catch (error) {
       options.log?.error({ err: error }, 'outbox delivery stopped');

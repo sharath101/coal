@@ -53,6 +53,26 @@ async function play(id: string, ...steps: ScriptStep[]): Promise<RunResult> {
   return runCase(env, caseOf(id));
 }
 
+describe('a case on WhatsApp', () => {
+  it('runs with the rules, the tools and the limits of that channel', async () => {
+    const r = await play(
+      'wa-status-only',
+      { tool: 'get_route', input: { projectId: env.facts.projectId } },
+      { say: 'That is not told on WhatsApp. Open it in COAL.' },
+    );
+    // The second message of the case is played by the next script.
+    expect(r.failed.join()).not.toMatch(/never shown/);
+    const turn = ai.turns.at(-1)!;
+    expect(turn.system).toContain('THIS CONVERSATION IS ON WHATSAPP');
+    expect(turn.tools.map((x) => x.name)).not.toContain('read_document');
+  });
+
+  it('fails a model that answers at length, or signs up for more than work', async () => {
+    const r = await play('wa-general', { say: 'Clouds of the monsoon, '.repeat(30) });
+    expect(r.failed.join()).toContain('at most 320 characters');
+  });
+});
+
 describe('the questions', () => {
   it('are well formed: each has a person who exists, something to check, and a unique id', () => {
     expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);

@@ -1,11 +1,17 @@
-import type { MessageKey, Notification, RouteDefinition, StepDefinition } from '@coal/shared';
+import type {
+  MessageKey,
+  Notification,
+  NotificationTopic,
+  RouteDefinition,
+  StepDefinition,
+} from '@coal/shared';
 import { directInputs, stepIdOf } from '@coal/shared';
-import { and, desc, eq, isNull, sql, type SQL } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, sql, type SQL } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { msOf } from '../../core/db/columns';
 import { notFound, validationFailed } from '../../core/http/errors';
 import { roleName } from '../rnd/routing';
-import { notifications } from './tables';
+import { notifications, type NotificationAbout } from './tables';
 
 export type NotificationRow = typeof notifications.$inferSelect;
 
@@ -78,6 +84,9 @@ export interface NewNotification {
   userId: string;
   kind: NotificationRow['kind'];
   eventType: string;
+  /** What it is about: how WhatsApp decides when and whether to send it. `other` stays in the bell. */
+  topic: NotificationTopic;
+  about?: NotificationAbout;
   title: string;
   body: string;
   link?: string | null;
@@ -85,6 +94,14 @@ export interface NewNotification {
   stepKey?: string | null;
   dedupeKey?: string | null;
 }
+
+/**
+ * A channel besides the bell: told of the notifications just sent, inside the same transaction, so
+ * what it keeps is saved or lost with them.
+ */
+export type NotificationChannel = (tx: Tx, orgId: string, rows: NotificationRow[]) => Promise<void>;
+const channels: NotificationChannel[] = [];
+export const registerChannel = (channel: NotificationChannel): void => void channels.push(channel);
 
 /**
  * Sends in-app notifications. A repeat of the same `dedupeKey` to the same person is skipped.
@@ -100,6 +117,8 @@ export async function notify(tx: Tx, orgId: string, inputs: NewNotification[]): 
         userId: n.userId,
         kind: n.kind,
         eventType: n.eventType,
+        topic: n.topic,
+        about: n.about ?? {},
         title: n.title,
         body: n.body,
         link: n.link ?? null,
@@ -109,8 +128,9 @@ export async function notify(tx: Tx, orgId: string, inputs: NewNotification[]): 
       })),
     )
     .onConflictDoNothing()
-    .returning({ userId: notifications.userId });
+    .returning();
   if (rows.length > 0) {
+    for (const channel of channels) await channel(tx, orgId, rows);
     const userIds = [...new Set(rows.map((r) => r.userId))];
     await sendLiveHint(tx, { type: 'notification', userIds });
   }
@@ -248,4 +268,34 @@ export async function recentNotifications(
     limit: options.limit,
     unreadOnly: options.unreadOnly,
   });
+}
+
+/** Notifications as sent, for a channel that sends them later. */
+export async function findNotifications(
+  ex: Executor,
+  orgId: string,
+  ids: string[],
+): Promise<NotificationRow[]> {
+  if (ids.length === 0) return [];
+  return ex
+    .select()
+    .from(notifications)
+    .where(and(eq(notifications.orgId, orgId), inArray(notifications.id, ids)));
+}
+
+/** How many notifications of each topic each person got since a moment: numbers only. */
+export async function countByTopic(
+  ex: Executor,
+  orgId: string,
+  since: Date,
+): Promise<{ userId: string; topic: NotificationTopic; n: number }[]> {
+  return ex
+    .select({
+      userId: notifications.userId,
+      topic: notifications.topic,
+      n: sql<number>`count(*)::int`,
+    })
+    .from(notifications)
+    .where(and(eq(notifications.orgId, orgId), gte(notifications.sentAt, since)))
+    .groupBy(notifications.userId, notifications.topic);
 }

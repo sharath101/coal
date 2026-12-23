@@ -64,6 +64,7 @@ export async function runReminders(
         title: string,
         dedupe: string,
         extra: Record<string, string> = {},
+        topic: NewNotification['topic'] = topicOf(kind, key),
       ) => {
         const body = renderMessage(ctx.route, key, { ...base, due: shortDate(dueOn), ...extra });
         for (const p of new Map(people.map((x) => [x.id, x])).values()) {
@@ -71,6 +72,8 @@ export async function runReminders(
             userId: p.id,
             kind,
             eventType: `reminder.${key}`,
+            topic,
+            about: { taskId: task.id },
             title,
             body,
             link: `/projects/${ctx.project.id}?step=${encodeURIComponent(step.key)}`,
@@ -159,6 +162,10 @@ export async function runReminders(
   });
 }
 
+/** What a reminder is about: my own date, my own lateness, or someone else's. */
+const topicOf = (kind: NewNotification['kind'], key: MessageKey): NewNotification['topic'] =>
+  kind === 'escalation' ? 'team_late' : key === 'signature_waiting' ? 'late' : 'due';
+
 /**
  * A step's work that waits for its lead to give it to someone (P164) is reminded at the same
  * points as work someone has: before its date and on the day, to the lead; once it is late, to
@@ -200,6 +207,8 @@ async function toAssignReminders(
         userId: p.id,
         kind,
         eventType: `${kind}.to_assign`,
+        topic: kind === 'escalation' ? 'team_late' : 'due',
+        about: { taskId: task.id },
         title,
         body,
         link,
@@ -318,6 +327,9 @@ async function givenWorkReminders(
         link,
         userId,
         eventType: `reminder.given_${key}`,
+        // Whoever gave it hears about the person who has it, not about work of their own.
+        topic: userId !== assigneeId ? 'team_late' : key === 'late' ? 'late' : 'due',
+        about: { taskId: task.id },
         title,
         body,
         dedupeKey: `given-${key}:${dueOn}:${task.id}`,
@@ -370,6 +382,7 @@ type Build = (
   title: string,
   dedupe: string,
   extra?: Record<string, string>,
+  topic?: NewNotification['topic'],
 ) => void;
 
 /**
@@ -422,6 +435,7 @@ async function signatureReminders(
         `Your signature request on step ${task.stepKey} is waiting`,
         `sign-asked:${dueOn}:${o.late}`,
         { days: waited },
+        'team_late',
       );
     }
   } else if (o.assignee && o.late >= o.ladderAfter) {

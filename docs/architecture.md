@@ -119,7 +119,8 @@ coal/
                       messages, reminders, the live stream), widgets (the Dashboard's data),
                       proposals (action cards), search, ai (the gateway, tools, instructions,
                       chats), research (the source library, its connectors to public sources,
-                      the research assistant's runs)
+                      the research assistant's runs), whatsapp (linked phones, messages both
+                      ways, alerts and summaries, the made-up phone)
                       Department modules: rnd (product lines, projects, teams, task routing,
                       and the actions that turn the engine's effects into tasks); others later
                       Each module has tables.ts, service.ts and routes.ts
@@ -284,6 +285,7 @@ pg-boss runs:
 - removing stored Idempotency-Key responses after a day;
 - the virus-scan sweep (every minute, for uploads the scanner couldn't reach);
 - research runs (`research.run`, as each confirmed run's event is delivered, two at a time per worker), and a sweep every minute that sends again a run left waiting and ends one a stopped worker left running;
+- WhatsApp (`whatsapp.tick`, every minute, only where it is set up): the summaries whose time has come, late work brought up again, and what waited for the hours to begin. What just happened is told right after its events are delivered ([whatsapp.md](./whatsapp.md#how-its-built));
 - the 3D view of a model (`documents.convert-model`, as the event of a saved STEP file is delivered, one at a time), and a sweep every minute for files that have no view yet. Each file is converted in a process of its own, ended afterwards, so a large model's memory is given back and a file the converter cannot read cannot stop the API ([documents-and-signing.md](./documents-and-signing.md#the-3d-view-of-a-model)).
 
 Documents are rendered while a version is saved, not by a job, so a version never exists without its PDF. The price is that the save holds the project's lock while Gotenberg works (it gives up after 30 seconds, `PDF_TIMEOUT_MS`), and the render uses the save's own database connection so a slow service can't starve the connection pool. Fine for R&D's size; a render job is the answer if saves ever queue up.
@@ -300,7 +302,7 @@ Jobs are written so that running one twice does no harm: each reminder carries a
 - **Uploads** are virus-scanned (ClamAV, required in production) and limited by type and size. Clients upload to a staging area; COAL checks the bytes and copies them to where they're served from, so a file's recorded hash always matches what's served. Files are served only through short-lived links, after a check that the person may see a record that holds the file. Word templates are also refused if they would unpack to something huge (a zip bomb), and only `http` and `https` links are accepted as sources. In production, a storage rule removes staged uploads left unfinished after a day.
 - **Rate limits** on sign-in and the AI endpoints, counted per address. The backend believes `X-Forwarded-For` only from the reverse proxies named in `TRUST_PROXY`, and only a proxy that overwrites that header with the connecting address may be named. The website's own rewrite passes a browser's header through, so it's never trusted: locally and on the test deployment, where no such proxy stands in front of `/api/v1`, everyone shares one counter.
 - **Logs** never contain document content, prompts or AI results. Error reports are scrubbed before they're stored.
-- **Calls outside.** The backend calls nothing outside except the AI provider and, for research, a fixed list of public hosts (NCBI, Europe PMC, ClinicalTrials.gov, openFDA, Crossref), with only the words a person confirmed. The provider's web search and page reading, for research websites and the assistant's looks on the web, run at the provider, with only words COAL has checked ([workstation-and-ai.md](./workstation-and-ai.md#safety-basics)).
+- **Calls outside.** The backend calls nothing outside except the AI provider and, for research, a fixed list of public hosts (NCBI, Europe PMC, ClinicalTrials.gov, openFDA, Crossref), with only the words a person confirmed. The provider's web search and page reading, for research websites and the assistant's looks on the web, run at the provider, with only words COAL has checked ([workstation-and-ai.md](./workstation-and-ai.md#safety-basics)). WhatsApp's made-up phone sends nothing out; Meta's API joins this list in [Phase 2](./whatsapp.md#phase-2-our-own-phones).
 - **The AI.** Every measure that keeps it safe, and how it is tested, is in [ai-safety.md](./ai-safety.md).
 
 ## Environments and hosting

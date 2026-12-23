@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { PositionFields } from '@/components/position-fields';
 import { ProblemMessage } from '@/components/problem-message';
+import { MyPhone } from '@/components/whatsapp/my-phone';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -115,6 +116,7 @@ export default function ProfilePage() {
     <div className="mx-auto w-full max-w-md px-4 pt-8 pb-16 sm:px-8">
       {/* Re-mount when the profile changes, so the form starts from the saved values. */}
       <ProfileForm key={me.updatedAt} me={me} saved={saved} onSaved={() => setSaved(true)} />
+      <MyPhone />
       {/* My own record on My team: what my manager sees about my work (docs/my-team.md). */}
       <Link href={`/team/${me.id}`} className="surface-link mt-4 grid gap-1 p-5">
         <span className="text-base font-bold">{t('myRecord')}</span>

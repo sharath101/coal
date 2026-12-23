@@ -40,6 +40,7 @@ export const ERROR_CODES = [
   'WEB_LIMIT',
   'SOURCE_UNAVAILABLE',
   'CHAT_BUSY',
+  'WHATSAPP_OFF',
   'RATE_LIMITED',
   'INTERNAL',
 ] as const;

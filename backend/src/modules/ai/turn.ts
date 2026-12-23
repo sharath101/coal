@@ -87,10 +87,14 @@ async function contextLines(
   deps: AppDeps,
   orgId: string,
   context: ChatRow['context'],
+  /** Only a project's code may be told here, not its name. */
+  codeOnly = false,
 ): Promise<string[]> {
   const lines: string[] = [];
   const project = context.projectId ? await findProject(deps.db, orgId, context.projectId) : null;
-  if (project) lines.push(`Project ${project.code} · ${project.name} (id ${project.id})`);
+  if (project) {
+    lines.push(`Project ${project.code}${codeOnly ? '' : ` · ${project.name}`} (id ${project.id})`);
+  }
   if (context.stepKey) {
     // As a person reads it (step C is step 0, P118), with the key the tools take.
     const name = project
@@ -107,6 +111,10 @@ async function contextLines(
   if (context.widgetKey) lines.push(`Dashboard widget ${context.widgetKey}`);
   return lines;
 }
+
+/** A chat on WhatsApp where only status may be shown (docs/whatsapp.md#what-may-be-shown). */
+const statusOnlyIn = (deps: AppDeps, chat: ChatRow): boolean =>
+  chat.channel === 'whatsapp' && deps.config.whatsapp.detail !== 'everything';
 
 export interface TurnArgs {
   deps: AppDeps;
@@ -189,13 +197,15 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     actor.productLineId ? getProductLine(deps.db, ctx.orgId, actor.productLineId) : null,
     listLatestVersions(deps.db, ctx.orgId),
     documentNamesByStep(deps.db, ctx.orgId),
-    contextLines(deps, ctx.orgId, chat.context),
+    contextLines(deps, ctx.orgId, chat.context, statusOnlyIn(deps, chat)),
     proposalsOfChat(deps.db, ctx.orgId, actor.userId, chat.id, deps.now()),
     chat.usedWeb ? webFoundInChat(deps.db, chat.id) : '',
   ]);
   // The web can be reached here, and the person's switch for this chat is on.
   const canReachWeb = webAvailable(deps);
-  const web = canReachWeb && chat.webOn;
+  // On WhatsApp the assistant is Jayon's own, for Jayon's work: it never looks on the web there.
+  const whatsapp = chat.channel === 'whatsapp' ? deps.config.whatsapp.detail : null;
+  const web = canReachWeb && chat.webOn && !whatsapp;
   const today = dateOfInstant(deps.now());
   const system = buildInstructions({
     today,
@@ -219,6 +229,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     web: web ? 'on' : canReachWeb ? 'off' : 'unavailable',
     webLookups: ai.web.lookupsPerReply,
     usedWeb: chat.usedWeb,
+    whatsapp,
   });
 
   const toolbox = buildToolbox({
@@ -230,6 +241,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     maxToolCalls: ai.maxToolCalls,
     signal: controller.signal,
     outsideText: hasFile,
+    whatsapp,
     web,
     usedWeb: chat.usedWeb,
     said: [...history.filter((m) => m.role === 'user').map((m) => m.text), args.text].join('\n'),
@@ -291,6 +303,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
   for (const proposalId of new Set(toolbox.cards)) parts.push({ type: 'card', proposalId });
   for (const draft of toolbox.drafts.values()) parts.push({ type: 'draft', ...draft });
   for (const idea of toolbox.ideas) parts.push({ type: 'idea', ...idea });
+  if (toolbox.choices().length > 0) parts.push({ type: 'choices', options: toolbox.choices() });
 
   const usage = outcome?.usage ?? { calls: 0, inputTokens: 0, outputTokens: 0 };
   const model = outcome?.model ?? (hasFile ? ai.models.template : ai.models.chat);

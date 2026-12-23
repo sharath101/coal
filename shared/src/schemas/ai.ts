@@ -19,7 +19,8 @@ export const ChatContext = z.object({
 });
 export type ChatContext = z.infer<typeof ChatContext>;
 
-export const CHAT_CHANNELS = ['website'] as const;
+/** Where a chat was started. It is the same assistant, with the rules of that channel (docs/workstation-and-ai.md#channels). */
+export const CHAT_CHANNELS = ['website', 'whatsapp'] as const;
 
 export const Chat = z.object({
   id: Id,
@@ -111,6 +112,14 @@ export const WebRef = z.object({
 });
 export type WebRef = z.infer<typeof WebRef>;
 
+/** Something to pick, shown as buttons or a list: picking one sends its words as the person's own. */
+export const ChoiceOption = z.object({
+  label: z.string().min(1).max(60),
+  /** A line that helps to choose, such as a person's position. */
+  detail: z.string().max(120).nullable(),
+});
+export type ChoiceOption = z.infer<typeof ChoiceOption>;
+
 /**
  * The parts of a message, in a form that every channel shows in its own way: text with the
  * records it cites, what the AI looked at, and action cards (proposals, by id).
@@ -127,6 +136,8 @@ export const MessagePart = z.discriminatedUnion('type', [
   z.object({ type: z.literal('draft') }).extend(DraftRef.shape),
   z.object({ type: z.literal('idea') }).extend(IdeaRef.shape),
   z.object({ type: z.literal('web') }).extend(WebRef.shape),
+  /** The question is in the message's words; these are its answers. */
+  z.object({ type: z.literal('choices'), options: z.array(ChoiceOption) }),
 ]);
 export type MessagePart = z.infer<typeof MessagePart>;
 
@@ -163,6 +174,7 @@ export const ChatStreamEvent = z.discriminatedUnion('type', [
   z.object({ type: z.literal('draft') }).extend(DraftRef.shape),
   z.object({ type: z.literal('idea') }).extend(IdeaRef.shape),
   z.object({ type: z.literal('web') }).extend(WebRef.shape),
+  z.object({ type: z.literal('choices'), options: z.array(ChoiceOption) }),
   z.object({ type: z.literal('done'), message: ChatMessage }),
   /** A short title for a new chat, once the reply is finished. */
   z.object({ type: z.literal('title'), title: z.string() }),
@@ -321,6 +333,41 @@ export const lookUpWeb = defineEndpoint({
   body: WebBrief,
   response: WebLookup,
   status: 201,
+});
+
+/** What the assistant offers to pick from: records by their ids, which COAL names, or plain words. */
+export const OfferChoicesBody = z
+  .object({
+    people: z.array(Id).min(2).max(10).optional(),
+    projects: z.array(Id).min(2).max(10).optional(),
+    words: z
+      .array(
+        z.object({
+          label: z.string().trim().min(1).max(60),
+          detail: z.string().trim().max(120).optional(),
+        }),
+      )
+      .min(2)
+      .max(10)
+      .optional(),
+  })
+  .refine((b) => [b.people, b.projects, b.words].filter(Boolean).length === 1, {
+    message: 'Give people, or projects, or words: one of them.',
+  });
+export type OfferChoicesBody = z.infer<typeof OfferChoicesBody>;
+
+export const offerChoices = defineEndpoint({
+  id: 'ai.choices.offer',
+  method: 'POST',
+  path: '/ai/chats/{id}/choices',
+  summary:
+    'What a question of the assistant can be answered with, in one of my chats. People and projects are named by COAL from its records, so none can be made up. Nothing is saved',
+  auth: 'session',
+  permission: 'ai.chats.write',
+  aiTier: 'auto',
+  params: IdParams,
+  body: OfferChoicesBody,
+  response: z.object({ options: z.array(ChoiceOption) }),
 });
 
 export const stopReply = defineEndpoint({

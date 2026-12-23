@@ -34,7 +34,7 @@ export const aiChats = pgTable(
       .references(() => users.id),
     /** The process run of the project the chat is about, for listing a project's chats. */
     runId: uuid('run_id'),
-    channel: text('channel', { enum: ['website'] })
+    channel: text('channel', { enum: ['website', 'whatsapp'] })
       .notNull()
       .default('website'),
     context: jsonb('context').$type<ChatContext>().notNull(),

@@ -69,6 +69,11 @@ export const noEffects = (warnings: string[] = []): Preview => ({
 
 const registered = new Map<string, Implementation>();
 
+/** Makes the endpoints known to code that runs them itself: the app at start, and the worker, which has no app. */
+export function registerImplementations(implementations: Implementation[]): void {
+  for (const impl of implementations) registered.set(impl.endpoint.id, impl);
+}
+
 /** The implementation of an endpoint, once the app has registered them: proposals and the AI's tools run endpoints through it. */
 export function implementationOf(endpointId: string): Implementation | undefined {
   return registered.get(endpointId);
@@ -88,6 +93,8 @@ const OUTSIDE_TEXT_ALLOWED: Record<string, (body: unknown) => boolean> = {
   'proposals.create': () => true,
   'proposals.update': () => true,
   'ai.web.lookUp': () => true,
+  // Shows something to pick, and saves nothing.
+  'ai.choices.offer': () => true,
   'documents.create': (body) => {
     const b = (body ?? {}) as { fromForm?: unknown; title?: unknown; fileId?: unknown };
     return b.fromForm === true && b.title === undefined && b.fileId === undefined;
@@ -169,7 +176,7 @@ export function registerEndpoints(
       `Only auto and confirm endpoints can be proposed: ${proposable.map((i) => i.endpoint.id).join(', ')}`,
     );
   }
-  for (const [id, impl] of byId) registered.set(id, impl);
+  registerImplementations([...byId.values()]);
 
   for (const impl of implementations) {
     const { endpoint } = impl;

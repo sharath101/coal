@@ -54,6 +54,14 @@
   --chart-late-expected: #f0857d;
   /* The lines that join the boxes of the org chart: darker than a border, so they read on the ground. */
   --chart-tree: #b3bfd0;
+  /*
+   * The made-up phone and the previews of a WhatsApp message: WhatsApp's own look, so what is
+   * judged on the page is what a phone shows. Used nowhere else.
+   */
+  --phone-ground: #efeae2;
+  --phone-bar: #075e54;
+  --phone-mine: #d9fdd3;
+  --phone-link: #027eb5;
 }
 
 @theme inline {
@@ -92,6 +100,10 @@
   --color-chart-expected: var(--chart-expected);
   --color-chart-late-expected: var(--chart-late-expected);
   --color-chart-tree: var(--chart-tree);
+  --color-phone-ground: var(--phone-ground);
+  --color-phone-bar: var(--phone-bar);
+  --color-phone-mine: var(--phone-mine);
+  --color-phone-link: var(--phone-link);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);

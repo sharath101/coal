@@ -11,6 +11,7 @@ import { runReminders } from '../modules/notifications/reminders';
 import { runResearch } from '../modules/research/assistant';
 import { sweepResearch } from '../modules/research/jobs';
 import { recomputeAll } from '../modules/schedule/nightly';
+import { tellWhatHappened, tickWhatsApp } from '../modules/whatsapp/tick';
 
 /**
  * Background jobs (docs/architecture.md#background-jobs). Each job is safe to run twice.
@@ -25,6 +26,7 @@ export const JOBS = {
   sweepResearch: 'research.sweep',
   convertModel: 'documents.convert-model',
   sweepModels: 'documents.sweep-models',
+  whatsapp: 'whatsapp.tick',
 } as const;
 
 export async function runAuditChainCheck(db: Db, log: Logger) {
@@ -69,6 +71,7 @@ export async function startJobs(deps: AppDeps, log: Logger) {
     expireInSeconds: Math.ceil(deps.config.models.timeoutMs / 1000) + 120,
   });
   await boss.createQueue(JOBS.sweepModels);
+  await boss.createQueue(JOBS.whatsapp, { retryLimit: 0 });
   await boss.schedule(JOBS.auditChainCheck, '30 2 * * *', null, { tz: 'Asia/Kolkata' });
   await boss.schedule(JOBS.idempotencyCleanup, '0 * * * *', null, { tz: 'Asia/Kolkata' });
   // Uploads whose scan didn't finish (the scanner was down) are tried again.
@@ -79,6 +82,9 @@ export async function startJobs(deps: AppDeps, log: Logger) {
   await boss.schedule(JOBS.sendReminders, '30 8 * * *', null, { tz: 'Asia/Kolkata' });
   await boss.schedule(JOBS.sweepResearch, '* * * * *', null, { tz: 'Asia/Kolkata' });
   await boss.schedule(JOBS.sweepModels, '* * * * *', null, { tz: 'Asia/Kolkata' });
+  // The summaries come at the minute the admin set (docs/whatsapp-messages.md#summaries).
+  if (deps.whatsapp) await boss.schedule(JOBS.whatsapp, '* * * * *', null, { tz: 'Asia/Kolkata' });
+  else await boss.unschedule(JOBS.whatsapp);
 
   await boss.work(JOBS.auditChainCheck, async () => {
     await runAuditChainCheck(deps.db, log);
@@ -99,6 +105,7 @@ export async function startJobs(deps: AppDeps, log: Logger) {
     await recomputeAll(deps, deps.config.orgId);
     const sent = await runReminders(deps, deps.config.orgId);
     if (sent > 0) log.info({ sent }, 'sent reminders');
+    await tellWhatHappened(deps);
   });
   await boss.work<{ runId: string }>(JOBS.runResearch, { localConcurrency: 2 }, async (jobs) => {
     for (const job of jobs) {
@@ -117,6 +124,10 @@ export async function startJobs(deps: AppDeps, log: Logger) {
       const status = await convertModel(deps, job.data.fileId);
       log.info({ fileId: job.data.fileId, status }, '3D view made');
     }
+  });
+  await boss.work(JOBS.whatsapp, async () => {
+    const told = await tickWhatsApp(deps);
+    if (told.summaries + told.late > 0) log.info(told, 'told people on WhatsApp');
   });
   await boss.work(JOBS.sweepModels, async () => {
     const sent = await sweepModels(deps, (fileId) => sendConvert(boss, fileId));

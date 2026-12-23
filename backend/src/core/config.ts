@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_CHAT_UPLOAD_MB } from '@coal/shared';
+import { DEFAULT_CHAT_UPLOAD_MB, DETAIL_LEVELS } from '@coal/shared';
 import { z } from 'zod';
 
 const repoEnvFile = fileURLToPath(new URL('../../../.env', import.meta.url));
@@ -155,6 +155,18 @@ const Env = z.object({
   /** The most searches one research run may send outside. */
   RESEARCH_MAX_SEARCHES: z.coerce.number().int().positive().default(20),
   RESEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
+  /**
+   * COAL on WhatsApp (docs/whatsapp.md). `off`, or `made_up`: each person gets a made-up phone, a
+   * page of COAL that shows what WhatsApp would, and nothing leaves COAL.
+   */
+  WHATSAPP: z.enum(['off', 'made_up']).default('off'),
+  /**
+   * How much a message may show (docs/whatsapp.md#what-may-be-shown). Jayon's decision (AI7), so
+   * it starts at the least: that there is something, and a link.
+   */
+  WHATSAPP_DETAIL: z.enum(DETAIL_LEVELS).default('nothing'),
+  /** How long COAL waits for a person's next line before it answers, so three short lines get one answer. */
+  WHATSAPP_GATHER_MS: z.coerce.number().int().min(0).max(15_000).default(2_500),
 });
 
 export type AppConfig = ReturnType<typeof loadConfig>;
@@ -239,6 +251,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       contactEmail: e.RESEARCH_CONTACT_EMAIL,
       maxSearches: e.RESEARCH_MAX_SEARCHES,
       timeoutMs: e.RESEARCH_TIMEOUT_MS,
+    },
+    whatsapp: {
+      mode: e.WHATSAPP,
+      detail: e.WHATSAPP_DETAIL,
+      gatherMs: e.WHATSAPP_GATHER_MS,
     },
   };
 }

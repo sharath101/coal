@@ -1,6 +1,16 @@
+import type { NotificationTopic } from '@coal/shared';
 import { sql } from 'drizzle-orm';
 import { index, jsonb, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { idColumn, orgIdColumn, timestamptz } from '../../core/db/columns';
+
+/** The records a notification is about, for a channel that shows more than its words. */
+export interface NotificationAbout {
+  taskId?: string | undefined;
+  documentId?: string | undefined;
+  deviationId?: string | undefined;
+  /** Who reminded the signers. */
+  remindedBy?: string | undefined;
+}
 
 /** Work messages and alerts (docs/data-model.md#notifications-and-platform). In-app for now. */
 export const notifications = pgTable(
@@ -11,6 +21,9 @@ export const notifications = pgTable(
     userId: uuid('user_id').notNull(),
     kind: text('kind', { enum: ['work_message', 'reminder', 'escalation', 'alert'] }).notNull(),
     eventType: text('event_type').notNull(),
+    /** What it is about, as a channel outside COAL sorts it (docs/whatsapp-messages.md). */
+    topic: text('topic').$type<NotificationTopic>().notNull().default('other'),
+    about: jsonb('about').$type<NotificationAbout>().notNull().default({}),
     title: text('title').notNull(),
     body: text('body').notNull(),
     /** A path on the website. */

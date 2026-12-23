@@ -43,3 +43,34 @@ export async function loadSampleCalendar(ex: Executor, orgId: string): Promise<v
     )
     .onConflictDoNothing();
 }
+
+/** A setting another module keeps under a key of its own, as it was saved, with when. Null until someone saves it. */
+export async function readSetting(
+  ex: Executor,
+  orgId: string,
+  key: string,
+  options: { forUpdate?: boolean } = {},
+): Promise<{ value: unknown; updatedAt: Date } | null> {
+  const query = ex
+    .select({ value: settings.value, updatedAt: settings.updatedAt })
+    .from(settings)
+    .where(and(eq(settings.orgId, orgId), eq(settings.key, key)));
+  const [row] = options.forUpdate ? await query.for('update') : await query;
+  return row ?? null;
+}
+
+export async function writeSetting(
+  ex: Executor,
+  orgId: string,
+  key: string,
+  value: unknown,
+  by: { userId: string; at: Date },
+): Promise<void> {
+  await ex
+    .insert(settings)
+    .values({ orgId, key, value, updatedBy: by.userId, updatedAt: by.at })
+    .onConflictDoUpdate({
+      target: [settings.orgId, settings.key],
+      set: { value, updatedBy: by.userId, updatedAt: by.at },
+    });
+}

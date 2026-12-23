@@ -37,6 +37,7 @@ import {
   getChat,
   listChats,
   lookUpWeb,
+  offerChoices,
   readAttachment,
   sendFeedback,
   sendMessage,
@@ -145,6 +146,18 @@ import {
   switchPerson,
   updateMe,
 } from '../schemas/users';
+import {
+  getMyWhatsApp,
+  startWhatsAppLink,
+  confirmWhatsAppLink,
+  endWhatsAppLink,
+  updateMyWhatsApp,
+  getWhatsAppSetup,
+  putWhatsAppSetup,
+  getPhone,
+  sendFromPhone,
+  passTheDay,
+} from '../schemas/whatsapp';
 
 /**
  * Every endpoint of the API. The backend must implement each one, and the permission
@@ -271,6 +284,7 @@ export const ENDPOINTS = [
   getChat,
   readAttachment,
   lookUpWeb,
+  offerChoices,
   sendMessage,
   stopReply,
   sendFeedback,
@@ -281,6 +295,16 @@ export const ENDPOINTS = [
   getAiUsePeople,
   putAiLimits,
   decideAiRequest,
+  getMyWhatsApp,
+  startWhatsAppLink,
+  confirmWhatsAppLink,
+  endWhatsAppLink,
+  updateMyWhatsApp,
+  getWhatsAppSetup,
+  putWhatsAppSetup,
+  getPhone,
+  sendFromPhone,
+  passTheDay,
 ] as const satisfies readonly EndpointSpec[];
 
 export type Endpoint = (typeof ENDPOINTS)[number];

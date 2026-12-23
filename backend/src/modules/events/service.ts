@@ -98,3 +98,17 @@ export async function latestEventsOfRunSteps(
   }
   return latest;
 }
+
+/** When these events happened. Everything one change wrote has the same moment. */
+export async function momentsOfEvents(
+  ex: Executor,
+  orgId: string,
+  ids: string[],
+): Promise<Map<string, Date>> {
+  if (ids.length === 0) return new Map();
+  const rows = await ex
+    .select({ id: outboxEvents.id, at: outboxEvents.createdAt })
+    .from(outboxEvents)
+    .where(and(eq(outboxEvents.orgId, orgId), inArray(outboxEvents.id, ids)));
+  return new Map(rows.map((r) => [r.id, r.at]));
+}

@@ -188,10 +188,10 @@ These are not the prerequisites some steps wait for, such as "material received"
 | A deviation is recorded | The next role up, to confirm it; and the person named as the cause |
 | I'm mentioned in a comment | Me *(later, with comments on steps)* |
 
-- **Channels:** in-app on the website for now (the bell, and the Messages widget). Email follows once accounts have email addresses. WhatsApp alerts come later, and push notifications come with the mobile app.
+- **Channels:** in-app on the website for now (the bell, and the Messages widget). Email follows once accounts have email addresses. WhatsApp alerts are built on a made-up phone ([whatsapp-messages.md](./whatsapp-messages.md#alerts-and-summaries)); a real number comes next, and push notifications come with the mobile app.
 - **Work messages** are written from templates in the route definition (`messages` in the route file). For example: *"Your part on SPN-26-004: step 3, Project proposal, with the Spine Lead. The VP signs. Due 27 Nov. Input: Project Initiation Document; Market Research Survey."* The input is the documents of the steps it waits for, as the Documents page names them. A message never carries a comment, a reason or a document's content.
 - **Live.** Open pages hear hints over the live stream and fetch what changed ([architecture.md](./architecture.md#events-and-live-updates)).
-- **Privacy.** Messages sent outside COAL (email, and later WhatsApp and push) show no project details, for example "You have 1 new task in COAL". Opening COAL shows the details.
+- **Privacy.** Messages sent outside COAL (email, and later WhatsApp and push) show no project details, for example "You have 1 new task in COAL". Opening COAL shows the details. For WhatsApp, Jayon may choose to show more ([AI7](./open-questions.md#ai), [whatsapp.md](./whatsapp.md#what-may-be-shown)).
 
 ## Later
 

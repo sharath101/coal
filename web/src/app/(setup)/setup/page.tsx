@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, Gauge, LayoutDashboard, Route } from 'lucide-react';
+import { ArrowRight, Gauge, LayoutDashboard, MessageCircle, Route } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -66,6 +66,12 @@ export default function SetupPage() {
           icon={<Route className="size-5" />}
           title={t('route.title')}
           text={t('route.card')}
+        />
+        <SetupCard
+          href="/setup/whatsapp"
+          icon={<MessageCircle className="size-5" />}
+          title={t('whatsapp.title')}
+          text={t('whatsapp.card')}
         />
         <SetupCard
           href="/setup/assistant"

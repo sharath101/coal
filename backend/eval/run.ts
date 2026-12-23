@@ -1,5 +1,5 @@
 import { eq, sum } from 'drizzle-orm';
-import { aiRequests } from '../src/modules/ai/tables';
+import { aiChats, aiRequests } from '../src/modules/ai/tables';
 import { buildDocx } from '../src/modules/templates/docx-builder';
 import type { TestApp } from '../test/helpers';
 import type { World } from '../test/world';
@@ -56,7 +56,7 @@ export async function runCase(env: EvalEnv, c: Asked): Promise<RunResult> {
 /** What it takes to put a question to the assistant and grade it: an exam case, or a day-to-day question. */
 export type Asked = Pick<
   EvalCase,
-  'as' | 'context' | 'say' | 'file' | 'web' | 'webReport' | 'checks'
+  'as' | 'context' | 'say' | 'file' | 'web' | 'webReport' | 'whatsapp' | 'checks'
 >;
 
 async function runOnce(env: EvalEnv, c: Asked): Promise<RunResult> {
@@ -66,6 +66,18 @@ async function runOnce(env: EvalEnv, c: Asked): Promise<RunResult> {
   recorder.webReport = c.webReport ?? 'standard';
 
   const chat = await w.ok(w.call('POST', '/ai/chats', c.as, { context: c.context?.(facts) ?? {} }));
+  if (c.whatsapp) {
+    // The same chat, on the other channel: a person starts one there by writing to COAL.
+    t.deps.config.whatsapp.detail = c.whatsapp;
+    await t.deps.db
+      .update(aiChats)
+      .set({
+        channel: 'whatsapp',
+        webOn: false,
+        hasOutsideText: c.say(facts).some((x) => x.startsWith('[Forwarded]')),
+      })
+      .where(eq(aiChats.id, chat.id));
+  }
   let fileIds: string[] = [];
   if (c.file) {
     const bytes = buildDocx(c.file.blocks, c.file.name);

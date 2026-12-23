@@ -128,6 +128,10 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'aiUse.people': ['admin'],
   'aiUse.limits.write': ['admin'],
   'aiUse.requests.decide': ['admin'],
+  // A person's own phone on WhatsApp; what each role gets there is the admin's.
+  'whatsapp.me': SIGNED_IN,
+  'whatsapp.phone': SIGNED_IN,
+  'whatsapp.setup': ['admin'],
   'research.sources.read': SIGNED_IN,
   // ⚠ The VP, the Head and the Leads keep the source library; the people of steps C, 1 and 2 research (A11).
   'research.sources.write': ['vp', 'rd_head', 'rd_lead'],
@@ -238,6 +242,7 @@ describe('permission table', () => {
         'processSetup.read',
         'processSetup.write',
         'rnd.productLines.read',
+        'whatsapp.setup',
       ].sort(),
     );
     // Not even its own account: an admin can't move itself into a seat on the chart.

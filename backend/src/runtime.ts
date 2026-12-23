@@ -7,6 +7,7 @@ import { OcctConverter } from './modules/documents/model';
 import { GotenbergRenderer } from './modules/documents/pdf';
 import { ClamdScanner } from './modules/files/scanner';
 import { S3FileStorage } from './modules/files/storage';
+import { createWhatsApp } from './modules/whatsapp/provider';
 
 /** Builds what the API and the worker both need. */
 export async function createRuntime() {
@@ -25,6 +26,7 @@ export async function createRuntime() {
     models: new OcctConverter(config.models),
     scanner: config.scan ? new ClamdScanner(config.scan) : null,
     ai: createProvider(config),
+    whatsapp: createWhatsApp(config),
     now: () => new Date(),
     fetchOutside: globalThis.fetch,
   };

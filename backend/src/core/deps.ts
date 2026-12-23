@@ -3,6 +3,7 @@ import type { ModelConverter } from '../modules/documents/model';
 import type { PdfRenderer } from '../modules/documents/pdf';
 import type { VirusScanner } from '../modules/files/scanner';
 import type { FileStorage } from '../modules/files/storage';
+import type { WhatsAppProvider } from '../modules/whatsapp/provider';
 import type { AppConfig } from './config';
 import type { Db } from './db/client';
 
@@ -18,6 +19,8 @@ export interface AppDeps {
   scanner: VirusScanner | null;
   /** The model provider, or null where the AI isn't set up: the chat endpoints then say so. */
   ai: AiProvider | null;
+  /** What carries messages to WhatsApp, or null where COAL isn't set up for it (docs/whatsapp.md). */
+  whatsapp: WhatsAppProvider | null;
   /** The time, in one place so tests can move it forward (due dates and reminders depend on today). */
   now: () => Date;
   /**

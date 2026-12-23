@@ -18,6 +18,7 @@ import { tasksRoutes } from './tasks/routes';
 import { teamRoutes } from './team/routes';
 import { templatesRoutes } from './templates/routes';
 import { usersRoutes } from './users/routes';
+import { whatsappRoutes } from './whatsapp/routes';
 import { widgetsRoutes } from './widgets/routes';
 
 /**
@@ -45,4 +46,5 @@ export const IMPLEMENTATIONS = [
   ...aiRoutes,
   ...aiUseRoutes,
   ...researchRoutes,
+  ...whatsappRoutes,
 ] as unknown as Implementation[];

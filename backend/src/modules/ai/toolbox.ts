@@ -1,4 +1,12 @@
-import type { ChatStreamEvent, Citation, DraftRef, IdeaRef, WebRef } from '@coal/shared';
+import type {
+  ChatStreamEvent,
+  ChoiceOption,
+  Citation,
+  DetailLevel,
+  DraftRef,
+  IdeaRef,
+  WebRef,
+} from '@coal/shared';
 import type { AppDeps } from '../../core/deps';
 import { callEndpoint } from '../../core/http/call';
 import type { Actor, RequestContext } from '../../core/http/context';
@@ -24,6 +32,8 @@ export interface ToolboxEnv {
   outsideText?: boolean;
   /** The assistant may look things up on the web in this reply: the Web switch is on, and the web can be reached. */
   web?: boolean;
+  /** The chat is on WhatsApp, where this much may be shown. */
+  whatsapp?: DetailLevel | null;
   /** The chat used the web in an earlier reply, so nothing is saved without a card. */
   usedWeb?: boolean;
   /** Everything the person has said in this chat, which a draft may rest on. */
@@ -84,6 +94,8 @@ export function buildToolbox(env: ToolboxEnv) {
   const drafts = new Map<string, DraftRef>();
   const ideas: IdeaRef[] = [];
   const webRefs: WebRef[] = [];
+  /** What the reply offers to pick from: the last offer, if it made more than one. */
+  const offered: { choices: ChoiceOption[] } = { choices: [] };
   let used = 0;
 
   function cite(source: ToolSource): string {
@@ -174,6 +186,10 @@ export function buildToolbox(env: ToolboxEnv) {
           webRefs.push(shaped.web);
           env.emit({ type: 'web', ...shaped.web });
         }
+        if (shaped.choices) {
+          offered.choices = shaped.choices;
+          env.emit({ type: 'choices', options: shaped.choices });
+        }
         if (shaped.found) webFound.push(shaped.found);
         if (shaped.outsideFile && !state.outsideText) {
           // The words of a file are in the chat now, for good: later replies start locked too.
@@ -219,6 +235,7 @@ export function buildToolbox(env: ToolboxEnv) {
   const tools: AiTool[] = aiToolDefs({
     filling: env.deps.config.templateFilling,
     web: !!env.web,
+    whatsapp: env.whatsapp ?? null,
   }).map((def) => ({
     name: def.name,
     description: def.description,
@@ -235,6 +252,7 @@ export function buildToolbox(env: ToolboxEnv) {
     drafts,
     ideas,
     webRefs,
+    choices: () => offered.choices,
     /** Whether the reply ended in a chat that has used the web. */
     usedWeb: () => state.usedWeb,
     /** Whether the reply ended in a chat that holds the words of a file. */

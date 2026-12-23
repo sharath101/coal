@@ -668,6 +668,10 @@ export const RULES = {
   'aiUse.people': { endpoint: onlyRoles('admin') },
   'aiUse.limits.write': { endpoint: onlyRoles('admin') },
   'aiUse.requests.decide': { endpoint: onlyRoles('admin') },
+  // A person's own phone on WhatsApp; what each role gets there is the admin's (docs/whatsapp.md).
+  'whatsapp.me': { endpoint: signedIn },
+  'whatsapp.phone': { endpoint: signedIn },
+  'whatsapp.setup': { endpoint: onlyRoles('admin') },
   'research.sources.read': { endpoint: signedIn },
   // ⚠ The VP, the R&D Head and the R&D Leads keep the source library (A11).
   'research.sources.write': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead') },

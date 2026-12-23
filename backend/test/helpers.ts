@@ -8,6 +8,7 @@ import type { AppDeps } from '../src/core/deps';
 import { firstPositionOfRole } from '../src/modules/org/catalogue';
 import { positions } from '../src/modules/org/tables';
 import { S3FileStorage } from '../src/modules/files/storage';
+import { createWhatsApp } from '../src/modules/whatsapp/provider';
 import { FakeModelConverter, FakePdfRenderer } from './fakes';
 import { TEMPLATE_DB, databaseUrl, newTestDbName, withAdmin } from './databases';
 
@@ -32,7 +33,7 @@ export type TestApp = Awaited<ReturnType<typeof createTestApp>>;
 
 export async function createTestApp(
   env: Record<string, string> = {},
-  overrides: Partial<Pick<AppDeps, 'scanner' | 'now' | 'ai' | 'fetchOutside'>> = {},
+  overrides: Partial<Pick<AppDeps, 'scanner' | 'now' | 'ai' | 'fetchOutside' | 'whatsapp'>> = {},
 ) {
   const database = await createTestDatabase();
   const config = loadConfig({
@@ -55,6 +56,7 @@ export async function createTestApp(
     models,
     scanner: null,
     ai: null,
+    whatsapp: createWhatsApp(config),
     now: () => new Date(),
     // Tests never reach the internet: a test that searches outside sources gives its own stand-in.
     fetchOutside: async (input) => {

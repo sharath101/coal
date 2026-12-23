@@ -123,7 +123,7 @@ The likely next steps. Their order is decided as we learn, mostly by what the fi
    - several roles per person.
 
    This must come before any real Jayon data, and before other departments join.
-2. **WhatsApp:** the AI chat on WhatsApp ([workstation-and-ai.md](./workstation-and-ai.md#channels)), then WhatsApp alerts.
+2. **WhatsApp:** alerts, action cards and the AI chat on WhatsApp. Phase 1 is built, on a made-up phone ([P167](./decisions.md)). The plan, in phases, is [whatsapp.md](./whatsapp.md): its first three phases use made-up data and need neither real sign-in nor a registered business; Jayon's people come after item 1.
 3. **The mobile app:** iOS and Android with Expo, push notifications, and signing with the same passkeys. It needs the final web domain.
 4. **Templates run by Jayon:** company QA adds and approves templates in COAL, and the AI helps turn a raw form into a template.
 5. **Step modules**, one at a time, each designed from Jayon's real documents ([data-model.md](./data-model.md#not-modelled-yet-on-purpose)):
@@ -161,7 +161,7 @@ Everything deliberately left out of the first release, and why:
 | AI runs that start on their own, playbooks, AI work messages and briefings | Decided: the AI runs only when asked, for now | [workstation-and-ai.md](./workstation-and-ai.md#later) |
 | Meeting minutes, outside-document reader, vector search, a patents connector | Useful, but not needed to prove the base | [workstation-and-ai.md](./workstation-and-ai.md#later) |
 | SolidWorks and ERP connectors, shop-floor tablets, machine data | Need Jayon's IT details and the step modules first. The 3D view of a model, the first phase of the SolidWorks plan, needed neither and is built ([P165](./decisions.md)) | [solidworks.md](./solidworks.md); [archive/PLAN.md §5.5, §5.6](./archive/PLAN.md#55-cad-the-solidworks-connector) |
-| WhatsApp chat and alerts | After the first release. The chat is built channel-neutral, so WhatsApp is a new channel, not a rebuild | [workstation-and-ai.md](./workstation-and-ai.md#channels) |
+| WhatsApp chat and alerts | Built on a made-up phone. Next: our own phones, a pilot, then Jayon's number | [whatsapp.md](./whatsapp.md) |
 | More widgets, trends, email digest | Come with the data they need | [dashboard.md](./dashboard.md#later) |
 | Cost estimates and durations | Not needed to start building; Madhav's figures are archived | [archive/PLAN.md, Part 10](./archive/PLAN.md#part-10--hosting-and-running-cost) |
 | The mobile app and push notifications | Decided: web first; the app comes in a later phase (D12) | [decisions.md](./decisions.md) |

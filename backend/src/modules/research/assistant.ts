@@ -441,6 +441,7 @@ async function finish(
         userId: run.userId,
         kind: 'alert',
         eventType: 'research.finished',
+        topic: 'other',
         title:
           end.status === 'done'
             ? `Research ready: ${question}`

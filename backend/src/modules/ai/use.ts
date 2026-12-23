@@ -434,6 +434,7 @@ export async function decideRequest(
         userId: row.userId,
         kind: 'alert',
         eventType: `ai.use.${status}`,
+        topic: 'other',
         title: body.approve
           ? 'You can use the assistant more'
           : 'Your request for more assistant use was declined',

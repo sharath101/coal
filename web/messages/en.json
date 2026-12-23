@@ -53,7 +53,44 @@
     "save": "Save changes",
     "saved": "Saved.",
     "myRecord": "How my work is going",
-    "myRecordText": "What you finished, on time or late, and what waits for you: the same record your manager sees."
+    "myRecordText": "What you finished, on time or late, and what waits for you: the same record your manager sees.",
+    "whatsapp": {
+      "title": "WhatsApp",
+      "notSetUp": "COAL is not set up for WhatsApp here.",
+      "none": "Get new work and your summary on WhatsApp, and ask COAL there.",
+      "linked": "Your phone is linked since {date}.",
+      "linkedFewer": "Your phone is linked. You get new work and your summaries only.",
+      "paused": "Paused until {date}.",
+      "link": "Link my phone",
+      "manage": "Change or unlink",
+      "openPhone": "Open the made-up phone",
+      "linkTitle": "Link your phone",
+      "linkText": "COAL will write to you on WhatsApp when you are given work, and in your summary. WhatsApp belongs to Meta, so messages pass through its servers.",
+      "detail": {
+        "nothing": "A message says only that something waits for you. It names no project.",
+        "status": "A message names projects by their code, with steps, dates and people. Never what a document says.",
+        "everything": "A message may name projects and say what is in the work you can see."
+      },
+      "madeUpNote": "There is no real WhatsApp here yet. Your messages go to a made-up phone, a page of COAL.",
+      "makeCode": "I agree, make my code",
+      "sendTitle": "Send this from your phone",
+      "sendText": "Open WhatsApp and send these words to {number}. They work once, for ten minutes.",
+      "openWhatsApp": "Open WhatsApp",
+      "waiting": "Waiting for your phone…",
+      "answeredTitle": "Is this your phone?",
+      "answeredText": "A phone sent your code. Say yes only if you sent it yourself, just now.",
+      "answeredPhone": "The phone ending in {digits} sent your code. Say yes only if it is yours.",
+      "yes": "Yes, this is my phone",
+      "manageTitle": "Your phone on WhatsApp",
+      "getAll": "New work, what needs me, and my summaries",
+      "getFewer": "Only new work and my summaries",
+      "resume": "Start again now",
+      "unlink": "Unlink this phone",
+      "unlinkTitle": "Unlink your phone?",
+      "unlinkText": "You get nothing more on WhatsApp, and the phone can do nothing in COAL. Your work stays as it is.",
+      "unlinkYes": "Unlink it",
+      "close": "Close"
+    }
   },
   "switcher": {
     "open": "Switch to another person",
@@ -528,6 +565,153 @@
         "approve": "Give {amount} more",
         "decline": "Decline request"
       }
+    },
+    "whatsapp": {
+      "title": "WhatsApp messages",
+      "card": "Set which summaries, alerts and reminders each role gets on WhatsApp, and how many.",
+      "back": "Set-up",
+      "intro": "New work is always sent, the moment it is given. You set everything else here, so nobody is sent too much. Everything also stays in COAL.",
+      "off": "COAL is not set up for WhatsApp here yet. What you set is kept for when it is.",
+      "starting": "These are the settings COAL starts with.",
+      "change": "Change",
+      "summaries": {
+        "title": "Summaries",
+        "text": "One message at a time people can count on.",
+        "add": "Add a summary",
+        "none": "There is no summary. What is set to come in a summary is then only in COAL.",
+        "line": "{when}, {time}",
+        "roles": "{count, plural, =0 {Nobody} one {# person} other {# people}}: {roles}",
+        "addTitle": "Add a summary",
+        "changeTitle": "Change \"{name}\"",
+        "help": "Choose who gets it, what it holds and when it comes.",
+        "name": "Name",
+        "who": "Who gets it",
+        "what": "What is in it, in this order",
+        "addPart": "Add a subject",
+        "choosePart": "Choose a subject",
+        "when": "When it comes",
+        "time": "At",
+        "up": "Move {name} up",
+        "down": "Move {name} down",
+        "takeOff": "Take {name} off",
+        "every": {
+          "working_day": "Every working day",
+          "weekdays": "On chosen days",
+          "month": "Once a month"
+        },
+        "days": {
+          "1": "Monday",
+          "2": "Tuesday",
+          "3": "Wednesday",
+          "4": "Thursday",
+          "5": "Friday",
+          "6": "Saturday",
+          "7": "Sunday"
+        },
+        "monthDay": "Day of the month",
+        "monthLine": "Day {day} of each month",
+        "preview": "See how it looks",
+        "previewTitle": "How it looks",
+        "previewText": "With made-up projects.",
+        "remove": "Take this summary off",
+        "role": "{name} ({count})"
+      },
+      "parts": {
+        "my-work": "My work: late, due today, to sign, to give out",
+        "team-workload": "My team: who is late",
+        "pipeline": "Every project",
+        "my-projects": "My own projects",
+        "delays-risks": "Late or at risk",
+        "upcoming-checkpoints": "Next checkpoints",
+        "coming-up": "Coming up",
+        "given": "What I gave others",
+        "how-its-going": "Done on time"
+      },
+      "alerts": {
+        "title": "Alerts and reminders",
+        "text": "How people hear of what happens.",
+        "newWork": "New work, and requests from others",
+        "always": "At once, each time. This can't be changed.",
+        "delivery": {
+          "now": "At once",
+          "summary": "In the summary",
+          "bell": "Only in COAL"
+        },
+        "deliveryHelp": {
+          "now": "A message of its own, up to the day's limit.",
+          "summary": "Waits for the next summary.",
+          "bell": "Not on WhatsApp."
+        },
+        "except": "{role}: {how}",
+        "topics": {
+          "to_sign": "Something to sign",
+          "returned": "Work returned, reopened or moved",
+          "to_assign": "Work to give out",
+          "answered": "Work I gave is done, or my request answered",
+          "due": "Due soon or today",
+          "late": "My work is late",
+          "team_late": "Someone of mine is late",
+          "delay": "A delay to confirm, or that names me",
+          "project": "A checkpoint decided, a project held or dropped"
+        },
+        "changeTitle": "{topic}",
+        "help": "Choose how people hear of this. A role can be different from the rest.",
+        "everyone": "Everyone",
+        "different": "Roles that are different",
+        "addRole": "Make a role different",
+        "chooseRole": "Choose a role",
+        "same": "Same as everyone",
+        "repeat": "While it stays late, tell again",
+        "repeatOf": "While it stays late, tell the {role} again",
+        "repeats": {
+          "once": "Never, only once",
+          "every_day": "Every working day",
+          "every_second_day": "Every second working day",
+          "every_week": "Once a week"
+        },
+        "waitDays": "{role} has no daily summary, so this could reach them days late.",
+        "waitNever": "{role} gets no summary, so this would stay in COAL only."
+      },
+      "limits": {
+        "title": "Hours and limits",
+        "hours": "COAL writes between {from} and {to}, on working days. What comes at other times waits.",
+        "most": "{count, plural, =0 {Nothing is told at once besides new work.} one {At most # message a day besides new work and summaries.} other {At most # messages a day besides new work and summaries.}}",
+        "changeTitle": "Hours and limits",
+        "help": "Outside these hours nothing is sent, new work included.",
+        "from": "From",
+        "to": "Until",
+        "max": "Most messages a day, besides new work and summaries",
+        "tooMany": "Warn me when a role would get more a day than",
+        "mostTitle": "The daily limit"
+      },
+      "estimate": {
+        "title": "About how many is that?",
+        "text": "Messages one person of each role would get on a working day, going by the last two weeks.",
+        "perDay": "about {count} a day",
+        "tooMany": "That is a lot. People may stop reading.",
+        "linked": "{linked} of {people} linked",
+        "quieter": "{count, plural, one {# asked for fewer} other {# asked for fewer}}"
+      },
+      "confirm": {
+        "title": "Save these settings?",
+        "text": "{count, plural, =0 {Nobody gets anything different.} one {# person gets something different from now on.} other {# people get something different from now on.}}",
+        "yes": "Save",
+        "removeTitle": "Take \"{name}\" off?",
+        "removeText": "{count, plural, one {# person no longer gets it.} other {# people no longer get it.}}",
+        "removeYes": "Take it off"
+      },
+      "problems": {
+        "hours_reversed": "The hours end before they start.",
+        "summary_no_roles": "Choose who gets it.",
+        "summary_empty": "Choose what is in it.",
+        "summary_outside_hours": "It comes at a time when COAL may not write. Change its time, or the hours.",
+        "summary_same_name": "Another summary has this name.",
+        "unknown_role": "One of the roles no longer exists."
+      },
+      "nameNeeded": "Give it a name.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "dayNeeded": "Choose at least one day."
     }
   },
   "dashboard": {
@@ -689,7 +873,8 @@
       "sendReport": "Send",
       "skip": "Skip",
       "reportSent": "Thank you. Reported.",
-      "sources": "{count, plural, one {# source} other {# sources}}"
+      "sources": "{count, plural, one {# source} other {# sources}}",
+      "choices": "Answers to pick from"
     },
     "activity": {
       "through": "Looked through",
@@ -897,7 +1082,8 @@
       "toAssign": "For {names} to assign",
       "review": "Review and Go",
       "note": "Nothing is created until you press Go."
-    }
+    },
+    "fromWhatsApp": "Started on WhatsApp"
   },
   "problems": {
     "NOT_SIGNED_IN": "Your session has ended. Sign in again.",
@@ -939,7 +1125,8 @@
     "USE_THE_STEP": "This task belongs to a step, so it follows the step. Submit it for sign-off from the step, and the task closes when the step is signed off.",
     "SOURCE_UNAVAILABLE": "A public source didn't answer. Try again later.",
     "NOT_WITH_SIGNERS": "This step isn't waiting for a sign-off, so there is nobody to remind.",
-    "ALREADY_REMINDED": "They were already reminded today. They can be reminded again tomorrow."
+    "ALREADY_REMINDED": "They were already reminded today. They can be reminded again tomorrow.",
+    "WHATSAPP_OFF": "COAL is not set up for WhatsApp here."
   },
   "confirm": {
     "cancel": "Cancel",
@@ -2372,5 +2559,26 @@
     "reopenDue": "New due date",
     "reopenDueKeep": "Due {date}. Choose a new date only to change it.",
     "reopenYes": "Yes, reopen"
+  },
+  "phone": {
+    "title": "{name}'s phone",
+    "note": "This is a made-up phone. It shows what COAL would send to WhatsApp, and nothing leaves COAL.",
+    "contact": "COAL",
+    "typing": "typing…",
+    "online": "made-up phone",
+    "placeholder": "Type a message",
+    "send": "Send",
+    "forwarded": "Forwarded",
+    "sendForwarded": "Send as a forwarded message",
+    "passDay": "Pretend a day passed",
+    "windowOpen": "COAL may write freely: you wrote in the last 24 hours.",
+    "windowClosed": "You have not written for 24 hours, so COAL may only send its approved messages.",
+    "notLinked": "This phone is not linked yet. Link it from your profile.",
+    "toProfile": "Go to my profile",
+    "empty": "Nothing yet.",
+    "openList": "Choose one",
+    "replying": "Answering: {words}",
+    "stopReplying": "Don't answer it",
+    "reply": "Answer this message"
   }
 }

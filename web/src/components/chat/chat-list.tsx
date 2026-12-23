@@ -1,7 +1,7 @@
 'use client';
 
 import type { Chat } from '@coal/shared';
-import { MessageSquare, MessageSquarePlus, Plus } from 'lucide-react';
+import { MessageSquare, MessageSquarePlus, Plus, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -20,17 +20,20 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 
 function ChatLink({ chat, active }: { chat: Chat; active: boolean }) {
   const t = useTranslations('workstation');
+  const phone = chat.channel === 'whatsapp';
+  const Icon = phone ? Smartphone : MessageSquare;
   return (
     <li>
       <Link
         href={`/workstation?chat=${chat.id}`}
+        {...(phone && { title: t('fromWhatsApp') })}
         aria-current={active ? 'page' : undefined}
         className={cn(
           'group flex items-center gap-2 rounded-[10px] px-2.5 py-2 text-sm transition-[background-color,box-shadow] duration-200 outline-none hover:bg-foreground/[0.06] focus-visible:ring-[3px] focus-visible:ring-ring/30',
           active && 'bg-card font-semibold shadow-pill hover:bg-card',
         )}
       >
-        <MessageSquare
+        <Icon
           aria-hidden
           className={cn(
             'size-3.5 shrink-0 transition-colors duration-200',

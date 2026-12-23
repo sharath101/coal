@@ -76,7 +76,14 @@ export const presentMessage = (
 
 export async function insertChat(
   tx: Tx,
-  input: { orgId: string; userId: string; runId: string | null; context: ChatContext },
+  input: {
+    orgId: string;
+    userId: string;
+    runId: string | null;
+    context: ChatContext;
+    channel?: ChatRow['channel'];
+    webOn?: boolean;
+  },
 ): Promise<ChatRow> {
   const [row] = await tx.insert(aiChats).values(input).returning();
   return row as ChatRow;
@@ -196,7 +203,13 @@ export const attachedLine = (name: string, fileId: string): string =>
 export const plainText = (parts: MessagePart[]): string =>
   parts
     .flatMap((p) =>
-      p.type === 'text' ? [p.text] : p.type === 'file' ? [attachedLine(p.name, p.fileId)] : [],
+      p.type === 'text'
+        ? [p.text]
+        : p.type === 'file'
+          ? [attachedLine(p.name, p.fileId)]
+          : p.type === 'choices'
+            ? [`[Offered: ${p.options.map((o) => o.label).join(' / ')}]`]
+            : [],
     )
     .join('\n\n')
     .replace(/\s*\[S\d+\]/g, '')

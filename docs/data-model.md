@@ -137,8 +137,8 @@ The step sign-off record is a document of type `STEP_SIGNOFF`, so it needs no ta
 
 | Table | Holds | Key columns |
 |---|---|---|
-| `ai_chats` | Each chat in someone's Workstation. Private to its owner | user_id, run_id (the run of the project it is about), channel (website; later WhatsApp and the app), context (JSON: project, step, document, task or widget), title, has_outside_text (a file from outside was attached, or the assistant read a file kept as a source: from then on the assistant only prepares action cards), web_on (the person's Web switch, on unless they turn it off), used_web (the assistant has looked on the web: from then on it only prepares action cards) |
-| `ai_messages` | Each message the person sent and each reply | chat_id, sender (user, assistant), parts (JSON: text with its citations, what the AI looked at, action cards by proposal id, looks on the web), request_id (the request that wrote a reply), stopped. Tool calls are not messages: they are in `ai_tool_calls` |
+| `ai_chats` | Each chat in someone's Workstation. Private to its owner | user_id, run_id (the run of the project it is about), channel (website or whatsapp; later the app), context (JSON: project, step, document, task or widget), title, has_outside_text (a file from outside was attached, or the assistant read a file kept as a source: from then on the assistant only prepares action cards), web_on (the person's Web switch, on unless they turn it off), used_web (the assistant has looked on the web: from then on it only prepares action cards) |
+| `ai_messages` | Each message the person sent and each reply | chat_id, sender (user, assistant), parts (JSON: text with its citations, what the AI looked at, action cards by proposal id, looks on the web, choices to pick from), request_id (the request that wrote a reply), stopped. Tool calls are not messages: they are in `ai_tool_calls` |
 | `ai_requests` *(insert-only)* | One for each reply the AI wrote, one for the title of a new chat, and one for each look on the web | chat_id, user_id, provider, model, purpose (chat, title, template, research, web), prompt_version, model_calls, tool_calls, input_tokens, output_tokens, cost_usd (worked out from the tokens: an estimate that measures use against the person's limits), outcome (completed, stopped, error), error_code, duration_ms |
 | `ai_tool_calls` *(insert-only)* | Each tool the AI used, each search a research run sent (endpoint `outside:<kind>`, tier `outside`), and each search and page read of the web assistant (endpoint `outside:web`) | request_id, tool, endpoint, tier, allowed, denial_reason, input (what it asked for, cut short), records_returned (type, id, version), proposal_id, duration_ms |
 | `ai_web_lookups` *(insert-only)* | Each look on the web ([workstation-and-ai.md](./workstation-and-ai.md#looking-things-up-on-the-web)): what left COAL and what came back. Private to the person, like the chat | chat_id, user_id, request_id (the reply that asked), web_request_id (the web assistant's own request), round (1, 2, 3: which lookup of the reply it was), follow_up_of, brief (JSON: the question, what to look for, sources to prefer, sites, since), searches (JSON: as they were sent), pages (JSON: each page's tag, address, title, site, date, and whether it was read in full), report (JSON: answer, findings, not found, cautions, as COAL shaped them), status (done; partial: cut off with part of a report; failed: cut off with nothing; stopped), error (why it was cut off) |
@@ -162,13 +162,27 @@ Research in public sources ([workstation-and-ai.md](./workstation-and-ai.md#rese
 
 | Table | Holds | Key columns |
 |---|---|---|
-| `notifications` | Work messages and alerts, in-app for now. A unique key per person stops the same message being sent twice | user_id, kind (work message, reminder, escalation, alert), event_type, title, body, link, project_id, step_key, channels, dedupe_key, sent_at, read_at |
+| `notifications` | Work messages and alerts, in the bell; WhatsApp takes its part from here ([below](#whatsapp)). A unique key per person stops the same message being sent twice | user_id, kind (work message, reminder, escalation, alert), event_type, topic (what it is about, as WhatsApp sorts it: new_work, to_sign, late…; `other` stays in the bell), about (JSON: the task, document or delay it is for), title, body, link, project_id, step_key, channels, dedupe_key, sent_at, read_at |
 | `dashboard_views` | The Dashboards: each a named, ordered list of cards ([dashboard-views.md](./dashboard-views.md#views)). The starting ones are loaded by a seed key that never adds one twice or undoes a change. A view is taken off the list, never deleted | name, cards (JSON: each a widget, a size, and a name, a tab and filters where it has them), is_default (exactly one: the view of every role with none of its own), seed_key, retired_at |
 | `dashboard_view_roles` | The view a role gets. A role with no row gets the default view | org_id + role_key (the key), view_id |
 | `alerts` | *Not a table: reminders and escalations are notifications with a dedupe key (P63)* | |
 | `audit_events` *(insert-only)* | Every change, signature, decision and sign-in | seq, at, actor_type (user, user via AI, system), actor_id, action, record_type, record_id, before, after, reason, request_id, prev_hash, hash. `hash` is the SHA-256 of the entry's fields, including `prev_hash` |
 | `outbox_events` | Events waiting to be delivered | type, actor_type, actor_id, project_id, step_key, payload, created_at, available_at, attempts, last_error, delivered_at |
 | `idempotency_keys` | Safe retries | key, user_id, request_hash, response_status (empty while the first request is still running), response, created_at |
+
+### WhatsApp
+
+COAL on WhatsApp ([whatsapp.md](./whatsapp.md)), in the platform module `whatsapp`. What the admin sets is one row of `settings` (key `whatsapp`); until it is saved, the starting settings in code apply.
+
+| Table | Holds | Key columns |
+|---|---|---|
+| `whatsapp_links` | A person's linked phone. One phone for a person and one person for a phone, while the link lasts; an ended link keeps its row | user_id, wa_user_id (WhatsApp's hidden id), phone (when WhatsApp gives it), choice (all, fewer), paused_until, last_in_at (the 24 hours count from it), chat_id (the conversation going on), flow (JSON: what COAL has just asked), linked_at, ended_at, ended_by |
+| `whatsapp_codes` | One-time codes that link a phone. One open for each person | user_id, code_hash, expires_at, wa_user_id (the phone that sent it, waiting for the yes), closed_at |
+| `whatsapp_messages` | Every message, both ways, with its words: private to the person | user_id (empty for a phone nobody linked), wa_user_id, direction, external_id (counts once), message or inbound (JSON), purpose (answer, new_work, alert, summary, knock), status (waiting, sending, held, sent, failed, dropped; received, handled), about (JSON: what a reply to it means), reply_to, dedupe_key |
+| `whatsapp_alerts` | A notification on its way to a phone: told at once or in the next summary. What stays in the bell has no row | user_id, notification_id, topic, together (what happened at one moment is told as one), delivery, status |
+| `whatsapp_busy` | The phones being answered now, so one message is handled at a time | wa_user_id, until |
+
+How long messages are kept is not decided ⚠ ([AI26](./open-questions.md#ai)).
 
 ## Not modelled yet, on purpose
 

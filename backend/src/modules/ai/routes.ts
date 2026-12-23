@@ -3,6 +3,7 @@ import {
   getChat,
   listChats as listChatsEndpoint,
   lookUpWeb as lookUpWebEndpoint,
+  offerChoices as offerChoicesEndpoint,
   readAttachment as readAttachmentEndpoint,
   sendFeedback,
   sendMessage,
@@ -20,6 +21,7 @@ import { proposalsOfChat } from '../proposals/service';
 import { findProject } from '../rnd/projects';
 import { findTask } from '../tasks/service';
 import { checkChatFiles, readChatDocument } from './attachments';
+import { choicesOf } from './choices';
 import {
   feedbackFor,
   findMessage,
@@ -182,6 +184,11 @@ export const aiRoutes = [
   implement(lookUpWebEndpoint, ({ deps, ctx, actor, params, body }) =>
     lookUpWeb(deps, ctx, actor, params.id, body),
   ),
+
+  implement(offerChoicesEndpoint, async ({ deps, ctx, actor, params, body }) => {
+    assertCanAccess('ai.chats.write', actor, await requireChat(deps.db, ctx.orgId, params.id));
+    return { options: await choicesOf(deps, ctx, body) };
+  }),
 
   implement(stopReplyEndpoint, async ({ deps, ctx, actor, params }) => {
     const chat = await requireChat(deps.db, ctx.orgId, params.id);

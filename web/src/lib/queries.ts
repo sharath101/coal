@@ -40,6 +40,9 @@ import {
   getMyAiUse,
   getAiUseSetup,
   getAiUsePeople,
+  getMyWhatsApp,
+  getPhone,
+  getWhatsAppSetup,
   type AiPeriod,
   listWidgets,
   search,
@@ -100,6 +103,10 @@ export const queryKeys = {
   aiUse: ['ai-use'] as const,
   aiUseSetup: ['ai-use-setup'] as const,
   aiUsePeople: (period: string) => ['ai-use-setup', 'people', period] as const,
+  // My phone on WhatsApp, the made-up phone, and the admin's page of what each role gets.
+  whatsapp: ['whatsapp'] as const,
+  phone: ['whatsapp', 'phone'] as const,
+  whatsappSetup: ['whatsapp-setup'] as const,
   process: (key: string) => ['process', key] as const,
   projectOptions: ['projects', 'options'] as const,
   // Under the project's key, so refreshing a project also refreshes its dates.
@@ -481,6 +488,27 @@ export const useAiUseSetup = () =>
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
   });
+
+/** My phone on WhatsApp. While a code waits for the phone, it is looked at again every other second. */
+export const useMyWhatsApp = () =>
+  useQuery({
+    queryKey: queryKeys.whatsapp,
+    queryFn: () => api(getMyWhatsApp),
+    refetchInterval: (query) =>
+      query.state.data && ['code', 'answered'].includes(query.state.data.state) ? 2_000 : false,
+  });
+
+/** The made-up phone: looked at often, since nothing pushes to it. */
+export const usePhone = () =>
+  useQuery({
+    queryKey: queryKeys.phone,
+    queryFn: () => api(getPhone),
+    refetchInterval: (query) => (query.state.data?.typing ? 700 : 2_000),
+    retry: false,
+  });
+
+export const useWhatsAppSetup = () =>
+  useQuery({ queryKey: queryKeys.whatsappSetup, queryFn: () => api(getWhatsAppSetup) });
 
 export const useAiUsePeople = (period: AiPeriod, enabled: boolean) =>
   useQuery({

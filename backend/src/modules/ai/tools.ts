@@ -41,6 +41,10 @@ import {
   specTitle,
   updateProposal,
   WebBrief,
+  offerChoices,
+  OfferChoicesBody,
+  type ChoiceOption,
+  type DetailLevel,
   type DraftRef,
   type EndpointOutput,
   type EndpointSpec,
@@ -81,6 +85,8 @@ export interface ToolShape {
   idea?: IdeaRef;
   /** Set by the tool that looks on the web: what left COAL, shown with the reply. */
   web?: WebRef;
+  /** Set by the tool that offers something to pick from. */
+  choices?: ChoiceOption[];
   /** What the web returned, which only a card the person checks may carry into a document. */
   found?: string;
   /**
@@ -1354,6 +1360,24 @@ const TOOLS: AiToolDef[] = [
   }),
 
   aiTool({
+    name: 'offer_choices',
+    endpoint: offerChoices,
+    description:
+      'Give the person something to pick from, as buttons or a list, whenever you ask them to choose between 2 to 10 things: two people with one name, which project, which step, yes or no. Put only the question in your message, not the options. Give people or projects by their ids (COAL names them), or words of your own: each a label of a few words that makes sense as the answer, with a short detail where the label alone does not help. Their pick comes as their next message, and they may also type something else. Use it once in a reply, as the last thing you do.',
+    input: OfferChoicesBody,
+    call: (body, { chatId }) => ({ params: { id: chatId }, body }),
+    label: () => 'Offered a choice',
+    shape: ({ options }) => ({
+      data: {
+        shown: options.map((o) => o.label),
+        note: 'The person sees these under your question. Do not list them again.',
+      },
+      sources: [],
+      choices: options,
+    }),
+  }),
+
+  aiTool({
     name: 'revise_card',
     endpoint: updateProposal,
     description:
@@ -1420,7 +1444,83 @@ export function proposableCatalogue(): string {
  */
 const FILLING_TOOLS = ['start_draft', 'save_draft', 'read_sample', 'prepare_template'];
 
-/** The tools, with the action catalogue written into `propose`. `web`: the person's Web switch is on, and the web can be reached here. */
+/** What only some channels have. ⚠ Offering choices is for WhatsApp so far: the website can show them, and gets the tool with the next full run of the exam. */
+const WHATSAPP_ONLY = ['offer_choices'];
+/**
+ * What is done in COAL itself and not on WhatsApp (docs/whatsapp-messages.md#the-assistant-here):
+ * research, filling forms, new projects, and files, which don't come through yet.
+ */
+const NOT_ON_WHATSAPP = [
+  'list_research_sources',
+  'start_form',
+  'fill_form',
+  'preview_project',
+  'read_attachment',
+  'active_template',
+];
+
+/** A record's status without the words people wrote in it. */
+type Trim = (data: never) => unknown;
+const without = (keys: string[]) => (row: Record<string, unknown>) =>
+  Object.fromEntries(Object.entries(row).filter(([key]) => !keys.includes(key)));
+/** Why a project is off track, without the name someone gave a milestone. */
+const reasons = (row: Record<string, unknown>) => ({
+  ...row,
+  healthReasons: ((row.healthReasons ?? []) as Record<string, unknown>[]).map(
+    without(['milestone']),
+  ),
+});
+
+/**
+ * Where only status may be shown (docs/whatsapp.md#what-may-be-shown), the assistant gets only
+ * these tools, each cut to what everyone at Jayon can see: it can't say what it was never given.
+ * A tool that is not here is not offered, so a new one stays closed until someone decides.
+ */
+const STATUS_ONLY: Record<string, Trim> = {
+  list_projects: (rows: Record<string, unknown>[]) =>
+    rows.map((r) => reasons(without(['name'])(r))),
+  get_project: (p: Record<string, unknown>) => ({
+    ...reasons(without(['name', 'description', 'holdReason', 'dropReason'])(p)),
+    milestones: ((p.milestones ?? []) as Record<string, unknown>[]).map(without(['title', 'note'])),
+  }),
+  get_route: (r: Record<string, unknown>) => r,
+  get_timeline: (t: Record<string, unknown>) => reasons(t),
+  my_tasks: (rows: Record<string, unknown>[]) =>
+    rows.map((r) => ({
+      ...without(['request'])(r),
+      // The route names its own work; anything else was typed by someone.
+      title: r.followsStep ? r.title : 'a task (its words are only in COAL)',
+    })),
+  find_person: (rows: unknown) => rows,
+  offer_choices: (d: unknown) => d,
+  create_my_task: (d: Record<string, unknown>) => without(['title'])(d),
+  propose: (d: unknown) => d,
+  revise_card: (d: unknown) => d,
+};
+
+/** What a source may be called there: a project by its code, a person by name, anything else by its kind. */
+const statusLabel = (x: ToolSource): string =>
+  x.type === 'project' || x.type === 'timeline'
+    ? (x.label.split(' · ')[0] ?? '')
+    : x.type === 'person'
+      ? x.label
+      : `a ${x.type}`;
+
+const statusOnly = (def: AiToolDef): AiToolDef => {
+  const trim = STATUS_ONLY[def.name] as (data: unknown) => unknown;
+  return {
+    ...def,
+    shape(output, input) {
+      const shaped = def.shape(output, input);
+      return {
+        ...shaped,
+        data: trim(shaped.data),
+        sources: shaped.sources.map((x) => ({ ...x, label: statusLabel(x), passage: null })),
+      };
+    },
+  };
+};
+
 /** What the assistant is told to do with a web lookup, by how it ended. */
 function webNext(status: WebLookup['status'], lookupsLeft: number): string {
   const again = lookupsLeft > 0;
@@ -1436,13 +1536,25 @@ function webNext(status: WebLookup['status'], lookupsLeft: number): string {
     : 'Nothing came back, and this reply has no lookup left. Tell the person the web could not be checked just now and what you tried, and answer with what COAL holds. Never fill the gap from memory.';
 }
 
+/**
+ * The tools of one reply, with the action catalogue written into `propose`. `web`: the person's
+ * Web switch is on, and the web can be reached here. `whatsapp`: the chat is on WhatsApp, where
+ * this much may be shown.
+ */
 export function aiToolDefs({
   filling = true,
   web = true,
-}: { filling?: boolean; web?: boolean } = {}): AiToolDef[] {
-  return TOOLS.filter(
-    (t) => (filling || !FILLING_TOOLS.includes(t.name)) && (web || t.name !== 'ask_web'),
-  ).map((t) =>
+  whatsapp = null,
+}: { filling?: boolean; web?: boolean; whatsapp?: DetailLevel | null } = {}): AiToolDef[] {
+  const offered = TOOLS.filter(
+    (t) =>
+      (filling || !FILLING_TOOLS.includes(t.name)) &&
+      (web || t.name !== 'ask_web') &&
+      (whatsapp
+        ? !NOT_ON_WHATSAPP.includes(t.name) && (whatsapp === 'everything' || t.name in STATUS_ONLY)
+        : !WHATSAPP_ONLY.includes(t.name)),
+  );
+  return (whatsapp && whatsapp !== 'everything' ? offered.map(statusOnly) : offered).map((t) =>
     t.name === 'propose'
       ? {
           ...t,

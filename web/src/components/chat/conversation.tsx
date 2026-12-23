@@ -166,6 +166,7 @@ function AssistantMessage({
   selected,
   onSelect,
   onAskChange,
+  onPick,
 }: {
   message: ChatMessage;
   chat: ChatDetail;
@@ -173,6 +174,8 @@ function AssistantMessage({
   selected: boolean;
   onSelect: () => void;
   onAskChange: (title: string) => void;
+  /** Sends an offered answer as mine; left out once the question was answered. */
+  onPick?: (answer: string) => void;
 }) {
   const t = useTranslations('workstation.message');
   const sources = citationsOf(message);
@@ -196,6 +199,25 @@ function AssistantMessage({
           if (part.type === 'web') return <WebLookupView key={i} lookup={part} />;
           if (part.type === 'draft') return <DraftCard key={i} draft={part} />;
           if (part.type === 'idea') return <IdeaCard key={i} idea={part} />;
+          if (part.type === 'choices') {
+            // Once something was said after it, the question is answered: only its words stay.
+            return onPick ? (
+              <ul key={i} className="flex flex-wrap gap-2" aria-label={t('choices')}>
+                {part.options.map((option) => (
+                  <li key={option.label}>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      {...(option.detail && { title: option.detail })}
+                      onClick={() => onPick(option.label)}
+                    >
+                      {option.label}
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            ) : null;
+          }
           const proposal = chat.proposals.find((p) => p.id === part.proposalId);
           return proposal ? (
             <ActionCard
@@ -510,6 +532,8 @@ export function Conversation({
                       onShowSources();
                     }}
                     onAskChange={askToChange}
+                    {...(m.id === messages.at(-1)?.id &&
+                      !live && { onPick: (answer: string) => void send(answer) })}
                   />
                 ),
               )}
