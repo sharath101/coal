@@ -2,6 +2,7 @@ import { and, asc, desc, eq, exists, inArray, isNull, sql, type SQL } from 'driz
 import type { Executor, Tx } from '../../core/db/client';
 import { msOf } from '../../core/db/columns';
 import { validationFailed } from '../../core/http/errors';
+import { whereStepFinishedInTime } from '../process/service';
 import { deviationComments, deviationReviews, deviations } from './tables';
 
 export type DeviationRow = typeof deviations.$inferSelect;
@@ -174,6 +175,8 @@ export async function listDeviationRows(
       sql`not ${exists(
         sql`(select 1 from ${deviationReviews} where ${deviationReviews.deviationId} = ${deviations.id})`,
       )}`,
+      // The step finished in time after all: no delay is left to confirm (P168).
+      sql`not ${whereStepFinishedInTime(deviations.runStepId)}`,
     );
   }
   if (query.cursor) {

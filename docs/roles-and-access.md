@@ -167,7 +167,7 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Accept or decline a request | The person it was made of |
 | Confirm or discard a proposal (action card) | Only the person it was prepared for, from their own session ([api.md](./api.md#proposals-and-action-cards)) |
 | Record a deviation | The task's assignee, the Lead of the line, the Head |
-| Confirm or correct a deviation | Someone above the person who recorded it on the org chart, or the Lead of the line for people in R&D on the project, within the project's scope; never the person who recorded it |
+| Confirm or correct a deviation | Someone above the person who recorded it on the org chart, or the Lead of the line for people in R&D on the project, within the project's scope; never the person who recorded it. Nobody has to once the step finished in time ([P168](./decisions.md)) |
 | Comment on a deviation | The person, or anyone holding the role, named as its cause |
 | Write the plan's dates (step 5) | The doers of the Action Plan step: the Lead and the Head, while it is open and not under review |
 | Change dates after the Action Plan is signed | The Head, with a reason. Only the VP changes the launch step (25). The Lead proposes by recording a deviation with a new date ⚠ ([W13](./open-questions.md#workflow)) |

@@ -1,6 +1,6 @@
 'use client';
 
-import { stepLabel, type ProjectMilestone, type RouteView } from '@coal/shared';
+import { FINISHED_STATUSES, stepLabel, type ProjectMilestone, type RouteView } from '@coal/shared';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { ChangeDatesDialog } from '@/components/change-dates-dialog';
@@ -223,7 +223,11 @@ export function TimelinePanel({
                         {s.plannedEnd ? formatDate(s.plannedEnd) : t('noDate')}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        {s.forecastEnd ? formatDate(s.forecastEnd) : t('noDate')}
+                        {!s.forecastEnd
+                          ? t('noDate')
+                          : FINISHED_STATUSES.includes(s.status)
+                            ? t('finishedOn', { date: formatDate(s.forecastEnd) })
+                            : formatDate(s.forecastEnd)}
                       </td>
                       <td className="px-4 py-3">
                         {s.health ? <StepHealthBadge health={s.health} /> : t('noDate')}

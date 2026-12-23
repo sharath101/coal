@@ -1,6 +1,6 @@
 'use client';
 
-import { commentDeviation, reviewDeviation, type Deviation } from '@coal/shared';
+import { commentDeviation, reviewDeviation, stepLabel, type Deviation } from '@coal/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
@@ -43,7 +43,50 @@ function draftOf(d: Deviation): DeviationDraft {
   };
 }
 
+/** Why it moved, and where it stands: waiting to be confirmed, confirmed, or closed by itself. */
+export function DeviationPills({ deviation: d }: { deviation: Deviation }) {
+  const t = useTranslations('deviation');
+  return (
+    <>
+      <Pill tone="waiting">{t(`reasons.${d.reasonCode}`)}</Pill>
+      <span className="ml-auto flex flex-wrap gap-1">
+        {d.correctedBy && <Pill tone="neutral">{t('replaced')}</Pill>}
+        {d.corrects && <Pill tone="neutral">{t('correction')}</Pill>}
+        {d.review && <Pill tone="good">{t(`outcome.${d.review.outcome}`)}</Pill>}
+        {d.waits && <Pill tone="waiting">{t('waitingReview')}</Pill>}
+        {d.finishedInTime && <Pill tone="good">{t('noDelay')}</Pill>}
+      </span>
+    </>
+  );
+}
+
 function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; projectId: string }) {
+  const t = useTranslations('deviation');
+  return (
+    <li className="surface grid gap-2 p-4 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-medium">
+          {d.stepKey ? t('stepTitle', { step: stepLabel(d.stepKey) }) : t('noStep')}
+        </span>
+        {d.taskTitle && <span className="text-muted-foreground">· {d.taskTitle}</span>}
+        <DeviationPills deviation={d} />
+      </div>
+      <DeviationDetails deviation={d} projectId={projectId} />
+    </li>
+  );
+}
+
+/**
+ * What a deviation says, its comments, and what this person can do with it now: comment, confirm it
+ * or correct it. Shown in the Timeline tab's list and in the record's own box (P168).
+ */
+export function DeviationDetails({
+  deviation: d,
+  projectId,
+}: {
+  deviation: Deviation;
+  projectId: string;
+}) {
   const t = useTranslations('deviation');
   const causeText = useCauseText();
   const id = useId();
@@ -82,23 +125,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
   });
 
   return (
-    <li className="surface grid gap-2 p-4 text-sm">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="font-medium">
-          {d.stepKey ? t('stepTitle', { step: d.stepKey }) : t('noStep')}
-        </span>
-        {d.taskTitle && <span className="text-muted-foreground">· {d.taskTitle}</span>}
-        <Pill tone="waiting">{t(`reasons.${d.reasonCode}`)}</Pill>
-        <span className="ml-auto flex gap-1">
-          {d.correctedBy && <Pill tone="neutral">{t('replaced')}</Pill>}
-          {d.corrects && <Pill tone="neutral">{t('correction')}</Pill>}
-          {d.review ? (
-            <Pill tone="good">{t(`outcome.${d.review.outcome}`)}</Pill>
-          ) : (
-            <Pill tone="waiting">{t('waitingReview')}</Pill>
-          )}
-        </span>
-      </div>
+    <div className="grid gap-2 text-sm">
       <dl className="grid gap-x-3 gap-y-1 sm:grid-cols-[8rem_1fr]">
         <dt className="text-muted-foreground">{t('dates')}</dt>
         <dd>
@@ -133,6 +160,12 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
                 </span>
               )}
             </dd>
+          </>
+        )}
+        {d.finishedInTime && (
+          <>
+            <dt className="text-muted-foreground">{t('closedItself')}</dt>
+            <dd>{t('closedItselfText', { date: formatDate(d.finishedInTime) })}</dd>
           </>
         )}
       </dl>
@@ -206,7 +239,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
             {mode === 'correct' ? t('correctTitle') : t('confirmTitle')}
           </DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {d.stepKey ? t('stepTitle', { step: d.stepKey }) : t('noStep')} ·{' '}
+            {d.stepKey ? t('stepTitle', { step: stepLabel(d.stepKey) }) : t('noStep')} ·{' '}
             {t(`reasons.${d.reasonCode}`)}
           </DialogDescription>
           <form
@@ -251,7 +284,7 @@ function DeviationItem({ deviation: d, projectId }: { deviation: Deviation; proj
           </form>
         </DialogContent>
       </Dialog>
-    </li>
+    </div>
   );
 }
 

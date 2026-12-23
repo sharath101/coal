@@ -5,8 +5,11 @@ import { createWorld, type World } from './world';
 
 let t: TestApp;
 let w: World;
+let daysAhead = 0;
+const clock = () => new Date(Date.now() + daysAhead * 86_400_000);
 beforeAll(async () => {
   t = await createTestApp();
+  t.deps.now = clock;
   w = await createWorld(t);
 });
 afterAll(async () => {
@@ -197,6 +200,74 @@ describe('reviewing a deviation', () => {
     expect(waiting[0].can.review).toBe(true);
     const mine = (await ok(call('GET', `/deviations?filter[project]=${id}`, 'ops'))).items;
     expect(mine[0].can.review).toBe(false);
+  });
+});
+
+describe('when the step finishes (P168)', () => {
+  const mine = async (id: string, as: string, state = 'all') =>
+    (await ok(call('GET', `/deviations?filter[project]=${id}&filter[state]=${state}`, as))).items;
+
+  it('closes by itself when the step finishes by its planned end: there is no delay to confirm', async () => {
+    const { id, task } = await opsTask();
+    const dev = await ok(call('POST', '/deviations', 'ops', body(task.id)));
+    expect(dev).toMatchObject({ waits: true, finishedInTime: null });
+
+    // Handing it in is not finishing it: until it is signed off, the record still waits.
+    await w.attach(id, '2');
+    await ok(call('POST', `/projects/${id}/steps/2/submit`, 'ops'));
+    expect((await mine(id, 'lead', 'review')).map((d: any) => d.id)).toEqual([dev.id]);
+    await ok(call('POST', `/projects/${id}/steps/2/approve`, 'vp'));
+
+    const [after] = await mine(id, 'lead');
+    expect(after).toMatchObject({
+      id: dev.id,
+      review: null,
+      waits: false,
+      finishedInTime: dateOfInstant(new Date()),
+      can: { review: false },
+      // The record itself is kept as it was.
+      newDate: later,
+      reasonText: 'The lab is booked until next week.',
+    });
+    expect(await mine(id, 'lead', 'review')).toEqual([]);
+    const late = await call('POST', `/deviations/${dev.id}/review`, 'lead', {
+      outcome: 'confirmed',
+    });
+    expect(late.status).toBe(409);
+    expect(late.body.detail).toContain('finished in time');
+  });
+
+  it('still waits when the step finished after its planned end', async () => {
+    const { id, task } = await opsTask();
+    daysAhead = 40;
+    try {
+      const newDate = addWorkingDays(makeCalendar(), dateOfInstant(clock()), 3);
+      const dev = await ok(call('POST', '/deviations', 'ops', body(task.id, { newDate })));
+      expect(dev.kind).toBe('late');
+      await w.finish(id, '2');
+      expect((await w.stepOf(id, '2')).status).toBe('approved');
+      expect(await mine(id, 'lead', 'review')).toMatchObject([
+        { id: dev.id, waits: true, finishedInTime: null, can: { review: true } },
+      ]);
+      const reviewed = await ok(
+        call('POST', `/deviations/${dev.id}/review`, 'lead', { outcome: 'confirmed' }),
+      );
+      expect(reviewed).toMatchObject({ waits: false, review: { outcome: 'confirmed' } });
+    } finally {
+      daysAhead = 0;
+    }
+  });
+
+  it('leaves a record someone already confirmed as confirmed', async () => {
+    const { id, task } = await opsTask();
+    const dev = await ok(call('POST', '/deviations', 'ops', body(task.id)));
+    await ok(call('POST', `/deviations/${dev.id}/review`, 'lead', { outcome: 'confirmed' }));
+    await w.finish(id, '2');
+    expect((await mine(id, 'lead'))[0]).toMatchObject({
+      review: { outcome: 'confirmed' },
+      waits: false,
+      finishedInTime: null,
+    });
   });
 });
 

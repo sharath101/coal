@@ -12,6 +12,7 @@ import { HealthReasons, LaunchDates, useHealthReasonText } from '@/components/pr
 import { ProjectMilestones } from '@/components/project-milestones';
 import { ProjectActions } from '@/components/project-actions';
 import { AskAiLink } from '@/components/ask-ai';
+import { DeviationBox } from '@/components/deviation-box';
 import { DocumentBox } from '@/components/document-box';
 import { ProblemMessage } from '@/components/problem-message';
 import { ProjectStatusBadge } from '@/components/status-badge';
@@ -44,7 +45,8 @@ export default function ProjectPage() {
 /**
  * The project page: the route by stage, with each step's state and what you may do now, and a
  * Timeline tab with the dates. `?tab=timeline` opens the tab; `?step=12` opens and shows a step;
- * `?document=` opens that document in a box over the page, at its step (P157).
+ * `?document=` opens that document in a box over the page, at its step (P157), and `?deviation=`
+ * that deviation, where it is confirmed (P168).
  * It shows little (P143): the stages nobody is working in are one line each, and the project's
  * description, sources and activity open on asking. The team and the milestones stay in view.
  */
@@ -60,6 +62,7 @@ function ProjectView() {
   const search = useSearchParams();
   const tab = search.get('tab') === 'timeline' ? 'timeline' : 'route';
   const openDocument = search.get('document');
+  const openDeviation = search.get('deviation');
   const project = useProject(id);
   const route = useProjectRoute(id);
   const documents = useProjectDocuments(id);
@@ -67,9 +70,9 @@ function ProjectView() {
   const focusedStep =
     search.get('step') ??
     (openDocument ? (documents.data?.find((d) => d.id === openDocument)?.stepKey ?? null) : null);
-  const closeDocument = () => {
+  const closeBox = (box: 'document' | 'deviation') => {
     const next = new URLSearchParams(search.toString());
-    next.delete('document');
+    next.delete(box);
     const query = next.toString();
     router.replace(query ? `/projects/${id}?${query}` : `/projects/${id}`, { scroll: false });
   };
@@ -266,7 +269,15 @@ function ProjectView() {
           key={openDocument}
           projectId={id}
           documentId={openDocument}
-          onClose={closeDocument}
+          onClose={() => closeBox('document')}
+        />
+      )}
+      {openDeviation && (
+        <DeviationBox
+          key={openDeviation}
+          projectId={id}
+          deviationId={openDeviation}
+          onClose={() => closeBox('deviation')}
         />
       )}
     </div>

@@ -1,4 +1,4 @@
-import { addWorkingDays, dateOfInstant, makeCalendar, WIDGETS } from '@coal/shared';
+import { addWorkingDays, dateOfInstant, deviationHref, makeCalendar, WIDGETS } from '@coal/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { OutboxDispatcher } from '../src/modules/events/dispatcher';
 import { SUBSCRIPTIONS } from '../src/modules/events/subscriptions';
@@ -563,6 +563,9 @@ describe('how we are doing', () => {
     expect(forVp.map((r) => r.cells.cause).sort()).toEqual(['Dina Example', 'Marketing']);
     const forPme = await named('pme');
     expect(forPme.map((r) => r.cells.cause).sort()).toEqual(['DARD', 'Marketing']);
+    // Each opens the record itself, where it is confirmed, not the step (P168).
+    for (const r of forVp) expect(r.link).toBe(deviationHref(id, r.id));
+    expect(forVp.every((r) => r.badges[0].label === 'To confirm')).toBe(true);
     // The sentence is content: not shown to someone outside the project.
     const forOutsider = await named('outsider');
     expect(forOutsider.every((r) => r.subtitle === null)).toBe(true);
@@ -571,6 +574,31 @@ describe('how we are doing', () => {
     expect(countOf(await widget('delays-risks', 'lead'), 'toReview')).toBeGreaterThan(0);
     expect(countOf(await widget('delays-risks', 'ops'), 'toReview')).toBe(0);
     daysAhead = 0;
+  });
+
+  it('stops counting a delay to confirm once its step finishes in time (P168)', async () => {
+    daysAhead = 0;
+    const toConfirm = async () => countOf(await widget('my-work', 'lead'), 'toConfirm');
+    const id = await w.go(fresh('In time after all'));
+    const before = await toConfirm();
+    const task = (await w.stepOf(id, '2')).tasks[0];
+    await ok(
+      call('POST', '/deviations', 'ops', {
+        taskId: task.id,
+        reasonCode: 'rework',
+        reasonText: 'More data to collect.',
+        causeType: 'role',
+        causeRole: 'marketing',
+        newDate: addWorkingDays(cal, today(), 20),
+      }),
+    );
+    expect(await toConfirm()).toBe(before + 1);
+    await w.finish(id, '2');
+    expect(await toConfirm()).toBe(before);
+    const kept = rowsOf(await expanded('delays-risks', 'lead', '&tab=deviations')).find(
+      (r) => r.ref.projectId === id,
+    );
+    expect(kept).toMatchObject({ tone: 'neutral', badges: [{ label: 'No delay after all' }] });
   });
 
   it('shows the workload of the people below me, to those who have people below them', async () => {

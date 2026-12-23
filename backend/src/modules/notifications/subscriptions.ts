@@ -2,6 +2,7 @@ import {
   WIDGETS,
   addWorkingDays,
   dateOfInstant,
+  deviationHref,
   documentHref,
   workingDaysBetween,
   type MessageKey,
@@ -390,12 +391,13 @@ async function onDeviationRecorded(event: OutboxEvent, tx: Tx) {
     person: recorder.name,
     due: shortDate(str((event.payload as Payload).newDate)),
   };
+  const deviationId = str((event.payload as Payload).deviationId);
   const reviewers = await nextUp(tx, event.orgId, ctx, recorder);
   const items = messageTo(reviewers, event, ctx, {
     key: 'deviation_to_review',
     kind: 'work_message',
     topic: 'delay',
-    about: { deviationId: str((event.payload as Payload).deviationId) ?? undefined },
+    about: { deviationId: deviationId ?? undefined },
     title: `A deviation on step ${step.key} needs a look`,
     vars,
   });
@@ -414,7 +416,13 @@ async function onDeviationRecorded(event: OutboxEvent, tx: Tx) {
       );
     }
   }
-  await notify(tx, event.orgId, items);
+  // Both open the record itself: it is confirmed, or commented on, there and not on the step (P168).
+  const link = deviationId ? deviationHref(ctx.project.id, deviationId) : undefined;
+  await notify(
+    tx,
+    event.orgId,
+    items.map((n) => ({ ...n, ...(link && { link }) })),
+  );
 }
 
 async function namedCause(tx: Tx, event: OutboxEvent): Promise<string | null> {

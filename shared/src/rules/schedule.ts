@@ -81,6 +81,16 @@ export interface ScheduleOptions {
   settings: ScheduleSettings;
 }
 
+/**
+ * Where a deviation opens (P168): its project's Timeline tab with the record in a box over it, where
+ * it is confirmed or corrected. Every link to a deviation is this address, never its step's card,
+ * which has nothing to confirm.
+ */
+export function deviationHref(projectId: string, deviationId: string): string {
+  const query = new URLSearchParams({ tab: 'timeline', deviation: deviationId });
+  return `/projects/${projectId}?${query.toString()}`;
+}
+
 const isFinished = (s: StepStatus) => FINISHED_STATUSES.includes(s);
 const isOpen = (s: StepStatus) => OPEN_STATUSES.includes(s);
 

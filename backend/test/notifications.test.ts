@@ -1,4 +1,4 @@
-import { addWorkingDays, makeCalendar } from '@coal/shared';
+import { addWorkingDays, deviationHref, makeCalendar } from '@coal/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_ORG_ID } from '../src/core/config';
 import { OutboxDispatcher } from '../src/modules/events/dispatcher';
@@ -173,6 +173,14 @@ describe('work messages', () => {
     expect(dard.some((b) => b.includes('named you as the cause'))).toBe(true);
     // The explanation is content: the message to the person named doesn't carry it.
     expect(dard.some((b) => b.includes('booked'))).toBe(false);
+    // Both open the record itself, where it is confirmed or commented on, not the step (P168).
+    const [dev] = (await ok(call('GET', `/deviations?filter[project]=${id}`, 'lead'))).items;
+    for (const as of ['lead', 'dard']) {
+      const news = (await inbox(as)).items.find(
+        (n) => n.projectId === id && n.eventType === 'deviation.recorded',
+      );
+      expect(news?.link, as).toBe(deviationHref(id, dev.id));
+    }
   });
 });
 

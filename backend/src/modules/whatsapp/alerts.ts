@@ -7,6 +7,7 @@ import {
   dateOfInstant,
   dayName,
   deliveryOf,
+  deviationHref,
   isAlwaysNow,
   lateMessage,
   lateRepeatOf,
@@ -241,7 +242,7 @@ export async function buildAlert(
         [
           { id: `reason:${delay.id}`, title: 'Confirm it' },
           {
-            id: `open:/projects/${delay.project.id}?step=${delay.stepKey ?? ''}`,
+            id: `open:${deviationHref(delay.project.id, delay.id)}`,
             title: 'Look in COAL',
           },
         ],

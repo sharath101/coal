@@ -5,6 +5,7 @@ import { makeCalendar } from './calendar';
 import {
   SCHEDULE_DEFAULTS,
   defaultLaunch,
+  deviationHref,
   milestoneStatus,
   planOfSteps,
   projectHealth,
@@ -291,5 +292,11 @@ describe('milestone status', () => {
     expect(
       status({ targetDate: '2026-11-20', forecastEnd: '2026-11-19' }, '2026-11-03').status,
     ).toBe('on_track');
+  });
+});
+
+describe('deviationHref', () => {
+  it('opens the record over the Timeline tab, never the step', () => {
+    expect(deviationHref('p1', 'd1')).toBe('/projects/p1?tab=timeline&deviation=d1');
   });
 });

@@ -10,6 +10,7 @@ import { listRoles } from '../org/service';
 import { ROLES } from '../org/catalogue';
 import { assertCanAccess, canAccess } from '../permissions';
 import { NO_ONE, causeNameVisible, inScope } from '../permissions/rules';
+import { stepsFinishedInTime } from '../process/service';
 import { loadEnv } from '../rnd/env';
 import {
   findProject,
@@ -68,7 +69,7 @@ export async function presentDeviations(
 ): Promise<Deviation[]> {
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
-  const [runs, reviews, comments, corrections, roles, tasks] = await Promise.all([
+  const [runs, reviews, comments, corrections, roles, tasks, inTime] = await Promise.all([
     projectsByRuns(
       ex,
       orgId,
@@ -81,6 +82,10 @@ export async function presentDeviations(
     tasksByIds(
       ex,
       rows.flatMap((r) => (r.taskId ? [r.taskId] : [])),
+    ),
+    stepsFinishedInTime(
+      ex,
+      rows.flatMap((r) => (r.runStepId ? [r.runStepId] : [])),
     ),
   ]);
   const members = await memberIdsOf(
@@ -109,6 +114,11 @@ export async function presentDeviations(
     const causeUser = row.causeUserId ? people.get(row.causeUserId) : undefined;
     const review = reviews.get(row.id);
     const recorder = people.get(row.recordedBy);
+    // A correction is the reviewer's own, and a send-back's "rework" record is the system's: neither
+    // waits for anyone. A person's record stops waiting when its step finishes in time (P168).
+    const asks = !review && !row.correctsId && row.kind !== 'rework';
+    const finishedInTime = (asks && row.runStepId && inTime.get(row.runStepId)) || null;
+    const waits = asks && !finishedInTime;
 
     let cause: Deviation['cause'];
     if (row.causeType === 'person') {
@@ -160,6 +170,8 @@ export async function presentDeviations(
             correctedBy: review.correctedById,
           }
         : null,
+      waits,
+      finishedInTime,
       corrects: row.correctsId,
       correctedBy: corrections.get(row.id) ?? null,
       comments: inside
@@ -172,9 +184,7 @@ export async function presentDeviations(
         : [],
       can: {
         review:
-          !review &&
-          !row.correctsId &&
-          row.kind !== 'rework' &&
+          waits &&
           canAccess('deviations.review', actor, {
             ...scope,
             recorder: recorder ? personOf(recorder) : NO_ONE,
@@ -336,6 +346,13 @@ export async function reviewDeviation(
     }
     if (row.correctsId || (await reviewsOf(tx, [row.id])).has(row.id)) {
       throw new AppError(409, 'ALREADY_DONE', 'This deviation has already been reviewed.');
+    }
+    if (row.runStepId && (await stepsFinishedInTime(tx, [row.runStepId])).size > 0) {
+      throw new AppError(
+        409,
+        'ALREADY_DONE',
+        'The step finished in time, so there is no delay left to confirm.',
+      );
     }
 
     let correctedById: string | null = null;

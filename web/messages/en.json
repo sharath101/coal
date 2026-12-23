@@ -1381,6 +1381,7 @@
     "approvedByLabel": "Approved by",
     "plannedEnd": "Planned",
     "forecastEnd": "Forecast end",
+    "finishedOn": "Finished",
     "daysLate": "{count, plural, one {# working day late} other {# working days late}}",
     "needsDeviation": "{count, plural, =0 {This step is past its planned end} one {This step is # working day late} other {This step is # working days late}}, and nobody has said why. Record why before it is submitted.",
     "recordWhy": "Record why",
@@ -1924,7 +1925,15 @@
       "confirmed": "Confirmed",
       "corrected": "Corrected"
     },
-    "waitingReview": "Waiting for review",
+    "waitingReview": "Waiting to be confirmed",
+    "noDelay": "No delay after all",
+    "closedItself": "Closed by itself",
+    "closedItselfText": "The step finished on {date}, by its planned end, so there is nothing to confirm.",
+    "boxTitle": "Why step {step} moved",
+    "boxTitlePlain": "Why it moved",
+    "loading": "Loading…",
+    "notFound": "This record can’t be shown.",
+    "close": "Close",
     "dates": "Date moved",
     "noDate": "–",
     "cause": "Cause",
@@ -1969,6 +1978,7 @@
     "plannedStart": "Planned start",
     "plannedEnd": "Planned end",
     "forecastEnd": "Forecast end",
+    "finishedOn": "Finished {date}",
     "health": "Health",
     "late": "Late",
     "noDate": "–",
@@ -2210,7 +2220,7 @@
         "overdue": "Overdue steps",
         "atRisk": "At risk",
         "lateMilestones": "Late milestones",
-        "toReview": "To review"
+        "toReview": "To confirm"
       },
       "team-workload": {
         "people": "People",

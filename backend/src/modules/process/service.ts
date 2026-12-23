@@ -8,7 +8,7 @@ import {
   type StepState,
 } from '@coal/shared';
 import { loadRouteFiles, type RouteFile } from '@coal/shared/process-files';
-import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql, type AnyColumn, type SQL } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { notFound } from '../../core/http/errors';
 import { ROLES } from '../org/catalogue';
@@ -536,6 +536,32 @@ export async function findRunStep(ex: Executor, id: string): Promise<RunStepRow 
   const [row] = await ex.select().from(runSteps).where(eq(runSteps.id, id));
   return row ?? null;
 }
+
+/**
+ * A step that finished by its planned end, as days in Indian time. The one place this is said: the
+ * two functions below ask it of steps, and of what points at a step.
+ */
+const finishedInTime = sql`(${runSteps.completedAt} at time zone 'Asia/Kolkata')::date <= ${runSteps.plannedEnd}`;
+
+/** The steps among these that finished by their planned end, each with the day it finished. */
+export async function stepsFinishedInTime(
+  ex: Executor,
+  runStepIds: string[],
+): Promise<Map<string, string>> {
+  if (runStepIds.length === 0) return new Map();
+  const rows = await ex
+    .select({
+      id: runSteps.id,
+      on: sql<string>`to_char(${runSteps.completedAt} at time zone 'Asia/Kolkata', 'YYYY-MM-DD')`,
+    })
+    .from(runSteps)
+    .where(and(inArray(runSteps.id, runStepIds), finishedInTime));
+  return new Map(rows.map((r) => [r.id, r.on]));
+}
+
+/** The same, as a condition on a column of another table that holds a step's id. */
+export const whereStepFinishedInTime = (runStepId: AnyColumn): SQL =>
+  sql`exists (select 1 from ${runSteps} where ${runSteps.id} = ${runStepId} and ${finishedInTime})`;
 
 export async function runsByStatus(ex: Executor, orgId: string, statuses: RunRow['status'][]) {
   const rows = await ex

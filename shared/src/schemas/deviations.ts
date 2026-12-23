@@ -94,6 +94,13 @@ export const Deviation = z.object({
   recordedBy: Person,
   createdAt: Timestamp,
   review: DeviationReview.nullable(),
+  /** Whether the next role up still has to confirm it. */
+  waits: z.boolean(),
+  /**
+   * The day its step finished, when that was by the planned end before anyone had confirmed this:
+   * there was no delay after all, so the record closed by itself (P168).
+   */
+  finishedInTime: DateOnly.nullable(),
   /** The deviation this one corrects, and the one that corrected it. */
   corrects: Id.nullable(),
   correctedBy: Id.nullable(),

@@ -170,9 +170,9 @@ Work given by hand (`POST /tasks`) isn't on the route's plan: no step closes, pa
 | `GET /projects/{id}/timeline` | Planned and forecast dates and health for every step, how late each is and how far it runs past its planned end, the baseline and its changes, the plan being written, and what I may do | read |
 | `PUT /projects/{id}/timeline/plan` | Write each role's dates for the remaining steps, while the Action Plan step is open (its doers). The VP's sign-off makes them the baseline | confirm |
 | `POST /projects/{id}/timeline/changes` | Change a planned date after the baseline, with a reason (the Head; only the VP for the launch step). The baseline is kept | confirm |
-| `GET /deviations` | Deviations (`filter[project]`, `filter[state]=review`). The named cause shows only to those allowed; the sentence of explanation and the comments only to people in the project's scope | read |
+| `GET /deviations` | Deviations (`filter[project]`, `filter[state]=review`). `waits` says whether one still has to be confirmed; `finishedInTime` is the day its step finished, when that closed it by itself ([P168](./decisions.md)). The named cause shows only to those allowed; the sentence of explanation and the comments only to people in the project's scope | read |
 | `POST /deviations` | Record why a task is late or will be: the reason, the cause and the new expected date (the task's assignee, the Lead of the line or the Head) | confirm |
-| `POST /deviations/{id}/review` | The next role up, or anyone above in the project's scope, confirms it or corrects it (a new deviation that points at the old one) | confirm |
+| `POST /deviations/{id}/review` | The next role up, or anyone above in the project's scope, confirms it or corrects it (a new deviation that points at the old one). Refused with `ALREADY_DONE` once it was reviewed, or its step finished in time | confirm |
 | `POST /deviations/{id}/comments` | The person, or role, named as the cause comments | confirm |
 
 ### Dashboard and notifications

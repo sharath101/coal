@@ -1,4 +1,5 @@
 import {
+  deviationHref,
   documentHref,
   SEARCH_TYPES,
   DETAIL_WIDGET_KEYS,
@@ -519,13 +520,19 @@ const TOOLS: AiToolDef[] = [
         explanation: d.reasonText,
         cause: d.cause.named ? d.cause.name : (d.cause.role?.name ?? d.cause.type),
         recordedBy: d.recordedBy.name,
-        review: d.review?.outcome ?? 'waiting',
+        review:
+          d.review?.outcome ??
+          (d.waits
+            ? 'waiting'
+            : d.finishedInTime
+              ? 'not needed: the step finished in time'
+              : 'not needed'),
       })),
       sources: out.items.map((d) => ({
         type: 'deviation',
         id: d.id,
         label: `Delay on ${d.project.code}${d.stepKey ? `, step ${d.stepKey}` : ''}`,
-        link: `/projects/${d.project.id}${d.stepKey ? `?step=${d.stepKey}` : ''}`,
+        link: deviationHref(d.project.id, d.id),
       })),
     }),
   }),

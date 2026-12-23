@@ -8,6 +8,7 @@ import {
   sendBackStep,
   stepLabel,
   submitStep,
+  FINISHED_STATUSES,
   type ActionResult,
   type DocumentSummary,
   type RouteView,
@@ -261,7 +262,10 @@ export function StepCard({ projectId, step, route, documents, focused = false, o
               )}
               {step.forecastEnd && (
                 <div className="flex gap-1.5">
-                  <dt className="text-muted-foreground">{t('forecastEnd')}</dt>
+                  {/* Once a step is finished its forecast is the day it finished. */}
+                  <dt className="text-muted-foreground">
+                    {t(FINISHED_STATUSES.includes(step.status) ? 'finishedOn' : 'forecastEnd')}
+                  </dt>
                   <dd className="font-medium">
                     {formatDate(step.forecastEnd)}
                     {step.daysLate > 0 && (

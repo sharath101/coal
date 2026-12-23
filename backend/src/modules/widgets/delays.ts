@@ -1,4 +1,4 @@
-import { workingDaysBetween, type SignOffWait } from '@coal/shared';
+import { deviationHref, workingDaysBetween, type SignOffWait } from '@coal/shared';
 import { presentDeviations } from '../deviations/service';
 import { latestDeviationOfSteps, listDeviationRows } from '../deviations/store';
 import { evaluateRuns } from '../schedule/milestones';
@@ -209,12 +209,16 @@ export async function delaysAndRisks(w: WidgetContext): Promise<WidgetBody> {
             id: d.id,
             title: `${d.project.code} · step ${d.stepKey ?? ''}`,
             subtitle: d.reasonText,
-            link: projectLink(d.project.id, d.stepKey),
+            link: deviationHref(d.project.id, d.id),
             group: groupOfProject.get(d.project.id) ?? null,
             tone: d.can.review ? 'warning' : 'neutral',
             badges: d.review
               ? [{ label: d.review.outcome, tone: 'good' }]
-              : [{ label: 'To review', tone: 'warning' }],
+              : d.waits
+                ? [{ label: 'To confirm', tone: 'warning' }]
+                : d.finishedInTime
+                  ? [{ label: 'No delay after all', tone: 'neutral' }]
+                  : [],
             cells: {
               project: d.project.code,
               step: d.stepKey,
