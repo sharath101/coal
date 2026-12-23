@@ -46,6 +46,10 @@ export function ActivityList({ projectId, bare = false }: { projectId: string; b
         ...(notNeeded ? [tA('routeNotNeeded', { count: count(notNeeded), steps: notNeeded })] : []),
       ].join(' · ');
     }
+    // Someone who sees only the project's status gets no task titles (`presentActivity`).
+    if (type === 'task.created' && typeof payload.title !== 'string') {
+      return tA('type.task_created_plain');
+    }
     return tA.has(key) ? tA(key, valuesOf(payload) as never) : tA('generic', { type });
   };
 

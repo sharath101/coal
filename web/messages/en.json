@@ -1557,6 +1557,7 @@
       "project_milestone_reached": "Milestone reached: {milestone}",
       "project_milestone_unreached": "Milestone marked not reached: {milestone}",
       "task_created": "Task created: {title}",
+      "task_created_plain": "A task was created",
       "task_assigned": "Task assigned",
       "task_done": "Task done",
       "project_closed": "Closed: every step is finished",
