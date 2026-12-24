@@ -770,7 +770,7 @@
       "titleDesign": "What are we making?",
       "textDesign": "Say what you need in your own words, or attach papers and pictures of a product that exists. You see the part before anything is built."
     },
-    "usedWeb": "This chat has used the web, so the assistant only prepares cards for you to check.",
+    "usedWeb": "This chat holds something from outside COAL (the web or published papers), so the assistant only prepares cards for you to check.",
     "examples": {
       "one": "What's waiting on me?",
       "two": "Which projects are late, and why?",
@@ -841,7 +841,13 @@
       "webOffHelp": "The assistant won't look anything up on the web in this chat. Click to switch it on.",
       "busyElsewhere": "The assistant is still answering in another chat. You can send here once it has finished.",
       "placeholderPlain": "Say what you need",
-      "hintPlain": "Enter sends, Shift+Enter starts a new line. The assistant can make mistakes: check every size."
+      "hintPlain": "Enter sends, Shift+Enter starts a new line. The assistant can make mistakes: check every size.",
+      "researchOn": "Research on",
+      "researchOff": "Research",
+      "researchOnHelp": "Your next message is researched in the published papers. It goes off again after one question. Click to switch it off.",
+      "researchOffHelp": "Find out what published papers say: COAL finds the best ones, reads them and writes you a report. Click to switch it on.",
+      "placeholderResearch": "What do you want to find out?",
+      "hintResearch": "COAL searches public databases with general words from your question. Leave out design details that are not public."
     },
     "commands": {
       "title": "Commands",
@@ -866,8 +872,7 @@
         "text": "What am I signing, and what changed in each document since its previous version?"
       },
       "research": {
-        "help": "find what already exists outside",
-        "text": "Research what already exists: "
+        "help": "what do published papers say?"
       }
     },
     "mention": {
@@ -901,7 +906,8 @@
         "looking": "Looking through COAL",
         "reading": "Reading",
         "preparing": "Preparing it for you",
-        "writing": "Thinking it through"
+        "writing": "Thinking it through",
+        "research": "Reading your question"
       },
       "tools": {
         "search": "Search",
@@ -922,7 +928,6 @@
         "waiting_signatures": "Signatures",
         "get_widget": "Dashboard",
         "list_document_types": "Documents list",
-        "list_research_sources": "Source library",
         "ask_web": "Web",
         "read_attachment": "Attached file",
         "read_sample": "Attached document",
@@ -936,7 +941,9 @@
         "fill_form": "Form",
         "create_my_task": "Task",
         "propose": "Card",
-        "revise_card": "Card"
+        "revise_card": "Card",
+        "read_research": "Research report",
+        "offer_research": "Research"
       },
       "times": "×{count}"
     },
@@ -966,8 +973,8 @@
       "looked": "What it looked at",
       "open": "Open {label}",
       "openWeb": "Open {label} on the web, in a new tab",
-      "fromWeb": "From the web",
-      "fromWebNote": "Public pages, found by the web assistant. Check what matters on the page itself.",
+      "fromWeb": "From outside COAL",
+      "fromWebNote": "Public pages and published papers. Check what matters on the page itself.",
       "types": {
         "project": "Project",
         "task": "Task",
@@ -1071,17 +1078,6 @@
         "fieldSource": "Comes from",
         "fieldNotes": "Note for the library",
         "fieldTypeName": "Name of the kind of document"
-      },
-      "research": {
-        "question": "The question (stays in COAL)",
-        "terms": "These words will leave COAL",
-        "termsNote": "Only these words are searched, nothing else.",
-        "since": "Only results from {year} on.",
-        "searched": "COAL searches",
-        "linksOnly": "You open these, with the search ready",
-        "keepIn": "Results can be kept in",
-        "open": "Open the research",
-        "startedNote": "The research assistant is searching. You'll get a notification when the brief is ready."
       }
     },
     "draft": {
@@ -1102,7 +1098,14 @@
       "note": "Nothing is created until you press Go."
     },
     "fromWhatsApp": "Started on WhatsApp",
-    "adminLimit": "You have used your assistant limit for now. You can raise the limit everyone gets under Set-up, Assistant use."
+    "adminLimit": "You have used your assistant limit for now. You can raise the limit everyone gets under Set-up, Assistant use.",
+    "researchExamples": {
+      "one": "Do expandable spine cages sink into the bone more than fixed ones?",
+      "two": "Does bone cement stop pedicle screws coming loose in weak bone?",
+      "three": "Do 3D-printed titanium cages fuse better than PEEK cages?"
+    },
+    "researchOffer": "Research this",
+    "researchUnderstanding": "Working out what to look for"
   },
   "problems": {
     "NOT_SIGNED_IN": "Your session has ended. Sign in again.",
@@ -1169,17 +1172,9 @@
       "text": "It is recorded under your name with the time, and the steps that wait for it can open.",
       "yes": "Yes, record it"
     },
-    "source": {
-      "offTitle": "Switch off {name}?",
-      "offText": "Research runs stop searching it until it is switched on again.",
-      "offYes": "Yes, switch off",
-      "onTitle": "Switch on {name}?",
-      "onText": "Research runs can search it again.",
-      "onYes": "Yes, switch on"
-    },
     "research": {
       "stopTitle": "Stop this research?",
-      "stopText": "The run stops where it is. You can start a new one later.",
+      "stopText": "Nothing of it is kept. You can ask the same question again later.",
       "stopYes": "Yes, stop it"
     },
     "documentType": {
@@ -1703,7 +1698,8 @@
     "projectTitle": "Project sources",
     "projectNone": "Nothing kept for the whole project yet. Research results and references kept here are read by everyone working on it, and the assistant uses them.",
     "projectOnSteps": "{count, plural, one {# more source is} other {# more sources are}} kept on steps and documents.",
-    "fromTask": "Came back with the task “{title}”"
+    "fromTask": "Came back with the task “{title}”",
+    "kind_research": "Research report"
   },
   "document": {
     "loading": "Loading…",
@@ -2363,119 +2359,120 @@
   },
   "research": {
     "title": "Research",
-    "intro": "What already exists outside the company: products on the market, published results, trials and safety problems. Ask the assistant in the Workstation (/research). It prepares a card with the search words, and nothing leaves COAL until you confirm.",
-    "askInWorkstation": "Research in the Workstation",
-    "library": "Source library",
+    "intro": "Ask what you want to find out. COAL finds the best published papers, reads them, and tells you what they say, how sure it is and where they disagree.",
+    "askLabel": "Your question",
+    "askPlaceholder": "What do you want to find out?",
+    "ask": "Research it",
+    "asking": "Working out what to look for…",
+    "askNote": "It takes a few minutes. COAL searches public databases with general words from your question. Leave out design details that are not public.",
+    "examplesTitle": "For example",
+    "mineTitle": "What I asked",
     "loading": "Loading…",
-    "none": "No research yet. In the Workstation, type /research and say what you want to know.",
+    "none": "Nothing yet. Your reports will be listed here.",
     "back": "All research",
     "status": {
-      "queued": "Waiting",
-      "running": "Searching",
+      "queued": "Starting",
+      "running": "Working",
       "done": "Ready",
       "failed": "Could not finish",
       "stopped": "Stopped"
     },
-    "results": "{count, plural, =0 {no results} one {# result} other {# results}}",
-    "started": "Started {when}",
-    "for": "For {project}",
-    "forStep": "For {project}, step {step}",
-    "terms": "The words that left COAL",
-    "termsNote": "Only these words were searched. The question stays in COAL.",
-    "since": "Only results from {year} on.",
-    "searchedIn": "Searched:",
-    "nothingSearched": "nothing; only places to open yourself.",
-    "running": "The research assistant is searching. This page updates by itself, and you'll get a notification.",
+    "progress": {
+      "queued": "Starting.",
+      "searching": "Searching the published papers.",
+      "judging": "Found {found} papers. Checking which are about your question.",
+      "reading": "Found {found} papers. {relevant} are about your question. Reading the best {reading}.",
+      "writing": "Read the best {reading} of {found} papers. Writing the report.",
+      "checking": "Checking every number in the report against its paper.",
+      "leave": "This takes a few minutes. You can leave: a notification tells you when it is ready."
+    },
     "stop": "Stop",
     "stopping": "Stopping…",
-    "linksTitle": "Search these yourself",
-    "linksNote": "COAL can't search these places for you. Each opens with the search words filled in.",
-    "brief": "Brief",
-    "briefNote": "Written by the research assistant from the results below. Check each point against its result before you rely on it.",
-    "noBrief": "No brief was written.",
-    "resultsTitle": "{count, plural, =0 {Results} one {# result} other {# results}}",
-    "resultsNote": "Tick the ones worth keeping. Kept results become sources of the project: everyone working on it can read them, and the assistant can use and cite them.",
-    "searching": "Searching…",
-    "noResults": "Nothing was found.",
-    "choose": "Keep {title}",
-    "kept": "Kept",
-    "kinds": {
-      "article": "Paper",
-      "trial": "Trial",
-      "clearance": "510(k) clearance",
-      "classification": "FDA product code",
-      "adverse_event": "Adverse event report",
-      "recall": "Recall",
-      "device": "Device listing",
-      "web": "Web page"
+    "askAgain": "Ask it again",
+    "stoppedNote": "You stopped this research.",
+    "heading": "Research",
+    "certainty": {
+      "strong": "Strong evidence",
+      "fair": "Fairly sure",
+      "mixed": "Studies disagree",
+      "weak": "Little evidence",
+      "none": "Not answered yet"
     },
-    "keepTitle": "Keep as sources of the project",
-    "keepProject": "Project",
-    "keepStep": "Where in the project",
-    "chooseProject": "Choose a project",
-    "keep": "{count, plural, =0 {Keep} one {Keep # result} other {Keep # results}}",
-    "keeping": "Keeping…",
-    "keptNote": "{count, plural, one {# result kept} other {# results kept}} as sources of the project. Everyone working on it can read them, and the assistant can use them.",
-    "searchesTitle": "What was sent, and where",
-    "searchesNote": "Every search that left COAL, as it was sent.",
+    "howSure": "How sure is it?",
+    "paper": "Paper {rank}: {name}",
+    "bestPapers": "The best papers",
+    "topThree": "The best papers",
+    "open": "Open the whole report",
+    "askMore": "Ask about it in the chat",
+    "count": {
+      "title": "What {count, plural, one {# study} other {# studies}} found",
+      "note": "Every study on the question that COAL found, not only the ones below. Reviews are left out, because they count the same studies again.",
+      "split": "It differs by kind of case"
+    },
+    "columns": {
+      "paper": "Paper",
+      "compared": "What it compared",
+      "finding": "On your question",
+      "different": "What is different about it"
+    },
+    "openPaper": "See this paper",
+    "disagreement": "Why they disagree",
+    "product": "What it could mean for a product",
+    "productNote": "Suggestions, not findings.",
+    "unsettled": "What these papers leave open",
+    "retracted": "{count, plural, one {# paper on this question was left out, because its journal has withdrawn it: {titles}.} other {# papers on this question were left out, because their journals have withdrawn them: {titles}.}}",
+    "others": "{count, plural, one {# more paper on this question} other {# more papers on this question}}",
+    "othersText": "COAL read the summary of each. Those marked “counted” are in the count of what studies found.",
+    "counted": "Counted",
+    "searched": "How this was searched",
+    "searchedText": "COAL found {found} papers, checked each against your question, and read the best ones.",
+    "asked": "What you asked",
+    "searchesTitle": "What left COAL",
+    "searchesNote": "Every search, as it was sent.",
     "found": "{count, plural, =0 {nothing found} one {# found} other {# found}}",
-    "noSearches": "Nothing was sent.",
-    "keepNoProject": "This research isn't for a project yet. It stays here, so once the project exists (the VP presses Go), come back and keep what you need as sources of the project. Everyone working on it, such as the R&D Head writing the inception document, can then read them, and the assistant can use them at any point.",
-    "startProject": "Start a project",
-    "wholeProject": "The whole project (recommended)",
-    "keptNoteStep": "{count, plural, one {# result kept} other {# results kept}} as sources of step {step}."
-  },
-  "sourceLibrary": {
-    "title": "Source library",
-    "back": "Research",
-    "intro": "The places COAL may search when someone researches what already exists, and when to use each. The research assistant reads the notes. Only general search words ever leave COAL, and only after a person confirms them.",
-    "manageNote": "The VP, the R&D Head and the R&D Leads add, change and switch off sources.",
-    "add": "Add a source",
-    "addTitle": "Add a source",
-    "editTitle": "Change the source",
-    "dialogIntro": "Choose what kind of place it is: COAL knows how to search each kind. A link is a place you open yourself.",
-    "edit": "Edit",
-    "switchOff": "Switch off",
-    "switchOn": "Switch on",
-    "off": "Switched off",
-    "searchable": "COAL searches it",
-    "linkOnly": "You open it",
-    "websiteNote": "Searched with the assistant's web search, limited to these websites, where the AI provider has one. Until then, you open it.",
-    "addedBy": "Added by {name}",
-    "fromCoal": "Comes with COAL",
-    "loading": "Loading…",
-    "kinds": {
-      "pubmed": "PubMed",
-      "europepmc": "Europe PMC",
-      "clinicaltrials": "ClinicalTrials.gov",
-      "openfda": "openFDA",
-      "journal": "A journal",
-      "website": "A website",
-      "link": "A link you open"
+    "checked": "Every number in this report was looked up in its paper. {count, plural, =0 {} one {# statement did not hold up and was taken out.} other {# statements did not hold up and were taken out.}}",
+    "note": "Written by COAL from published papers. Read a paper yourself before you decide something on it.",
+    "study": {
+      "pooled_review": "Review of many studies",
+      "randomised": "Randomised trial",
+      "comparative": "Study comparing groups",
+      "single_group": "Study of one group",
+      "case_report": "Case report",
+      "bench": "Bench test",
+      "cadaver": "Test in donated bone",
+      "simulation": "Computer model",
+      "animal": "Animal study",
+      "lab": "Laboratory study",
+      "overview": "Overview",
+      "other": "Other"
     },
-    "datasets": {
-      "510k": "510(k) clearances",
-      "classification": "Product codes and classes",
-      "event": "Adverse events (MAUDE)",
-      "recall": "Recalls",
-      "udi": "Device identifiers (GUDID)"
+    "box": {
+      "finding": "What it found",
+      "did": "What they did",
+      "measured": "How it was measured",
+      "implants": "Implants and materials",
+      "where": "Where",
+      "limits": "What to be careful about",
+      "paidBy": "Who paid for it",
+      "quotes": "In the paper’s own words",
+      "readInFull": "COAL read the whole paper.",
+      "readSummary": "COAL read only its summary: the whole paper is not free to read.",
+      "cited": "Cited by {count, plural, =0 {no other papers yet} one {# other paper} other {# other papers}}",
+      "link": "Open the paper",
+      "quote": "“{quote}”"
     },
-    "journalPubmed": "ISSN {issn}, searched through PubMed as {title}",
-    "journalCrossref": "ISSN {issn}, searched through Crossref",
-    "fieldName": "Name",
-    "fieldKind": "Kind",
-    "fieldDatasets": "Parts of openFDA",
-    "fieldIssn": "ISSN",
-    "issnPlaceholder": "0000-0000",
-    "fieldPubmedTitle": "PubMed abbreviation (optional)",
-    "pubmedTitleHelp": "Such as J Spine Surg. With it, the journal is searched through PubMed; without it, through Crossref by its ISSN.",
-    "fieldDomains": "Websites, one per line, without https://",
-    "fieldUrl": "Search address",
-    "urlHelp": "An https address. '{q}' in it becomes the search words.",
-    "fieldNote": "When to use it",
-    "noteHelp": "The research assistant reads this to choose where to look.",
-    "save": "Save",
-    "cancel": "Cancel"
+    "save": {
+      "button": "Save to a project",
+      "title": "Save this report to a project",
+      "text": "Everyone who works on the project can then read it, and the assistant can use it when it helps them.",
+      "project": "Project",
+      "choose": "Choose a project",
+      "yes": "Save it",
+      "saving": "Saving…",
+      "saved": "Saved to {project}"
+    },
+    "close": "Close",
+    "earlier": "This is from before COAL wrote reports. Ask the question again for a full one."
   },
   "documentsPage": {
     "title": "Documents",

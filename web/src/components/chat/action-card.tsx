@@ -26,7 +26,6 @@ import {
   isTemplateCard,
 } from '@/components/chat/template-detail';
 import { FillDetailView, WebLink } from '@/components/chat/web-lookup';
-import { ResearchCardOutcome, ResearchDetailView } from '@/components/research/research-card';
 import { api } from '@/lib/api';
 import { formatDate, todayIst } from '@/lib/format';
 import { queryKeys, useMe, usePeople, useRefreshWork } from '@/lib/queries';
@@ -41,9 +40,6 @@ const TONE = {
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
-
-const isResearchCard = (actions: ProposalAction[]) =>
-  actions.some((a) => a.endpoint === 'research.start');
 
 /** A card can be edited on screen when every action is a task: who, what and when. */
 const editableOnScreen = (actions: ProposalAction[]) =>
@@ -82,8 +78,6 @@ export function ActionCard({
       // A template card adds a draft to the library, and maybe a kind of document.
       void queryClient.invalidateQueries({ queryKey: queryKeys.templates });
       void queryClient.invalidateQueries({ queryKey: queryKeys.documentTypes });
-      // A research card starts a run.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.research });
     },
     // If it changed, the card is shown again as it stands now.
     onError: () => void reload(),
@@ -145,7 +139,6 @@ export function ActionCard({
             ))}
             {action.effects.steps.length > 0 && <PreviewPanel preview={action.effects} />}
             {action.detail?.kind === 'template' && <TemplateDetailView detail={action.detail} />}
-            {action.detail?.kind === 'research' && <ResearchDetailView detail={action.detail} />}
             {action.detail?.kind === 'fill' && <FillDetailView detail={action.detail} />}
             {action.notified.length > 0 && (
               <p className="text-xs text-muted-foreground">
@@ -183,11 +176,7 @@ export function ActionCard({
           </span>
         </footer>
       ) : proposal.status === 'confirmed' ? (
-        isResearchCard(proposal.actions) ? (
-          <ResearchCardOutcome proposalId={proposal.id} />
-        ) : (
-          <p className="text-xs text-muted-foreground">{t('confirmedNote')}</p>
-        )
+        <p className="text-xs text-muted-foreground">{t('confirmedNote')}</p>
       ) : null}
 
       {editing &&

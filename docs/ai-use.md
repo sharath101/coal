@@ -24,9 +24,9 @@
 
 ## When a limit stops someone
 
-- **The check runs before anything reaches a model:** before each chat message, before each look on the web, when a research run is confirmed, and when it starts. If any of the person's limits is used, the answer is `AI_BUDGET_REACHED` (429). Its words say which limit and when it starts again.
+- **The check runs before anything reaches a model:** before each chat message, before each look on the web, when a person asks a research question, and when its work starts. If any of the person's limits is used, the answer is `AI_BUDGET_REACHED` (429). Its words say which limit and when it starts again.
 - **A reply already running is finished, not cut off.** That can take a person a little past a limit. So can two chats replying at the same time.
-- **Use is counted as it is logged.** Every row of `ai_requests` adds its cost to the person's day in `ai_use_days`. A reply, its title, a web lookup and a research run all count.
+- **Use is counted as it is logged.** Every row of `ai_requests` adds its cost to the person's day in `ai_use_days`. A reply, its title, a web lookup and a research all count.
 
 ## What people see
 

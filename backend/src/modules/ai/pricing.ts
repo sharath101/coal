@@ -2,7 +2,7 @@ import type { TurnUsage } from './provider';
 
 /**
  * What a model call costs, in US dollars per million tokens: Anthropic's list prices on
- * 29 Nov 2026 (AI11). They set each person's daily budget and are never shown as a bill. A model
+ * 24 Dec 2026 (AI11). They set each person's daily budget and are never shown as a bill. A model
  * not listed is priced as the dearest of its family, so the budget errs on the safe side.
  *
  * `cacheRead`, `cacheWrite` and `cacheWriteHour` are the share of the input price paid for tokens
@@ -29,10 +29,10 @@ const price = (input: number, output: number, cacheRead = 0.1): Price => ({
 const PRICES: [RegExp, Price][] = [
   [/haiku-5[-.]5/i, price(0.1, 0.5)],
   [/haiku/i, price(1, 5)],
-  [/sonnet-5[-.]5/i, price(2, 10, 0.05)],
+  [/sonnet-5[-.][56]/i, price(2, 10, 0.05)],
   [/sonnet-5\b/i, price(2, 10)],
   [/sonnet/i, price(3, 15)],
-  [/opus-5[-.]5/i, price(4, 20, 0.05)],
+  [/opus-5[-.][56]/i, price(4, 20, 0.05)],
   [/opus/i, price(5, 25)],
 ];
 /** A model of no known family: priced as a Sonnet was before. */

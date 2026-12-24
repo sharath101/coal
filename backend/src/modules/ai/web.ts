@@ -19,8 +19,8 @@ import { costOf, WEB_SEARCH_USD } from './pricing';
 import { WEB_ASSISTANT, WEB_PROMPT_VERSION, rescuePrompt, webPrompt } from './prompts/web';
 import type { WebLookupOutcome } from './provider';
 import { assertWithinAllowance } from './allowance';
-import { logRequest, requireChat, webAvailable, type ToolCallLog } from './service';
-import { aiChats, aiWebLookups } from './tables';
+import { logRequest, markUsedWeb, requireChat, webAvailable, type ToolCallLog } from './service';
+import { aiWebLookups } from './tables';
 
 /**
  * Looking things up on the web (docs/workstation-and-ai.md#looking-things-up-on-the-web). The
@@ -514,7 +514,7 @@ export async function lookUpWeb(
       })
       .returning();
     // The brief has left COAL: from now on the chat only prepares cards.
-    await tx.update(aiChats).set({ usedWeb: true }).where(eq(aiChats.id, chat.id));
+    await markUsedWeb(tx, chat.id);
     log.audit({
       action: 'ai.web_lookup',
       recordType: 'ai_web_lookup',

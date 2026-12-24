@@ -54,6 +54,7 @@ export const ActionDetail = z.discriminatedUnion('kind', [
       }),
     ),
   }),
+  /** Only on cards from before the Research switch, which stay in their chats (docs/research.md). */
   z.object({
     kind: z.literal('research'),
     question: z.string(),

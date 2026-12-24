@@ -18,6 +18,7 @@
     "eval:ai": "pnpm --filter @coal/backend eval:ai",
     "eval:questions": "pnpm --filter @coal/backend eval:questions",
     "eval:design": "pnpm --filter @coal/backend eval:design",
+    "eval:research": "pnpm --filter @coal/backend eval:research",
     "db:up": "docker compose up -d --wait",
     "db:down": "docker compose down"
   },

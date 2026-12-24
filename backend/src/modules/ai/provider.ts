@@ -75,11 +75,10 @@ export interface AiProvider {
   readonly name: 'anthropic' | 'copilot' | 'scripted';
   run(turn: ModelTurn): Promise<TurnOutcome>;
   /**
-   * Searches the web on the given websites only, for the research assistant
-   * (docs/workstation-and-ai.md#researching-what-already-exists). Only some providers can: without
-   * it, a website in the source library is a link the person opens.
+   * One call that answers in a fixed shape, with no tools: each stage of research
+   * (docs/research.md). Only some providers can: without it, there is no research here.
    */
-  searchWeb?(search: WebSearch): Promise<WebSearchOutcome>;
+  shaped?(ask: ShapedAsk): Promise<ShapedOutcome>;
   /**
    * Runs the web assistant on one brief: a turn with the provider's own web search and web reader,
    * and no other tools (docs/workstation-and-ai.md#looking-things-up-on-the-web). Only some
@@ -125,22 +124,25 @@ export interface WebLookupOutcome {
   cutOff?: { reason: 'timeout' | 'error'; message: string };
 }
 
-export interface WebSearch {
+export interface ShapedAsk {
+  /** What the call is for, such as `judge`: for the tests and the logs. */
+  name: string;
   model: string;
-  /** Made only of the words the person approved. */
-  query: string;
-  domains: string[];
-  maxSearches: number;
+  system: string;
+  prompt: string;
+  /** JSON Schema of the answer. The caller still checks what comes back. */
+  schema: Record<string, unknown>;
+  /** How hard the model thinks before it answers. */
+  effort: 'low' | 'medium' | 'high';
   signal: AbortSignal;
   timeoutMs: number;
 }
 
-export interface WebSearchOutcome {
-  /** Pages the search returned, each with a line on what it says. Only addresses the search gave. */
-  pages: { url: string; title: string; summary: string }[];
-  /** The queries the provider sent, as it sent them. */
-  queries: string[];
-  usage: TurnOutcome['usage'];
+export interface ShapedOutcome {
+  model: string;
+  /** What the model answered, read as JSON: undefined when it was no JSON, or was cut off. */
+  value: unknown;
+  usage: TurnUsage;
 }
 
 /** The provider can't be reached or refused the call. The text is safe to show. */

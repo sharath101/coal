@@ -120,8 +120,8 @@ coal/
                       deviations (late work, its reviews and comments), notifications (work
                       messages, reminders, the live stream), widgets (the Dashboard's data),
                       proposals (action cards), search, ai (the gateway, tools, instructions,
-                      chats), research (the source library, its connectors to public sources,
-                      the research assistant's runs), whatsapp (linked phones, messages both
+                      chats), research (the paper databases, and the stages from a question
+                      to a report), whatsapp (linked phones, messages both
                       ways, alerts and summaries, the made-up phone), designs (a project's
                       designs, COAL's own build of a part, the designers' saved files)
                       Department modules: rnd (product lines, projects, teams, task routing,
@@ -147,7 +147,7 @@ coal/
                       only; imported as @coal/shared/process-files by the backend and the tests)
       widgets/        Dashboard widget definitions and their shapes
       rules/          Small rules both clients and the backend use: names, upload limits, templates and
-                      documents, drafting checks, research terms and queries, the working calendar,
+                      documents, drafting checks, what a search may hold and how papers are ranked, the working calendar,
                       schedule and health, and the measures
       design/         A part as sizes and steps, every check on it, and the bridge to SolidWorks
   solidworks/         The SolidWorks add-in, its tests and its installer (its README says more)
@@ -268,7 +268,7 @@ The AI lives inside the backend (`backend/src/modules/ai/`) for now. It can be s
 - **Templates.** A template is Jayon's Word form as it is; the assistant looks up the approved one every time and fills a copy of it in place ([documents-and-signing.md](./documents-and-signing.md#the-template-library), [workstation-and-ai.md](./workstation-and-ai.md#filling-a-form-with-the-assistant)). Filling templates in COAL from a specification (placeholders, fields from records, drafting) is parked behind one setting, `TEMPLATE_FILLING` (default off), which `GET /me` reports as `features` so the website hides it ([P109](./decisions.md)).
 - **Search.** `GET /search` and the AI find projects, documents, tasks and people with PostgreSQL full-text search (a GIN index on each document version's text), and each kind is filtered by its own permission rule before it is returned. Vector search comes later.
 - **Logged.** Every reply and tool call is recorded: who, which model, tokens, cost, the tools used and the records returned. Logs never hold the person's words or the answers.
-- **Research** (`backend/src/modules/research/`, [workstation-and-ai.md](./workstation-and-ai.md#researching-what-already-exists)). A run is confirmed on a card, saved with a `research.requested` event, and handed by the worker to a job. The job runs a separate model turn with two tools of its own (not endpoint wrappers): each searches only the library's sources, through one connector per kind (`connectors/`). The connectors reach the outside world only through `deps.fetchOutside` (a stand-in in tests), call only their own fixed hosts, one request at a time per host with a gap between, and keep answers for ten minutes. A website is searched by the provider's web search (`searchWeb`), where it has one.
+- **Research** (`backend/src/modules/research/`, [research.md](./research.md)). A person's question is saved with a `research.requested` event, and the worker hands it to a job. The job runs fixed stages (`pipeline.ts`): the searches and the ranking are COAL's code, and each stage that asks a model is one call with no tools that answers in a fixed shape (`shaped` on the provider, `stages.ts`). The connectors reach the outside world only through `deps.fetchOutside` (a stand-in in tests), call only a fixed list of hosts with a gap between requests, and keep answers for ten minutes.
 - **Looking on the web** (`web.ts`, `prompts/web.ts`, the checks in `shared/src/rules/web.ts`; [workstation-and-ai.md](./workstation-and-ai.md#looking-things-up-on-the-web)). The chat's `ask_web` tool calls an `auto` endpoint inside the reply, which checks the brief and runs a separate model turn through the provider's `lookUpWeb`: the provider's own web search and page reading, with no COAL tools and nothing but the brief. The report is shaped by code, saved in `ai_web_lookups` and logged as its own request. COAL itself fetches no page.
 
 ## Sign-in and sessions
@@ -289,7 +289,7 @@ pg-boss runs:
 - the daily audit-chain check (02:30 Indian time);
 - removing stored Idempotency-Key responses after a day;
 - the virus-scan sweep (every minute, for uploads the scanner couldn't reach);
-- research runs (`research.run`, as each confirmed run's event is delivered, two at a time per worker), and a sweep every minute that sends again a run left waiting and ends one a stopped worker left running;
+- research (`research.run`, as the event of each one a person started is delivered, two at a time per worker), and a sweep every minute that sends again a run left waiting and ends one a stopped worker left running;
 - WhatsApp (`whatsapp.tick`, every minute, only where it is set up): the summaries whose time has come, late work brought up again, and what waited for the hours to begin. What just happened is told right after its events are delivered ([whatsapp.md](./whatsapp.md#how-its-built));
 - the 3D view of a model (`documents.convert-model`, as the event of a saved STEP file is delivered, one at a time), and a sweep every minute for files that have no view yet. Each file is converted in a process of its own, ended afterwards, so a large model's memory is given back and a file the converter cannot read cannot stop the API ([documents-and-signing.md](./documents-and-signing.md#the-3d-view-of-a-model)).
 
@@ -307,7 +307,7 @@ Jobs are written so that running one twice does no harm: each reminder carries a
 - **Uploads** are virus-scanned (ClamAV, required in production) and limited by type and size. Clients upload to a staging area; COAL checks the bytes and copies them to where they're served from, so a file's recorded hash always matches what's served. Files are served only through short-lived links, after a check that the person may see a record that holds the file. Word templates are also refused if they would unpack to something huge (a zip bomb), and only `http` and `https` links are accepted as sources. In production, a storage rule removes staged uploads left unfinished after a day.
 - **Rate limits** on sign-in and the AI endpoints, counted per address. The backend believes `X-Forwarded-For` only from the reverse proxies named in `TRUST_PROXY`, and only a proxy that overwrites that header with the connecting address may be named. The website's own rewrite passes a browser's header through, so it's never trusted: locally and on the test deployment, where no such proxy stands in front of `/api/v1`, everyone shares one counter.
 - **Logs** never contain document content, prompts or AI results. Error reports are scrubbed before they're stored.
-- **Calls outside.** The backend calls nothing outside except the AI provider and, for research, a fixed list of public hosts (NCBI, Europe PMC, ClinicalTrials.gov, openFDA, Crossref), with only the words a person confirmed. The provider's web search and page reading, for research websites and the assistant's looks on the web, run at the provider, with only words COAL has checked ([workstation-and-ai.md](./workstation-and-ai.md#safety-basics)). WhatsApp's made-up phone sends nothing out; Meta's API joins this list in [Phase 2](./whatsapp.md#phase-2-our-own-phones).
+- **Calls outside.** The backend calls nothing outside except the AI provider and, for research, a fixed list of public hosts (Europe PMC, NCBI, Crossref, OpenAlex; openFDA is allowed and not called), with only words COAL has checked. The provider's web search and page reading, for the assistant's looks on the web, run at the provider, with only words COAL has checked ([workstation-and-ai.md](./workstation-and-ai.md#safety-basics)). WhatsApp's made-up phone sends nothing out; Meta's API joins this list in [Phase 2](./whatsapp.md#phase-2-our-own-phones).
 - **The AI.** Every measure that keeps it safe, and how it is tested, is in [ai-safety.md](./ai-safety.md).
 
 ## Environments and hosting

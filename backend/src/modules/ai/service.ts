@@ -43,6 +43,9 @@ export const presentChat = (row: ChatRow): Chat => ({
 export const webAvailable = (deps: Pick<AppDeps, 'config' | 'ai'>): boolean =>
   deps.config.ai.web.enabled && !!deps.ai?.lookUpWeb;
 
+/** Research can be done here: the provider can answer in a fixed shape (docs/research.md). */
+export const researchAvailable = (deps: Pick<AppDeps, 'ai'>): boolean => !!deps.ai?.shaped;
+
 /** The person's Web switch for a chat. */
 export async function setWebOn(ex: Executor, id: string, on: boolean): Promise<void> {
   await ex.update(aiChats).set({ webOn: on }).where(eq(aiChats.id, id));
@@ -51,6 +54,14 @@ export async function setWebOn(ex: Executor, id: string, on: boolean): Promise<v
 /** The words of a web report, which a card may carry into a document once the person has checked them. */
 export const reportText = (report: (typeof aiWebLookups.$inferSelect)['report']): string =>
   [report.answer, ...report.findings, ...report.notFound, ...report.cautions].join('\n');
+
+/**
+ * Something from outside is in the chat: a look on the web, or a research report. From now on the
+ * assistant only prepares action cards. Never unset.
+ */
+export async function markUsedWeb(ex: Executor, id: string): Promise<void> {
+  await ex.update(aiChats).set({ usedWeb: true }).where(eq(aiChats.id, id));
+}
 
 /** What the web returned in a chat so far, as text. */
 export async function webFoundInChat(ex: Executor, chatId: string): Promise<string> {
@@ -209,7 +220,13 @@ export const plainText = (parts: MessagePart[]): string =>
           ? [attachedLine(p.name, p.fileId)]
           : p.type === 'choices'
             ? [`[Offered: ${p.options.map((o) => o.label).join(' / ')}]`]
-            : [],
+            : p.type === 'research'
+              ? [
+                  `[COAL’s research on “${p.question}” is in this chat. Read the report with read_research, id ${p.researchId}]`,
+                ]
+              : p.type === 'research_offer'
+                ? [`[Offered to research: ${p.question}]`]
+                : [],
     )
     .join('\n\n')
     .replace(/\s*\[S\d+\]/g, '')

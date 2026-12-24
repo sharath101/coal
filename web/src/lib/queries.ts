@@ -29,7 +29,6 @@ import {
   listProjectDocuments,
   listProjects,
   listResearch,
-  listResearchSources,
   listRoles,
   listSignatureRequests,
   listSources,
@@ -111,7 +110,6 @@ export const queryKeys = {
   projectOptions: ['projects', 'options'] as const,
   // Under the project's key, so refreshing a project also refreshes its dates.
   timeline: (id: string) => ['project', id, 'timeline'] as const,
-  researchSources: ['research-sources'] as const,
   research: ['research'] as const,
   researchRun: (id: string) => ['research', id] as const,
 };
@@ -559,16 +557,9 @@ export const useSearch = (q: string) =>
     placeholderData: keepPreviousData,
   });
 
-/** The source library: the places research may search. */
-export const useResearchSources = () =>
-  useQuery({
-    queryKey: queryKeys.researchSources,
-    queryFn: async () => (await api(listResearchSources)).items,
-  });
-
 const STILL_WORKING = ['queued', 'running'];
 
-/** My research runs, newest first. Checked again every few seconds while one is still working. */
+/** My research, newest first. Checked again every few seconds while one is still working. */
 export const useResearchRuns = () =>
   useQuery({
     queryKey: queryKeys.research,
@@ -577,18 +568,7 @@ export const useResearchRuns = () =>
       query.state.data?.some((r) => STILL_WORKING.includes(r.status)) ? 5000 : false,
   });
 
-/** The run an action card started, once it is confirmed. */
-export const useResearchOfCard = (proposalId: string, enabled: boolean) =>
-  useQuery({
-    queryKey: [...queryKeys.research, 'card', proposalId] as const,
-    queryFn: async () =>
-      (await api(listResearch, { query: { proposal: proposalId, limit: 1 } })).items[0] ?? null,
-    enabled,
-    refetchInterval: (query) =>
-      query.state.data && STILL_WORKING.includes(query.state.data.status) ? 5000 : false,
-  });
-
-/** One run in full. Checked again every few seconds while it is still working. */
+/** One research, with its report. Checked again every few seconds while it is still working. */
 export const useResearchRun = (id: string) =>
   useQuery({
     queryKey: queryKeys.researchRun(id),

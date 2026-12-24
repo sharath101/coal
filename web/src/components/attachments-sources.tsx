@@ -8,7 +8,8 @@ import {
   SOURCE_KINDS,
 } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { BookOpen, Link2, Paperclip } from 'lucide-react';
+import { BookOpen, Link2, Paperclip, Telescope } from 'lucide-react';
+import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { type ReactNode, useRef, useState } from 'react';
 import { FileLinkButton } from '@/components/file-link-button';
@@ -47,7 +48,12 @@ const belongsTo = (
         !row.target.documentId &&
         (!row.target.taskId || !!row.task);
 
-const KIND_ICON = { link: Link2, citation: BookOpen, file: Paperclip } as const;
+const KIND_ICON = {
+  link: Link2,
+  citation: BookOpen,
+  file: Paperclip,
+  research: Telescope,
+} as const;
 
 type Mode = 'attach' | 'source' | null;
 
@@ -246,6 +252,13 @@ function SourceItem({ source }: { source: SourceView }) {
           >
             {source.title}
           </a>
+        ) : source.kind === 'research' && source.researchId ? (
+          <Link
+            href={`/research/${source.researchId}`}
+            className="font-medium underline-offset-2 hover:underline"
+          >
+            {source.title}
+          </Link>
         ) : source.kind === 'file' && source.file ? (
           <FileLinkButton fileId={source.file.id} name={source.title} />
         ) : (
@@ -259,7 +272,7 @@ function SourceItem({ source }: { source: SourceView }) {
         </span>
       )}
       <span className="pl-5.5 text-xs text-muted-foreground">
-        {t(source.researchResultId ? 'keptBy' : 'by', {
+        {t(source.researchResultId || source.researchId ? 'keptBy' : 'by', {
           name: source.addedBy.name,
           when: formatDateTime(source.addedAt),
         })}

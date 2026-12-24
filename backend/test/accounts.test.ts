@@ -145,6 +145,7 @@ describe('my profile', () => {
       templateFilling: false,
       chatUploadMaxBytes: 10 * 1024 * 1024,
       aiWeb: false,
+      research: false,
     });
 
     const on = await createTestApp({ TEMPLATE_FILLING: 'true', AI_UPLOAD_MAX_MB: '2.5' });
@@ -154,6 +155,7 @@ describe('my profile', () => {
         templateFilling: true,
         chatUploadMaxBytes: 2.5 * 1024 * 1024,
         aiWeb: false,
+        research: false,
       });
     } finally {
       await on.close();

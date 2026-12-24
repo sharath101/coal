@@ -8,7 +8,7 @@ const WAITING_MS = 60_000;
 /** A run still running this long after its time limit was left behind by a worker that stopped. */
 const GRACE_MS = 5 * 60_000;
 
-/** A confirmed run is handed to the job queue when its event is delivered. */
+/** A research a person started is handed to the job queue when its event is delivered. */
 export function researchSubscriptions(send: (runId: string) => Promise<void>): Subscription[] {
   return [
     {
@@ -23,7 +23,7 @@ export function researchSubscriptions(send: (runId: string) => Promise<void>): S
 
 /**
  * Every minute: sends again the runs that waited too long, and ends those a stopped worker left
- * running, keeping what they found. Safe to run twice: a run is only taken while it is queued.
+ * running. Safe to run twice: a run is only taken while it is queued.
  */
 export async function sweepResearch(
   deps: AppDeps,
@@ -44,7 +44,8 @@ export async function sweepResearch(
     .update(researchRuns)
     .set({
       status: 'failed',
-      error: 'The research stopped unexpectedly. What was found so far is kept.',
+      error: 'The research stopped unexpectedly. Ask it again.',
+      progress: null,
       finishedAt: new Date(now),
     })
     .where(

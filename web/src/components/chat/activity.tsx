@@ -24,6 +24,8 @@ const KINDS: Record<string, ActivityKind> = {
   ask_web: 'web',
   search: 'search',
   find_person: 'search',
+  research: 'search',
+  read_research: 'read',
   read_document: 'read',
   read_source: 'read',
   read_attachment: 'read',
@@ -201,6 +203,7 @@ function StepChips({ steps }: { steps: Omit<LiveStep, 'id'>[] }) {
 function phaseOf(steps: LiveStep[]) {
   const running = steps.findLast((s) => s.state === 'start');
   if (!running) return steps.length > 0 ? 'writing' : 'thinking';
+  if (running.tool === 'research') return 'research';
   const kind = kindOf(running.tool);
   return kind === 'web'
     ? 'web'

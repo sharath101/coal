@@ -282,7 +282,7 @@ What is built, and how, is in [designs.md](./designs.md); the add-in's code is i
 
 - **Drawings:** the sheet, the layouts and the checks of Phase 2, from Jayon's samples.
 - **Who has a design, release, and handing a version in** as a step's documents (Phase 3). Handing in and signing stay on the website; the panel opens it there.
-- **Designers and COAL's research.** They may not use it yet ([A11](./open-questions.md#people-and-access)). A paper is kept as a link with the facts taken from it; the file itself only where Jayon may keep a copy ⚠.
+- **Designers and COAL's research.** They may use it in the Workstation ⚠ ([A11](./open-questions.md#people-and-access), [P172](./decisions.md)), not in the panel. A paper is kept as a link with the facts taken from it; the file itself only where Jayon may keep a copy ⚠.
 - **Large files:** the same limits as other uploads ([I9](./open-questions.md#it-and-data)). ⚠ Assemblies may need more, and are not handled yet.
 
 ## What has been tried

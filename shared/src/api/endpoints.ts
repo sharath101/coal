@@ -125,14 +125,12 @@ import {
   updateTask,
 } from '../schemas/tasks';
 import {
-  createResearchSource,
   getResearch,
-  keepResearch,
   listResearch,
-  listResearchSources,
+  offerResearch,
+  saveResearch,
   startResearch,
   stopResearch,
-  updateResearchSource,
 } from '../schemas/research';
 import { listProductLines } from '../schemas/rnd';
 import {
@@ -275,14 +273,12 @@ export const ENDPOINTS = [
   createSource,
   listSources,
   readSourceText,
-  listResearchSources,
-  createResearchSource,
-  updateResearchSource,
   startResearch,
   listResearch,
   getResearch,
   stopResearch,
-  keepResearch,
+  saveResearch,
+  offerResearch,
   getTimeline,
   putPlan,
   changeDates,

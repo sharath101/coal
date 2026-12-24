@@ -76,11 +76,13 @@ export const listAttachments = defineEndpoint({
   response: z.object({ items: z.array(AttachmentView) }),
 });
 
+/** The kinds of source a person adds by hand. */
 export const SOURCE_KINDS = ['link', 'file', 'citation'] as const;
 
 export const SourceView = z.object({
   id: Id,
-  kind: z.enum(SOURCE_KINDS),
+  /** `research`: a report of COAL's, saved whole (docs/research.md). */
+  kind: z.enum([...SOURCE_KINDS, 'research']),
   title: z.string(),
   url: z.string().nullable(),
   file: StoredFile.nullable(),
@@ -88,7 +90,9 @@ export const SourceView = z.object({
   target: Target,
   /** The task it came back with, when someone was asked for it (P140). */
   task: z.object({ id: Id, title: z.string() }).nullable(),
-  /** Kept from a research run: the result it was. */
+  /** The research report it is, which opens in COAL. */
+  researchId: Id.nullable(),
+  /** One result kept from a research of before there were reports. */
   researchResultId: Id.nullable(),
   addedBy: Person,
   addedAt: Timestamp,

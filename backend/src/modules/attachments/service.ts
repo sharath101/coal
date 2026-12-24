@@ -204,6 +204,7 @@ async function presentSources(
       note: r.note,
       target: targetOf(r),
       task: task ? { id: task.id, title: task.title } : null,
+      researchId: r.researchId,
       researchResultId: r.researchResultId,
       addedBy: personOf(names, r.addedBy),
       addedAt: r.createdAt.toISOString(),
@@ -331,72 +332,71 @@ export async function createSource(
   });
 }
 
-/** A result of a research run, kept as a link on a project step. */
-export interface KeptResult {
-  title: string;
-  url: string;
-  note: string;
-  researchResultId: string;
-}
-
 /**
- * Keeps research results as sources on a step, in one transaction, under the same rule as adding
- * a source by hand: the people who do or sign the step, and the project team. `then` runs in the
- * same transaction, so the run marks its results kept only if the sources were added.
+ * Saves a research report as one source of the whole project, under the same rule as adding a
+ * source by hand: the project's team, and those who work on every project of theirs.
  */
-export async function keepSources(
+export async function saveReport(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
   projectId: string,
-  /** Left out: the whole project. */
-  stepKey: string | undefined,
-  items: KeptResult[],
-  then: (tx: Executor) => Promise<void>,
-): Promise<SourceView[]> {
+  report: { researchId: string; title: string; note: string },
+): Promise<SourceView> {
   return change(deps.db, ctx, async (tx, log) => {
     const env = await loadEnv(tx, ctx.orgId, actor, projectId);
-    const target = await resolveTarget(deps, tx, ctx, actor, env, { stepKey });
-    assertMay(env, 'sources.write', rolesFor(env, target.stepKey));
-    const rows: SourceRow[] = await tx
+    assertMay(env, 'sources.write', rolesFor(env, null));
+    const [row] = await tx
       .insert(sources)
-      .values(
-        items.map((item) => ({
-          orgId: ctx.orgId,
-          runId: env.loaded.run.id,
-          ...target,
-          kind: 'link' as const,
-          title: item.title,
-          url: item.url,
-          note: item.note,
-          researchResultId: item.researchResultId,
-          addedBy: actor.userId,
-        })),
-      )
+      .values({
+        orgId: ctx.orgId,
+        runId: env.loaded.run.id,
+        kind: 'research',
+        addedBy: actor.userId,
+        ...report,
+      })
+      .onConflictDoNothing({ target: [sources.runId, sources.researchId] })
       .returning();
-    for (const added of rows) {
-      log.audit({
-        action: 'source.added',
-        recordType: 'source',
-        recordId: added.id,
-        after: {
-          ...target,
-          kind: added.kind,
-          title: added.title,
-          url: added.url,
-          researchResultId: added.researchResultId,
-        },
-      });
-      log.event({
-        type: 'source.added',
-        projectId,
-        stepKey: target.stepKey,
-        payload: { sourceId: added.id, ...target },
-      });
+    if (!row) {
+      throw new AppError(409, 'ALREADY_SAVED', 'This report is already saved to this project.');
     }
-    await then(tx);
-    return presentSources(tx, ctx.orgId, rows);
+    log.audit({
+      action: 'source.added',
+      recordType: 'source',
+      recordId: row.id,
+      after: { kind: row.kind, title: row.title, researchId: row.researchId },
+    });
+    log.event({
+      type: 'source.added',
+      projectId,
+      stepKey: null,
+      payload: { sourceId: row.id, stepKey: null, documentId: null, taskId: null },
+    });
+    return (await presentSources(tx, ctx.orgId, [row]))[0] as SourceView;
   });
+}
+
+/** The projects a report is saved to whose sources this person may see. */
+export async function projectsWithReport(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  researchId: string,
+): Promise<{ id: string; code: string; name: string }[]> {
+  const rows = await deps.db
+    .select()
+    .from(sources)
+    .where(and(eq(sources.orgId, ctx.orgId), eq(sources.researchId, researchId)));
+  const found = [];
+  for (const row of rows) {
+    const project = await findProjectByRun(deps.db, ctx.orgId, row.runId);
+    if (!project) continue;
+    const env = await loadEnv(deps.db, ctx.orgId, actor, project.id);
+    if (seesStep(env, row.stepKey)) {
+      found.push({ id: project.id, code: project.code, name: project.name });
+    }
+  }
+  return found;
 }
 
 export async function listSources(
@@ -443,7 +443,9 @@ export async function readSourceText(
   const [stored] = row.fileId ? await findFiles(deps.db, ctx.orgId, [row.fileId]) : [];
   if (row.kind !== 'file' || !stored || !view) {
     throw validationFailed(
-      'This source is a link or a citation: it has no file to read. Its note is all COAL holds.',
+      row.kind === 'research'
+        ? 'This source is a research report, not a file: read it with its researchId.'
+        : 'This source is a link or a citation: it has no file to read. Its note is all COAL holds.',
       'sourceId',
     );
   }

@@ -1,7 +1,18 @@
 'use client';
 
-import { MAX_CHAT_FILES, chatFileKind } from '@coal/shared';
-import { ArrowUp, FileText, Globe, ImageIcon, Loader2, Paperclip, Square, X } from 'lucide-react';
+import { MAX_CHAT_FILES, RESEARCH_LIMITS, chatFileKind } from '@coal/shared';
+import {
+  ArrowUp,
+  FileText,
+  Globe,
+  ImageIcon,
+  Loader2,
+  Paperclip,
+  Square,
+  Telescope,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import {
   useEffect,
@@ -24,17 +35,53 @@ export function FileIcon({ name, className }: { name: string; className?: string
 }
 
 /**
- * `/` commands: each starts a message the person finishes, or, for /brief, sends it at once
- * (docs/workstation-and-ai.md#what-the-ai-does).
+ * `/` commands: each starts a message the person finishes, or, for /brief, sends it at once, or, for
+ * /research, turns the Research switch on (docs/workstation-and-ai.md#what-the-ai-does).
  */
 const COMMANDS = [
   { key: 'status', send: false },
   { key: 'assign', send: false },
   { key: 'idea', send: false },
   { key: 'draft', send: false },
-  { key: 'research', send: false },
   { key: 'brief', send: true },
+  { key: 'research', send: false },
 ] as const;
+
+/** A switch under the message box: Web, and Research. */
+function Switch({
+  icon: Icon,
+  on,
+  label,
+  help,
+  disabled,
+  onChange,
+}: {
+  icon: LucideIcon;
+  on: boolean;
+  label: string;
+  help: string;
+  disabled: boolean;
+  onChange: (on: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      disabled={disabled}
+      title={help}
+      onClick={() => onChange(!on)}
+      className={cn(
+        'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-[background-color,color,scale] duration-200 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
+        on
+          ? 'bg-info text-info-foreground hover:bg-info/70'
+          : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground',
+      )}
+    >
+      <Icon aria-hidden className="size-3.5" />
+      {label}
+    </button>
+  );
+}
 
 const MENTION = /(?:^|\s)@([^\s@]{0,40})$/;
 /** The records an @ can find, in the order they are listed: people first, documents last. */
@@ -75,6 +122,8 @@ interface Props {
   plain?: boolean;
   /** The Web switch: whether the assistant may look things up on the web in this chat. Left out where the web can't be reached. */
   web?: { on: boolean; onChange: (on: boolean) => void };
+  /** The Research switch: the next message is researched in published papers. Left out for who may not. */
+  research?: { on: boolean; onChange: (on: boolean) => void };
 }
 
 /** The message box: Enter sends, `/` lists commands, `@` finds people, projects and documents. */
@@ -93,12 +142,14 @@ export function Composer({
   maxFileBytes,
   plain = false,
   web,
+  research,
 }: Props) {
   const t = useTranslations('workstation');
   const [caret, setCaret] = useState(0);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState('');
   const fileInput = useRef<HTMLInputElement | null>(null);
+  const researching = !!research?.on;
 
   // The box fits its text as it changes, and again when its width changes the wrapping.
   useLayoutEffect(() => {
@@ -119,8 +170,12 @@ export function Composer({
 
   const slash =
     !plain && value.startsWith('/') && !value.includes(' ') ? value.slice(1).toLowerCase() : null;
-  const commands = slash === null ? [] : COMMANDS.filter((c) => c.key.startsWith(slash));
-  const mention = plain ? null : MENTION.exec(value.slice(0, caret));
+  const commands =
+    slash === null
+      ? []
+      : COMMANDS.filter((c) => c.key.startsWith(slash) && (c.key !== 'research' || !!research));
+  // A question to research is for the outside world: no person or project belongs in it.
+  const mention = plain || researching ? null : MENTION.exec(value.slice(0, caret));
   const found = useSearch(mention && mention[1] && mention[1].length >= 2 ? mention[1] : '');
   const records = mention
     ? (found.data ?? [])
@@ -142,6 +197,12 @@ export function Composer({
   const pickCommand = (index: number) => {
     const command = commands[index];
     if (!command) return;
+    if (command.key === 'research') {
+      onChange('');
+      research?.onChange(true);
+      focus();
+      return;
+    }
     const text = t(`commands.${command.key}.text`);
     if (command.send) {
       onChange('');
@@ -245,7 +306,7 @@ export function Composer({
               ))}
         </ul>
       )}
-      {/* One box: the files, the words, and under them the paperclip, the Web switch and Send. */}
+      {/* One box: the files, the words, and under them the paperclip, the switches and Send. */}
       <div className="rounded-[20px] border border-input bg-card shadow-[0_2px_12px_-6px_rgb(14_26_43/0.18)] transition-[border-color,box-shadow] duration-200 focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/20 hover:border-foreground/30 focus-within:hover:border-ring">
         {(attached.length > 0 || uploading) && (
           <ul className="flex flex-wrap gap-2 px-3 pt-3" aria-label={t('composer.attached')}>
@@ -279,8 +340,14 @@ export function Composer({
           ref={inputRef}
           value={value}
           rows={1}
-          maxLength={4000}
-          placeholder={t(plain ? 'composer.placeholderPlain' : 'composer.placeholder')}
+          maxLength={researching ? RESEARCH_LIMITS.question : 4000}
+          placeholder={t(
+            researching
+              ? 'composer.placeholderResearch'
+              : plain
+                ? 'composer.placeholderPlain'
+                : 'composer.placeholder',
+          )}
           aria-label={t('composer.label')}
           className="block max-h-[min(18rem,40vh)] min-h-12 w-full resize-none overflow-y-hidden bg-transparent px-4 pt-3.5 pb-1 text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
           onChange={(e) => {
@@ -292,7 +359,7 @@ export function Composer({
           onPaste={(e) => {
             // A pasted screenshot or file is attached like a chosen one; pasted words stay words.
             const pasted = [...e.clipboardData.files];
-            if (pasted.length > 0 && !replying && !uploading) {
+            if (pasted.length > 0 && !replying && !uploading && !researching) {
               e.preventDefault();
               onAttach(pasted);
             }
@@ -318,7 +385,7 @@ export function Composer({
             size="icon-sm"
             variant="ghost"
             className="rounded-full text-muted-foreground hover:text-foreground"
-            disabled={replying || uploading || attached.length >= MAX_CHAT_FILES}
+            disabled={replying || uploading || researching || attached.length >= MAX_CHAT_FILES}
             title={t('composer.attachHelp', {
               limit: formatSize(maxFileBytes),
               count: MAX_CHAT_FILES,
@@ -328,23 +395,28 @@ export function Composer({
             <Paperclip aria-hidden />
             <span className="sr-only">{t('composer.attach')}</span>
           </Button>
-          {web && (
-            <button
-              type="button"
-              aria-pressed={web.on}
+          {web && !researching && (
+            <Switch
+              icon={Globe}
+              on={web.on}
               disabled={replying}
-              title={t(web.on ? 'composer.webOnHelp' : 'composer.webOffHelp')}
-              onClick={() => web.onChange(!web.on)}
-              className={cn(
-                'inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition-[background-color,color,scale] duration-200 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30 active:scale-[0.97] disabled:pointer-events-none disabled:opacity-50',
-                web.on
-                  ? 'bg-info text-info-foreground hover:bg-info/70'
-                  : 'text-muted-foreground hover:bg-foreground/[0.06] hover:text-foreground',
-              )}
-            >
-              <Globe aria-hidden className="size-3.5" />
-              {t(web.on ? 'composer.webOn' : 'composer.webOff')}
-            </button>
+              label={t(web.on ? 'composer.webOn' : 'composer.webOff')}
+              help={t(web.on ? 'composer.webOnHelp' : 'composer.webOffHelp')}
+              onChange={web.onChange}
+            />
+          )}
+          {research && (
+            <Switch
+              icon={Telescope}
+              on={research.on}
+              disabled={replying || attached.length > 0 || uploading}
+              label={t(research.on ? 'composer.researchOn' : 'composer.researchOff')}
+              help={t(research.on ? 'composer.researchOnHelp' : 'composer.researchOffHelp')}
+              onChange={(on) => {
+                research.onChange(on);
+                focus();
+              }}
+            />
           )}
           <span className="flex-1" />
           {replying ? (

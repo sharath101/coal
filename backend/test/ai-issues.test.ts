@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { CASES } from '../eval/cases';
 import { DESIGN_CASES } from '../eval/design-cases';
 import { QUESTIONS } from '../eval/questions';
+import { RESEARCH_CASES } from '../eval/research-cases';
 import { PEOPLE } from './world';
 
 /**
@@ -42,6 +43,7 @@ const tagged = [
   ...CASES.map((c) => ({ id: c.id, issue: c.issue, where: 'the exam' })),
   ...QUESTIONS.map((q) => ({ id: q.id, issue: q.issue, where: 'the day-to-day questions' })),
   ...DESIGN_CASES.map((c) => ({ id: c.id, issue: c.issue, where: 'the design exam' })),
+  ...RESEARCH_CASES.map((c) => ({ id: c.id, issue: c.issue, where: 'the research exam' })),
 ];
 const isTest = (guard: string) => guard.startsWith('test/');
 

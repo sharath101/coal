@@ -48,6 +48,8 @@ export const Features = z.object({
   chatUploadMaxBytes: z.number().int().positive(),
   /** The assistant can look things up on the web here (`AI_WEB`, and a provider with a web search). */
   aiWeb: z.boolean(),
+  /** Research in published papers can be done here (docs/research.md). */
+  research: z.boolean(),
 });
 export type Features = z.infer<typeof Features>;
 

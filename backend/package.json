@@ -12,6 +12,7 @@
     "eval:ai": "vitest run --config vitest.eval.config.ts eval/ai.eval.ts",
     "eval:questions": "vitest run --config vitest.eval.config.ts eval/questions.eval.ts",
     "eval:design": "vitest run --config vitest.eval.config.ts eval/design.eval.ts",
+    "eval:research": "vitest run --config vitest.eval.config.ts eval/research.eval.ts",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/scripts/migrate.ts",
     "openapi": "tsx src/scripts/openapi.ts",

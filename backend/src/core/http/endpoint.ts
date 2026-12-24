@@ -95,6 +95,8 @@ const OUTSIDE_TEXT_ALLOWED: Record<string, (body: unknown) => boolean> = {
   'ai.web.lookUp': () => true,
   // Shows something to pick, and saves nothing.
   'ai.choices.offer': () => true,
+  // Words for a button: only a person starts the research (docs/research.md#what-stays-safe).
+  'research.offer': () => true,
   // A proposal waits for the designer to build it, as a card waits to be confirmed; and the brief
   // is where the sizes of a paper are written down, each with its source, for the designer to check.
   'designs.propose': () => true,

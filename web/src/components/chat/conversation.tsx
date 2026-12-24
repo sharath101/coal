@@ -6,6 +6,7 @@ import {
   MAX_CHAT_FILES,
   createChat,
   sendFeedback,
+  startResearch,
   stopReply,
   type ChatDetail,
   type ChatMessage,
@@ -15,7 +16,7 @@ import {
   type OpenPart,
 } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Globe, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Globe, Telescope, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActionCard } from '@/components/chat/action-card';
@@ -32,6 +33,7 @@ import { Welcome } from '@/components/chat/welcome';
 import { WebLookupView } from '@/components/chat/web-lookup';
 import { DraftCard, IdeaCard } from '@/components/chat/writing-cards';
 import { ProblemMessage } from '@/components/problem-message';
+import { ResearchInChat } from '@/components/research/research-in-chat';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
@@ -41,6 +43,7 @@ import { uploadFile } from '@/lib/upload';
 import { queryKeys, useChat, useMe, useMyAiUse } from '@/lib/queries';
 import { AiUseBlockedNotice } from '@/components/ai-use-meter';
 import { pinKind, type Pin } from '@/lib/workstation';
+import { canResearch } from '@/lib/roles';
 import { cn } from '@/lib/utils';
 
 /** A reply being written: what is known so far. */
@@ -168,6 +171,7 @@ function AssistantMessage({
   onSelect,
   onAskChange,
   onPick,
+  onResearch,
 }: {
   message: ChatMessage;
   chat: ChatDetail;
@@ -176,10 +180,17 @@ function AssistantMessage({
   onSelect: () => void;
   onAskChange: (title: string) => void;
   /** Sends an offered answer as mine; left out once the question was answered. */
-  onPick?: (answer: string) => void;
+  onPick?: (answer: string, research: boolean) => void;
+  /** Puts a question in the box with the Research switch on; left out for who may not research. */
+  onResearch?: (question: string) => void;
 }) {
   const t = useTranslations('workstation.message');
+  const tWorkstation = useTranslations('workstation');
   const sources = citationsOf(message);
+  // COAL's own words about a research, not an answer of the assistant to rate.
+  const ofResearch = message.parts.some(
+    (p) => p.type === 'research' || (p.type === 'choices' && p.research),
+  );
   return (
     <article className="flex gap-3" aria-label={t('assistant')}>
       <AssistantMark />
@@ -200,6 +211,31 @@ function AssistantMessage({
           if (part.type === 'web') return <WebLookupView key={i} lookup={part} />;
           if (part.type === 'draft') return <DraftCard key={i} draft={part} />;
           if (part.type === 'idea') return <IdeaCard key={i} idea={part} />;
+          if (part.type === 'research') {
+            return (
+              <ResearchInChat
+                key={i}
+                researchId={part.researchId}
+                question={part.question}
+                {...(onResearch && { onAskAgain: onResearch })}
+              />
+            );
+          }
+          if (part.type === 'research_offer') {
+            return onResearch ? (
+              <div key={i}>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  title={part.question}
+                  onClick={() => onResearch(part.question)}
+                >
+                  <Telescope aria-hidden />
+                  {tWorkstation('researchOffer')}
+                </Button>
+              </div>
+            ) : null;
+          }
           if (part.type === 'choices') {
             // Once something was said after it, the question is answered: only its words stay.
             return onPick ? (
@@ -210,7 +246,8 @@ function AssistantMessage({
                       size="sm"
                       variant="outline"
                       {...(option.detail && { title: option.detail })}
-                      onClick={() => onPick(option.label)}
+                      className="h-auto min-h-8 py-1.5 text-left whitespace-normal"
+                      onClick={() => onPick(option.label, !!part.research)}
                     >
                       {option.label}
                     </Button>
@@ -232,7 +269,7 @@ function AssistantMessage({
         })}
         <footer className="flex items-center gap-3 text-xs text-muted-foreground">
           {message.stopped && <span>{t('stopped')}</span>}
-          <Feedback message={message} chatId={chat.id} />
+          {!ofResearch && <Feedback message={message} chatId={chat.id} />}
           {sources.length > 0 && (
             <button
               type="button"
@@ -328,6 +365,13 @@ export function Conversation({
   const [webChoice, setWebChoice] = useState<{ chatId: string | null; on: boolean } | null>(null);
   const webOn =
     webChoice && webChoice.chatId === chatId ? webChoice.on : (chat.data?.webOn ?? true);
+  // The Research switch: on for one question, then off by itself (docs/research.md).
+  const [researchOn, setResearchOn] = useState(false);
+  const mayResearch =
+    !!me.data?.features.research &&
+    canResearch(me.data.role.key) &&
+    !(chat.data?.context ?? pin).designId;
+  const researching = researchOn && mayResearch;
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -352,19 +396,30 @@ export function Conversation({
     setError(null);
     setInput('');
     setAttached([]);
+    setResearchOn(false);
   }, [chatId]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [chat.data?.messages.length, replying?.reply, replying?.activity.length, chatId]);
 
-  const send = async (text: string) => {
+  const send = async (text: string, research = researching) => {
     // One reply at a time: while one is being made, in this chat or another, nothing is sent.
     if (sending.current) return;
     setError(null);
     const files = attached;
     setAttached([]);
     let id = idRef.current;
-    setLive({ chatId: id, fresh: id === null, text, files, reply: '', activity: [] });
+    setLive({
+      chatId: id,
+      fresh: id === null,
+      text,
+      files,
+      reply: '',
+      // A question to research is first understood, which takes a few seconds and streams nothing.
+      activity: research
+        ? [{ id: 'r', tool: 'research', label: t('researchUnderstanding'), state: 'start' }]
+        : [],
+    });
     replyingIn.current = id;
     const controller = new AbortController();
     abortRef.current = controller;
@@ -382,6 +437,19 @@ export function Conversation({
         setLive((l) => l && { ...l, chatId: made });
         onChatCreated(made);
         void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
+      }
+      if (research) {
+        const { message } = await api(startResearch, { body: { chatId: id, question: text } });
+        started = true;
+        if (here()) {
+          // Off after one question, so the next message is an ordinary one about the report. When
+          // COAL asked back, the answer is still the research question.
+          setResearchOn(message.parts.some((p) => p.type === 'choices' && p.research));
+          onSelectMessage(message.id);
+        }
+        void queryClient.invalidateQueries({ queryKey: queryKeys.research });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.chats });
+        return;
       }
       // A message goes even when SolidWorks can't say what is open: the assistant then asks.
       const part = await openPart?.().catch(() => undefined);
@@ -436,7 +504,8 @@ export function Conversation({
         }
       }
     } catch (e) {
-      if (!controller.signal.aborted && here()) setError(e);
+      const stopped = e instanceof ApiError && e.code === 'RESEARCH_STOPPED';
+      if (!controller.signal.aborted && !stopped && here()) setError(e);
     } finally {
       // A message that was refused before it was saved goes back into the box.
       if (!started && here()) {
@@ -490,6 +559,13 @@ export function Conversation({
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
+  /** A question goes into the box with the switch on: the person reads it and sends it, or not. */
+  const toResearch = (question: string) => {
+    setResearchOn(true);
+    setInput(question);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  };
+
   // The reply being made, where it belongs; in any other chat it is not shown.
   const live = replying && (replying.fresh || replying.chatId === chatId) ? replying : null;
   const busyElsewhere = replying !== null && live === null;
@@ -501,10 +577,12 @@ export function Conversation({
   const context = chat.data?.context ?? pin;
   const kind = pinKind(context);
   // A chat about something suggests questions about that thing.
-  const examples = (['one', 'two'] as const).map((key) =>
-    kind ? t(`pin.examples.${kind}.${key}`) : t(`examples.${key}`),
-  );
-  if (!kind) examples.push(t('examples.three'));
+  const examples = researching
+    ? (['one', 'two', 'three'] as const).map((key) => t(`researchExamples.${key}`))
+    : (['one', 'two'] as const).map((key) =>
+        kind ? t(`pin.examples.${kind}.${key}`) : t(`examples.${key}`),
+      );
+  if (!kind && !researching) examples.push(t('examples.three'));
   const webPages = webPagesOf(messages);
 
   return (
@@ -550,7 +628,10 @@ export function Conversation({
                     }}
                     onAskChange={askToChange}
                     {...(m.id === messages.at(-1)?.id &&
-                      !live && { onPick: (answer: string) => void send(answer) })}
+                      !live && {
+                        onPick: (answer: string, research: boolean) => void send(answer, research),
+                      })}
+                    {...(mayResearch && { onResearch: toResearch })}
                   />
                 ),
               )}
@@ -606,13 +687,22 @@ export function Conversation({
               {...(me.data?.features.aiWeb && {
                 web: { on: webOn, onChange: (on: boolean) => setWebChoice({ chatId, on }) },
               })}
+              {...(mayResearch && {
+                research: { on: researching, onChange: setResearchOn },
+              })}
             />
           )}
           {!(blocked && !live) && (
             <p className="text-center text-xs text-muted-foreground">
               {busyElsewhere
                 ? t('composer.busyElsewhere')
-                : t(kind === 'design' ? 'composer.hintPlain' : 'composer.hint')}
+                : t(
+                    researching
+                      ? 'composer.hintResearch'
+                      : kind === 'design'
+                        ? 'composer.hintPlain'
+                        : 'composer.hint',
+                  )}
             </p>
           )}
         </div>

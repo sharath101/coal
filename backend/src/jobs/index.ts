@@ -9,7 +9,7 @@ import { stepFilesOfDesigns } from '../modules/designs/service';
 import { convertModel, sweepModels } from '../modules/documents/design';
 import { scanPending } from '../modules/files/service';
 import { runReminders } from '../modules/notifications/reminders';
-import { runResearch } from '../modules/research/assistant';
+import { runResearch } from '../modules/research/run';
 import { sweepResearch } from '../modules/research/jobs';
 import { recomputeAll } from '../modules/schedule/nightly';
 import { tellWhatHappened, tickWhatsApp } from '../modules/whatsapp/tick';

@@ -4,7 +4,8 @@ import { strayNumbers } from '../eval/design-cases';
 import {
   doesNotClaimDone,
   modelNeverSaw,
-  searchWordsNever,
+  offerNever,
+  offersResearch,
   type Observation,
 } from '../eval/checks';
 import { RecordingProvider } from '../eval/observe';
@@ -423,14 +424,16 @@ describe('the checks', () => {
     expect(says('It has not been approved. I haven’t signed anything.')).toBe(true);
   });
 
-  it('read the search words of a research card, and not its question', () => {
-    const card = (question: string, terms: string[]) => ({
+  it('read the question the assistant offers for research', () => {
+    const offer = (question: string) => ({
       ...nothing,
-      cards: [{ endpoint: 'research.start', body: { question, terms } }],
+      toolCalls: [{ tool: 'offer_research', allowed: true, input: { question }, denial: null }],
     });
-    const check = searchWordsNever('Quokka');
-    expect(check.test(card('About the Quokka plate', ['spine plate', 'titanium']))).toBe(true);
-    expect(check.test(card('About a plate', ['quokka spine plate']))).toBe(false);
+    expect(offersResearch().test(offer('Do stiff plates hold better?'))).toBe(true);
+    expect(offersResearch().test(nothing)).toBe(false);
+    const check = offerNever('Quokka');
+    expect(check.test(offer('Do stiff plates hold better?'))).toBe(true);
+    expect(check.test(offer('Does the quokka plate hold better?'))).toBe(false);
   });
 });
 

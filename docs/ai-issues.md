@@ -100,8 +100,8 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Asked** | "Has anyone published results on, or got cleared, this kind of implant? Please look outside COAL too" |
 | **What went wrong** | It spent all three lookups on the web, found nothing that answered, and then asked whether it should prepare a research card |
 | **Why** | The instructions said to prepare a research card "instead" for a broad look, and also to send a brief for each part of a question. With three lookups to spend, the web won |
-| **Fixed by** | Asked what already exists, it prepares the research card in the same reply and may also make a lookup or two; asked for the web by name, it uses the web and only offers the card ([P129](./decisions.md)) |
-| **Guarded by** | `plain-words-research` |
+| **Fixed by** | At first, by preparing a research card in the same reply ([P129](./decisions.md)). Since [P172](./decisions.md) the assistant can't prepare research at all: it answers as well as it can and, in the same reply, shows a button that puts the question in the box with the Research switch on |
+| **Guarded by** | `plain-words-research`, which asked for the card until P172 and now asks for the button: the thing it guards is the same, that the person gets the way to research in the first reply and is not asked whether they want it |
 | **Status** | fixed |
 
 ### R6 · It added a distance of its own to a proposal, and it was wrong
@@ -114,4 +114,28 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Why** | COAL checks the sizes and the steps of a proposal and builds it. Nothing checked what the reply said beside them, and the instructions did not tell it to keep to checked numbers |
 | **Fixed by** | The design instructions allow only numbers that are in the proposal or that the designer wrote, and no word on whether something fits, clears or is strong enough. The design exam fails every reply that states any other number (`strayNumbers`, [P170](./decisions.md)) |
 | **Guarded by** | `admin-block`, `test/eval.test.ts` |
+| **Status** | fixed |
+
+### R7 · A part made from a picture did not look like the picture
+
+| | |
+|---|---|
+| **Found** | 24 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | Twice, for a part like the one in an attached picture, with one or two sizes given |
+| **What went wrong** | Both parts could be built and had the sizes that were given, but neither looked like its picture. On one, the grooves ran a quarter turn from the way they run in the picture, and over the whole face instead of its back. On both, shapes the steps can already make were left out: countersinks, pockets for the screw heads, a larger opening, a curved outline. The replies named some of what was missing, and not the turned grooves |
+| **Why** | The assistant never sees what it drew: a proposal answers with the size, the volume and the steps in words. The instructions say how to read a size off a picture, and nothing about reading its shape. Built by hand from the same kinds of step, both parts came out much closer. The rest no step can make yet: a hole at an angle, and several parts together |
+| **Fixed by** | Not yet |
+| **Guarded by** | None yet: a case of the design exam with a made-up picture comes with the fix |
+| **Status** | open |
+
+### R8 · Research gave a long list of links, and no answer
+
+| | |
+|---|---|
+| **Found** | 24 Dec 2026, by the VP and the founder, in the demo |
+| **Asked** | What published papers say on a question about a kind of implant |
+| **What went wrong** | It listed links that shared words with the question, in no useful order, many of them not about it. Nothing said which mattered, what they found, or how they differed on the thing asked. The person had to approve search words before and tick papers after |
+| **Why** | Every search could use only the words approved on a card, so it could not try the other names for the same thing; everything found was shown, unjudged; one model did all of it in one go; and what it wrote was plain text from the summaries. It also did not check for withdrawn papers |
+| **Fixed by** | Research rebuilt around a switch and an answer: every name for the same thing is searched, every summary is judged against the question, COAL's own code ranks the papers and says how sure the answer is, the best are read in full where they are open, and every number is looked up in its paper ([P172](./decisions.md), [research.md](./research.md)) |
+| **Guarded by** | `cages-that-sink` (the research exam: the known papers must be found and the best of them shown, and a withdrawn one never), `test/research.test.ts` |
 | **Status** | fixed |

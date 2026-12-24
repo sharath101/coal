@@ -149,10 +149,8 @@ const ENDPOINT_TABLE: Record<PermissionKey, Who[]> = {
   'designs.tests': ['admin'],
   // Names people and projects by id: never the admin.
   'ai.choices': SIGNED_IN,
-  'research.sources.read': SIGNED_IN,
-  // ⚠ The VP, the Head and the Leads keep the source library; the people of steps C, 1 and 2 research (A11).
-  'research.sources.write': ['vp', 'rd_head', 'rd_lead'],
-  'research.run': ['vp', 'rd_head', 'rd_lead', 'rd_ops'],
+  // ⚠ The people of steps C, 1 and 2, and the design engineers (A11).
+  'research.run': ['vp', 'rd_head', 'rd_lead', 'rd_ops', 'design_engineer'],
   'research.read': SIGNED_IN,
   'research.write': SIGNED_IN,
 };
@@ -888,19 +886,29 @@ describe('requests for more assistant use', () => {
 
 describe('research run rules', () => {
   it.each(['research.read', 'research.write'] as const)(
-    '%s: only the person who ran it, whatever their role',
+    '%s: only the person who asked, whatever their role',
     (permission) => {
       for (const who of ROLE_KEYS) {
         const actor = actorFor(who) as Actor;
-        expect(canAccess(permission, actor, { userId: 'user-1' }).allowed).toBe(true);
-        expect(canAccess(permission, actor, { userId: 'user-2' })).toEqual({
+        const run = (userId: string) => ({ userId, shared: false });
+        expect(canAccess(permission, actor, run('user-1')).allowed).toBe(true);
+        expect(canAccess(permission, actor, run('user-2'))).toEqual({
           allowed: false,
           code: 'NOT_ALLOWED',
-          whoCan: ['The person who ran it'],
+          whoCan: ['The person who asked for it'],
         });
       }
     },
   );
+
+  it('opens a report to others once it is saved where they may read, and never lets them change it', () => {
+    const shared = { userId: 'user-2', shared: true };
+    for (const who of ROLE_KEYS) {
+      const actor = actorFor(who) as Actor;
+      expect(canAccess('research.read', actor, shared).allowed).toBe(true);
+      expect(canAccess('research.write', actor, shared).allowed).toBe(false);
+    }
+  });
 });
 
 describe('proposal rules', () => {

@@ -597,13 +597,21 @@ export interface AiRequestResource {
 const ownAiRequest = (actor: Actor, r: AiRequestResource): Decision =>
   r.userId === actor.userId ? allow : deny('The person who asked');
 
-/** A research run is private to the person who ran it, like a chat: its results are outside material until kept. */
+/** A research is private to the person who asked, like a chat (docs/research.md#what-stays-safe). */
 export interface ResearchRunResource {
   userId: string;
 }
 
 const ownRun = (actor: Actor, r: ResearchRunResource): Decision =>
-  r.userId === actor.userId ? allow : deny('The person who ran it');
+  r.userId === actor.userId ? allow : deny('The person who asked for it');
+
+/** Read by others only once it is saved to a project whose sources they may see. */
+export interface ResearchReadResource extends ResearchRunResource {
+  shared: boolean;
+}
+
+const ownOrSharedRun = (actor: Actor, r: ResearchReadResource): Decision =>
+  r.shared ? allow : ownRun(actor, r);
 
 /** A person, as My team asks about them. */
 export interface TeamPersonResource {
@@ -747,12 +755,9 @@ export const RULES = {
   'designs.read': { endpoint: signedInOrTesting, resource: designReadable },
   'designs.write': { endpoint: onlyRoles(...DESIGN_ROLES, 'admin'), resource: mayDesign },
   'designs.tests': { endpoint: onlyRoles('admin') },
-  'research.sources.read': { endpoint: signedIn },
-  // ⚠ The VP, the R&D Head and the R&D Leads keep the source library (A11).
-  'research.sources.write': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead') },
-  // ⚠ The people of steps C, 1 and 2 research: the VP, the R&D Head, the R&D Leads and R&D Ops (A11).
-  'research.run': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead', 'rd_ops') },
-  'research.read': { endpoint: signedIn, resource: ownRun },
+  // ⚠ The people of steps C, 1 and 2, and the design engineers (A11).
+  'research.run': { endpoint: onlyRoles('vp', 'rd_head', 'rd_lead', 'rd_ops', 'design_engineer') },
+  'research.read': { endpoint: signedIn, resource: ownOrSharedRun },
   'research.write': { endpoint: signedIn, resource: ownRun },
 } satisfies Record<
   PermissionKey,

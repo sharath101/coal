@@ -13,7 +13,7 @@ import type { Actor, RequestContext } from '../../core/http/context';
 import { implementationOf } from '../../core/http/endpoint';
 import { AppError } from '../../core/http/errors';
 import type { AiTool } from './provider';
-import { markOutsideText, type ToolCallLog } from './service';
+import { markOutsideText, markUsedWeb, type ToolCallLog } from './service';
 import { aiToolDefs, inputSchemaOf, type AiToolDef, type ToolSource } from './tools';
 
 /** The longest a tool's answer may be before it is cut, so one lookup can't fill the model's context. */
@@ -32,6 +32,8 @@ export interface ToolboxEnv {
   outsideText?: boolean;
   /** The assistant may look things up on the web in this reply: the Web switch is on, and the web can be reached. */
   web?: boolean;
+  /** The person may research, and it can be done here: the assistant may offer it. */
+  research?: boolean;
   /** The chat is on WhatsApp, where this much may be shown. */
   whatsapp?: DetailLevel | null;
   /** The design the chat is about, in COAL's panel in SolidWorks: the tools to design with come with it. */
@@ -100,6 +102,8 @@ export function buildToolbox(env: ToolboxEnv) {
   const drafts = new Map<string, DraftRef>();
   const ideas: IdeaRef[] = [];
   const webRefs: WebRef[] = [];
+  /** The question the reply offers to research: the last one, if it offered more than one. */
+  const offer: { research: string | null } = { research: null };
   /** What the reply offers to pick from: the last offer, if it made more than one. */
   const offered: { choices: ChoiceOption[] } = { choices: [] };
   let used = 0;
@@ -199,7 +203,13 @@ export function buildToolbox(env: ToolboxEnv) {
           offered.choices = shaped.choices;
           env.emit({ type: 'choices', options: shaped.choices });
         }
+        if (shaped.researchOffer) offer.research = shaped.researchOffer;
         if (shaped.found) webFound.push(shaped.found);
+        if (shaped.fromPapers && !state.usedWeb) {
+          // What papers say is outside material too, whichever chat reads it, and for good.
+          state.usedWeb = true;
+          await markUsedWeb(env.deps.db, env.chatId);
+        }
         if (shaped.outsideFile && !state.outsideText) {
           // The words of a file are in the chat now, for good: later replies start locked too.
           state.outsideText = true;
@@ -245,6 +255,7 @@ export function buildToolbox(env: ToolboxEnv) {
     filling: env.deps.config.templateFilling,
     web: !!env.web,
     whatsapp: env.whatsapp ?? null,
+    research: !!env.research,
     design: !!env.designId,
     testPart: !!env.testPart,
   }).map((def) => ({
@@ -264,6 +275,7 @@ export function buildToolbox(env: ToolboxEnv) {
     ideas,
     webRefs,
     choices: () => offered.choices,
+    researchOffer: () => offer.research,
     /** Whether the reply ended in a chat that has used the web. */
     usedWeb: () => state.usedWeb,
     /** Whether the reply ended in a chat that holds the words of a file. */

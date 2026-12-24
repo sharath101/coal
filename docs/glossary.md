@@ -52,7 +52,7 @@
 | **Project team** | The people on a project, named in its PID (step 1) |
 | **Proposal** | One or more actions with a preview of their effects, waiting for the user to confirm. The AI creates proposals for anything that affects other people |
 | **Queue** | Where a task waits when no one person has it and no lead hands it out: a sign-off, or the work of a role with no lead on the org chart. Anyone with the role can claim it. A step's other work **waits to be assigned** by the lead of its role ([roles-and-access.md](./roles-and-access.md#who-gets-a-task)) |
-| **Research run** | One search of the source library for what already exists, started from a card that shows the words that leave COAL. The research assistant writes a **brief** citing its **results** (`[R1]`); a result becomes a record only when the person keeps it as a source of a step |
+| **Research report** | What COAL writes when a person turns the Research switch on and asks: what published papers say on the question, how sure that is, the best papers compared, and where they disagree. Private until it is saved to a project ([research.md](./research.md)) |
 | **Request** | A task asked of someone you can't assign work to ([the org chart](./roles-and-access.md#assigning-work-and-making-requests)). They can accept or decline it, with a reason |
 | **Route** | A process's steps, who does and signs each one, and how work moves. Stored as a versioned definition. Jayon's R&D route has 28 steps |
 | **Seat** | One place in a position. A position with 2 seats can be held by 2 people; once they are taken, nobody else can choose it |
@@ -63,7 +63,6 @@
 | **Stage** | One of the six groups of steps: idea and go-ahead; plan, design and source; make the prototype; test and gather feedback; clinical trials; release and launch |
 | **Status** | Where a project stands: its stage, step states, owners, dates and health. Visible to everyone (compare *content*) |
 | **Step** | One step of the route: C, 1 to 23, 2a, 24a, 24b and 25 |
-| **Source library** | The public places COAL may search for research (PubMed, ClinicalTrials.gov, openFDA, journals, websites, links), each with a note on when to use it. Kept by the VP, the R&D Head and the R&D Leads |
 | **Specification** | The part of a template that says which sections are fields and which are written, where each field comes from, and the signature rows. **Parked** with filling templates in COAL: today a template is a plain Word form with none ([P109](./decisions.md)) |
 | **Step sign-off record** | A record COAL generates when a step is submitted, listing its outputs and their hashes. The signer signs it by approving the step |
 | **Task** | One person's piece of work. Kinds: work, review, sign, decision, corrective action, request, own |

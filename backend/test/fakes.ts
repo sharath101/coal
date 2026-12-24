@@ -4,6 +4,8 @@ import { AppError } from '../src/core/http/errors';
 import type {
   AiProvider,
   ModelTurn,
+  ShapedAsk,
+  ShapedOutcome,
   TurnOutcome,
   WebLookupOutcome,
   WebLookupRun,
@@ -121,6 +123,10 @@ export class ScriptedAi implements AiProvider {
   readonly lookups: WebLookupRun[] = [];
   private readonly scripts: ScriptStep[][] = [];
   private readonly webScripts: ScriptedWeb[] = [];
+  /** Each question that wants an answer in a fixed shape (the stages of a research), as it was asked. */
+  readonly asked: ShapedAsk[] = [];
+  /** What each stage of a research answers, by its name: worked out from what it was asked. */
+  readonly shapes: Record<string, (ask: ShapedAsk) => unknown> = {};
   usage = { inputTokens: 1000, outputTokens: 200 };
 
   queue(...steps: ScriptStep[]): this {
@@ -137,6 +143,12 @@ export class ScriptedAi implements AiProvider {
   web(...reports: ScriptedWeb[]): this {
     this.webScripts.push(...reports);
     return this;
+  }
+
+  async shaped(ask: ShapedAsk): Promise<ShapedOutcome> {
+    this.asked.push(ask);
+    const value = await this.shapes[ask.name]?.(ask);
+    return { model: ask.model, value, usage: { calls: 1, ...this.usage } };
   }
 
   get pending(): number {

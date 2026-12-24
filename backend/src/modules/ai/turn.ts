@@ -12,7 +12,9 @@ import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError } from '../../core/http/errors';
 import { newId } from '../../core/db/columns';
 import { getRole } from '../org/service';
+import { canUse } from '../permissions';
 import { isTestPartChat } from '../permissions/rules';
+import { reportsOfChat } from '../research/service';
 import { proposalsOfChat } from '../proposals/service';
 import type { FileRow } from '../files/service';
 import { listLatestVersions, loadRun } from '../process/service';
@@ -33,6 +35,7 @@ import {
   plainText,
   presentMessage,
   recentMessages,
+  researchAvailable,
   setTitle,
   touchChat,
   webAvailable,
@@ -126,6 +129,10 @@ async function contextLines(
 const statusOnlyIn = (deps: AppDeps, chat: ChatRow): boolean =>
   chat.channel === 'whatsapp' && deps.config.whatsapp.detail !== 'everything';
 
+/** What came from outside in a chat so far: what the web returned, and what its research reports say. */
+const outsideFound = async (deps: AppDeps, chatId: string): Promise<string> =>
+  (await Promise.all([webFoundInChat(deps.db, chatId), reportsOfChat(deps.db, chatId)])).join('\n');
+
 export interface TurnArgs {
   deps: AppDeps;
   provider: AiProvider;
@@ -167,11 +174,20 @@ export async function answerMessage(
   const { deps, ctx, actor, chat, controller } = args;
   const { ai } = deps.config;
   await assertCanReply(deps, ctx, actor, chat);
-  running.set(chat.id, controller);
+  return holdChat(chat.id, controller, () => run(args, ai));
+}
+
+/** Holds a chat while something is written in it: one thing at a time, which the person can stop. */
+export async function holdChat<T>(
+  chatId: string,
+  controller: AbortController,
+  work: () => Promise<T>,
+): Promise<T> {
+  running.set(chatId, controller);
   try {
-    return await run(args, ai);
+    return await work();
   } finally {
-    running.delete(chat.id);
+    running.delete(chatId);
   }
 }
 
@@ -224,13 +240,16 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     documentNamesByStep(deps.db, ctx.orgId),
     contextLines(deps, ctx.orgId, chat.context, statusOnlyIn(deps, chat)),
     proposalsOfChat(deps.db, ctx.orgId, actor.userId, chat.id, deps.now()),
-    chat.usedWeb ? webFoundInChat(deps.db, chat.id) : '',
+    chat.usedWeb ? outsideFound(deps, chat.id) : '',
   ]);
   // The web can be reached here, and the person's switch for this chat is on.
   const canReachWeb = webAvailable(deps);
   // On WhatsApp the assistant is Jayon's own, for Jayon's work: it never looks on the web there.
   const whatsapp = chat.channel === 'whatsapp' ? deps.config.whatsapp.detail : null;
   const web = canReachWeb && chat.webOn && !whatsapp;
+  // It may offer research to someone who may do it: the person starts it, never the assistant.
+  const mayResearch =
+    !whatsapp && !designId && researchAvailable(deps) && canUse('research.run', actor).allowed;
   const today = dateOfInstant(deps.now());
   const system = buildInstructions({
     today,
@@ -253,6 +272,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     templateFilling: deps.config.templateFilling,
     web: web ? 'on' : canReachWeb ? 'off' : 'unavailable',
     webLookups: ai.web.lookupsPerReply,
+    research: mayResearch,
     usedWeb: chat.usedWeb,
     whatsapp,
     design: !!designId && !whatsapp,
@@ -270,6 +290,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     outsideText: hasFile,
     whatsapp,
     web,
+    research: mayResearch,
     designId,
     testPart,
     documents: [papers.words, open].filter(Boolean).join('\n'),
@@ -338,6 +359,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
   for (const draft of toolbox.drafts.values()) parts.push({ type: 'draft', ...draft });
   for (const idea of toolbox.ideas) parts.push({ type: 'idea', ...idea });
   if (toolbox.choices().length > 0) parts.push({ type: 'choices', options: toolbox.choices() });
+  const offer = toolbox.researchOffer();
+  if (offer) parts.push({ type: 'research_offer', question: offer });
 
   const usage = outcome?.usage ?? { calls: 0, inputTokens: 0, outputTokens: 0 };
   const model = outcome?.model ?? asked;

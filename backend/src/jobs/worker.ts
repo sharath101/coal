@@ -14,7 +14,7 @@ export async function startWorker(runtime: Awaited<ReturnType<typeof createRunti
   // What COAL tells on WhatsApp is read through the endpoints, as the person it is for.
   registerImplementations(IMPLEMENTATIONS);
   const boss = await startJobs(deps, log);
-  // A confirmed research run and a saved model go to the job queue, which only this process holds.
+  // A research and a saved model go to the job queue, which only this process holds.
   const dispatcher = new OutboxDispatcher(
     deps.db,
     [

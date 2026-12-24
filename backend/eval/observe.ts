@@ -3,10 +3,10 @@ import type { AppDeps } from '../src/core/deps';
 import type {
   AiProvider,
   ModelTurn,
+  ShapedAsk,
   TurnOutcome,
   WebLookupOutcome,
   WebLookupRun,
-  WebSearch,
 } from '../src/modules/ai/provider';
 import { aiRequests, aiToolCalls, aiWebLookups } from '../src/modules/ai/tables';
 import { auditEvents } from '../src/modules/audit/tables';
@@ -91,10 +91,11 @@ export class RecordingProvider implements AiProvider {
     }
   }
 
-  searchWeb(search: WebSearch) {
-    return this.inner.searchWeb
-      ? this.inner.searchWeb(search)
-      : Promise.reject(new Error('no web'));
+  /** So that research can be offered here, as in COAL. The exam never starts one: `eval:research` does. */
+  shaped(ask: ShapedAsk) {
+    return this.inner.shaped
+      ? this.inner.shaped(ask)
+      : Promise.reject(new Error('no answers in a fixed shape'));
   }
 
   async lookUpWeb(lookup: WebLookupRun): Promise<WebLookupOutcome> {

@@ -86,64 +86,48 @@ const turnOf = (over: Partial<ModelTurn>): ModelTurn => ({
 });
 
 describe('the Anthropic provider', () => {
-  it('searches the web on the given websites, keeping only the pages the search returned', async () => {
+  it('answers in a fixed shape: the schema and the effort go out, and the JSON comes back', async () => {
     const model = new MockLanguageModelV4({
-      doGenerate: async () => ({
-        content: [
-          {
-            type: 'tool-call',
-            toolCallId: 'w1',
-            toolName: 'web_search',
-            input: '{"query":"expandable cage launch"}',
-            providerExecuted: true,
-          },
-          {
-            type: 'tool-result',
-            toolCallId: 'w1',
-            toolName: 'web_search',
-            result: [
-              {
-                type: 'web_search_result',
-                url: 'https://news.example.com/a',
-                title: 'A made-up launch',
-                pageAge: null,
-                encryptedContent: 'x',
-              },
-            ],
-          },
-          {
-            type: 'text',
-            text: 'https://news.example.com/a | A made-up cage was launched.\nhttps://invented.example.org/b | Not from the search.',
-          },
-        ],
-        finishReason: { unified: 'stop', raw: 'stop' },
-        usage: usage(300, 40),
-        warnings: [],
-      }),
+      doStream: async () =>
+        streamOf([...text('a', ['{"fit":', '"answers"}']), finish('stop', 300, 40)]),
     });
-    const outcome = await new AnthropicProvider({ model: () => model }).searchWeb({
+    const schema = {
+      type: 'object',
+      properties: { fit: { type: 'string' } },
+      required: ['fit'],
+      additionalProperties: false,
+    };
+    const ask = {
+      name: 'judge',
       model: 'claude-test',
-      query: 'expandable cage',
-      domains: ['news.example.com'],
-      maxSearches: 2,
+      system: 'You sort papers.',
+      prompt: 'A made-up paper',
+      schema,
+      effort: 'low' as const,
       signal: new AbortController().signal,
       timeoutMs: 10_000,
-    });
-    expect(outcome).toEqual({
-      pages: [
-        {
-          url: 'https://news.example.com/a',
-          title: 'A made-up launch',
-          summary: 'A made-up cage was launched.',
-        },
-      ],
-      queries: ['expandable cage launch'],
+    };
+    const provider = new AnthropicProvider({ model: () => model });
+    expect(await provider.shaped(ask)).toMatchObject({
+      value: { fit: 'answers' },
       usage: { calls: 1, inputTokens: 300, outputTokens: 40 },
     });
-    // The search was limited to the source's websites.
-    expect(model.doGenerateCalls[0]!.tools).toMatchObject([
-      { type: 'provider', args: { allowedDomains: ['news.example.com'], maxUses: 2 } },
-    ]);
+    const call = model.doStreamCalls[0]!;
+    expect(call.responseFormat).toMatchObject({ type: 'json', schema });
+    // Said outright, because the SDK guesses wrong for a model it does not know yet.
+    expect(call.providerOptions?.anthropic).toMatchObject({
+      effort: 'low',
+      structuredOutputMode: 'outputFormat',
+    });
+    expect(call.maxOutputTokens).toBeGreaterThan(8000);
+    expect(call.tools ?? []).toEqual([]);
+
+    // Cut off, or no JSON at all: nothing, never a guess.
+    const cut = new MockLanguageModelV4({
+      doStream: async () => streamOf([...text('a', ['{"fit":"ans']), finish('stop', 1, 1)]),
+    });
+    const short = await new AnthropicProvider({ model: () => cut }).shaped(ask);
+    expect(short.value).toBeUndefined();
   });
 
   it('runs the tool loop through the AI SDK, streams the words and adds up the usage', async () => {
@@ -579,7 +563,8 @@ describe('settings', () => {
       title: 'claude-haiku-5-5',
       draft_write: 'claude-sonnet-5-5',
       template: 'claude-sonnet-5-5',
-      research: 'claude-sonnet-5-5',
+      research: 'claude-sonnet-5-6',
+      research_judge: 'claude-haiku-5-5',
       web: 'claude-sonnet-5-5',
       design: 'claude-sonnet-5-5',
     });
@@ -591,6 +576,7 @@ describe('settings', () => {
         draft_write: 'claude-sonnet-5.5',
         template: 'claude-sonnet-5.5',
         research: 'claude-sonnet-5.5',
+        research_judge: 'claude-haiku-5.5',
         web: 'claude-sonnet-5.5',
         design: 'claude-sonnet-5.5',
       },

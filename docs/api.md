@@ -160,7 +160,7 @@ Work given by hand (`POST /tasks`) isn't on the route's plan: no step closes, pa
 | `GET /files/{id}/link` | A short-lived download link, after the permission check: the uploader, or anyone who may see a record that holds the file. An infected file is refused, and so is an unscanned one where a scanner is set up | read |
 | `POST /projects/{id}/attachments`, `GET /projects/{id}/attachments?step=&document=&task=` | Attach files and pictures to a step, document or task; list them | auto / read |
 | `GET /projects/{id}/sources/{sourceId}/text` | A file kept as a source, as text (PDF, Word, text or CSV; up to 40,000 characters), with the task that brought it. For someone who may see the source, by the list's own rule; otherwise `404`. A link or a citation has no file (`400`). The words are outside text ([P142](./decisions.md)) | read |
-| `POST /projects/{id}/sources`, `GET /projects/{id}/sources?step=&document=&task=` | Add or list sources (link, file or citation). A source belongs to a step, a document, a task, or, with none of them, to the whole project; the list without a filter returns all of them. A source kept from research says which result it was (`researchResultId`) | auto / read |
+| `POST /projects/{id}/sources`, `GET /projects/{id}/sources?step=&document=&task=` | Add or list sources (link, file or citation). A source belongs to a step, a document, a task, or, with none of them, to the whole project; the list without a filter returns all of them. A research report saved here is a source of kind `research`, with its `researchId` | auto / read |
 | `GET /history/{recordType}/{id}` | A record's history | read |
 
 ### Designs
@@ -262,16 +262,16 @@ Closing the connection stops the reply. So that a proxy on the way does not clos
 
 ### Research
 
-Research in public sources ([workstation-and-ai.md](./workstation-and-ai.md#researching-what-already-exists)). A run belongs to the person who ran it, whatever their role: its results are outside material until they keep them.
+Research in published papers ([research.md](./research.md)). A report belongs to the person who asked, whatever their role, until they save it to a project.
 
 | Endpoint | Purpose | Tier |
 |---|---|---|
-| `GET /research-sources` | The source library: each place, its kind and settings, the note on when to use it, whether it is switched on, and whether COAL can search it here (`searchable`) or the person opens it | read |
-| `POST /research-sources`, `PATCH /research-sources/{id}` | Add a place, or change one or switch it off (VP, R&D Head, R&D Leads ⚠). Its `settings` say how to search it, by kind: `pubmed`, `europepmc`, `clinicaltrials`, `openfda` (`datasets`), `journal` (`issn`, optional `pubmedTitle`), `website` (`domains`) or `link` (an https `url`, `{q}` for the words). Names are unique, ignoring case | never |
-| `POST /research` | Start a run: `question` (stays in COAL), `terms` (up to 8, at most 6 words each: the only words that leave COAL), `sourceIds`, optional `since` (a year), `projectId` and `stepKey`. `400 VALIDATION_FAILED` for terms that name a project, a person or the company, or sources not switched on; `503 AI_UNAVAILABLE` or `429 AI_BUDGET_REACHED` when something would be searched. The run is `queued` and a job runs it; with only link sources it is `done` at once. Its card shows the terms and where they go | confirm |
-| `GET /research?proposal=`, `GET /research/{id}` | My runs, newest first (or the one a card started); one run with its brief (citing `[R1]`), its results (each with its source, kind, the source's own id, the address COAL built, a few lines, and when it was kept), the searches that were sent, and the places to open with the search ready | never |
-| `POST /research/{id}/stop` | Stop it: a queued run at once, a running one at its next search. What was found is kept | never |
-| `POST /research/{id}/keep` | Keep results as sources of a project (`projectId`, `results` with an optional `note` each, and optionally a `stepKey` to put them on one step). Without a step they belong to the whole project, for everyone working on it. Under the rule for adding a source there. Only kept results are records the assistant can read | never |
+| `POST /research` | Ask a question in one of my chats, with the Research switch on: `chatId`, `question` (3 to 500 characters). COAL works out what is asked first, in a few seconds. The answer is the two messages, as `POST /ai/chats/{id}/messages` gives them; the reply holds a `research` part (`researchId`, `question`) when one has started, `choices` with `research: true` when COAL asks back, or only words. `403` for who may not research; `409 RESEARCH_BUSY` with two under way; `409 RESEARCH_STOPPED`; `429 AI_BUDGET_REACHED`; `502` or `503 AI_UNAVAILABLE` | never |
+| `GET /research` | My research, newest first, each with its answer in a few words and how sure it is | never |
+| `GET /research/{id}` | One, mine or saved to a project whose sources I may see: its `progress` while it runs, then the `report`, the `papers` it shows, the `others` it counted, and every search that was sent | read |
+| `POST /research/{id}/stop` | Stop it: a waiting one at once, a running one within seconds. Nothing of it is kept | never |
+| `POST /research/{id}/save` | Save the whole report to a project (`projectId`) as one source, under the rule for adding a source there. `409 RESEARCH_NOT_READY`, `409 ALREADY_SAVED` | never |
+| `POST /research/offer` | What the assistant offers: a `question` for a button. Nothing is saved, sent or started | auto |
 
 ## Proposals and action cards
 
@@ -285,7 +285,7 @@ A proposal is a set of actions with their preview, waiting for the user to confi
 | `POST /proposals/{id}/confirm` | Carry it out. Needs `If-Match` with the version the user saw | never |
 | `POST /proposals/{id}/reject` | Discard it | never |
 
-**Actions.** An action is a call to an endpoint, as `{ endpoint, params, query, body, ifMatch }`, such as `{ "endpoint": "tasks.create", "body": { "title": "Rerun the FEA", "assigneeId": "…" } }`. It runs through the endpoint's own checks and handler, as the user, so a card can do exactly what the user could do on a screen. Only endpoints of the `auto` or `confirm` tier whose implementation says how to describe itself can be proposed (`describe` in `implement()`; the backend refuses to start otherwise). Now: `tasks.create`, `tasks.accept`, `tasks.decline`, `tasks.claim`, `tasks.assign`, `steps.submit`, `deviations.record`, `templates.create`, `documentTypes.create`, `research.start` and `documents.fillForm` (its card shows each part of the form, what it holds now and exactly what goes in). More are added as the AI needs them.
+**Actions.** An action is a call to an endpoint, as `{ endpoint, params, query, body, ifMatch }`, such as `{ "endpoint": "tasks.create", "body": { "title": "Rerun the FEA", "assigneeId": "…" } }`. It runs through the endpoint's own checks and handler, as the user, so a card can do exactly what the user could do on a screen. Only endpoints of the `auto` or `confirm` tier whose implementation says how to describe itself can be proposed (`describe` in `implement()`; the backend refuses to start otherwise). Now: `tasks.create`, `tasks.accept`, `tasks.decline`, `tasks.claim`, `tasks.assign`, `steps.submit`, `deviations.record`, `templates.create`, `documentTypes.create` and `documents.fillForm` (its card shows each part of the form, what it holds now and exactly what goes in). More are added as the AI needs them.
 
 **The preview** of each action has a summary in plain words ("Assign to Dev Example: Rerun the FEA, due 27 Nov"), its effects (steps that move, tasks made with their assignees, who assigns them or their queues, warnings) and who is told.
 
@@ -343,7 +343,7 @@ Events are written in the same transaction as the change ([architecture.md](./ar
 | Timeline | `timeline.changed` (a baseline or a date change), `forecast.changed`, `project.health_changed`, `deviation.recorded`, `deviation.reviewed`, `project_milestone.added`, `.changed`, `.removed`, `.reached`, `.unreached` |
 | Collaboration | `comment.added`, `mention.created`, `attachment.added`, `source.added` |
 | Proposals | `proposal.created`, `proposal.confirmed`, `proposal.rejected` |
-| Research | `research.requested` (a confirmed run is handed to the job queue) |
+| Research | `research.requested` (a research a person started is handed to the job queue) |
 | Set-up | `dashboard_view.changed` (a Dashboard was added or changed: every open Dashboard fetches its cards again), `process.changed` (a route was changed on the route page: its key and new version. Every open page fetches again), `process.followed` (the projects under way have taken the change: the route's key, name and version, what changed, and the codes of the projects that take it from their next stage and of any left as they are. The people who keep the Documents page are told) |
 
 ## Adding an endpoint

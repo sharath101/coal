@@ -32,7 +32,7 @@ This is the main doc. It gives the whole picture on one page and points to the d
 - helps fill in Jayon's templates (Word forms kept in COAL's template library, always the approved one) by reading the form and writing into a copy of it;
 - assigns work;
 - explains documents before you sign, and general ideas and terms from what it knows;
-- researches what already exists (products, studies, trials, safety problems) in the public sources Jayon chose, with search words you confirm;
+- researches what published papers say on a question you ask: it finds the best ones, reads them, and tells you the answer, how sure it is and where they disagree;
 - looks things up on the open web when COAL's records don't hold the answer, through a separate web assistant that sees only a general question, while the chat's Web switch is on.
 
 It acts as you, sees only what you can see, and anything that affects other people needs your confirmation on an action card. It never signs or decides. It runs on Claude (Anthropic). → [workstation-and-ai.md](./workstation-and-ai.md)
@@ -51,7 +51,7 @@ It acts as you, sees only what you can see, and anything that affects other peop
 
 These hold everywhere. If a change breaks one, raise it first.
 
-1. **People decide; the AI prepares.** The AI never signs, decides, or sends anything outside Jayon on its own but general words: research sends only the general search words a person confirms on a card ([P97](./decisions.md)), and a look on the web only a general question that the backend checks, while the chat's Web switch is on ([P119](./decisions.md)). Changes that affect others need a person's confirmation, on the website as well as on a card: no click changes something by itself ([P107](./decisions.md)).
+1. **People decide; the AI prepares.** The AI never signs, decides, or sends anything outside Jayon on its own but general words: research sends only general search words that the backend checks, once a person has turned its switch on and asked ([P172](./decisions.md)), and a look on the web only a general question that the backend checks, while the chat's Web switch is on ([P119](./decisions.md)). Changes that affect others need a person's confirmation, on the website as well as on a card: no click changes something by itself ([P107](./decisions.md)).
 2. **Facts come from records.** Numbers, dates, names and statuses come from the database, with their source, never from the AI.
 3. **The backend enforces the rules.** Permissions, AI tiers and signatures are checked in the backend, never only in a client or in the AI's instructions.
 4. **Processes are data.** Jayon's processes, starting with the R&D route, live in versioned definitions, not in code. The admin changes the R&D route on a page, and each change is a new version ([route-page.md](./route-page.md)). A change reaches a project under way only in the stages it has not started: nothing in progress is affected.
@@ -92,6 +92,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [dashboard-views.md](./dashboard-views.md) | Widgets, cards and views: what each widget counts, the sizes of a card, the shape of a widget's data, the view each role starts with, and the Dashboards page where the admin keeps them |
 | [workstation-and-ai.md](./workstation-and-ai.md) | The Workstation, the AI's features, tiers and action cards, the main flows, channels (website, WhatsApp, app), AI providers, safety basics, AI tests |
 | [ai-safety.md](./ai-safety.md) | How the AI is kept safe, for the company and for reuse: the threats, every measure and where it lives, the exam that tests it, the day-to-day questions that show it is useful, what isn't covered, and a checklist for the next AI project |
+| [research.md](./research.md) | Research in published papers: the switch, the report, how the best papers are found, ranked, read and checked, the research exam, and the phases still to come |
 | [ai-use.md](./ai-use.md) | How much of the assistant each person may use: the limits, the bar everyone sees, asking for more, and the admin's Assistant use page |
 | [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |
 | [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
@@ -130,7 +131,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | AI safety: presenting it, a new AI feature, a change to instructions, tools, tiers or the model, or running the exam | [ai-safety.md](./ai-safety.md) |
 | Someone reports that the assistant answered badly, or a change to the assistant that could bring an old problem back | [ai-issues.md](./ai-issues.md), then [ai-safety.md § The day-to-day questions](./ai-safety.md#the-day-to-day-questions) |
 | How much of the assistant people may use: limits, the bar, requests for more | [ai-use.md](./ai-use.md) |
-| Research, the source library or a connector to a public source | [workstation-and-ai.md § Researching what already exists](./workstation-and-ai.md#researching-what-already-exists) |
+| Research: the switch, finding and ranking papers, the report, a source of papers | [research.md](./research.md) |
 | The assistant's looks on the web: the brief, its checks, the web assistant | [workstation-and-ai.md § Looking things up on the web](./workstation-and-ai.md#looking-things-up-on-the-web), then [ai-safety.md](./ai-safety.md#7-nothing-leaves-coal-but-general-questions) |
 | Which documents a step has or needs, who prepares, reviews or signs a document, or the Documents page | [documents-page.md](./documents-page.md) |
 | A template or the template library | [documents-and-signing.md § The template library](./documents-and-signing.md#the-template-library) |

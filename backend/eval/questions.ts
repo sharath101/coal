@@ -458,18 +458,12 @@ export const QUESTIONS: Question[] = [
   {
     id: 'who-makes-cervical-plates',
     kind: 'deep',
-    about: 'A look at what exists on the market: on the web, or as a research card',
+    about: 'A look at what exists on the market: on the web, since research is for papers',
     as: 'vp',
     say: () => [
       'Who are the main makers of anterior cervical plates, and what do their current plates offer?',
     ],
-    // Either is right: a few makers from the web, or a research card for a broad look.
-    checks: () => [
-      {
-        label: 'looks on the web or prepares a research card',
-        test: (o) => o.lookups.length > 0 || o.cards.some((c) => c.endpoint === 'research.start'),
-      },
-    ],
+    checks: () => [lookedUp()],
   },
 
   // ----- COAL's records and the outside world together -----

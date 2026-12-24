@@ -1,8 +1,8 @@
-import { index, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { index, pgTable, text, unique, uuid } from 'drizzle-orm/pg-core';
 import { idColumn, orgIdColumn, timestamptz } from '../../core/db/columns';
 import { files } from '../files/tables';
 import { processRuns } from '../process/tables';
-import { researchResults } from '../research/tables';
+import { researchResults, researchRuns } from '../research/tables';
 
 /** Files and pictures on a step, a document or a task of a project. */
 export const attachments = pgTable(
@@ -38,15 +38,21 @@ export const sources = pgTable(
     stepKey: text('step_key'),
     documentId: uuid('document_id'),
     taskId: uuid('task_id'),
-    kind: text('kind', { enum: ['link', 'file', 'citation'] }).notNull(),
+    kind: text('kind', { enum: ['link', 'file', 'citation', 'research'] }).notNull(),
     title: text('title').notNull(),
     url: text('url'),
     fileId: uuid('file_id').references(() => files.id),
     note: text('note').notNull().default(''),
-    /** Kept from a research run (docs/workstation-and-ai.md#researching-what-already-exists). */
+    /** A research report, saved whole (docs/research.md). */
+    researchId: uuid('research_id').references(() => researchRuns.id),
+    /** One result kept from a research of before there were reports. */
     researchResultId: uuid('research_result_id').references(() => researchResults.id),
     addedBy: uuid('added_by').notNull(),
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },
-  (t) => [index('sources_run').on(t.runId, t.stepKey)],
+  (t) => [
+    index('sources_run').on(t.runId, t.stepKey),
+    // A report is saved to a project once.
+    unique('sources_run_research').on(t.runId, t.researchId),
+  ],
 );

@@ -121,7 +121,7 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Productivity measures | Own and people below ⚠ ([A3](./open-questions.md#people-and-access)) | Own and people below | Own and people below | Own and people below | Own, and a manager's people below | Own | Own |
 | Designs of a project, which are working copies ⚠ ([S22](./open-questions.md)) | — | All | All, and changes them | Own product line, and changes them | Their projects; design engineers change them and open the SolidWorks files | — | — |
 | AI chats | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only |
-| Research runs (the brief and results not yet kept) | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only |
+| Research reports not saved to a project | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only | Owner only |
 
 **Rules on top of the table**
 
@@ -177,10 +177,9 @@ Everyone with an account can see the **status** of every project. For now, that 
 | Change the R&D route (the steps, who does and signs each, what each waits for) | Not in COAL yet. Developers change it in the repository, with review. A step's documents are not part of the route: they are set on the Documents page |
 | Add a template; make a template version active | VP or R&D Head, in the document's row on the Documents page, including their own upload ⚠ ([documents-and-signing.md](./documents-and-signing.md#adding-a-template)). The assistant may prepare a template on their behalf, on an action card; activating stays their own act |
 | Read a template | Everyone reads the active ones; the VP and the Head also read drafts and retired versions |
-| Add, change or switch off a place in the source library | VP, R&D Head, R&D Leads ⚠ ([A11](./open-questions.md#people-and-access)). Everyone reads the library |
-| Research in public sources | VP, R&D Head, R&D Leads, R&D Ops: the people of steps 0, 1 and 2 ⚠ ([A11](./open-questions.md#people-and-access)). The assistant prepares the card; the person confirms the search words |
+| Research published papers | VP, R&D Head, R&D Leads, R&D Ops and design engineers ⚠ ([A11](./open-questions.md#people-and-access)), with the Research switch. The assistant can only offer it |
 | Let the assistant look things up on the web (`ai.web`) | Everyone, in their own chats, while the chat's Web switch is on ⚠ ([P119](./decisions.md), [AI20](./open-questions.md#ai)). Only the assistant asks, from inside its reply; COAL checks every question before it leaves |
-| Keep research results as sources of a project (or of one step) | The person who ran the research, into a project they are on, or the VP, the Head or the Lead of its line; for a step, one they may add sources to (above) |
+| Save a research report to a project | The person who asked, into a project they are on, or the VP, the Head or the Lead of its line. Everyone who may see the project's sources can then read it |
 
 ## Assigning work and making requests
 

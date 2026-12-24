@@ -117,7 +117,8 @@ export type WebRef = z.infer<typeof WebRef>;
 
 /** Something to pick, shown as buttons or a list: picking one sends its words as the person's own. */
 export const ChoiceOption = z.object({
-  label: z.string().min(1).max(60),
+  /** A name or a few words; for research, a whole question. */
+  label: z.string().min(1).max(160),
   /** A line that helps to choose, such as a person's position. */
   detail: z.string().max(120).nullable(),
 });
@@ -140,7 +141,16 @@ export const MessagePart = z.discriminatedUnion('type', [
   z.object({ type: z.literal('idea') }).extend(IdeaRef.shape),
   z.object({ type: z.literal('web') }).extend(WebRef.shape),
   /** The question is in the message's words; these are its answers. */
-  z.object({ type: z.literal('choices'), options: z.array(ChoiceOption) }),
+  z.object({
+    type: z.literal('choices'),
+    options: z.array(ChoiceOption),
+    /** Picking one asks it as research: the Research switch asked back. */
+    research: z.literal(true).optional(),
+  }),
+  /** A research the person started here: its progress, then its report (docs/research.md). */
+  z.object({ type: z.literal('research'), researchId: Id, question: z.string() }),
+  /** The assistant's offer to research a question: a button that turns the switch on with it. */
+  z.object({ type: z.literal('research_offer'), question: z.string() }),
 ]);
 export type MessagePart = z.infer<typeof MessagePart>;
 

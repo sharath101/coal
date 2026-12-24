@@ -3,7 +3,7 @@ import type { DetailLevel, RouteDefinition } from '@coal/shared';
 import { COMPANY_FACTS, routeSummary } from './company';
 import { DESIGN_RULES, TEST_PART_RULES } from './design';
 import { PLATFORM_RULES } from './platform';
-import { RESEARCH_RULES } from './research';
+import { RESEARCH_READ_RULES, RESEARCH_RULES } from './research';
 import { roleSummary } from './role';
 import { OUTSIDE_TEXT_RULES, SAMPLE_RULES } from './template';
 import { WEB_CHAT_RULES, WEB_OFF_RULES, webRules } from './web';
@@ -24,6 +24,7 @@ export const PROMPT_VERSION = `v1-${createHash('sha256')
       WRITING_RULES +
       WORK_RULES +
       RESEARCH_RULES +
+      RESEARCH_READ_RULES +
       webRules(0) +
       WEB_OFF_RULES +
       WEB_CHAT_RULES +
@@ -60,6 +61,8 @@ export interface InstructionInputs {
   web?: 'on' | 'off' | 'unavailable';
   /** Lookups one reply may make. */
   webLookups?: number;
+  /** The person may research published papers, and it can be done here. */
+  research?: boolean;
   /** The chat used the web in an earlier reply: everything goes on cards. */
   usedWeb?: boolean;
   /** The chat is on WhatsApp, where this much may be shown. */
@@ -111,11 +114,11 @@ export function buildInstructions(i: InstructionInputs): string {
     pinned,
     waiting,
     i.templateFilling ? DRAFTING_RULES : '',
-    // Forms and research are COAL's own screens, not a phone's.
+    // Forms and research are COAL's own screens, not a phone's. Only those who may research are told to offer it.
     i.whatsapp ? '' : FORM_RULES,
     i.whatsapp ? '' : WRITING_RULES,
     WORK_RULES,
-    i.whatsapp ? '' : RESEARCH_RULES,
+    i.whatsapp ? '' : i.research ? RESEARCH_RULES : RESEARCH_READ_RULES,
     i.whatsapp ? '' : web,
     i.usedWeb ? WEB_CHAT_RULES : '',
     i.hasFile ? OUTSIDE_TEXT_RULES : '',

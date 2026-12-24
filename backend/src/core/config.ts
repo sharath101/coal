@@ -13,6 +13,7 @@ export const AI_PURPOSES = [
   'draft_write',
   'template',
   'research',
+  'research_judge',
   'web',
   'design',
 ] as const;
@@ -27,7 +28,8 @@ const DEFAULT_MODELS: Record<'anthropic' | 'copilot', Record<AiPurpose, string>>
     title: 'claude-haiku-5-5',
     draft_write: 'claude-sonnet-5-5',
     template: 'claude-sonnet-5-5',
-    research: 'claude-sonnet-5-5',
+    research: 'claude-sonnet-5-6',
+    research_judge: 'claude-haiku-5-5',
     web: 'claude-sonnet-5-5',
     design: 'claude-sonnet-5-5',
   },
@@ -37,6 +39,7 @@ const DEFAULT_MODELS: Record<'anthropic' | 'copilot', Record<AiPurpose, string>>
     draft_write: 'claude-sonnet-5.5',
     template: 'claude-sonnet-5.5',
     research: 'claude-sonnet-5.5',
+    research_judge: 'claude-haiku-5.5',
     web: 'claude-sonnet-5.5',
     design: 'claude-sonnet-5.5',
   },
@@ -135,7 +138,10 @@ const Env = z.object({
   AI_MODEL_TITLE: z.string().default(''),
   AI_MODEL_DRAFT_WRITE: z.string().default(''),
   AI_MODEL_TEMPLATE: z.string().default(''),
+  /** Research: plans the searches, reads the best papers, writes the report and checks it. */
   AI_MODEL_RESEARCH: z.string().default(''),
+  /** Research: the small, cheap model that judges every paper's summary against the question. */
+  AI_MODEL_RESEARCH_JUDGE: z.string().default(''),
   /** The web assistant's model. Left out: the research model. */
   AI_MODEL_WEB: z.string().default(''),
   /** Designing a part with the designer (docs/solidworks.md). */
@@ -160,15 +166,17 @@ const Env = z.object({
    */
   AI_WEB_TIMEOUT_MS: z.coerce.number().int().min(30_000).default(120_000),
   /**
-   * Research (docs/workstation-and-ai.md#researching-what-already-exists). The keys are free and
-   * optional: they raise the sources' limits. NCBI and Crossref ask for a contact address.
+   * Research in published papers (docs/research.md). The keys are free and optional: NCBI's raises
+   * PubMed's limit, and OpenAlex is searched only with its key. NCBI and Crossref ask for a contact
+   * address. The openFDA key is for phase 2.
    */
   NCBI_API_KEY: z.string().default(''),
   OPENFDA_API_KEY: z.string().default(''),
+  OPENALEX_API_KEY: z.string().default(''),
   RESEARCH_CONTACT_EMAIL: z.string().default(''),
-  /** The most searches one research run may send outside. */
+  /** The most searches in words that one research may send outside. */
   RESEARCH_MAX_SEARCHES: z.coerce.number().int().positive().default(20),
-  RESEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(300_000),
+  RESEARCH_TIMEOUT_MS: z.coerce.number().int().positive().default(480_000),
   /**
    * COAL on WhatsApp (docs/whatsapp.md). `off`, or `made_up`: each person gets a made-up phone, a
    * page of COAL that shows what WhatsApp would, and nothing leaves COAL.
@@ -203,6 +211,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     draft_write: e.AI_MODEL_DRAFT_WRITE,
     template: e.AI_MODEL_TEMPLATE,
     research: e.AI_MODEL_RESEARCH,
+    research_judge: e.AI_MODEL_RESEARCH_JUDGE,
     web: e.AI_MODEL_WEB || e.AI_MODEL_RESEARCH,
     design: e.AI_MODEL_DESIGN,
   };
@@ -264,6 +273,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     research: {
       ncbiApiKey: e.NCBI_API_KEY,
       openFdaApiKey: e.OPENFDA_API_KEY,
+      openAlexApiKey: e.OPENALEX_API_KEY,
       contactEmail: e.RESEARCH_CONTACT_EMAIL,
       maxSearches: e.RESEARCH_MAX_SEARCHES,
       timeoutMs: e.RESEARCH_TIMEOUT_MS,
