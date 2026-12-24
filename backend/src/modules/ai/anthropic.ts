@@ -37,19 +37,35 @@ export function pageLines(text: string): Map<string, string> {
 
 /** A page's text read by the web assistant is cut at this many tokens, to bound what a lookup costs. */
 const PAGE_TOKENS = 8000;
-/** Marks the end of what Anthropic may keep ready between calls, so it is not read anew each time. */
+/**
+ * Marks the end of what Anthropic may keep ready between calls, so it is not read anew each time:
+ * for five minutes after it was last used, or for an hour, which costs more to write.
+ */
 const CACHED = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
+const CACHED_HOUR = {
+  anthropic: { cacheControl: { type: 'ephemeral' as const, ttl: '1h' as const } },
+};
 
 /** The same for a whole call: Anthropic moves the mark to the end of what it has read, turn by turn. */
 const WEB_CACHED = { anthropic: { cacheControl: { type: 'ephemeral' as const } } };
 
-/** How many of a call's input tokens were read from, or written to, Anthropic's cache. */
+/**
+ * How many of a call's input tokens were read from, or written to, Anthropic's cache, and how many
+ * of those written are kept for an hour (null when it does not say).
+ */
 const cachedOf = (usage: {
   inputTokenDetails?: { cacheReadTokens?: number; cacheWriteTokens?: number };
-}) => ({
-  read: usage.inputTokenDetails?.cacheReadTokens ?? 0,
-  write: usage.inputTokenDetails?.cacheWriteTokens ?? 0,
-});
+  /** The usage as Anthropic sent it. */
+  raw?: unknown;
+}) => {
+  const raw = usage.raw as { cache_creation?: { ephemeral_1h_input_tokens?: unknown } } | undefined;
+  const hour = raw?.cache_creation?.ephemeral_1h_input_tokens;
+  return {
+    read: usage.inputTokenDetails?.cacheReadTokens ?? 0,
+    write: usage.inputTokenDetails?.cacheWriteTokens ?? 0,
+    writeHour: typeof hour === 'number' ? hour : null,
+  };
+};
 /** How often a turn Anthropic paused (a long run of searches) is continued. */
 const MAX_CONTINUATIONS = 2;
 
@@ -283,7 +299,9 @@ export class AnthropicProvider implements AiProvider {
    * One reply. The tools and the instructions are the same in every model call of a reply, and in
    * the person's next replies, so Anthropic is asked to keep them ready (prompt caching): they are
    * read at a twentieth of the price and without the wait. The marks sit at the end of the tools
-   * and at the end of the instructions; the words themselves are untouched.
+   * and at the end of the instructions; the words themselves are untouched. They are kept for five
+   * minutes after their last use, or for an hour when the turn asks for it. Documents come after
+   * them and are kept for minutes: Anthropic wants what is kept longest first.
    */
   async run(turn: ModelTurn): Promise<TurnOutcome> {
     const usage = {
@@ -292,11 +310,13 @@ export class AnthropicProvider implements AiProvider {
       outputTokens: 0,
       cacheReadTokens: 0,
       cacheWriteTokens: 0,
+      cacheWriteHourTokens: 0,
     };
     const lastTool = turn.tools.at(-1)?.name;
+    const ready = turn.keepForHour ? CACHED_HOUR : CACHED;
     const result = streamText({
       model: this.make(turn.model),
-      instructions: { role: 'system', content: turn.system, providerOptions: CACHED },
+      instructions: { role: 'system', content: turn.system, providerOptions: ready },
       messages: [
         ...turn.history.map((m) => ({ role: m.role, content: m.text })),
         {
@@ -330,7 +350,7 @@ export class AnthropicProvider implements AiProvider {
             description: t.description,
             inputSchema: jsonSchema(t.inputSchema),
             execute: (input: unknown) => t.run(input),
-            ...(t.name === lastTool && { providerOptions: CACHED }),
+            ...(t.name === lastTool && { providerOptions: ready }),
           }),
         ]),
       ),
@@ -350,6 +370,8 @@ export class AnthropicProvider implements AiProvider {
           usage.outputTokens += part.usage.outputTokens ?? 0;
           usage.cacheReadTokens += cached.read;
           usage.cacheWriteTokens += cached.write;
+          // When it does not say how long, all of it counts as the dearer kind: limits err on the safe side.
+          usage.cacheWriteHourTokens += cached.writeHour ?? (turn.keepForHour ? cached.write : 0);
         } else if (part.type === 'error') throw part.error;
       }
     } catch (error) {

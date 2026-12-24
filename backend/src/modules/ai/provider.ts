@@ -38,6 +38,11 @@ export interface ModelTurn {
    */
   documents?: ModelImage[];
   tools: AiTool[];
+  /**
+   * Ask the provider to keep the tools and the instructions ready for an hour, not for minutes: for
+   * a chat whose person stops to work between messages (docs/workstation-and-ai.md#what-a-reply-costs).
+   */
+  keepForHour?: boolean;
   /** The most model calls (one more than the tools it may use) before it must answer. */
   maxSteps: number;
   signal: AbortSignal;
@@ -56,6 +61,8 @@ export interface TurnUsage {
   outputTokens: number;
   cacheReadTokens?: number;
   cacheWriteTokens?: number;
+  /** Of the tokens written, those kept for an hour, which cost more to write. */
+  cacheWriteHourTokens?: number;
 }
 
 export interface TurnOutcome {

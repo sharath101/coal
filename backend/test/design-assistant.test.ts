@@ -74,6 +74,8 @@ describe('a chat about a design', () => {
       expect.arrayContaining(['read_design', 'propose_design', 'propose_change']),
     );
     expect(turn.system).toContain('DESIGNING A PART WITH THE DESIGNER');
+    // The designer models between messages, so its instructions are kept ready for an hour (P171).
+    expect(turn.keepForHour).toBe(true);
 
     const other = (await ok(call('POST', '/ai/chats', 'designer', { context: {} }))).id;
     ai.reply({ say: 'Hello' });
@@ -83,6 +85,7 @@ describe('a chat about a design', () => {
       aiToolDefs({ filling: false }).map((x) => x.name),
     );
     expect(plain.system).not.toContain('DESIGNING A PART');
+    expect(plain.keepForHour).toBe(false);
   });
 
   it('is only for someone who may see the design, and names its own project', async () => {

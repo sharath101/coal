@@ -5,14 +5,16 @@ import type { TurnUsage } from './provider';
  * 29 Nov 2026 (AI11). They set each person's daily budget and are never shown as a bill. A model
  * not listed is priced as the dearest of its family, so the budget errs on the safe side.
  *
- * `cacheRead` and `cacheWrite` are the share of the input price paid for tokens read from, and
- * written to, the provider's cache (docs/workstation-and-ai.md#what-a-reply-costs).
+ * `cacheRead`, `cacheWrite` and `cacheWriteHour` are the share of the input price paid for tokens
+ * read from the provider's cache, written to it for minutes, and written to it for an hour
+ * (docs/workstation-and-ai.md#what-a-reply-costs).
  */
 interface Price {
   input: number;
   output: number;
   cacheRead: number;
   cacheWrite: number;
+  cacheWriteHour: number;
 }
 
 const price = (input: number, output: number, cacheRead = 0.1): Price => ({
@@ -20,6 +22,7 @@ const price = (input: number, output: number, cacheRead = 0.1): Price => ({
   output,
   cacheRead,
   cacheWrite: 1.25,
+  cacheWriteHour: 2,
 });
 
 /** The first entry whose pattern matches the model's name is used. */
@@ -41,7 +44,7 @@ export function costOf(
   model: string,
   inputTokens: number,
   outputTokens: number,
-  cache: Partial<Pick<TurnUsage, 'cacheReadTokens' | 'cacheWriteTokens' | 'calls'>> = {},
+  cache: Partial<Omit<TurnUsage, 'inputTokens' | 'outputTokens'>> = {},
 ): number {
   const found = PRICES.find(([pattern]) => pattern.test(model))?.[1] ?? UNKNOWN;
   // A long prompt on Haiku 5.5 is priced per call, which the totals of a reply do not show: when
@@ -51,11 +54,10 @@ export function costOf(
   const p = long ? { ...found, input: found.input * 5, output: found.output * 5 } : found;
   const read = Math.min(cache.cacheReadTokens ?? 0, inputTokens);
   const write = Math.min(cache.cacheWriteTokens ?? 0, inputTokens - read);
+  const hour = Math.min(cache.cacheWriteHourTokens ?? 0, write);
   const plain = inputTokens - read - write;
-  return (
-    ((plain + read * p.cacheRead + write * p.cacheWrite) * p.input + outputTokens * p.output) /
-    1_000_000
-  );
+  const cached = read * p.cacheRead + (write - hour) * p.cacheWrite + hour * p.cacheWriteHour;
+  return ((plain + cached) * p.input + outputTokens * p.output) / 1_000_000;
 }
 
 /** What one web search costs on top of the tokens, in US dollars (AI11): Anthropic's list price. */

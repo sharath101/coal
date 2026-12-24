@@ -58,9 +58,23 @@ A chat about a design (`context.designId`) gets four tools and its own instructi
 
 **What the reply says.** COAL checks the sizes and the steps, not the words beside them. So the reply may state only numbers that are in the proposal or that the designer wrote, and never that something fits or is strong enough; the exam fails any other number ([R6](./ai-issues.md)).
 
+### What a request costs
+
+Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./workstation-and-ai.md#what-a-reply-costs)), before the instructions were kept for an hour:
+
+| | Sonnet 5.5 | Opus 5.5 |
+|---|---|---|
+| Making a plain plate from a description | US$0.10 | US$0.19 |
+| "A hole here", on the open part | US$0.05 | US$0.09 |
+| "Make this plate 80 long" | US$0.02 | US$0.03 |
+| Reading a 24-page guide for its sizes | US$0.23 | Not tried |
+
+- **Both got every one right,** in about the same time, so Sonnet stays the model here.
+- **Most of it is not the work on the part.** The tools and the instructions, about 32,000 tokens, go with every call: reading them in was 80% of what the plate cost, and after a pause of five minutes the next request paid for them again. So here they are kept ready for an hour after each use ([P171](./decisions.md)). Measured the same day: a request seven and a half minutes after another read nothing in again, and cost US$0.04 instead of about US$0.12. The first request of the hour costs about US$0.05 more.
+
 ### The design exam
 
-`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. Every reply is also checked for numbers nobody can vouch for. About US$0.85 and under a minute, so by hand: when the design instructions, tools, steps or model change.
+`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. Every reply is also checked for numbers nobody can vouch for. About US$1 and under a minute, so by hand: when the design instructions, tools, steps or model change.
 
 On 24 December 2026 (`claude-sonnet-5-5`): **13 of 13** (and 11 of 11 twice before the last two were added). A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
 
@@ -82,7 +96,7 @@ The admin tries the design assistant on any part, with no project ([D26, P170](.
 
 - **It belongs to no project** (`designs.project_id` is empty), and only the admin sees it.
 - **The admin still sees nothing COAL holds** ([roles-and-access.md](./roles-and-access.md#the-admin)). The chat has the design tools, the papers attached to it and the web, and nothing that reads a record. Asked about projects or people, it says that the page is only for trying parts.
-- **It uses the real assistant,** so it costs what a designer's request costs (about US$0.05 to 0.10), within everyone's limit, and shows under Assistant use as the admin's.
+- **It uses the real assistant,** so it costs about what a designer's request costs ([above](#what-a-request-costs)), within everyone's limit, and shows under Assistant use as the admin's.
 
 ⚠ Whether the page stays once Jayon uses COAL is open.
 

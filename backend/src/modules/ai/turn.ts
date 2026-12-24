@@ -299,6 +299,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       images,
       documents: papers.shown,
       tools: toolbox.tools,
+      // A designer builds and models between messages, for longer than minutes (P171).
+      keepForHour: !!designId,
       maxSteps: ai.maxToolCalls + 1,
       signal: controller.signal,
       // A reply that may look on the web gets the time its lookups may take, on top of its own.

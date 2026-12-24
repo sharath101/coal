@@ -175,6 +175,7 @@ describe('the Anthropic provider', () => {
         outputTokens: 30,
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
+        cacheWriteHourTokens: 0,
       },
     });
 
@@ -221,17 +222,62 @@ describe('the Anthropic provider', () => {
       outputTokens: 20,
       cacheReadTokens: 900,
       cacheWriteTokens: 900,
+      cacheWriteHourTokens: 0,
     });
     const first = model.doStreamCalls[0]!;
     // The marks: at the end of the instructions, and on the last tool, which go out in a fixed order.
-    expect(first.prompt[0]).toMatchObject({
-      role: 'system',
-      providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } },
-    });
+    const minutes = { anthropic: { cacheControl: { type: 'ephemeral' } } };
+    expect(first.prompt[0]).toMatchObject({ role: 'system', providerOptions: minutes });
     expect(first.tools!.map((t) => t.name)).toEqual(['lookup', 'second']);
     expect(first.tools![0]).not.toHaveProperty('providerOptions.anthropic.cacheControl');
-    expect(first.tools![1]).toMatchObject({
+    expect(first.tools![1]).toMatchObject({ providerOptions: minutes });
+    // For the few minutes Anthropic gives unasked: only a chat that asks for an hour pays for one.
+    for (const marked of [first.prompt[0], first.tools![1]]) {
+      expect(marked).not.toHaveProperty('providerOptions.anthropic.cacheControl.ttl');
+    }
+  });
+
+  it('keeps them for an hour when the chat asks for it, but a document only for minutes', async () => {
+    const reply = async (raw?: object) => {
+      const model = new MockLanguageModelV4({
+        doStream: async () =>
+          streamOf([
+            ...text('a', ['Done.']),
+            {
+              type: 'finish',
+              finishReason: { unified: 'stop', raw: 'stop' },
+              usage: {
+                inputTokens: { total: 1000, noCache: 100, cacheRead: 0, cacheWrite: 900 },
+                outputTokens: { total: 10, text: 10, reasoning: 0 },
+                ...(raw && { raw }),
+              },
+            },
+          ]),
+      });
+      const guide = { name: 'guide.pdf', mediaType: 'application/pdf', data: Buffer.from('%PDF-') };
+      const { usage: used } = await new AnthropicProvider({ model: () => model }).run(
+        turnOf({ keepForHour: true, tools: [lookup([])], documents: [guide] }),
+      );
+      return { used, call: model.doStreamCalls[0]! };
+    };
+    const { used, call } = await reply({
+      cache_creation: { ephemeral_1h_input_tokens: 700, ephemeral_5m_input_tokens: 200 },
+    });
+    const hour = { anthropic: { cacheControl: { type: 'ephemeral', ttl: '1h' } } };
+    expect(call.prompt[0]).toMatchObject({ role: 'system', providerOptions: hour });
+    expect(call.tools![0]).toMatchObject({ providerOptions: hour });
+    const document = (call.prompt.at(-1)!.content as unknown as Part[])[0];
+    expect(document).toMatchObject({
+      type: 'file',
       providerOptions: { anthropic: { cacheControl: { type: 'ephemeral' } } },
+    });
+    expect(document).not.toHaveProperty('providerOptions.anthropic.cacheControl.ttl');
+    // Anthropic says how much of what it wrote is kept for the hour. When it doesn't, all of it
+    // counts as the dearer kind.
+    expect(used).toMatchObject({ cacheWriteTokens: 900, cacheWriteHourTokens: 700 });
+    expect((await reply()).used).toMatchObject({
+      cacheWriteTokens: 900,
+      cacheWriteHourTokens: 900,
     });
   });
 
@@ -598,6 +644,19 @@ describe('cost', () => {
     expect(costOf('claude-sonnet-4-6', million, 0, { cacheReadTokens: million })).toBeCloseTo(0.3);
     // A provider that reports more cached tokens than it read is not believed.
     expect(costOf('claude-sonnet-5-5', 1000, 0, { cacheReadTokens: 5000 })).toBeCloseTo(0.0001);
+  });
+
+  it('counts tokens kept for an hour at twice the price, and only those', () => {
+    const million = 1_000_000;
+    const cost = (write: number, hour: number) =>
+      costOf('claude-sonnet-5-5', million, 0, {
+        cacheWriteTokens: write,
+        cacheWriteHourTokens: hour,
+      });
+    expect(cost(million, million)).toBeCloseTo(4);
+    expect(cost(500_000, 400_000)).toBeCloseTo(0.5 * 2 + 0.4 * 4 + 0.1 * 2.5);
+    // More kept for an hour than was written at all is not believed.
+    expect(cost(500_000, million)).toBeCloseTo(0.5 * 2 + 0.5 * 4);
   });
 
   it('prices a long prompt on Haiku 5.5 at its higher rate', () => {
