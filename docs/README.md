@@ -9,7 +9,7 @@ This is the main doc. It gives the whole picture on one page and points to the d
 
 ## The plan on one page
 
-**What COAL is.** An AI-assisted platform that runs Jayon's R&D: from the VP's product idea, through 28 steps, to the launch. Every person sees their own work and what matters to them, and has an AI assistant to help with it. Jayon is an orthopaedic implant maker; its R&D product lines are Arthroscopy, Spine and Trauma. COAL starts with R&D and is built to grow to the whole company, about 800 employees.
+**What COAL is.** An AI-assisted platform that runs Jayon's R&D: from the VP's product idea, step by step, to the launch. Every person sees their own work and what matters to them, and has an AI assistant to help with it. Jayon is an orthopaedic implant maker; its R&D product lines are Arthroscopy, Spine and Trauma. COAL starts with R&D and is built to grow to the whole company, about 800 employees.
 
 **Two pages per person**, on the website first (WhatsApp and a mobile app come later):
 
@@ -68,7 +68,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 - **Parts:** a separate backend, website and mobile app, with shared code (D1). Web first; the app comes in a later phase (D12).
 - **Hosting:** local first; a test deployment on Railway for demos (D13, D20); the domain and production hosting are decided at the end (D13).
 - **AI:** Claude (Anthropic) behind one gateway (D17, replacing D2), with limits on each person's use that the admin sets by day, week, month and year, for everyone or by role, and raises on request ([P154](./decisions.md), replacing D18's fixed US$5 a day); the Copilot SDK stands in on one development laptop for now (D19). Basic AI in the first release, only when asked (D3). The chat also comes to WhatsApp (D14).
-- **The route:** the admin changes the R&D route on a page, with no release: steps, who does and signs each, what each starts after, send-backs and stage names. Every change is checked (the steps form a directed acyclic graph; a step is never in a stage before a step it starts after), and is the next version ([P159](./decisions.md)). A project under way takes it from the next stage it starts, so nothing in progress changes; a step's documents stay with the step when its number passes to another ([P166](./decisions.md)).
+- **The route:** since 28 December 2026 it is Jayon's own new flow, 29 steps ([D27](./decisions.md)). The admin changes it on a page, with no release: steps, who does and signs each, what each starts after, send-backs and stage names. Every change is checked (the steps form a directed acyclic graph; a step is never in a stage before a step it starts after), and is the next version ([P159](./decisions.md)). A project under way takes it from the next stage it starts, so nothing in progress changes; a step's documents stay with the step when its number passes to another ([P166](./decisions.md)).
 - **Documents:** one page, kept by the VP and the R&D Head, says which documents each step has and needs, and who prepares and reviews each; the step's signer signs them off. Nothing else decides it, and a change holds for every project at once ([P134](./decisions.md), [P137](./decisions.md)).
 - **Who gets a step's work:** the one person with the role on the project team; otherwise it waits for the role's lead on the org chart, who gives it to one of their people, and nobody claims it ([P164](./decisions.md)).
 - **Tasks at a step:** anyone working on a project gives tasks at one of its steps. Work for someone else always has a due date, can ask for a document (kept as a source of the step, which the assistant reads) or for entries of one of the step's documents, is finished with a reason when late, and can be reopened by whoever gave it ([P140](./decisions.md), [P141](./decisions.md), [P142](./decisions.md)).
@@ -84,7 +84,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 
 | Doc | What it covers |
 |---|---|
-| [workflow.md](./workflow.md) | Jayon's R&D route: the 28 steps, who does and signs each one, when each starts, checkpoints, decisions, prerequisites, rework |
+| [workflow.md](./workflow.md) | The R&D route COAL started with: its 28 steps, who does and signs each one, when each starts, checkpoints, decisions, prerequisites, rework |
 | [route-page.md](./route-page.md) | The route page: how the admin changes the R&D route (steps, who does and signs each, what each starts after), the rules every change is checked against, and how a change is kept |
 | [roles-and-access.md](./roles-and-access.md) | Roles, accounts, project teams, who sees what, who can do what, assigning work, task routing, enforcement |
 | [dashboard.md](./dashboard.md) | The Dashboard page, My work, the project page, measures, health, deadlines and deviations, a project's milestones, notifications |

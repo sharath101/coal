@@ -19,6 +19,8 @@ A product goes from the VP's idea (step **0**) to launch (step **25**) through *
 
 **The route is data, not code, and the admin changes it on the route page** ([route-page.md](./route-page.md), [P159](./decisions.md)). It is stored as versioned definitions, and a version never changes; a change reaches a project under way only in the stages it has not started ([P166](./decisions.md)). **This doc describes version 4, the route COAL started with** (`shared/src/process/rnd-route.v4.yaml`): Jayon's workflow page as built. Once the admin has changed the route, the route in use is what the route page shows, and this doc is no longer a list of it: it stays the record of where the route started, and of the rules that the page does not change (the prerequisites, the decisions and paths, corrective actions, hold and drop).
 
+**The route in use since 28 December 2026 is Jayon's newer flow**, on the test deployment and locally: [D27](./decisions.md#founders-decisions) says what differs from the steps below, and the route page shows it in full. Where a doc names a step by its number (the Board signs at 4 and 23, for example), it means the starting route.
+
 - **Version 4** is version 3 without what a step produces. The route says the steps, who does and signs each, and what each waits for. A step's documents, and who prepares, reviews and signs them, are set on the Documents page and nowhere else ([P134](./decisions.md), [documents-page.md](./documents-page.md)). Nothing reads what versions 2 and 3 say a step produces any more, so a project on an older version shows the same documents.
 - **Version 3** differs from version 2 only in step 2a, which the VP signs, and step 22, which waits for that sign-off ([P132](./decisions.md)). (Version 2 was extended in place with each step's default length, the step that writes the plan, and the work-message templates, because it had not been deployed anywhere: [P55](./decisions.md).)
 
@@ -209,7 +211,7 @@ These are details from the workflow page that matter for tasks and documents. St
 
 | Assumption | Question |
 |---|---|
-| Step 2a: done by the Lead and DARD, starts at Go. Only step 22 waits for it (the VP signing it was decided: [P132](./decisions.md)) | [W1](./open-questions.md#workflow) |
+| Step 2a: done by the Lead and DARD, starts at Go. Only step 22 waits for it. *Answered for the route in use by [D27](./decisions.md)* | [W1](./open-questions.md#answered) |
 | The Board signs as the MD and the CEO, both required | [W2](./open-questions.md#workflow) |
 | Steps 10 and 11 need a test licence recorded (applied for or granted is open) | [W3](./open-questions.md#workflow) |
 | Step 13: the Head confirms a failure; an instrument-only failure may go back to 8 | [W4](./open-questions.md#workflow) |

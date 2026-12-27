@@ -35,7 +35,7 @@
 | **Confirmed click** | How every signature is made until passkeys exist: the right person confirms, and COAL records who, when and the hashes |
 | **Forecast** | The expected end of each open step, and the expected launch (the expected end of step 25), worked out from each step's length, a doer's new dates and its inputs |
 | **Gateway** | The part of the backend that talks to a model provider (Anthropic; Copilot on one laptop for now) through one interface, and applies COAL's tools, budgets and logging the same way for each |
-| **Go** | The VP's signed decision that creates a project and opens steps 1, 2 and 2a |
+| **Go** | The VP's signed decision that creates a project and opens its first steps |
 | **Health** | Green, amber or red, for a step or project, from its dates ([dashboard.md](./dashboard.md#health)) |
 | **Design** | A part being drawn in a project, with its brief, proposals and saved versions. A working copy, not a document ([designs.md](./designs.md)) |
 | **Design proposal** | What a part could be, as sizes and building steps, checked and built by COAL and waiting for the designer to build it in SolidWorks. Not an action card's *proposal* |
@@ -54,7 +54,7 @@
 | **Queue** | Where a task waits when no one person has it and no lead hands it out: a sign-off, or the work of a role with no lead on the org chart. Anyone with the role can claim it. A step's other work **waits to be assigned** by the lead of its role ([roles-and-access.md](./roles-and-access.md#who-gets-a-task)) |
 | **Research report** | What COAL writes when a person turns the Research switch on and asks: what published papers say on the question, how sure that is, the best papers compared, and where they disagree. Private until it is saved to a project ([research.md](./research.md)) |
 | **Request** | A task asked of someone you can't assign work to ([the org chart](./roles-and-access.md#assigning-work-and-making-requests)). They can accept or decline it, with a reason |
-| **Route** | A process's steps, who does and signs each one, and how work moves. Stored as a versioned definition. Jayon's R&D route has 28 steps |
+| **Route** | A process's steps, who does and signs each one, and how work moves. Stored as a versioned definition. Jayon's R&D route has 29 steps ([D27](./decisions.md)); the one COAL started with has 28 |
 | **Seat** | One place in a position. A position with 2 seats can be held by 2 people; once they are taken, nobody else can choose it |
 | **Send back** | Returning work to an earlier step after a failure or a rejected checkpoint |
 | **Sign-off** | The signature that completes a step, given by the step's signer |
@@ -62,7 +62,7 @@
 | **Signing intent** | What exactly a person signs: the record and version, its hashes, the meaning, any decision and a one-time challenge |
 | **Stage** | One of the six groups of steps: idea and go-ahead; plan, design and source; make the prototype; test and gather feedback; clinical trials; release and launch |
 | **Status** | Where a project stands: its stage, step states, owners, dates and health. Visible to everyone (compare *content*) |
-| **Step** | One step of the route: C, 1 to 23, 2a, 24a, 24b and 25 |
+| **Step** | One step of the route, called by its number: 0, 13 or 24a |
 | **Specification** | The part of a template that says which sections are fields and which are written, where each field comes from, and the signature rows. **Parked** with filling templates in COAL: today a template is a plain Word form with none ([P109](./decisions.md)) |
 | **Step sign-off record** | A record COAL generates when a step is submitted, listing its outputs and their hashes. The signer signs it by approving the step |
 | **Task** | One person's piece of work. Kinds: work, review, sign, decision, corrective action, request, own |

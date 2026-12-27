@@ -11,7 +11,7 @@
 
 | Key | Role | Who holds it |
 |---|---|---|
-| `board` | Board | The Managing Director and the CEO. They sign only as the Board, at steps 4 and 23 |
+| `board` | Board | The Managing Director and the CEO. They sign only as the Board, at the steps the route gives them: 4 on the route in use ([D27](./decisions.md)), 4 and 23 on the one COAL started with |
 | `vp` | VP | Product strategy and global business development |
 | `rd_head` | R&D Head | Head of R&D |
 | `rd_lead` | R&D Lead | Lead of one product line: Arthroscopy, Spine or Trauma |
