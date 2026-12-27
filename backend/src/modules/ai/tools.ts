@@ -118,6 +118,8 @@ export interface ToolShape {
   outsideFile?: true;
   /** What the activity line says once it is done, when that is not what it set out to do. */
   label?: string;
+  /** A part, or a change to the open one, was made and saved. */
+  stands?: true;
   /** A picture COAL drew of what was made, and what to tell the model once it was compared. */
   picture?: { ours: OurPicture; told(review: PictureReview | null): object };
 }
@@ -162,6 +164,10 @@ export interface ToolCallEnv {
   drawn: number;
   /** How often this reply has used this very tool before, whatever came of it. */
   sent: number;
+  /** How much of the time for this reply is left, in milliseconds. */
+  left: number;
+  /** A picture of a part came with the designer's message, and was read: a part is held to it. */
+  pictured: boolean;
 }
 
 function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
@@ -1545,8 +1551,14 @@ const proposed = (out: EndpointOutput<typeof proposeDesign>): ToolShape => ({
         next: 'Nothing was saved. Put these right and call the tool again with the whole proposal.',
       },
   sources: [],
-  ...(!out.proposal && { label: 'Found something that can’t be built, and put it right' }),
+  ...(out.proposal
+    ? { stands: true }
+    : { label: 'Found something that can’t be built, and put it right' }),
 });
+
+/** What working a part out again, building it and answering takes at least: with less, no new one is begun. */
+const LAST_DRAFT_MS = 100_000;
+const NO_TIME = `Not sent: the time for this reply is nearly up. Answer the designer now, in a few lines:`;
 /** How a part is made from a picture: how each thing that was read in it is made, and from where COAL draws it. */
 const FromPicture = z.object({
   plan: z
@@ -1628,7 +1640,7 @@ const DESIGN_TOOLS: AiToolDef[] = [
     name: 'read_design',
     endpoint: getDesign,
     description:
-      'The design this chat is about: its brief, the sizes found of the product it starts from, the part as last proposed (its sizes with their sources, and its steps), the last change to the open part, and the saved versions.',
+      'The design this chat is about: its brief, the sizes found of the product it starts from, the part as last proposed (its sizes with their sources, and its steps) and whether SolidWorks built it or refused it, the last change to the open part, and the saved versions.',
     input: z.object({}),
     call: (_input, env) => ({ params: theDesign(env) }),
     label: () => 'Looked at the design',
@@ -1647,10 +1659,16 @@ const DESIGN_TOOLS: AiToolDef[] = [
           steps: d.part.steps,
           builtInSolidWorks: !!d.part.built,
           differencesInSolidWorks: d.part.built?.differences ?? [],
+          refusedBySolidWorks: d.part.refused?.what ?? null,
         },
         lastChange:
           d.proposal?.kind === 'change'
-            ? { proposal: d.proposal.number, title: d.proposal.title, steps: d.proposal.words }
+            ? {
+                proposal: d.proposal.number,
+                title: d.proposal.title,
+                steps: d.proposal.words,
+                refusedBySolidWorks: d.proposal.refused?.what ?? null,
+              }
             : null,
         versions: d.versions.map((v) => ({
           version: v.versionNo,
@@ -1708,12 +1726,16 @@ const DESIGN_TOOLS: AiToolDef[] = [
         ...(fromPicture && { look: lookOf(fromPicture) }),
       },
     }),
-    refuse: (_input, { drawn, sent }) =>
-      drawn > MAX_CORRECTIONS
-        ? 'Not sent: you have corrected this part as often as you may in one reply. Answer the designer now, and say what still differs from their picture.'
-        : sent >= MAX_PARTS_SENT
-          ? `Not sent: you have sent this part ${MAX_PARTS_SENT} times in one reply. ${drawn > 0 ? 'The last one that could be built stands. Answer the designer now, and say what still differs from their picture.' : 'Tell the designer in plain words what cannot be made, and what you would change.'}`
-          : null,
+    refuse: ({ fromPicture }, { drawn, sent, left, pictured }) =>
+      left < LAST_DRAFT_MS
+        ? `${NO_TIME} what stands if one was built, what was refused and why, and that they can ask for the rest in their next message.`
+        : drawn > MAX_CORRECTIONS
+          ? 'Not sent: you have corrected this part as often as you may in one reply. Answer the designer now, and say what still differs from their picture.'
+          : sent >= MAX_PARTS_SENT
+            ? `Not sent: you have sent this part ${MAX_PARTS_SENT} times in one reply. ${drawn > 0 ? 'The last one that could be built stands. Answer the designer now, and say what still differs from their picture.' : 'Tell the designer in plain words what cannot be made, and what you would change.'}`
+            : pictured && !fromPicture
+              ? 'Not sent: the designer gave a picture with this message, and COAL compares your part with it. Send the same part again with “fromPicture”.'
+              : null,
     // Only once COAL compared one in this reply: a change the designer asks for is no correction.
     label: ({ title, fromPicture }, { drawn }) =>
       fromPicture?.corrects && drawn > 0

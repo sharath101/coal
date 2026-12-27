@@ -5,7 +5,8 @@
 //
 // The steps are worked out and checked before they come here (`solveDesign` in shared/): this only
 // builds. What each kind of step means is written in shared/src/design/steps.ts, and the add-in
-// builds the same steps in SolidWorks: a change here is a change there.
+// builds the same steps in SolidWorks: a change here is a change there. With them come the cuts told
+// with numbers nobody named (`reaches`), each a second time with those numbers a tenth smaller.
 import { readFile, writeFile } from 'node:fs/promises';
 import { Document, NodeIO } from '@gltf-transform/core';
 import initOpenCascade from 'replicad-opencascadejs';
@@ -39,7 +40,26 @@ const planeAt = (name, level) => {
   return new cad.Plane(origin, DIRECTION[p.first], p.normal);
 };
 
+/** A place on a plane, as a place in the part. */
+const placeOn = (name, [a, b], level) => {
+  const p = PLANES[name];
+  const place = [0, 0, 0];
+  place[AXIS_INDEX[p.first]] = a;
+  place[AXIS_INDEX[p.out]] = level;
+  place[3 - AXIS_INDEX[p.first] - AXIS_INDEX[p.out]] = b;
+  return place;
+};
+
 function drawingOf(plane, outline) {
+  if (outline.pieces) {
+    // A smooth outline comes as its lines and arcs, one after the other (shared/src/design/outline.ts).
+    const [first] = outline.pieces;
+    let pen = cad.draw((first.line ?? first.arc)[0]);
+    for (const p of outline.pieces) {
+      pen = p.line ? pen.lineTo(p.line[1]) : pen.threePointsArcTo(p.arc[2], p.arc[1]);
+    }
+    return pen.close();
+  }
   if (outline.shape === 'points') {
     const [first, ...rest] = outline.points;
     let pen = cad.draw(first);
@@ -94,10 +114,7 @@ function holeBody(step, at) {
 
   const side = DIRECTION[p.first];
   const inward = DIRECTION[p.out].map((v) => v * Math.sign(step.to - step.from));
-  const origin = [0, 0, 0];
-  origin[AXIS_INDEX[p.first]] = at[0];
-  origin[AXIS_INDEX[p.out]] = step.from;
-  origin[3 - AXIS_INDEX[p.first] - AXIS_INDEX[p.out]] = at[1];
+  const origin = placeOn(step.plane, at, step.from);
   const normal = [
     side[1] * inward[2] - side[2] * inward[1],
     side[2] * inward[0] - side[0] * inward[2],
@@ -120,6 +137,12 @@ function edgesOf(part, picks) {
       const flat = part.faces.filter(
         (f) => f.geomType === 'PLANE' && component(f.normalAt(), axis) * sign > 1 - NEAR,
       );
+      if (flat.length === 0) {
+        throw new Problem(
+          'no_edges',
+          `No flat face looks ${pick.face} at this point: an earlier step sloped it or cut it away. Do this before that step.`,
+        );
+      }
       const level = (f) => component(f.center, axis) * sign;
       const furthest = Math.max(...flat.map(level));
       for (const f of flat.filter((x) => level(x) > furthest - NEAR)) {
@@ -156,63 +179,183 @@ function circleDiameter(edge) {
   return area < 1e-12 ? Infinity : (a * b * c) / (2 * area);
 }
 
+/** The bodies a step adds or takes away, one for each hole. */
+function bodiesOf(step) {
+  switch (step.do) {
+    case 'pull':
+    case 'cut':
+      return [pulled(step.plane, drawingOf(step.plane, step.outline), step.from, step.to)];
+    case 'spin':
+    case 'groove':
+      return [spun(step)];
+    default:
+      return step.at.map((at) => holeBody(step, at));
+  }
+}
+
+const AXES = Object.keys(DIRECTION);
+const mm = (n) => String(Math.round(n * 10) / 10);
+
+/**
+ * How far a body is from the part, in words: which way the two pass each other. A body can lie well
+ * within the ends of a part that bends and still miss it, so the part is asked where it is beside
+ * the body, and not from end to end.
+ */
+function apartInWords(part, tool) {
+  const [low, high] = tool.boundingBox.bounds;
+  const [least, most] = part.boundingBox.bounds;
+  for (const [k, axis] of AXES.entries()) {
+    const corner = (of, ends) => of.map((v, i) => (i === k ? ends[i] : v));
+    let beside = null;
+    try {
+      const slab = cad.makeBox(
+        corner(low, least).map((v) => v - NEAR),
+        corner(high, most).map((v) => v + NEAR),
+      );
+      const met = part.clone().intersect(slab);
+      if (met.faces.length > 0) beside = met.boundingBox.bounds;
+    } catch {
+      continue;
+    }
+    if (!beside) continue;
+    const [from, to] = [beside[0][k], beside[1][k]];
+    if (low[k] < to - 0.01 && high[k] > from + 0.01) continue;
+    return ` It goes from ${axis} ${mm(low[k])} to ${mm(high[k])}, and the part there from ${mm(from)} to ${mm(to)}.`;
+  }
+  return ` It goes from ${AXES.map((axis, k) => `${axis} ${mm(low[k])} to ${mm(high[k])}`).join(', ')}, and the part from ${AXES.map((axis, k) => `${axis} ${mm(least[k])} to ${mm(most[k])}`).join(', ')}.`;
+}
+
 const volumeOf = (shape) => cad.measureVolume(shape);
 
-function build(steps) {
+/** What the library's own sum says: the volume, and that volume times where its middle is along X, Y and Z. */
+const summedUp = (shape) => {
+  const m = cad.measureShapeVolumeProperties(shape);
+  return [m.volume, ...m.centerOfMass.map((v) => v * m.volume)];
+};
+
+/**
+ * The same, from the part's surface: for a part whose edges have been rounded or bevelled. Where two
+ * such edges meet at a corner the library's sum can be off by more than the rounding took away, and
+ * by another amount for each way the part lies. So the surface is taken in flat pieces, and each
+ * piece is given its bulge: how far the surface stands out over the middle of a side follows from
+ * how much it turns between that side's ends. One coarse pass is then good to a millionth.
+ */
+function fromSurface(shape) {
+  const pieces = shape.mesh({ tolerance: 0.08, angularTolerance: 0.1 });
+  const { vertices: at, normals: facing, triangles } = pieces;
+  const vector = (of, i) => [of[i], of[i + 1], of[i + 2]];
+  const minus = (p, q) => p.map((v, k) => v - q[k]);
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  const cross = ([a, b, c], [d, e, f]) => [b * f - c * e, c * d - a * f, a * e - b * d];
+  const sum = [0, 0, 0, 0];
+  for (let i = 0; i < triangles.length; i += 3) {
+    const corners = [0, 1, 2].map((k) => triangles[i + k] * 3);
+    const [a, b, c] = corners.map((k) => vector(at, k));
+    const [u, v, w] = corners.map((k) => vector(facing, k));
+    const area = Math.hypot(...cross(minus(b, a), minus(c, a))) / 2;
+    const turned =
+      dot(minus(b, a), minus(v, u)) + dot(minus(c, b), minus(w, v)) + dot(minus(a, c), minus(u, w));
+    // What lies between the piece and the part's origin, and the bulge on it, each with its middle.
+    const [inside, bulge] = [dot(a, cross(b, c)) / 6, (area * turned) / 24];
+    sum[0] += inside + bulge;
+    for (const k of [0, 1, 2]) sum[k + 1] += (a[k] + b[k] + c[k]) * (inside / 4 + bulge / 3);
+  }
+  return sum;
+}
+
+/**
+ * The part with all of these bodies added or taken away in one go, and which of them left a mark on
+ * it. Teeth are many cuts into a face with many edges: one after the other, each has to look at all
+ * the edges the ones before it made, and half a cage's build went into that.
+ */
+function combined(part, tools, adds) {
+  const oc = cad.getOC();
+  const listOf = (shapes) => {
+    const list = new oc.NCollection_List_TopoDS_Shape();
+    for (const shape of shapes) list.Append(shape.wrapped);
+    return list;
+  };
+  const work = adds ? new oc.BRepAlgoAPI_Fuse() : new oc.BRepAlgoAPI_Cut();
+  work.SetArguments(listOf([part]));
+  work.SetTools(listOf(tools));
+  work.Build();
+  const marked = tools.map((tool) => tool.faces.some((face) => !work.IsDeleted(face.wrapped)));
+  // Faces that run on into each other become one again, as a person would pick them.
+  work.SimplifyResult(true, true, 0.001);
+  return { shape: cad.cast(work.Shape()), marked };
+}
+
+/** Whether a cut leaves as much of the part when the numbers nobody named are a tenth smaller: then they shape nothing. */
+function reachesPast(part, smaller, volume) {
+  try {
+    const other = combined(part, bodiesOf(smaller), false).shape;
+    return Math.abs(volumeOf(other) - volume) < 1e-4;
+  } catch {
+    return false;
+  }
+}
+
+function build({ steps, reaches = [] }) {
   let part = null;
+  /** The material so far. A step is told from two measures of the same kind, so what either misses cancels. */
+  let total = [0, 0, 0, 0];
+  let measure = summedUp;
+  /** The library's own sum for the part as it is: enough to see whether a body changed anything. */
+  let sum = 0;
   /** What each step added or took away, for the ones that repeat or mirror it. */
   const bodies = new Map();
   const report = [];
 
-  /** Adds or takes away bodies one at a time, so one that misses the part is noticed. */
+  /** Adds or takes away a step's bodies, and notices one that misses the part. */
   const apply = (step, adds, tools, what) => {
-    tools.forEach((tool, i) => {
-      if (!part) {
-        part = tool.clone();
-        return;
-      }
-      const before = volumeOf(part);
-      part = adds ? part.fuse(tool) : part.cut(tool);
-      const after = part.faces.length > 0 ? volumeOf(part) : 0;
-      if (Math.abs(after - before) < 1e-4) {
-        const which = tools.length > 1 ? `${what} ${i + 1} of ${tools.length}` : 'It';
-        throw new Problem(
-          adds ? 'adds_nothing' : 'removes_nothing',
-          adds
-            ? `${which} lies wholly inside the part, so it adds nothing.`
-            : `${which} misses the part, so it takes nothing away. Check where it is and which way it goes.`,
-        );
-      }
-      if (after < 1e-4) throw new Problem('nothing_left', 'It takes the whole part away.');
-    });
     bodies.set(step.name, { adds, tools });
+    if (!part) {
+      part = tools[0].clone();
+      sum = volumeOf(part);
+      return;
+    }
+    const { shape, marked } = combined(part, tools, adds);
+    const after = shape.faces.length > 0 ? volumeOf(shape) : 0;
+    // A body in one plane with a face of the part leaves its mark there and may still change nothing.
+    const idle = Math.abs(after - sum) < 1e-4 ? 0 : marked.indexOf(false);
+    if (idle >= 0) {
+      const which = tools.length > 1 ? `${what} ${idle + 1} of ${tools.length}` : 'It';
+      throw new Problem(
+        adds ? 'adds_nothing' : 'removes_nothing',
+        adds
+          ? `${which} lies wholly inside the part, so it adds nothing.`
+          : `${which} misses the part, so it takes nothing away.${apartInWords(part, tools[idle])}`,
+      );
+    }
+    if (after < 1e-4) throw new Problem('nothing_left', 'It takes the whole part away.');
+    part = shape;
+    sum = after;
   };
 
   for (const step of steps) {
-    const before = part ? volumeOf(part) : 0;
     try {
       switch (step.do) {
         case 'pull':
-        case 'cut':
-          apply(
-            step,
-            step.do === 'pull',
-            [pulled(step.plane, drawingOf(step.plane, step.outline), step.from, step.to)],
-            'Piece',
-          );
-          break;
         case 'spin':
+          apply(step, true, bodiesOf(step), 'Piece');
+          break;
+        case 'cut':
         case 'groove':
-          apply(step, step.do === 'spin', [spun(step)], 'Piece');
+        case 'hole': {
+          const whole = part;
+          apply(step, false, bodiesOf(step), step.do === 'hole' ? 'Hole' : 'Piece');
+          const reach = reaches.find((r) => r.step === step.name);
+          if (reach && !reachesPast(whole, reach.smaller, sum)) {
+            // The others only reach past the part, and need no name.
+            const shaping = reach.each.filter((r) => !reachesPast(whole, r.smaller, sum));
+            const what = (shaping.length > 0 ? shaping : reach.each).map((r) => r.what).join('; ');
+            throw new Problem(
+              'unnamed_number',
+              `No name for ${what}, and the part changes with it. Add it to the sizes with where it comes from.`,
+            );
+          }
           break;
-        case 'hole':
-          apply(
-            step,
-            false,
-            step.at.map((at) => holeBody(step, at)),
-            'Hole',
-          );
-          break;
+        }
         case 'repeat_row':
         case 'repeat_circle': {
           const first = bodies.get(step.of);
@@ -237,6 +380,38 @@ function build(steps) {
           bodies.set(step.name, { adds: first.adds, tools: [...first.tools, ...copies] });
           break;
         }
+        case 'repeat_curve': {
+          const first = bodies.get(step.of);
+          const copies = [];
+          // Evenly to both sides of the first, which stands in the middle of the bend.
+          for (let i = 1; i <= (step.count - 1) / 2; i += 1) {
+            for (const way of [1, -1]) {
+              for (const tool of first.tools) {
+                copies.push(
+                  tool
+                    .clone()
+                    .rotate(
+                      way * step.turn * i,
+                      placeOn(step.plane, step.centre, 0),
+                      DIRECTION[PLANES[step.plane].out],
+                    ),
+                );
+              }
+            }
+          }
+          apply(step, first.adds, copies, 'Copy');
+          bodies.set(step.name, { adds: first.adds, tools: [...first.tools, ...copies] });
+          break;
+        }
+        case 'thread':
+          // A thread is a mark on the shaft, not material: only that there is such an end is checked.
+          if (edgesOf(part, [{ pick: 'circles', diameter: step.diameter }]).length === 0) {
+            throw new Problem(
+              'no_edges',
+              `There is no round end ${step.diameter} mm wide for the thread to start from. Draw the shaft as wide as its thread.`,
+            );
+          }
+          break;
         case 'mirror': {
           const all = [];
           for (const name of step.of) {
@@ -254,14 +429,19 @@ function build(steps) {
           if (edges.length === 0) {
             throw new Problem('no_edges', 'The part has no such edges at this point.');
           }
+          if (measure !== fromSurface) {
+            measure = fromSurface;
+            total = measure(part);
+          }
           const size = step.do === 'round' ? step.radius : step.size;
           const pick = (finder) => finder.inList(edges);
           const next = step.do === 'round' ? part.fillet(size, pick) : part.chamfer(size, pick);
-          const after = volumeOf(next);
-          if (!(after > 0) || Math.abs(after - before) < 1e-6) {
+          const [after] = measure(next);
+          if (!(after > 0) || Math.abs(after - total[0]) < 1e-6) {
             throw new Problem('no_change', 'It changed nothing.');
           }
           part = next;
+          sum = volumeOf(part);
           break;
         }
       }
@@ -280,7 +460,9 @@ function build(steps) {
         },
       };
     }
-    report.push(volumeOf(part) - before);
+    const now = measure(part);
+    report.push(now.map((v, i) => v - total[i]));
+    total = now;
   }
   const pieces = [...cad.iterTopo(part.wrapped, 'solid')].length;
   if (pieces !== 1) {
@@ -293,7 +475,7 @@ function build(steps) {
       },
     };
   }
-  return { ok: true, part, report };
+  return { ok: true, part, report, volume: total[0] };
 }
 
 async function writeView(part) {
@@ -350,8 +532,11 @@ async function run() {
         y: round(max[1] - min[1], 3),
         z: round(max[2] - min[2], 3),
       },
-      volumeMm3: round(volumeOf(built.part), 2),
-      volumes: built.report.map((change) => round(change, 2)),
+      volumeMm3: round(built.volume, 2),
+      volumes: built.report.map(([volume]) => round(volume, 3)),
+      centres: built.report.map(([volume, ...at]) =>
+        Math.abs(volume) < 0.001 ? null : at.map((v) => round(v / volume, 3)),
+      ),
       triangles: mesh.triangles.length / 3,
     },
   };

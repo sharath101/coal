@@ -120,7 +120,8 @@ It is worth the two minutes, because everything later uses it: the draft, the ch
 
 - **Why a list.** A program could do anything on the PC. A list can only build shapes, a designer can read it, and each kind of step is tested once and then trusted.
 - **Every number gets a name in SolidWorks,** so a part built this way can be re-sized later by the second way.
-- **The kinds of step in the beta:** pull up, spin, cut, hole (plain and countersunk), repeat in a row or round a circle, mirror, round and bevel edges.
+- **The kinds of step in the beta:** pull up, spin, cut, hole (plain, countersunk, threaded), repeat in a row, round a circle or along a bend, mirror, thread, round and bevel edges ([all of them](./designs.md#sizes-and-steps)).
+- **What it builds is tied down:** every sketch fully defined, every number following the designer's sizes ([how](./designs.md#tied-down)).
 
 **2. Change the numbers of a part that exists.** For custom orders, and for other sizes of a design.
 
@@ -163,7 +164,7 @@ flowchart LR
 
 ### What it can't do, and says so
 
-- **Not in the beta:** threads, plates curved to the bone, blends between shapes, and assemblies made of several parts. A designer does these by hand; each kind of step comes later, when a real part needs it. ⚠ Many plates on the market are curved to the bone. For those the beta drafts the flat plate with its holes, and the designer shapes it. If most of Jayon's predicates are like that, this moves up.
+- **Not in the beta:** holes at an angle, the spiral of a thread (it is marked, as on a drawing), plates curved to the bone, blends between shapes, and assemblies made of several parts. A designer does these by hand; each kind of step comes later, when a real part needs it. ⚠ Many plates on the market are curved to the bone. For those the beta drafts the flat plate with its holes, and the designer shapes it. If most of Jayon's predicates are like that, this moves up.
 - **It is a draft.** Published tests of AI models drafting CAD parts still show many failures on harder shapes. A designer checks every part, and nothing goes on because the assistant made it.
 - **It doesn't choose** a material grade, a tolerance or a critical dimension. It may propose one, marked as a proposal.
 
@@ -240,11 +241,11 @@ Each phase is of use by itself, and ends with something seen to work on a real S
 |---|---|---|
 | **0. The 3D view** | See any STEP in COAL | **Built** |
 | **1. The beta: design with the assistant** (**built, and in first use**: [designs.md](./designs.md)) | The panel; signing in; the brief; a predicate's documents read into a table of sizes; new parts from steps; new numbers in a part; asking while you work (holes, cuts, repeats, rounding on what is selected); **Save to COAL**, versions, open an old one | Made-up parts, and public documents we choose ourselves. Administrator rights once, to install |
-| **1b. What the beta leaves out** | Read a size off a view by clicking two points; a view placed behind the sketch at true size; naming the sizes of a part somebody else built, and re-sizing a copy of it; sizes inside a sketch with their names; a reminder when a part isn't saved to COAL | What the first visits show |
+| **1b. What the beta leaves out** | Read a size off a view by clicking two points; a view placed behind the sketch at true size; naming the sizes of a part somebody else built, and re-sizing a copy of it; a reminder when a part isn't saved to COAL. **Built since:** sizes inside a sketch with their names ([P176](./decisions.md)) | What the first visits show |
 | **2. Drawings and checks** | The drawing on Jayon's sheet; the program's checks; the comparison with the brief; hand in as the step's documents | Jayon's drawing template and sample drawings |
 | **3. The files, for real** | One person at a time, release, start from this, where a design is used, parts lists | **[Real sign-in and private hosting](#before-any-real-file)** |
 | **4. The library** | Jayon's earlier designs brought in; find the closest one by name, size or picture; a whole size family from one brief; the documents above | Phase 3, and Jayon's yes to bringing them in |
-| **5. More shapes** | Threads; blends; steps on curved faces; simple instruments of several parts | What the designers ask for |
+| **5. More shapes** | Holes at an angle; blends; steps on curved faces; threads cut in full; simple instruments of several parts. **Built since:** bent bodies, smooth outlines, thread marks ([P175](./decisions.md)) | What the designers ask for |
 
 Phase 1 is right when, with made-up parts:
 
@@ -259,8 +260,8 @@ Phase 1 is right when, with made-up parts:
 
 Time on that PC is short, so the beta is built to need little of it:
 
-- **Everything is tried here first:** the assistant and the panel against COAL's own kernel, and the add-in with a stand-in for SolidWorks.
-- **A self-test button** in the add-in builds one small part for each kind of step, compares it with COAL's build, and says which passed. One click tests a new version on their PC.
+- **Everything is tried here first:** the assistant and the panel against COAL's own kernel, and the add-in, down to each call it makes, against a made-up SolidWorks that is stricter than the real one.
+- **A self-test button** in the add-in builds seven small parts that use every kind of step, compares each with COAL's build, and says which passed. One click tests a new version on their PC.
 - **Copy the log** puts what the add-in did on the clipboard, to paste where it is needed.
 - **Files are saved before anything is made from them,** the PC's own templates are searched for, and COAL brings its own if there are none. The trial failed on both.
 
@@ -291,6 +292,7 @@ What is built, and how, is in [designs.md](./designs.md); the add-in's code is i
 - **COAL's own build, 23 December 2026:** two of the trial's parts, built from steps without SolidWorks. Size and volume match what SolidWorks measured, and an impossible rounding was refused.
 - **Reading a predicate, 23 and 24 December 2026:** one public guide, first by hand and then by COAL's assistant ([what it found](./designs.md#the-design-exam)). By hand: Lengths and hole counts were stated, the spacing followed from them, and the width read off a view came within 2% of a published figure. The thickness was nowhere in it. One easy document: a flat plate, seen straight on.
 - **The beta's first use, 24 December 2026:** a designer opened the panel in SolidWorks and in half an hour asked for a flat plate, a plate like the one in a picture, a cage after a product on the market, endplates on that cage, and a cage like the one in another picture. Each was drafted in one reply, in 15 to 122 seconds. The three parts they built in SolidWorks matched COAL's own build with no difference. **The two after a picture did not look like it** ([R7](./ai-issues.md)); fixed the same day ([how](./designs.md#working-from-a-picture)), and not yet tried by a designer. They also asked for a 2D drawing and an assembly, which COAL can't make yet. Nothing was saved to COAL, and three different products went into one design. ⚠ Not known: whether the endplates were put on (COAL doesn't record that a change was pressed), and whether the self-test passed. So [Phase 1's marks](#the-phases) are not met yet.
+- **The first full day, 26 December 2026:** sixteen requests in two hours, nearly all for cages: bent ones from catalogue pictures, one from a long written specification, a bolt with a thread. All ten parts built in SolidWorks matched COAL's. One good part was refused ([R9](./ai-issues.md)), two long requests ended with nothing ([R10](./ai-issues.md)), and the bent cages came out as straight blocks ([R12](./ai-issues.md)). A sketch was shown in which every line could be dragged ([P176](./decisions.md)). All of it was worked on over the next two days, and **none of the new add-in has run on a real SolidWorks yet**.
 
 ## What SolidWorks' own AI does
 

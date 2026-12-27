@@ -10,6 +10,7 @@ docker run --rm -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
     set -e
     mkdir /w && cd /from && tar c --exclude=bin --exclude=obj --exclude=dist . | tar x -C /w && cd /w
     dotnet test tests/Coal.Design.Tests
+    dotnet test tests/Coal.AddIn.Tests
     dotnet build src/Coal.AddIn -c Release
     mkdir -p /dist/coal-solidworks/files
     cp -r src/Coal.AddIn/bin/Release/net48/* /dist/coal-solidworks/files/

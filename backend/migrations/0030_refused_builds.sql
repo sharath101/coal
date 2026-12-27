@@ -1,0 +1,1 @@
+ALTER TABLE "design_proposals" ADD COLUMN "refused" jsonb;

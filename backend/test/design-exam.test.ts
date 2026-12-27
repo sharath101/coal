@@ -1,10 +1,11 @@
-import { solveDesign, type Design, type DesignRecipe } from '@coal/shared';
+import { DesignRecipe, solveDesign, type Design } from '@coal/shared';
 import { describe, expect, it } from 'vitest';
 import { DESIGN_CASES } from '../eval/design-cases';
+import { CadBuilder } from '../src/modules/designs/builder';
 
 /**
  * The design exam grades the part, so its own checks are checked here, without a model: the right
- * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7).
+ * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7 and R12).
  */
 const fromAPicture = DESIGN_CASES.find((c) => c.id === 'from-a-picture')!;
 const block = fromAPicture.picture!.recipe as DesignRecipe;
@@ -53,5 +54,55 @@ describe('the exam’s part made from a picture', () => {
     expect(graded(allOver).join()).toContain('only over the back half');
     expect(graded((r) => delete step(r, 'Front holes').counterbore).join()).toContain('0 holes');
     expect(graded((r) => r.steps.pop()).join()).toContain('pocket');
+  });
+});
+
+describe('the exam’s bent cage', () => {
+  const bent = DESIGN_CASES.find((c) => c.id === 'bent-cage')!;
+  const bend = { radius: '=Bend radius', bulges: '-Y' };
+  const upright = { plane: 'XY', from: '=-Height/2', to: '=Height/2' };
+  /** The part as it should come out: made by hand from the same kinds of step the assistant has. */
+  const right: any = {
+    sizes: Object.entries({
+      Length: 30, Width: 11, Height: 9, 'Bend radius': 20, 'Window length': 18, 'Window width': 6,
+      'Groove width': 1.2, 'Groove depth': 0.7, 'Groove spacing': 2, Grooves: 7, Thread: 4, Pitch: 0.7,
+    }).map(([name, value]) => ({ name, value, unit: name === 'Grooves' ? 'count' : 'mm', source: 'given' })), // prettier-ignore
+    steps: [
+      { do: 'pull', name: 'Body', ...upright, outline: { shape: 'band', ...bend, width: '=Width', length: '=Length' } }, // prettier-ignore
+      { do: 'cut', name: 'Window', ...upright, outline: { shape: 'band', ...bend, width: '=Window width', length: '=Window length' } }, // prettier-ignore
+      { do: 'hole', name: 'Threaded hole', plane: 'XZ', at: [[0, 0]], from: '=-Width/2', to: 0, diameter: '=Thread - Pitch', thread: { diameter: '=Thread', pitch: '=Pitch', depth: '=(Width - Window width)/2' } }, // prettier-ignore
+      { do: 'cut', name: 'Groove', plane: 'XZ', from: '=-Width', to: '=Width', outline: { shape: 'points', points: [['=-Groove width/2', '=Height/2'], ['=Groove width/2', '=Height/2'], [0, '=Height/2 - Groove depth']] } }, // prettier-ignore
+      { do: 'repeat_curve', name: 'Top grooves', of: 'Groove', plane: 'XY', ...bend, spacing: '=Groove spacing', count: '=Grooves' }, // prettier-ignore
+      { do: 'mirror', name: 'Bottom grooves', of: ['Top grooves'], plane: 'XY' },
+    ],
+  };
+  const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+  const graded = async (change: (recipe: any) => void = () => undefined) => {
+    const recipe = structuredClone(right);
+    change(recipe);
+    const solved = solveDesign(DesignRecipe.parse(recipe));
+    if (!solved.ok) throw new Error(JSON.stringify(solved.problems));
+    const built = await builder.build(solved.steps);
+    if (!built.ok) throw new Error(JSON.stringify(built));
+    const proposal = { kind: 'part', solid: solved.steps, facts: built.facts };
+    return bent.check({ design: { proposal } as unknown as Design, reply: '', outside: true });
+  };
+
+  it('is right with a window and grooves that follow the bend, and a thread in its wall', async () => {
+    expect(await graded()).toEqual([]);
+  });
+
+  it('fails with grooves side by side, on one face only, or a plain hole', async () => {
+    const [row, oneFace, plain] = await Promise.all([
+      graded((r) => {
+        const { name, of, spacing, count } = step(r, 'Top grooves');
+        r.steps[4] = { do: 'repeat_row', name, of, axis: 'X', spacing, count };
+      }),
+      graded((r) => r.steps.pop()),
+      graded((r) => delete step(r, 'Threaded hole').thread),
+    ]);
+    expect(row.join()).toContain('do not fan out');
+    expect(oneFace.join()).toContain('volume');
+    expect(plain.join()).toContain('its threads are []');
   });
 });

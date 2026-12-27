@@ -46,6 +46,30 @@ const file = (as: string, name: string) =>
     'design',
   );
 
+describe('a design started with one press', () => {
+  const press = (as = 'designer') =>
+    ok(call('POST', `/projects/${project}/designs`, as, {})) as Promise<{
+      id: string;
+      name: string;
+    }>;
+
+  it('needs no name, and leaves no empty one behind when it is pressed twice', async () => {
+    const first = await press();
+    expect(first.name).toBe('New design');
+    expect((await press()).id).toBe(first.id);
+    // Another person's is their own, and one that was used is not given again.
+    expect((await press('lead')).id).not.toBe(first.id);
+    await ok(propose(first.id));
+    expect((await press()).id).not.toBe(first.id);
+  });
+
+  it('is only for who may start one', async () => {
+    for (const as of ['pme', 'outsider']) {
+      expect((await call('POST', `/projects/${project}/designs`, as, {})).status, as).toBe(403);
+    }
+  });
+});
+
 describe('a design', () => {
   it('starts with an empty brief, and is listed in its project', async () => {
     const id = await start('Bone plate');

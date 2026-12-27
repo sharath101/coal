@@ -14,6 +14,11 @@ export type BuiltFacts = z.infer<typeof BuiltFacts>;
  */
 export const DesignFacts = BuiltFacts.extend({
   volumes: z.array(z.number()),
+  /**
+   * The middle of what each step added or took away. A row or a mirror that goes the wrong way takes
+   * as much, but elsewhere. Null for a step that moves no material; left out in older proposals.
+   */
+  centres: z.array(z.array(z.number()).length(3).nullable()).optional(),
   triangles: z.number().int(),
 });
 export type DesignFacts = z.infer<typeof DesignFacts>;

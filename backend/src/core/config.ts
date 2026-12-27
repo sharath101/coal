@@ -106,7 +106,7 @@ const Env = z.object({
   /** A conversion that takes longer than this is ended, and the view is marked as failed. */
   MODEL_CONVERT_TIMEOUT_MS: z.coerce.number().int().positive().default(180_000),
   /** How long COAL's own build of a design's steps may take (docs/solidworks.md#the-loop). */
-  DESIGN_BUILD_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+  DESIGN_BUILD_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
   /**
    * The ClamAV daemon that scans uploads. Unset, uploads stay "not scanned" and can be opened,
    * which is fine only while COAL holds made-up data (docs/documents-and-signing.md#files-pictures-and-sources).

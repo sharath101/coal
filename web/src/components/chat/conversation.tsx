@@ -18,7 +18,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Globe, Telescope, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from 'react';
 import { ActionCard } from '@/components/chat/action-card';
 import {
   ActivityLines,
@@ -328,10 +328,18 @@ interface Props {
   onShowSources: () => void;
   /** Shown just above the message box, in the panel in SolidWorks. */
   above?: ReactNode;
+  /** Something a button beside the chat asks for: sent once, as if the person had written it. */
+  ask?: Asked | null;
   /** Called when a reply has ended, whatever it did. */
   onReplied?: () => void;
   /** What is open and selected in SolidWorks, read as each message is sent. */
   openPart?: () => Promise<OpenPart | undefined>;
+}
+
+/** What a button beside the chat asks for. A new `n` is a new press, also of the same words. */
+export interface Asked {
+  n: number;
+  text: string;
 }
 
 /** The conversation: messages, the reply as it is written, action cards, and the message box. */
@@ -345,6 +353,7 @@ export function Conversation({
   onSelectMessage,
   onShowSources,
   above,
+  ask = null,
   onReplied,
   openPart,
 }: Props) {
@@ -522,6 +531,18 @@ export function Conversation({
       onReplied?.();
     }
   };
+
+  const heard = useRef(ask?.n ?? 0);
+  const hear = useEffectEvent((text: string) => {
+    // While a reply is being made nothing can be sent: the words wait in the box.
+    if (sending.current) setInput((current) => current || text);
+    else void send(text);
+  });
+  useEffect(() => {
+    if (!ask || ask.n === heard.current) return;
+    heard.current = ask.n;
+    hear(ask.text);
+  }, [ask]);
 
   const stop = () => {
     const id = replyingIn.current ?? idRef.current;

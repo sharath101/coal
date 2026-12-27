@@ -21,6 +21,8 @@ namespace Coal.Design
         /// <summary>For a spin: a point of the line it turns round, and the direction of that line.</summary>
         public P2 AxisPoint;
         public string? SpinAxis;
+        /// <summary>What ties down the sketch it is part of. A copy has none.</summary>
+        public SketchPlan? Plan;
 
         private Shape With(Func<P2, P2> move, Func<double, double> level)
         {
@@ -42,13 +44,13 @@ namespace Coal.Design
             : axis == Plane.First ? With(p => new P2(p.A + by, p.B), l => l)
             : With(p => new P2(p.A, p.B + by), l => l);
 
-        /// <summary>Turned round the direction its plane faces, as a right-handed screw.</summary>
-        public Shape Turned(string axis, double degrees)
+        /// <summary>Turned round the direction its plane faces, as a right-handed screw, about a place on that plane.</summary>
+        public Shape Turned(string axis, double degrees, P2 about = default)
         {
             if (axis != Plane.Out)
-                throw new DesignException($"A shape drawn on {Plane.Name} can't be repeated round {axis} by this add-in.");
+                throw new DesignException($"SolidWorks made no pattern of a shape drawn on {Plane.Name} round {axis}, and it can't be drawn copy by copy.");
             double a = degrees * Plane.Turn * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
-            return With(p => new P2(p.A * c - p.B * s, p.A * s + p.B * c), l => l);
+            return With(p => new P2(about.A + (p.A - about.A) * c - (p.B - about.B) * s, about.B + (p.A - about.A) * s + (p.B - about.B) * c), l => l);
         }
 
         public Shape Mirrored(PlaneInfo mirror) =>
@@ -62,7 +64,8 @@ namespace Coal.Design
     {
         private static P2 Point(double[] p) => new P2(p[0], p[1]);
 
-        public static IReadOnlyList<Shape> Of(Step s, IReadOnlyDictionary<string, IReadOnlyList<Shape>> earlier)
+        /// <summary>`earlier`: what an earlier step came to, by its name.</summary>
+        public static IReadOnlyList<Shape> Of(Step s, Func<string, IReadOnlyList<Shape>> earlier)
         {
             switch (s.Do)
             {
@@ -72,64 +75,73 @@ namespace Coal.Design
                     var plane = PlaneInfo.Of(s.Plane);
                     return new[]
                     {
-                        new Shape { Adds = s.Do == "pull", Plane = plane, Outline = Outlines.Of(s.Outline!, plane), From = s.From, To = s.To },
+                        new Shape { Adds = s.Do == "pull", Plane = plane, Outline = Planned(s.Sketch) ?? Outlines.Of(s.Outline!, plane), From = s.From, To = s.To, Plan = s.Sketch },
                     };
                 }
                 case "spin":
                 case "groove":
                     return new[]
                     {
-                        new Shape { Adds = s.Do == "spin", Plane = PlaneInfo.Of(s.Plane), Outline = Outlines.Closed(s.Points!), SpinAxis = s.Axis },
+                        new Shape { Adds = s.Do == "spin", Plane = PlaneInfo.Of(s.Plane), Outline = Planned(s.Sketch) ?? Outlines.Closed(s.Points!), SpinAxis = s.Axis, Plan = s.Sketch },
                     };
                 case "hole":
                     return s.At!.SelectMany(at => Hole(s, Point(at))).ToList();
                 case "repeat_row":
                 {
-                    var first = Earlier(s.Sources()[0], earlier);
+                    var first = earlier(s.Sources()[0]);
                     return Enumerable.Range(1, s.Count - 1)
                         .SelectMany(i => first.Select(x => x.Shifted(s.Axis!, s.Spacing * i))).ToList();
                 }
                 case "repeat_circle":
                 {
-                    var first = Earlier(s.Sources()[0], earlier);
+                    var first = earlier(s.Sources()[0]);
                     double turn = Math.Abs(s.Angle - 360) < 1e-9 ? 360.0 / s.Count : s.Angle / (s.Count - 1);
                     return Enumerable.Range(1, s.Count - 1)
                         .SelectMany(i => first.Select(x => x.Turned(s.Axis!, turn * i))).ToList();
                 }
+                case "repeat_curve":
+                {
+                    // Evenly to both sides of the first, which stands in the middle of the bend.
+                    var first = earlier(s.Sources()[0]);
+                    return Enumerable.Range(1, (s.Count - 1) / 2)
+                        .SelectMany(i => new[] { i, -i })
+                        .SelectMany(i => first.Select(x => x.Turned(PlaneInfo.Of(s.Plane).Out, s.Turn * i, Point(s.Centre!)))).ToList();
+                }
                 case "mirror":
                 {
                     var plane = PlaneInfo.Of(s.Plane);
-                    return s.Sources().SelectMany(name => Earlier(name, earlier)).Select(x => x.Mirrored(plane)).ToList();
+                    return s.Sources().SelectMany(earlier).Select(x => x.Mirrored(plane)).ToList();
                 }
                 default:
                     throw new DesignException($"This add-in doesn't know the step “{s.Do}”. It may need an update.");
             }
         }
 
-        private static IReadOnlyList<Shape> Earlier(string name, IReadOnlyDictionary<string, IReadOnlyList<Shape>> earlier) =>
-            earlier.TryGetValue(name, out var found) ? found
-            : throw new DesignException($"There is no earlier step called “{name}”.");
+        /// <summary>The outline as the plan draws it, so that its ties mean these very pieces. The line it turns round is no side of it.</summary>
+        private static IReadOnlyList<Piece>? Planned(SketchPlan? plan) =>
+            plan?.Pieces.Where(p => !p.Centre).Select(p => p.Piece()).ToList();
 
         /// <summary>The hole itself, then the wider part where it opens.</summary>
         private static IEnumerable<Shape> Hole(Step s, P2 at)
         {
             var plane = PlaneInfo.Of(s.Plane);
             int inwards = Math.Sign(s.To - s.From);
-            Shape Round(double diameter, double depth, double narrows) => new Shape
+            Shape Round(double diameter, double depth, double narrows, SketchPlan? plan) => new Shape
             {
+                Plan = plan,
                 Plane = plane,
                 Outline = new[] { Piece.Circle(at, diameter) },
                 From = s.From,
                 To = s.From + inwards * depth,
                 Narrows = narrows,
             };
-            yield return Round(s.Diameter, Math.Abs(s.To - s.From), 0);
-            if (s.Counterbore != null) yield return Round(s.Counterbore.Diameter, s.Counterbore.Depth, 0);
+            yield return Round(s.Diameter, Math.Abs(s.To - s.From), 0, s.Sketch);
+            if (s.Counterbore != null) yield return Round(s.Counterbore.Diameter, s.Counterbore.Depth, 0, s.Top);
             if (s.Countersink != null)
             {
                 double half = s.Countersink.Angle / 2;
                 double depth = (s.Countersink.Diameter - s.Diameter) / 2 / Math.Tan(half * Math.PI / 180);
-                yield return Round(s.Countersink.Diameter, depth, half);
+                yield return Round(s.Countersink.Diameter, depth, half, s.Top);
             }
         }
     }

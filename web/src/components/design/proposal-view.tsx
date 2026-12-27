@@ -1,12 +1,15 @@
 'use client';
 
 import {
+  bridgeFor,
   confirmDesignSizes,
   getProposalLinks,
   mm,
   needsConfirming,
   proposeDesign,
   reportDesignBuild,
+  reportDesignRefusal,
+  sizesToBuild,
   titleWithoutSizes,
   type Design,
   type DesignProposal,
@@ -22,36 +25,55 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { api } from '@/lib/api';
 import { useRefreshDesign } from '@/lib/designs';
 import { useOpenLink } from '@/lib/open-link';
-import { askSolidWorks, useSolidWorks } from '@/lib/solidworks';
+import { askSolidWorks, SolidWorksError, useSolidWorks } from '@/lib/solidworks';
 
 /**
  * Build a proposal in SolidWorks. A whole part opens in a new window and is held to COAL's own
- * build; a change goes onto the open part, and one press takes all of it back.
+ * build; a change goes onto the open part, and one press takes all of it back. What SolidWorks
+ * refuses is told to COAL, and one press asks the assistant to put it right.
  */
-export function BuildButton({ design, proposal }: { design: Design; proposal: DesignProposal }) {
+export function BuildButton({
+  design,
+  proposal,
+  onAsk,
+}: {
+  design: Design;
+  proposal: DesignProposal;
+  /** Sends a message in the design's chat. */
+  onAsk: (text: string) => void;
+}) {
   const t = useTranslations('panel.build');
   const solidworks = useSolidWorks();
   const refresh = useRefreshDesign(design);
   const [undone, setUndone] = useState(false);
+  const params = { id: design.id, n: proposal.number };
   const build = useMutation({
     mutationFn: async () => {
       setUndone(false);
       if (proposal.kind === 'change') {
         await askSolidWorks('change', { steps: proposal.solid, dimensions: proposal.dimensions });
-        return;
+        return [];
       }
-      const { facts } = await askSolidWorks('build', {
+      const { facts, notes } = await askSolidWorks('build', {
         name: design.name,
         designId: design.id,
         proposal: proposal.number,
         steps: proposal.solid,
         volumes: proposal.facts?.volumes ?? [],
+        centres: proposal.facts?.centres ?? [],
+        sizes: sizesToBuild(proposal.sizes),
       });
-      await api(reportDesignBuild, {
-        params: { id: design.id, n: proposal.number },
-        body: { facts },
-      });
+      await api(reportDesignBuild, { params, body: { facts } });
       await refresh();
+      return notes;
+    },
+    onError: async (error) => {
+      if (!(error instanceof SolidWorksError) || error.reason !== 'failed' || !error.message)
+        return;
+      // The designer reads it either way: that it couldn't be kept is no second problem for them.
+      await api(reportDesignRefusal, { params, body: { what: error.message.slice(0, 600) } })
+        .then(refresh)
+        .catch(() => undefined);
     },
   });
   const undo = useMutation({
@@ -63,10 +85,17 @@ export function BuildButton({ design, proposal }: { design: Design; proposal: De
   });
   if (!design.can.write || !solidworks.ready) return null;
   const change = proposal.kind === 'change';
+  const needsNewer = bridgeFor(proposal.solid) > solidworks.bridge;
+  // Also when it was refused before this page was opened.
+  const refused = build.isPending || build.isSuccess ? null : proposal.refused;
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
-        <Button className="flex-1" disabled={build.isPending} onClick={() => build.mutate()}>
+        <Button
+          className="flex-1"
+          disabled={build.isPending || needsNewer}
+          onClick={() => build.mutate()}
+        >
           {build.isPending
             ? t('building')
             : change
@@ -81,9 +110,28 @@ export function BuildButton({ design, proposal }: { design: Design; proposal: De
           </Button>
         )}
       </div>
+      {needsNewer && <p className="text-sm text-bad-foreground">{t('needsNewer')}</p>}
       {change && build.isSuccess && <p className="text-xs text-good-foreground">{t('done')}</p>}
+      {build.data?.map((note) => (
+        <p key={note} className="text-xs text-muted-foreground">
+          {note}
+        </p>
+      ))}
       {undone && <p className="text-xs text-muted-foreground">{t('undone')}</p>}
-      <ProblemMessage error={build.error ?? undo.error} />
+      <ProblemMessage
+        error={build.error ?? undo.error ?? (refused && new SolidWorksError(refused.what))}
+      />
+      {refused && (
+        <Button
+          variant="outline"
+          onClick={() => {
+            build.reset();
+            onAsk(t('fixIt', { what: refused.what }));
+          }}
+        >
+          {t('askToFix')}
+        </Button>
+      )}
     </div>
   );
 }
@@ -115,7 +163,7 @@ function StepsDialog({ proposal }: { proposal: DesignProposal }) {
 }
 
 /** What the assistant proposed last: the part in 3D, its sizes to change or confirm, and Build. */
-export function ProposalView({ design }: { design: Design }) {
+export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: string) => void }) {
   const t = useTranslations('panel.part');
   const refresh = useRefreshDesign(design);
   const proposal = design.part;
@@ -185,7 +233,12 @@ export function ProposalView({ design }: { design: Design }) {
         }
         className="h-80"
       />
-      <BuildButton key={`build-${proposal.number}`} design={design} proposal={proposal} />
+      <BuildButton
+        key={`build-${proposal.number}`}
+        design={design}
+        proposal={proposal}
+        onAsk={onAsk}
+      />
       {built && (
         <div className="grid gap-1 text-sm">
           {built.differences.length === 0 ? (

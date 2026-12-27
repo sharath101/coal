@@ -16,7 +16,7 @@ namespace Coal.AddIn
         private static readonly HttpClient Web = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
         private readonly ISldWorks app;
         /// <summary>The last change to an open part, to take back at once.</summary>
-        private (IModelDoc2 Model, SolidWorksCad Cad, IReadOnlyList<object> Made, IReadOnlyList<(string Name, double Was)> Sizes)? last;
+        private (IModelDoc2 Model, SolidWorksCad Cad, IReadOnlyList<object> Made, IReadOnlyList<Number> Sizes)? last;
         /// <summary>What `Collect` prepared: `Upload` sends these files and no others.</summary>
         private readonly Dictionary<string, string> collected = new Dictionary<string, string>();
 
@@ -72,13 +72,13 @@ namespace Coal.AddIn
         }
 
         /// <summary>Builds steps in a new part. A part that comes out wrong is closed and never saved.</summary>
-        private (IModelDoc2 Model, SolidWorksCad Cad) NewFrom(IReadOnlyList<Step> steps, IReadOnlyList<double> volumes)
+        private (IModelDoc2 Model, SolidWorksCad Cad) NewFrom(PartToBuild part)
         {
             var model = NewPart();
             try
             {
-                var cad = new SolidWorksCad(app, model, Log);
-                new PartBuilder(cad).Build(steps, volumes);
+                var cad = new SolidWorksCad(app, model, Log, part.Sizes);
+                new PartBuilder(cad).Build(part.Steps, part.Volumes, part.Centres);
                 var broken = cad.Broken();
                 if (broken.Count > 0) throw new DesignException($"SolidWorks marks “{broken[0]}” as broken.");
                 return (model, cad);
@@ -100,10 +100,10 @@ namespace Coal.AddIn
             };
         }
 
-        public object Build(string name, string designId, int proposal, IReadOnlyList<Step> steps, IReadOnlyList<double> volumes)
+        public object Build(string name, string designId, int proposal, PartToBuild part)
         {
-            Log($"=== Build “{name}”, proposal {proposal}: {steps.Count} steps");
-            var (model, cad) = NewFrom(steps, volumes);
+            Log($"=== Build “{name}”, proposal {proposal}: {part.Steps.Count} steps");
+            var (model, cad) = NewFrom(part);
             // So the part is known again when it is saved to COAL, or asked about.
             var facts = model.Extension.CustomPropertyManager[""];
             foreach (var (key, value) in new[] { ("COAL design", designId), ("COAL proposal", proposal.ToString()) })
@@ -111,7 +111,47 @@ namespace Coal.AddIn
             model.ShowNamedView2("*Isometric", (int)swStandardViews_e.swIsometricView);
             model.ViewZoomtofit2();
             Log("=== Built");
-            return new { facts = Facts(cad) };
+            return new { facts = Facts(cad), notes = cad.Notes() };
+        }
+
+        /// <summary>A number of an open part that can be set: a dimension, or one of the sizes COAL gave the part.</summary>
+        private sealed class Number
+        {
+            public readonly string Name;
+            /// <summary>In the units its own `set` takes.</summary>
+            public readonly double Was;
+            private readonly Func<double, bool> set;
+            private readonly Func<double, double> own;
+
+            public Number(string name, double was, Func<double, bool> set, Func<double, double> own)
+            {
+                Name = name; Was = was; this.set = set; this.own = own;
+            }
+
+            /// <summary>`to` in COAL's units: millimetres, degrees or a count.</summary>
+            public void Set(double to)
+            {
+                if (!set(own(to))) throw new DesignException($"SolidWorks did not take {to} for {Name}.");
+            }
+
+            public void Back() => set(Was);
+        }
+
+        private static Number Find(IModelDoc2 model, string name)
+        {
+            if (!name.Contains("@"))
+            {
+                var size = SizeLinks.Of(model).FirstOrDefault(s => s.Name == name);
+                if (size.Name == null) throw new DesignException($"The part has no size called {name}.");
+                return new Number(name, size.Value, to => SizeLinks.Set(model, name, to), to => to);
+            }
+            var found = (IDimension?)model.Parameter(name) ?? throw new DesignException($"The part has no size called {name}.");
+            var type = (swDimensionParamType_e)found.GetType();
+            return new Number(name, found.SystemValue,
+                to => found.SetSystemValue3(to, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null) == (int)swSetValueReturnStatus_e.swSetValue_Successful,
+                to => type == swDimensionParamType_e.swDimensionParamTypeDoubleAngular ? to * Math.PI / 180
+                    : type == swDimensionParamType_e.swDimensionParamTypeInteger ? to
+                    : to / 1000);
         }
 
         public object Change(IReadOnlyList<Step> steps, IReadOnlyList<DimensionChange> dimensions)
@@ -121,40 +161,29 @@ namespace Coal.AddIn
             var cad = new SolidWorksCad(app, model, Log);
             var broken = new HashSet<string>(cad.Broken());
             // All of them must be there before the first one is touched.
-            var sizes = dimensions.Select(d => (d, Found: (IDimension?)model.Parameter(d.Dimension)
-                ?? throw new DesignException($"The part has no size called {d.Dimension}."))).ToList();
-            var was = sizes.Select(x => (Name: x.d.Dimension, Was: x.Found.SystemValue)).ToList();
+            var sizes = dimensions.Select(d => Find(model, d.Dimension)).ToList();
             IReadOnlyList<object> made = Array.Empty<object>();
             try
             {
                 made = new PartBuilder(cad).Build(steps, null);
-                foreach (var (d, found) in sizes)
-                {
-                    var type = (swDimensionParamType_e)found.GetType();
-                    double to = type == swDimensionParamType_e.swDimensionParamTypeDoubleAngular ? d.To * Math.PI / 180
-                        : type == swDimensionParamType_e.swDimensionParamTypeInteger ? d.To
-                        : d.To / 1000;
-                    int answer = found.SetSystemValue3(to, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null);
-                    if (answer != (int)swSetValueReturnStatus_e.swSetValue_Successful) throw new DesignException($"SolidWorks did not take {d.To} for {d.Dimension}.");
-                }
+                for (int i = 0; i < sizes.Count; i++) sizes[i].Set(dimensions[i].To);
                 model.ForceRebuild3(false);
                 var spoilt = cad.Broken().FirstOrDefault(b => !broken.Contains(b));
                 if (spoilt != null) throw new DesignException($"it breaks “{spoilt}”, a later step of this part. Everything was taken back.");
             }
             catch
             {
-                Restore(model, cad, made, was);
+                Restore(model, cad, made, sizes);
                 throw;
             }
-            last = (model, cad, made, was);
+            last = (model, cad, made, sizes);
             Log("=== Changed");
             return new { steps = steps.Count + dimensions.Count };
         }
 
-        private static void Restore(IModelDoc2 model, SolidWorksCad cad, IReadOnlyList<object> made, IReadOnlyList<(string Name, double Was)> sizes)
+        private static void Restore(IModelDoc2 model, SolidWorksCad cad, IReadOnlyList<object> made, IReadOnlyList<Number> sizes)
         {
-            foreach (var (name, was) in sizes)
-                (model.Parameter(name) as IDimension)?.SetSystemValue3(was, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null);
+            foreach (var size in sizes) size.Back();
             foreach (var one in made.Reverse()) cad.Remove(one);
             model.ForceRebuild3(false);
         }
@@ -171,7 +200,7 @@ namespace Coal.AddIn
             return new { steps = made.Count + sizes.Count };
         }
 
-        public object SelfTest(IReadOnlyList<(string Key, string Name, IReadOnlyList<Step> Steps, IReadOnlyList<double> Volumes)> parts)
+        public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts)
         {
             Log($"=== Self-test of {parts.Count} parts on SolidWorks {app.RevisionNumber()}");
             var results = new List<object>();
@@ -179,15 +208,15 @@ namespace Coal.AddIn
             {
                 try
                 {
-                    var (model, cad) = NewFrom(part.Steps, part.Volumes);
-                    results.Add(new { key = part.Key, facts = (object?)Facts(cad), error = (string?)null });
+                    var (model, cad) = NewFrom(part.Part);
+                    results.Add(new { key = part.Key, facts = (object?)Facts(cad), error = (string?)null, notes = cad.Notes() });
                     app.CloseDoc(model.GetTitle());
                     Log($"“{part.Name}” is built");
                 }
                 catch (Exception e)
                 {
                     Log($"“{part.Name}” failed: {e}");
-                    results.Add(new { key = part.Key, facts = (object?)null, error = (string?)(e is DesignException ? e.Message : e.GetType().Name + ": " + e.Message) });
+                    results.Add(new { key = part.Key, facts = (object?)null, error = (string?)(e is DesignException ? e.Message : e.GetType().Name + ": " + e.Message), notes = (IReadOnlyList<string>)Array.Empty<string>() });
                 }
             }
             return new { results };

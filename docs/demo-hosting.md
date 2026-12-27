@@ -42,7 +42,7 @@ Set in Railway (`railway variable list --service …`), never in the repository.
 | | `S3_FORCE_PATH_STYLE`, `S3_CREATE_BUCKET` | `false`, `false` |
 | | `GOTENBERG_URL` | `http://${{gotenberg.RAILWAY_PRIVATE_DOMAIN}}:3000` |
 | | `MODEL_CONVERT_MAX_MB`, `MODEL_CONVERT_TIMEOUT_MS` | Optional (50, and 3 minutes). The largest STEP file COAL makes a 3D view of. A 23 MB model takes about half a gigabyte of memory for half a minute, beside the API: lower the limit if the service has little memory ([the 3D view](./documents-and-signing.md#the-3d-view-of-a-model)) |
-| | `DESIGN_BUILD_TIMEOUT_MS` | Optional (1 minute). How long COAL's own build of a design may take ([designs.md](./designs.md#coals-own-build)). Two run at once, each with a few hundred megabytes for a second or two |
+| | `DESIGN_BUILD_TIMEOUT_MS` | Optional (2 minutes). How long COAL's own build of a design may take ([designs.md](./designs.md#coals-own-build)). Two run at once, each with a few hundred megabytes: for a second or two for a plate, and up to half a minute for a cage covered in teeth |
 | | `COOKIE_SECURE` | `true` |
 | | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` | `anthropic`, and the key. Leave the workspace out unless the key needs one: it must belong to the key's own account, or every call fails. Change the two together. Never the Copilot stand-in ([D19](./decisions.md)) |
 | | `NCBI_API_KEY`, `OPENALEX_API_KEY`, `RESEARCH_CONTACT_EMAIL` | Optional, for research ([research.md](./research.md#where-it-searches)): NCBI's free key raises its limit, OpenAlex (engineering papers) is searched only with its free key, and NCBI and Crossref ask for a contact address. Research works without them, only on `anthropic` |

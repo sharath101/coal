@@ -87,10 +87,12 @@ namespace Coal.Design
         public readonly PlaneInfo Plane;
         public readonly double Level;
         public readonly IReadOnlyList<IReadOnlyList<Piece>> Outlines;
+        /// <summary>What ties it down, piece for piece as in `Outlines`; null for copies, which SolidWorks ties down itself.</summary>
+        public readonly SketchPlan? Plan;
 
-        public Drawing(PlaneInfo plane, double level, IReadOnlyList<IReadOnlyList<Piece>> outlines)
+        public Drawing(PlaneInfo plane, double level, IReadOnlyList<IReadOnlyList<Piece>> outlines, SketchPlan? plan = null)
         {
-            Plane = plane; Level = level; Outlines = outlines;
+            Plane = plane; Level = level; Outlines = outlines; Plan = plan;
         }
     }
 
@@ -106,6 +108,7 @@ namespace Coal.Design
 
         public static IReadOnlyList<Piece> Of(Outline o, PlaneInfo plane)
         {
+            if (o.Pieces != null) return o.Pieces.Select(p => p.Piece()).ToList();
             var at = Point(o.At);
             switch (o.Shape)
             {

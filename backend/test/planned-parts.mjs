@@ -52,18 +52,57 @@ export async function startKernel() {
   cad.setOC(await initOpenCascade());
 }
 
-/** How much each group of made things changes the part's volume, one group after the other. */
-export function volumesOf(groups) {
+/** The bodies a pattern makes of the ones it repeats, as SolidWorks' own pattern would. */
+function copies(m, of) {
+  const each = (move) => of.map(({ tool, adds }) => ({ tool: move(tool.clone()), adds }));
+  if (m.what === 'mirror') return each((t) => t.mirror(m.plane));
+  if (m.what === 'row') {
+    const by = times(UNIT[m.axis], m.flipped ? -m.by : m.by);
+    return Array.from({ length: m.count - 1 }, (_, i) => each((t) => t.translate(times(by, i + 1)))).flat(); // prettier-ignore
+  }
+  const p = PLANES[m.plane];
+  const about = add(times(UNIT[p.first], m.about[0]), times(UNIT[p.second], m.about[1]));
+  const turns = m.bothWays
+    ? Array.from({ length: (m.count - 1) / 2 }, (_, i) => [i + 1, -i - 1].map((n) => n * m.by)).flat() // prettier-ignore
+    : Array.from({ length: m.count - 1 }, (_, i) => ((i + 1) * m.by) / (m.by === 360 ? m.count : m.count - 1)); // prettier-ignore
+  return turns.flatMap((turn) =>
+    each((t) => t.rotate(m.flipped ? -turn : turn, about, UNIT[p.out])),
+  );
+}
+
+/** Rounds the outside edge of the faces a step names, for the steps that are cut after it. */
+function rounded(part, step) {
+  const edges = step.edges.flatMap(({ face }) => {
+    const [sign, axis] = [face[0] === '+' ? 1 : -1, 'XYZ'.indexOf(face[1])];
+    const flat = part.faces.filter(
+      (f) => f.geomType === 'PLANE' && f.normalAt().toTuple()[axis] * sign > 0.9999,
+    );
+    const level = (f) => f.center.toTuple()[axis] * sign;
+    const furthest = Math.max(...flat.map(level));
+    return flat.filter((f) => level(f) > furthest - 1e-4).flatMap((f) => f.outerWire().edges);
+  });
+  const pick = (e) => e.inList(edges);
+  return step.do === 'round' ? part.fillet(step.radius, pick) : part.chamfer(step.size, pick);
+}
+
+/**
+ * How much each step changes the part's volume, one after the other. `made`: everything the add-in
+ * would make, in order, since a pattern repeats earlier things of it by their place.
+ */
+export function volumesOf(made, steps) {
   let part = null;
-  return groups.map((made) => {
+  const bodies = [];
+  return steps.map((step) => {
     const before = part ? cad.measureVolume(part) : 0;
-    for (const m of made) {
-      for (const outline of m.outlines) {
-        const tool = body(m, outline);
-        const adds = m.what === 'pull' || m.what === 'spin';
-        part = !part ? tool : adds ? part.fuse(tool) : part.cut(tool);
-      }
-    }
+    if (step.do === 'round' || step.do === 'bevel') part = rounded(part, step);
+    made.forEach((m, i) => {
+      if (m.name !== step.name || m.what === 'round' || m.what === 'bevel' || m.what === 'thread') return; // prettier-ignore
+      const adds = m.what === 'pull' || m.what === 'spin';
+      bodies[i] = m.outlines
+        ? m.outlines.map((outline) => ({ tool: body(m, outline), adds }))
+        : copies(m, m.of.flatMap((k) => bodies[k])); // prettier-ignore
+      for (const b of bodies[i]) part = !part ? b.tool : b.adds ? part.fuse(b.tool) : part.cut(b.tool); // prettier-ignore
+    });
     return cad.measureVolume(part) - before;
   });
 }

@@ -293,6 +293,18 @@ describe('a part made from a picture (P173)', () => {
     expect(told(answers[0]!).next).toContain('Do not send it again');
   });
 
+  it('is always held to a picture that came with the message: one sent without is not taken', async () => {
+    const { answers, looks } = await ask(
+      [READING, 'SAME'],
+      { tool: 'propose_design', input: asProposed() },
+      drawn(),
+      { say: 'A plain plate.' },
+    );
+    expect(answers[0]).toContain('Send the same part again with “fromPicture”');
+    expect(told(answers[1]!)).toMatchObject({ saved: true, proposal: 1 });
+    expect(looks).toHaveLength(2);
+  });
+
   it('is corrected when something is wrong, twice at most, and the designer is told what', async () => {
     const wrong = (what: string) => `WRONG: ${what}\nSMALL: the ends could be rounder.`;
     const looks = [

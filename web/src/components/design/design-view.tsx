@@ -4,7 +4,7 @@ import type { Design } from '@coal/shared';
 import { ArrowLeft } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
-import { Conversation } from '@/components/chat/conversation';
+import { Conversation, type Asked } from '@/components/chat/conversation';
 import { BriefDialog } from '@/components/design/brief-dialog';
 import { BuildButton, ProposalView } from '@/components/design/proposal-view';
 import { VersionPanel } from '@/components/design/version-panel';
@@ -17,7 +17,15 @@ import { useWide } from '@/lib/use-wide';
 import { cn } from '@/lib/utils';
 
 /** The last proposal in one line above the message box, so what was proposed is one press away. */
-function LastProposal({ design, onShow }: { design: Design; onShow?: (() => void) | undefined }) {
+function LastProposal({
+  design,
+  onShow,
+  onAsk,
+}: {
+  design: Design;
+  onShow?: (() => void) | undefined;
+  onAsk: (text: string) => void;
+}) {
   const t = useTranslations('panel');
   const { proposal } = design;
   if (!proposal) return null;
@@ -31,7 +39,7 @@ function LastProposal({ design, onShow }: { design: Design; onShow?: (() => void
           </Button>
         )}
       </div>
-      <BuildButton key={proposal.number} design={design} proposal={proposal} />
+      <BuildButton key={proposal.number} design={design} proposal={proposal} onAsk={onAsk} />
     </div>
   );
 }
@@ -39,10 +47,15 @@ function LastProposal({ design, onShow }: { design: Design; onShow?: (() => void
 function Assistant({
   design,
   onShow,
+  ask,
+  onAsk,
 }: {
   design: Design;
   /** Left out where the part is beside the chat already. */
   onShow?: (() => void) | undefined;
+  /** What a button beside the chat asks for. */
+  ask: Asked | null;
+  onAsk: (text: string) => void;
 }) {
   const chat = useDesignChat(design.id);
   const refresh = useRefreshDesign(design);
@@ -59,7 +72,8 @@ function Assistant({
         selectedMessageId={null}
         onSelectMessage={() => undefined}
         onShowSources={() => undefined}
-        above={<LastProposal design={design} onShow={onShow} />}
+        ask={ask}
+        above={<LastProposal design={design} onShow={onShow} onAsk={onAsk} />}
         onReplied={() => void refresh()}
         {...(solidworks.ready && {
           // What is open and selected goes with each message, so "a hole here" means something.
@@ -80,7 +94,13 @@ export function DesignView({ id, onBack }: { id: string; onBack: () => void }) {
   const design = useDesign(id);
   const wide = useWide();
   const [picked, setPicked] = useState('assistant');
+  const [ask, setAsk] = useState<Asked | null>(null);
   const { data } = design;
+  // Asked for from the part: the answer is written in the chat, so that is what comes into view.
+  const onAsk = (text: string) => {
+    setAsk((last) => ({ n: (last?.n ?? 0) + 1, text }));
+    setPicked('assistant');
+  };
   // Beside the chat there is always something to look at: the part, until the versions are picked.
   const tab = wide && picked === 'assistant' ? 'part' : picked;
   return (
@@ -127,7 +147,12 @@ export function DesignView({ id, onBack }: { id: string; onBack: () => void }) {
                 'col-start-1 row-span-2 row-start-1 overflow-hidden rounded-card bg-card shadow-card',
             )}
           >
-            <Assistant design={data} onShow={wide ? undefined : () => setPicked('part')} />
+            <Assistant
+              design={data}
+              onShow={wide ? undefined : () => setPicked('part')}
+              ask={ask}
+              onAsk={onAsk}
+            />
           </section>
           {tab !== 'assistant' && (
             <section
@@ -137,7 +162,7 @@ export function DesignView({ id, onBack }: { id: string; onBack: () => void }) {
               {tab === 'versions' ? (
                 <VersionPanel design={data} />
               ) : (
-                <ProposalView key={data.part?.number ?? 0} design={data} />
+                <ProposalView key={data.part?.number ?? 0} design={data} onAsk={onAsk} />
               )}
             </section>
           )}

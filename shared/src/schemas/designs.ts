@@ -74,6 +74,8 @@ export const DesignProposal = z.object({
   built: z
     .object({ at: Timestamp, by: Person, facts: BuiltFacts, differences: z.array(z.string()) })
     .nullable(),
+  /** SolidWorks could not make it the last time it was tried, and why, as the add-in told it. */
+  refused: z.object({ at: Timestamp, by: Person, what: z.string() }).nullable(),
   viaAi: z.boolean(),
   createdBy: Person,
   createdAt: Timestamp,
@@ -162,6 +164,9 @@ export const listDesigns = defineEndpoint({
   response: z.object({ items: z.array(DesignSummary), can: z.object({ write: z.boolean() }) }),
 });
 
+/** What a design is called until it is named after what is made in it. */
+export const NEW_DESIGN = 'New design';
+
 export const createDesign = defineEndpoint({
   id: 'designs.create',
   method: 'POST',
@@ -171,7 +176,8 @@ export const createDesign = defineEndpoint({
   permission: 'designs.create',
   aiTier: 'none',
   params: IdParams,
-  body: z.object({ name: z.string().trim().min(2).max(120) }),
+  /** With no name it is named after what is first asked for in it. */
+  body: z.object({ name: z.string().trim().min(2).max(120).optional() }),
   response: Design,
   status: 201,
 });
@@ -335,6 +341,20 @@ export const reportDesignBuild = defineEndpoint({
   aiTier: 'never',
   params: Numbered,
   body: z.object({ facts: BuiltFacts }),
+  response: DesignProposal,
+});
+
+export const reportDesignRefusal = defineEndpoint({
+  id: 'designs.reportRefusal',
+  method: 'POST',
+  path: '/designs/{id}/proposals/{n}/refused',
+  summary:
+    'That SolidWorks could not make a proposal, and what the add-in said: the assistant reads it when it is asked to put the part right',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'never',
+  params: Numbered,
+  body: z.object({ what: z.string().trim().min(1).max(600) }),
   response: DesignProposal,
 });
 

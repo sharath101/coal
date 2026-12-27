@@ -1,11 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { buildDifferences } from './compare';
-import { solveDesign, withPlaces, type SolvedDesign } from './check';
-import { workOut } from './formula';
+import {
+  solveDesign,
+  withCounts,
+  withDrills,
+  withPlaces,
+  type SolvedDesign,
+  type UnnamedReach,
+} from './check';
+import { asEquation, workOut } from './formula';
 import { viewFrom } from './look';
 import { untrueSources } from './open-part';
 import { SAMPLE_DESIGNS } from './samples';
-import { DesignRecipe, needsConfirming, type DesignSize, type SolidStep } from './steps';
+import {
+  DesignRecipe,
+  needsConfirming,
+  type DesignSize,
+  type DesignStep,
+  type SolidStep,
+} from './steps';
 import { stepInWords, titleWithoutSizes } from './words';
 
 const sizes = new Map<string, number | null>([
@@ -26,6 +39,20 @@ describe('workOut', () => {
     expect(value('=-(Length - Hole spacing)/2')).toBe(-24);
     expect(value('=Hole  spacing')).toBe(12);
     expect(value('=0.1*Length + 0.2*Length')).toBe(18);
+  });
+
+  it('takes a square root as SolidWorks writes one, and nothing else by name', () => {
+    expect(value('=sqr(Length * Length - 48*48)')).toBe(36);
+    expect(value('=2 * sqr ( Length / 15 ) - Holes')).toBe(0);
+    expect(value('=sqr(-Length)')).toBe('not_a_number');
+    expect(value('=sqr')).toBe('unknown_size');
+    expect(value('=sqr(Length')).toBe('unreadable');
+    for (const text of ['=sin(Length)', '=Length(2)', '=sqrt(Length)', '=Length sqr(4)']) {
+      expect(['unreadable', 'unknown_size'], text).toContain(value(text));
+    }
+    expect(asEquation('=Length - sqr(Hole spacing * 3)')).toBe(
+      '"Length" - sqr ( "Hole spacing" * 3 )',
+    );
   });
 
   it('is only ever a number: anything else is refused, never run', () => {
@@ -113,9 +140,11 @@ describe('solveDesign', () => {
       'mirror',
       'pull',
       'repeat_circle',
+      'repeat_curve',
       'repeat_row',
       'round',
       'spin',
+      'thread',
     ]);
   });
 
@@ -365,6 +394,66 @@ describe('a row and the step it repeats, mirrored together', () => {
     expect(mirrored(['First hole', 'Hole row'])).toMatchObject({ of: ['Hole row'] });
     expect(mirrored(['Hole row', 'Hole row'])).toMatchObject({ of: ['Hole row'] });
     expect(mirrored(['First hole'])).toMatchObject({ of: ['First hole'] });
+  });
+});
+
+describe('what COAL understands in place of refusing it', () => {
+  const plain = SAMPLE_DESIGNS.find((s) => s.key === 'plate')!.recipe;
+  const cut = (more: object) =>
+    ({ do: 'cut', name: 'N', plane: 'XY', outline: { shape: 'circle', diameter: '=Hole' }, from: -50, to: 50, ...more }) as unknown as DesignStep; // prettier-ignore
+  const solve = (...steps: DesignStep[]) => solveDesign({ ...plain, steps: [...plain.steps, ...steps] }); // prettier-ignore
+
+  it('a size that says how many there are is a count, whether that was said or not', () => {
+    const [size] = plain.sizes.filter((s) => s.unit === 'count');
+    const sizes = plain.sizes.map((s) => (s === size ? { ...s, unit: 'mm' as const } : s));
+    expect(solveDesign({ ...plain, sizes }).ok).toBe(false);
+    const told = withCounts({ ...plain, sizes });
+    expect(told.sizes.find((s) => s.name === size!.name)?.unit).toBe('count');
+    expect(solveDesign(told).ok).toBe(true);
+    // What is counted right already, and lengths, stay as they are.
+    expect(withCounts(plain)).toBe(plain);
+  });
+
+  it('a hole told as wide as its thread is drilled for it', () => {
+    const hole = (diameter: string) =>
+      ({ do: 'hole', name: 'Inserter', plane: 'XY', at: [[0, 0]], from: '=Thickness', to: 0, diameter, thread: { diameter: '=Hole', pitch: '=Hole/7' } }) as unknown as DesignStep; // prettier-ignore
+    const wide = { ...plain, steps: [plain.steps[0]!, hole('= Hole')] };
+    expect(codes(solveDesign(wide))).toEqual(['thread']);
+    const told = solveDesign(withDrills(wide));
+    expect(told.ok && told.steps[1]).toMatchObject({ diameter: 3, thread: { diameter: 3.5, pitch: 0.5 } }); // prettier-ignore
+    const right = { ...plain, steps: [plain.steps[0]!, hole('=Hole - Hole/7')] };
+    expect(withDrills(right)).toBe(right);
+  });
+
+  it('a number that may only reach past the part goes to the build, which can tell', () => {
+    const r = solve(cut({}));
+    expect(r).toMatchObject({ ok: true, reaches: [{ step: 'N', smaller: { from: -45, to: 45 } }] });
+    const wedge = cut({ outline: { shape: 'points', points: [['=Length/2 + 5', 0], ['=Length/2', '=Width/2'], ['=Length/4', 0]] }, from: 0, to: '=Thickness' }); // prettier-ignore
+    const [reach] = (solve(wedge) as { reaches: UnnamedReach[] }).reaches;
+    // Only the number nobody named is made smaller, and not the sizes beside it.
+    expect(reach!.smaller).toMatchObject({ outline: { points: [[34.5, 0], [30, 6], [15, 0]] } }); // prettier-ignore
+    expect(reach!.each).toMatchObject([
+      { what: '5 in “=Length/2 + 5” (outline.points[0][0])', smaller: reach!.smaller },
+    ]);
+    // Each by itself too, to tell which of them the part hangs on.
+    const [two] = (r as { reaches: UnnamedReach[] }).reaches;
+    expect(two!.each).toMatchObject([
+      { what: '-50 (from)', smaller: { from: -45, to: 50 } },
+      { what: '50 (to)', smaller: { from: -50, to: 45 } },
+    ]);
+    expect((solve() as { reaches: unknown[] }).reaches).toEqual([]);
+  });
+
+  it('but a width, a pull or a change to an open part is no reach, and needs its name', () => {
+    expect(codes(solve(cut({ outline: { shape: 'circle', diameter: 4 } })))).toEqual(['unnamed_number']); // prettier-ignore
+    expect(codes(solve(cut({ do: 'pull', from: 0, to: 20 })))).toEqual(['unnamed_number']);
+    const open = solveDesign({ sizes: plain.sizes, steps: [cut({})] }, { onOpenPart: true });
+    expect(codes(open)).toEqual(['unnamed_number', 'unnamed_number']);
+  });
+
+  it('a bend with a very short straight run doesn’t cross itself', () => {
+    const outline = { shape: 'band', radius: '=Length', bulges: '-Y', width: '=Hole', length: '=Hole + Hole/40', along: '=-Hole' }; // prettier-ignore
+    expect(solve(cut({ outline })).ok).toBe(true);
   });
 });
 

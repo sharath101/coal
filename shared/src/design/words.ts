@@ -23,6 +23,10 @@ const outlineWords = (o: SolidOutline): string => {
       return `a ${mm(o.length)} × ${mm(o.width)} slot`;
     case 'points':
       return `an outline of ${o.points.length} corners`;
+    case 'curve':
+      return `a smooth outline of ${o.pieces.length} lines and arcs`;
+    case 'band':
+      return `a ${mm(o.length)} × ${mm(o.width)} bar that bends to a radius of ${mm(o.radius)}`;
   }
 };
 
@@ -48,6 +52,10 @@ const edgeWords = (e: SolidEdgePick): string => {
   }
 };
 
+/** A metric thread as it is written on a drawing. */
+export const threadName = (t: { diameter: number; pitch: number }): string =>
+  `M${mm(t.diameter)} × ${mm(t.pitch)}`;
+
 /** One step in a line a designer reads: what it does, with its real numbers. */
 export function stepInWords(s: SolidStep): string {
   switch (s.do) {
@@ -68,12 +76,17 @@ export function stepInWords(s: SolidStep): string {
       const first = s.at[0] ?? [0, 0];
       const { first: a, second: b } = PLANE_AXES[s.plane];
       const where = s.at.length === 1 ? ` at ${a} ${mm(first[0])}, ${b} ${mm(first[1])}` : '';
-      return `${s.at.length === 1 ? 'A hole' : `${s.at.length} holes`} of ${mm(s.diameter)}, ${mm(Math.abs(s.to - s.from))} mm deep${top}${where}`;
+      const cut = s.thread ? `, threaded ${threadName(s.thread)}` : '';
+      return `${s.at.length === 1 ? 'A hole' : `${s.at.length} holes`} of ${mm(s.diameter)}, ${mm(Math.abs(s.to - s.from))} mm deep${top}${cut}${where}`;
     }
+    case 'thread':
+      return `Mark an ${threadName(s)} thread on the shaft, ${mm(s.length)} mm long from its ${FACE_WORDS[s.face]} end`;
     case 'repeat_row':
       return `Repeat “${s.of}” to make ${s.count} in a row along ${s.axis}, ${mm(Math.abs(s.spacing))} mm apart`;
     case 'repeat_circle':
       return `Repeat “${s.of}” to make ${s.count} round the ${s.axis} axis${s.angle === 360 ? '' : `, over ${mm(s.angle)}°`}`;
+    case 'repeat_curve':
+      return `Repeat “${s.of}” to make ${s.count} along the bend, ${mm(s.spacing)} mm apart`;
     case 'mirror':
       return `Mirror ${s.of.map((n) => `“${n}”`).join(', ')} to the other side`;
     case 'round':

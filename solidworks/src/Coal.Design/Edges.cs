@@ -12,6 +12,8 @@ namespace Coal.Design
         public bool IsLine;
         /// <summary>For a round edge; 0 for any other.</summary>
         public double Diameter;
+        /// <summary>For a round edge: the middle of its circle.</summary>
+        public P3 Middle;
         public P3 Start, End;
     }
 

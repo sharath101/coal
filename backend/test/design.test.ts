@@ -205,8 +205,13 @@ describe('the 3D view of a model', () => {
       open(doc.id, as).then(
         (d) =>
           (
-            readDocument.shape(d as never, {} as never, { chatId: '', drawn: 0, sent: 0 })
-              .data as any
+            readDocument.shape(d as never, {} as never, {
+              chatId: '',
+              drawn: 0,
+              sent: 0,
+              left: 300_000,
+              pictured: false,
+            }).data as any
           ).current,
       );
     expect((await seen('designer')).model3d).toEqual({

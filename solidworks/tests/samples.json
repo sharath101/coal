@@ -22,6 +22,154 @@
           "outline.length": "Length",
           "outline.width": "Width",
           "to": "Thickness"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  -30,
+                  -6
+                ],
+                [
+                  30,
+                  -6
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  30,
+                  -6
+                ],
+                [
+                  30,
+                  6
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  30,
+                  6
+                ],
+                [
+                  -30,
+                  6
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  -30,
+                  6
+                ],
+                [
+                  -30,
+                  -6
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -30,
+                -6
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                30,
+                -6
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                30,
+                6
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -30,
+                6
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                0
+              ],
+              "way": 0,
+              "value": 60,
+              "name": "Length",
+              "equation": "\"Length\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                0
+              ],
+              "way": 1,
+              "value": 12,
+              "name": "Width",
+              "equation": "\"Width\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 30,
+              "equation": "\"Length\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 6,
+              "equation": "\"Width\" / 2"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
         }
       },
       {
@@ -40,6 +188,64 @@
         "names": {
           "from": "Thickness",
           "diameter": "Hole"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                -18,
+                0
+              ],
+              "diameter": 3.5
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -18,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 3.5,
+              "name": "Hole",
+              "equation": "\"Hole\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 18,
+              "equation": "- ( - \"Hole spacing\" * ( \"Holes\" - 1 ) / 2 )"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          },
+          "level": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
         }
       },
       {
@@ -52,6 +258,16 @@
         "names": {
           "spacing": "Hole spacing",
           "count": "Holes"
+        },
+        "links": {
+          "spacing": {
+            "name": "Hole spacing",
+            "equation": "\"Hole spacing\""
+          },
+          "count": {
+            "name": "Holes",
+            "equation": "\"Holes\""
+          }
         }
       }
     ],
@@ -59,6 +275,55 @@
       2160,
       -28.86,
       -86.59
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        1.5
+      ],
+      [
+        -18,
+        0,
+        1.5
+      ],
+      [
+        6,
+        0,
+        1.5
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Length",
+        "value": 60,
+        "unit": "mm"
+      },
+      {
+        "name": "Width",
+        "value": 12,
+        "unit": "mm"
+      },
+      {
+        "name": "Thickness",
+        "value": 3,
+        "unit": "mm"
+      },
+      {
+        "name": "Hole",
+        "value": 3.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Holes",
+        "value": 4,
+        "unit": "count"
+      },
+      {
+        "name": "Hole spacing",
+        "value": 12,
+        "unit": "mm"
+      }
     ]
   },
   {
@@ -100,7 +365,257 @@
           "points[3][1]": "Collar height",
           "points[4][1]": "Height",
           "points[5][1]": "Height"
-        }
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  40
+                ]
+              ],
+              "centre": true
+            },
+            {
+              "line": [
+                [
+                  1.6,
+                  0
+                ],
+                [
+                  7,
+                  0
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  7,
+                  0
+                ],
+                [
+                  7,
+                  4
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  7,
+                  4
+                ],
+                [
+                  4,
+                  4
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  4,
+                  4
+                ],
+                [
+                  4,
+                  40
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  4,
+                  40
+                ],
+                [
+                  1.6,
+                  40
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  1.6,
+                  40
+                ],
+                [
+                  1.6,
+                  0
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0,
+                40
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                1.6,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                7,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                7,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                40
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                1.6,
+                40
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "level",
+              "piece": 4
+            },
+            {
+              "tie": "level",
+              "piece": 5
+            },
+            {
+              "tie": "level",
+              "piece": 6
+            },
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                2,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                1,
+                6
+              ],
+              "way": 1
+            },
+            {
+              "tie": "distance",
+              "points": [
+                4,
+                null
+              ],
+              "way": 1,
+              "value": 4,
+              "name": "Collar height",
+              "equation": "\"Collar height\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                null
+              ],
+              "way": 1,
+              "value": 40,
+              "name": "Height",
+              "equation": "\"Height\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                null
+              ],
+              "way": 0,
+              "value": 1.6,
+              "equation": "\"Bore\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                3,
+                null
+              ],
+              "way": 0,
+              "value": 7,
+              "equation": "\"Collar\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                5,
+                null
+              ],
+              "way": 0,
+              "value": 4,
+              "equation": "\"Tube\" / 2"
+            }
+          ]
+        },
+        "links": {}
       },
       {
         "do": "cut",
@@ -120,12 +635,119 @@
           "outline.at[1]": "Window height",
           "outline.diameter": "Window",
           "to": "Collar"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                25
+              ],
+              "diameter": 4
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                25
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 4,
+              "name": "Window",
+              "equation": "\"Window\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 25,
+              "name": "Window height",
+              "equation": "\"Window height\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "equation": "( \"Collar\" ) + ( \"Collar\" )"
+          },
+          "level": {
+            "name": "Collar",
+            "equation": "\"Collar\""
+          }
         }
       }
     ],
     "volumes": [
       2103.61,
       -67.95
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        16.45
+      ],
+      [
+        0,
+        0,
+        25
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Bore",
+        "value": 3.2,
+        "unit": "mm"
+      },
+      {
+        "name": "Tube",
+        "value": 8,
+        "unit": "mm"
+      },
+      {
+        "name": "Collar",
+        "value": 14,
+        "unit": "mm"
+      },
+      {
+        "name": "Collar height",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Height",
+        "value": 40,
+        "unit": "mm"
+      },
+      {
+        "name": "Window",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Window height",
+        "value": 25,
+        "unit": "mm"
+      }
     ]
   },
   {
@@ -152,6 +774,362 @@
           "outline.width": "Width",
           "outline.corner": "End radius",
           "to": "Thickness"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "arc": [
+                [
+                  -25,
+                  -1.9999999999999991
+                ],
+                [
+                  -23.535533905932738,
+                  -5.535533905932738
+                ],
+                [
+                  -20,
+                  -7
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  -20,
+                  -7
+                ],
+                [
+                  20,
+                  -7
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  20,
+                  -7
+                ],
+                [
+                  23.535533905932738,
+                  -5.535533905932738
+                ],
+                [
+                  25,
+                  -1.9999999999999991
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  25,
+                  -1.9999999999999991
+                ],
+                [
+                  25,
+                  1.9999999999999991
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  25,
+                  1.9999999999999991
+                ],
+                [
+                  23.535533905932738,
+                  5.535533905932738
+                ],
+                [
+                  20,
+                  7
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  20,
+                  7
+                ],
+                [
+                  -20,
+                  7
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -20,
+                  7
+                ],
+                [
+                  -23.535533905932738,
+                  5.535533905932738
+                ],
+                [
+                  -25,
+                  1.9999999999999991
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  -25,
+                  1.9999999999999991
+                ],
+                [
+                  -25,
+                  -1.9999999999999991
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -25,
+                -1.9999999999999991
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -20,
+                -7
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -20,
+                -1.9999999999999998
+              ],
+              "is": "middle",
+              "of": 0
+            },
+            {
+              "at": [
+                20,
+                -7
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                25,
+                -1.9999999999999991
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                -2
+              ],
+              "is": "middle",
+              "of": 2
+            },
+            {
+              "at": [
+                25,
+                1.9999999999999991
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                7
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                1.9999999999999998
+              ],
+              "is": "middle",
+              "of": 4
+            },
+            {
+              "at": [
+                -20,
+                7
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -25,
+                1.9999999999999991
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -20,
+                2
+              ],
+              "is": "middle",
+              "of": 6
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "level",
+              "piece": 5
+            },
+            {
+              "tie": "level",
+              "piece": 7
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                0,
+                1
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                1,
+                2
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                2,
+                3
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                3,
+                4
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                4,
+                5
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                5,
+                6
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                6,
+                7
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                7,
+                0
+              ]
+            },
+            {
+              "tie": "equal",
+              "pieces": [
+                0,
+                2
+              ]
+            },
+            {
+              "tie": "equal",
+              "pieces": [
+                0,
+                4
+              ]
+            },
+            {
+              "tie": "equal",
+              "pieces": [
+                0,
+                6
+              ]
+            },
+            {
+              "tie": "distance",
+              "points": [
+                4,
+                0
+              ],
+              "way": 0,
+              "value": 50,
+              "name": "Length",
+              "equation": "\"Length\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                7,
+                1
+              ],
+              "way": 1,
+              "value": 14,
+              "name": "Width",
+              "equation": "\"Width\""
+            },
+            {
+              "tie": "radius",
+              "piece": 0,
+              "value": 5,
+              "name": "End radius",
+              "equation": "\"End radius\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 25,
+              "equation": "\"Length\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 1.9999999999999991,
+              "equation": "( \"Width\" / 2 ) - ( \"End radius\" )"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
         }
       },
       {
@@ -175,6 +1153,112 @@
           "from": "Thickness",
           "diameter": "Hole",
           "countersink.diameter": "Countersink"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                17,
+                0
+              ],
+              "diameter": 4
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                17,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 4,
+              "name": "Hole",
+              "equation": "\"Hole\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 17,
+              "equation": "\"Length\" / 2 - \"Edge distance\""
+            }
+          ]
+        },
+        "top": {
+          "pieces": [
+            {
+              "circle": [
+                17,
+                0
+              ],
+              "diameter": 7
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                17,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 7,
+              "name": "Countersink",
+              "equation": "\"Countersink\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 17,
+              "equation": "\"Length\" / 2 - \"Edge distance\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          },
+          "level": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
         }
       },
       {
@@ -184,7 +1268,8 @@
           "End hole"
         ],
         "plane": "YZ",
-        "names": {}
+        "names": {},
+        "links": {}
       },
       {
         "do": "cut",
@@ -206,6 +1291,195 @@
           "outline.length": "Slot length",
           "outline.width": "Slot width",
           "to": "Thickness"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  -4,
+                  -2
+                ],
+                [
+                  4,
+                  -2
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  4,
+                  -2
+                ],
+                [
+                  6,
+                  0
+                ],
+                [
+                  4,
+                  2
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  4,
+                  2
+                ],
+                [
+                  -4,
+                  2
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -4,
+                  2
+                ],
+                [
+                  -6,
+                  0
+                ],
+                [
+                  -4,
+                  -2
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -4,
+                -2
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                -2
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                2
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                0
+              ],
+              "is": "middle",
+              "of": 1
+            },
+            {
+              "at": [
+                -4,
+                2
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -4,
+                0
+              ],
+              "is": "middle",
+              "of": 3
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                0,
+                1
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                1,
+                2
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                2,
+                3
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                3,
+                0
+              ]
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                3,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                0
+              ],
+              "way": 1,
+              "value": 4,
+              "name": "Slot width",
+              "equation": "\"Slot width\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 4,
+              "equation": "( \"Slot length\" / 2 ) - ( \"Slot width\" / 2 )"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                null
+              ],
+              "way": 0,
+              "value": 4,
+              "equation": "( \"Slot length\" / 2 ) - ( \"Slot width\" / 2 )"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
         }
       },
       {
@@ -221,6 +1495,12 @@
         "radius": 0.5,
         "names": {
           "radius": "Edge round"
+        },
+        "links": {
+          "radius": {
+            "name": "Edge round",
+            "equation": "\"Edge round\""
+          }
         }
       }
     ],
@@ -230,6 +1510,85 @@
       -67.94,
       -178.27,
       -6.37
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        2
+      ],
+      [
+        17,
+        0,
+        2.4
+      ],
+      [
+        -17,
+        0,
+        2.4
+      ],
+      [
+        0,
+        0,
+        2
+      ],
+      [
+        0,
+        0,
+        0.11
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Length",
+        "value": 50,
+        "unit": "mm"
+      },
+      {
+        "name": "Width",
+        "value": 14,
+        "unit": "mm"
+      },
+      {
+        "name": "Thickness",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "End radius",
+        "value": 5,
+        "unit": "mm"
+      },
+      {
+        "name": "Hole",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Countersink",
+        "value": 7,
+        "unit": "mm"
+      },
+      {
+        "name": "Edge distance",
+        "value": 8,
+        "unit": "mm"
+      },
+      {
+        "name": "Slot length",
+        "value": 12,
+        "unit": "mm"
+      },
+      {
+        "name": "Slot width",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Edge round",
+        "value": 0.5,
+        "unit": "mm"
+      }
     ]
   },
   {
@@ -252,6 +1611,46 @@
         "names": {
           "outline.diameter": "Knob",
           "to": "Knob height"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 30
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 30,
+              "name": "Knob",
+              "equation": "\"Knob\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Knob height",
+            "equation": "\"Knob height\""
+          }
         }
       },
       {
@@ -271,6 +1670,50 @@
         "names": {
           "outline.diameter": "Hub",
           "from": "Knob height"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 12
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 12,
+              "name": "Hub",
+              "equation": "\"Hub\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Hub height",
+            "equation": "\"Hub height\""
+          },
+          "level": {
+            "name": "Knob height",
+            "equation": "\"Knob height\""
+          }
         }
       },
       {
@@ -294,6 +1737,83 @@
           "diameter": "Shaft",
           "counterbore.diameter": "Bolt head",
           "counterbore.depth": "Bolt head depth"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 6
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 6,
+              "name": "Shaft",
+              "equation": "\"Shaft\""
+            }
+          ]
+        },
+        "top": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 9
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 9,
+              "name": "Bolt head",
+              "equation": "\"Bolt head\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "equation": "\"Knob height\" + \"Hub height\""
+          },
+          "topDepth": {
+            "name": "Bolt head depth",
+            "equation": "\"Bolt head depth\""
+          }
         }
       },
       {
@@ -312,6 +1832,64 @@
         "names": {
           "from": "Knob height",
           "diameter": "Rim hole"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                11,
+                0
+              ],
+              "diameter": 3
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                11,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 3,
+              "name": "Rim hole",
+              "equation": "\"Rim hole\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 11,
+              "equation": "\"Rim circle\" / 2"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Knob height",
+            "equation": "\"Knob height\""
+          },
+          "level": {
+            "name": "Knob height",
+            "equation": "\"Knob height\""
+          }
         }
       },
       {
@@ -323,6 +1901,12 @@
         "angle": 360,
         "names": {
           "count": "Rim holes"
+        },
+        "links": {
+          "count": {
+            "name": "Rim holes",
+            "equation": "\"Rim holes\""
+          }
         }
       },
       {
@@ -348,7 +1932,204 @@
             6
           ]
         ],
-        "names": {}
+        "names": {},
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  6
+                ]
+              ],
+              "centre": true
+            },
+            {
+              "line": [
+                [
+                  14,
+                  4
+                ],
+                [
+                  16,
+                  4
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  16,
+                  4
+                ],
+                [
+                  16,
+                  6
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  16,
+                  6
+                ],
+                [
+                  14,
+                  6
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  14,
+                  6
+                ],
+                [
+                  14,
+                  4
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0,
+                6
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                14,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                16,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                16,
+                6
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                14,
+                6
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "level",
+              "piece": 4
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                2
+              ],
+              "way": 1
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                1,
+                4
+              ],
+              "way": 1
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                0
+              ],
+              "way": 1,
+              "value": 2,
+              "name": "Groove width",
+              "equation": "\"Groove width\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                null
+              ],
+              "way": 0,
+              "value": 14,
+              "equation": "\"Knob\" / 2 - \"Groove depth\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                3,
+                null
+              ],
+              "way": 0,
+              "value": 16,
+              "equation": "\"Knob\" / 2 + \"Groove depth\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 4,
+              "equation": "\"Knob height\" / 2 - \"Groove width\" / 2"
+            }
+          ]
+        },
+        "links": {}
       },
       {
         "do": "bevel",
@@ -363,6 +2144,12 @@
         "size": 0.8,
         "names": {
           "size": "Bevel"
+        },
+        "links": {
+          "size": {
+            "name": "Bevel",
+            "equation": "\"Bevel\""
+          }
         }
       }
     ],
@@ -374,6 +2161,110 @@
       -353.43,
       -182.21,
       -11.53
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        5
+      ],
+      [
+        0,
+        0,
+        14
+      ],
+      [
+        0,
+        0,
+        7.71
+      ],
+      [
+        11,
+        0,
+        5
+      ],
+      [
+        -2.2,
+        0,
+        5
+      ],
+      [
+        0,
+        0,
+        5
+      ],
+      [
+        0,
+        0,
+        17.73
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Knob",
+        "value": 30,
+        "unit": "mm"
+      },
+      {
+        "name": "Knob height",
+        "value": 10,
+        "unit": "mm"
+      },
+      {
+        "name": "Hub",
+        "value": 12,
+        "unit": "mm"
+      },
+      {
+        "name": "Hub height",
+        "value": 8,
+        "unit": "mm"
+      },
+      {
+        "name": "Shaft",
+        "value": 6,
+        "unit": "mm"
+      },
+      {
+        "name": "Rim hole",
+        "value": 3,
+        "unit": "mm"
+      },
+      {
+        "name": "Rim holes",
+        "value": 6,
+        "unit": "count"
+      },
+      {
+        "name": "Rim circle",
+        "value": 22,
+        "unit": "mm"
+      },
+      {
+        "name": "Bolt head",
+        "value": 9,
+        "unit": "mm"
+      },
+      {
+        "name": "Bolt head depth",
+        "value": 3,
+        "unit": "mm"
+      },
+      {
+        "name": "Groove depth",
+        "value": 1,
+        "unit": "mm"
+      },
+      {
+        "name": "Groove width",
+        "value": 2,
+        "unit": "mm"
+      },
+      {
+        "name": "Bevel",
+        "value": 0.8,
+        "unit": "mm"
+      }
     ]
   },
   {
@@ -423,6 +2314,209 @@
           "outline.points[4][0]": "Wall",
           "outline.points[4][1]": "Leg",
           "outline.points[5][1]": "Leg"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  25,
+                  0
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  25,
+                  0
+                ],
+                [
+                  25,
+                  4
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  25,
+                  4
+                ],
+                [
+                  4,
+                  4
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  4,
+                  4
+                ],
+                [
+                  4,
+                  25
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  4,
+                  25
+                ],
+                [
+                  0,
+                  25
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  0,
+                  25
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                25,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                25,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                4
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                25
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0,
+                25
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "level",
+              "piece": 4
+            },
+            {
+              "tie": "level",
+              "piece": 5
+            },
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                null
+              ],
+              "way": 0,
+              "value": 25,
+              "name": "Leg",
+              "equation": "\"Leg\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                4,
+                null
+              ],
+              "way": 1,
+              "value": 25,
+              "name": "Leg",
+              "equation": "\"Leg\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                3,
+                null
+              ],
+              "way": 0,
+              "value": 4,
+              "name": "Wall",
+              "equation": "\"Wall\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                null
+              ],
+              "way": 1,
+              "value": 4,
+              "name": "Wall",
+              "equation": "\"Wall\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Depth",
+            "equation": "\"Depth\""
+          },
+          "level": {
+            "equation": "\"Depth\" / 2"
+          }
         }
       },
       {
@@ -442,6 +2536,65 @@
           "from": "Wall",
           "diameter": "Hole",
           "at[0][1]": "Hole height"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                16
+              ],
+              "diameter": 4.5
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                16
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 4.5,
+              "name": "Hole",
+              "equation": "\"Hole\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 16,
+              "name": "Hole height",
+              "equation": "\"Hole height\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Wall",
+            "equation": "\"Wall\""
+          },
+          "level": {
+            "name": "Wall",
+            "equation": "\"Wall\""
+          }
         }
       },
       {
@@ -456,6 +2609,12 @@
         "radius": 1,
         "names": {
           "radius": "Corner"
+        },
+        "links": {
+          "radius": {
+            "name": "Corner",
+            "equation": "\"Corner\""
+          }
         }
       },
       {
@@ -471,6 +2630,12 @@
         "names": {
           "edges[0].diameter": "Hole",
           "size": "Hole bevel"
+        },
+        "links": {
+          "size": {
+            "name": "Hole bevel",
+            "equation": "\"Hole bevel\""
+          }
         }
       }
     ],
@@ -479,6 +2644,1345 @@
       -63.62,
       -21.46,
       -3.8
+    ],
+    "centres": [
+      [
+        7.71,
+        0,
+        7.71
+      ],
+      [
+        2,
+        0,
+        16
+      ],
+      [
+        3.68,
+        0,
+        12.5
+      ],
+      [
+        2,
+        0,
+        16
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Leg",
+        "value": 25,
+        "unit": "mm"
+      },
+      {
+        "name": "Wall",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Depth",
+        "value": 18,
+        "unit": "mm"
+      },
+      {
+        "name": "Hole",
+        "value": 4.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Hole height",
+        "value": 16,
+        "unit": "mm"
+      },
+      {
+        "name": "Corner",
+        "value": 1,
+        "unit": "mm"
+      },
+      {
+        "name": "Hole bevel",
+        "value": 0.5,
+        "unit": "mm"
+      }
+    ]
+  },
+  {
+    "key": "curved-cage",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Body",
+        "plane": "XZ",
+        "outline": {
+          "shape": "band",
+          "pieces": [
+            {
+              "arc": [
+                [
+                  -12.112499999999999,
+                  -2.4396377811675016
+                ],
+                [
+                  0,
+                  -5.5
+                ],
+                [
+                  12.112499999999999,
+                  -2.4396377811675016
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  12.112499999999999,
+                  -2.4396377811675016
+                ],
+                [
+                  14.339921874369463,
+                  5.012784093201956
+                ],
+                [
+                  6.887499999999999,
+                  7.24020596757142
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  6.887499999999999,
+                  7.24020596757142
+                ],
+                [
+                  0,
+                  5.5
+                ],
+                [
+                  -6.887499999999999,
+                  7.24020596757142
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -6.887499999999999,
+                  7.24020596757142
+                ],
+                [
+                  -14.339921874369463,
+                  5.012784093201958
+                ],
+                [
+                  -12.112499999999999,
+                  -2.4396377811675016
+                ]
+              ]
+            }
+          ],
+          "length": 30,
+          "width": 11,
+          "radius": 20
+        },
+        "from": -4.5,
+        "to": 4.5,
+        "names": {
+          "outline.length": "Length",
+          "outline.width": "Width",
+          "outline.radius": "Bend radius"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "arc": [
+                [
+                  -12.112499999999999,
+                  -2.4396377811675016
+                ],
+                [
+                  0,
+                  -5.5
+                ],
+                [
+                  12.112499999999999,
+                  -2.4396377811675016
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  12.112499999999999,
+                  -2.4396377811675016
+                ],
+                [
+                  14.339921874369463,
+                  5.012784093201956
+                ],
+                [
+                  6.887499999999999,
+                  7.24020596757142
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  6.887499999999999,
+                  7.24020596757142
+                ],
+                [
+                  0,
+                  5.5
+                ],
+                [
+                  -6.887499999999999,
+                  7.24020596757142
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -6.887499999999999,
+                  7.24020596757142
+                ],
+                [
+                  -14.339921874369463,
+                  5.012784093201958
+                ],
+                [
+                  -12.112499999999999,
+                  -2.4396377811675016
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -12.112499999999999,
+                -2.4396377811675016
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                12.112499999999999,
+                -2.4396377811675016
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                1.7763568394002505e-15,
+                19.99999999999999
+              ],
+              "is": "middle",
+              "of": 0
+            },
+            {
+              "at": [
+                6.887499999999999,
+                7.24020596757142
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                9.5,
+                2.40028409320196
+              ],
+              "is": "middle",
+              "of": 1
+            },
+            {
+              "at": [
+                -6.887499999999999,
+                7.24020596757142
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0,
+                20
+              ],
+              "is": "middle",
+              "of": 2
+            },
+            {
+              "at": [
+                -9.500000000000002,
+                2.400284093201959
+              ],
+              "is": "middle",
+              "of": 3
+            }
+          ],
+          "ties": [
+            {
+              "tie": "concentric",
+              "pieces": [
+                0,
+                2
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                0,
+                1
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                1,
+                2
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                2,
+                3
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                3,
+                0
+              ]
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                2,
+                null
+              ],
+              "way": 0
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                1
+              ],
+              "way": 1
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                null
+              ],
+              "way": 1,
+              "value": 19.99999999999999,
+              "name": "Bend radius",
+              "equation": "\"Bend radius\""
+            },
+            {
+              "tie": "radius",
+              "piece": 0,
+              "value": 25.499999999999993,
+              "equation": "( \"Bend radius\" ) + ( \"Width\" ) / 2"
+            },
+            {
+              "tie": "radius",
+              "piece": 1,
+              "value": 5.5,
+              "equation": "\"Width\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                4,
+                null
+              ],
+              "way": 0,
+              "value": 9.5,
+              "equation": "( ( \"Length\" ) - ( \"Width\" ) ) / 2"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Height",
+            "equation": "\"Height\""
+          },
+          "level": {
+            "equation": "\"Height\" / 2"
+          }
+        }
+      },
+      {
+        "do": "cut",
+        "name": "Left window",
+        "plane": "XZ",
+        "outline": {
+          "shape": "band",
+          "pieces": [
+            {
+              "arc": [
+                [
+                  -9.08530359239453,
+                  -1.129535220492265
+                ],
+                [
+                  -7.4750000000000005,
+                  -1.7514223672843983
+                ],
+                [
+                  -5.8225902373018705,
+                  -2.250785220492265
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -5.8225902373018705,
+                  -2.250785220492265
+                ],
+                [
+                  -2.1608456123722006,
+                  -0.1079771792065587
+                ],
+                [
+                  -4.3036536536579035,
+                  3.5537674457231105
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -4.3036536536579035,
+                  3.5537674457231105
+                ],
+                [
+                  -5.525,
+                  3.9228617285289253
+                ],
+                [
+                  -6.7152243943785646,
+                  4.38251744572311
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -6.7152243943785646,
+                  4.38251744572311
+                ],
+                [
+                  -10.656290326494233,
+                  2.811530711623405
+                ],
+                [
+                  -9.08530359239453,
+                  -1.129535220492265
+                ]
+              ]
+            }
+          ],
+          "length": 9,
+          "width": 6,
+          "radius": 20
+        },
+        "from": -4.5,
+        "to": 4.5,
+        "names": {
+          "outline.length": "Window length",
+          "outline.radius": "Bend radius"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "arc": [
+                [
+                  -9.08530359239453,
+                  -1.129535220492265
+                ],
+                [
+                  -7.4750000000000005,
+                  -1.7514223672843983
+                ],
+                [
+                  -5.8225902373018705,
+                  -2.250785220492265
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -5.8225902373018705,
+                  -2.250785220492265
+                ],
+                [
+                  -2.1608456123722006,
+                  -0.1079771792065587
+                ],
+                [
+                  -4.3036536536579035,
+                  3.5537674457231105
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -4.3036536536579035,
+                  3.5537674457231105
+                ],
+                [
+                  -5.525,
+                  3.9228617285289253
+                ],
+                [
+                  -6.7152243943785646,
+                  4.38251744572311
+                ]
+              ]
+            },
+            {
+              "arc": [
+                [
+                  -6.7152243943785646,
+                  4.38251744572311
+                ],
+                [
+                  -10.656290326494233,
+                  2.811530711623405
+                ],
+                [
+                  -9.08530359239453,
+                  -1.129535220492265
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -9.08530359239453,
+                -1.129535220492265
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -5.8225902373018705,
+                -2.250785220492265
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                7.993605777301127e-14,
+                20.00000000000024
+              ],
+              "is": "middle",
+              "of": 0
+            },
+            {
+              "at": [
+                -4.3036536536579035,
+                3.5537674457231105
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -5.063121945479889,
+                0.6514911126154228
+              ],
+              "is": "middle",
+              "of": 1
+            },
+            {
+              "at": [
+                -6.7152243943785646,
+                4.38251744572311
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                9.414691248821327e-14,
+                20.000000000000284
+              ],
+              "is": "middle",
+              "of": 2
+            },
+            {
+              "at": [
+                -7.900263993386545,
+                1.6264911126154211
+              ],
+              "is": "middle",
+              "of": 3
+            }
+          ],
+          "ties": [
+            {
+              "tie": "concentric",
+              "pieces": [
+                0,
+                2
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                0,
+                1
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                1,
+                2
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                2,
+                3
+              ]
+            },
+            {
+              "tie": "tangent",
+              "pieces": [
+                3,
+                0
+              ]
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                2,
+                null
+              ],
+              "way": 0
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                null
+              ],
+              "way": 1,
+              "value": 20.00000000000024,
+              "name": "Bend radius",
+              "equation": "\"Bend radius\""
+            },
+            {
+              "tie": "radius",
+              "piece": 0,
+              "value": 23.000000000000252,
+              "equation": "( \"Bend radius\" ) + ( \"Width\" - 2 * \"Wall\" ) / 2"
+            },
+            {
+              "tie": "radius",
+              "piece": 1,
+              "value": 3.000000000000001,
+              "equation": "( \"Bend radius\" ) - ( ( \"Bend radius\" ) - ( \"Width\" - 2 * \"Wall\" ) / 2 )"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 9.08530359239453,
+              "equation": "- ( ( ( \"Bend radius\" ) + ( \"Width\" - 2 * \"Wall\" ) / 2 ) * ( ( - \"Window shift\" ) * sqr ( ( \"Bend radius\" ) * ( \"Bend radius\" ) - ( ( ( \"Window length\" ) - ( \"Width\" - 2 * \"Wall\" ) ) / 2 ) * ( ( ( \"Window length\" ) - ( \"Width\" - 2 * \"Wall\" ) ) / 2 ) ) - sqr ( ( \"Bend radius\" ) * ( \"Bend radius\" ) - ( - \"Window shift\" ) * ( - \"Window shift\" ) ) * ( ( ( \"Window length\" ) - ( \"Width\" - 2 * \"Wall\" ) ) / 2 ) ) / ( ( \"Bend radius\" ) * ( \"Bend radius\" ) ) )"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                null
+              ],
+              "way": 0,
+              "value": 5.8225902373018705,
+              "equation": "- ( ( ( \"Bend radius\" ) + ( \"Width\" - 2 * \"Wall\" ) / 2 ) * ( ( - \"Window shift\" ) * sqr ( ( \"Bend radius\" ) * ( \"Bend radius\" ) - ( ( ( \"Window length\" ) - ( \"Width\" - 2 * \"Wall\" ) ) / 2 ) * ( ( ( \"Window length\" ) - ( \"Width\" - 2 * \"Wall\" ) ) / 2 ) ) + sqr ( ( \"Bend radius\" ) * ( \"Bend radius\" ) - ( - \"Window shift\" ) * ( - \"Window shift\" ) ) * ( ( ( \"Window length\" ) - ( \"Width\" - 2 * \"Wall\" ) ) / 2 ) ) / ( ( \"Bend radius\" ) * ( \"Bend radius\" ) ) )"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Height",
+            "equation": "\"Height\""
+          },
+          "level": {
+            "equation": "\"Height\" / 2"
+          }
+        }
+      },
+      {
+        "do": "mirror",
+        "name": "Right window",
+        "of": [
+          "Left window"
+        ],
+        "plane": "YZ",
+        "names": {},
+        "links": {}
+      },
+      {
+        "do": "round",
+        "name": "Outer edges",
+        "edges": [
+          {
+            "pick": "face",
+            "face": "+Y",
+            "which": "outside"
+          },
+          {
+            "pick": "face",
+            "face": "-Y",
+            "which": "outside"
+          }
+        ],
+        "radius": 0.5,
+        "names": {
+          "radius": "Edge round"
+        },
+        "links": {
+          "radius": {
+            "name": "Edge round",
+            "equation": "\"Edge round\""
+          }
+        }
+      },
+      {
+        "do": "cut",
+        "name": "Tooth",
+        "plane": "XY",
+        "outline": {
+          "shape": "points",
+          "points": [
+            [
+              -0.6,
+              4.5
+            ],
+            [
+              0.6,
+              4.5
+            ],
+            [
+              0,
+              3.8
+            ]
+          ]
+        },
+        "from": -11,
+        "to": 11,
+        "names": {
+          "to": "Width"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  -0.6,
+                  4.5
+                ],
+                [
+                  0.6,
+                  4.5
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  0.6,
+                  4.5
+                ],
+                [
+                  0,
+                  3.8
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  0,
+                  3.8
+                ],
+                [
+                  -0.6,
+                  4.5
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -0.6,
+                4.5
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0.6,
+                4.5
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0,
+                3.8
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "aligned",
+              "points": [
+                2,
+                null
+              ],
+              "way": 0
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                0
+              ],
+              "way": 0,
+              "value": 1.2,
+              "name": "Tooth width",
+              "equation": "\"Tooth width\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                0
+              ],
+              "way": 1,
+              "value": 0.7000000000000002,
+              "name": "Tooth depth",
+              "equation": "\"Tooth depth\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 0.6,
+              "equation": "\"Tooth width\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 4.5,
+              "equation": "\"Height\" / 2"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "equation": "( \"Width\" ) + ( \"Width\" )"
+          },
+          "level": {
+            "name": "Width",
+            "equation": "\"Width\""
+          }
+        }
+      },
+      {
+        "do": "repeat_curve",
+        "name": "Teeth",
+        "of": "Tooth",
+        "plane": "XZ",
+        "centre": [
+          0,
+          20
+        ],
+        "turn": 5.729577951308233,
+        "count": 9,
+        "spacing": 2,
+        "names": {
+          "radius": "Bend radius",
+          "spacing": "Tooth pitch",
+          "count": "Teeth"
+        },
+        "links": {
+          "count": {
+            "name": "Teeth",
+            "equation": "\"Teeth\""
+          },
+          "radius": {
+            "name": "Bend radius",
+            "equation": "\"Bend radius\""
+          },
+          "turn": {
+            "equation": "( \"Tooth pitch\" ) / ( \"Bend radius\" ) * 57.29577951308232"
+          }
+        }
+      },
+      {
+        "do": "mirror",
+        "name": "Teeth below",
+        "of": [
+          "Teeth"
+        ],
+        "plane": "XZ",
+        "names": {},
+        "links": {}
+      }
+    ],
+    "volumes": [
+      2815.36,
+      -416.62,
+      -416.62,
+      -7.88,
+      -4.51,
+      -20.85,
+      -25.36
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        1.29
+      ],
+      [
+        -6.49,
+        0,
+        1.13
+      ],
+      [
+        6.49,
+        0,
+        1.13
+      ],
+      [
+        0,
+        0,
+        1.54
+      ],
+      [
+        0,
+        4.26,
+        0
+      ],
+      [
+        0,
+        4.26,
+        0.59
+      ],
+      [
+        0,
+        -4.26,
+        0.48
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Length",
+        "value": 30,
+        "unit": "mm"
+      },
+      {
+        "name": "Width",
+        "value": 11,
+        "unit": "mm"
+      },
+      {
+        "name": "Height",
+        "value": 9,
+        "unit": "mm"
+      },
+      {
+        "name": "Bend radius",
+        "value": 20,
+        "unit": "mm"
+      },
+      {
+        "name": "Wall",
+        "value": 2.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Window length",
+        "value": 9,
+        "unit": "mm"
+      },
+      {
+        "name": "Window shift",
+        "value": 6.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Edge round",
+        "value": 0.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Tooth pitch",
+        "value": 2,
+        "unit": "mm"
+      },
+      {
+        "name": "Tooth width",
+        "value": 1.2,
+        "unit": "mm"
+      },
+      {
+        "name": "Tooth depth",
+        "value": 0.7,
+        "unit": "mm"
+      },
+      {
+        "name": "Teeth",
+        "value": 9,
+        "unit": "count"
+      }
+    ]
+  },
+  {
+    "key": "stud",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Shaft",
+        "plane": "YZ",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            0
+          ],
+          "diameter": 6
+        },
+        "from": 0,
+        "to": 30,
+        "names": {
+          "outline.diameter": "Thread",
+          "to": "Length"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 6
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 6,
+              "name": "Thread",
+              "equation": "\"Thread\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Length",
+            "equation": "\"Length\""
+          }
+        }
+      },
+      {
+        "do": "pull",
+        "name": "Collar",
+        "plane": "YZ",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            0
+          ],
+          "diameter": 10
+        },
+        "from": 0,
+        "to": 3,
+        "names": {
+          "outline.diameter": "Collar",
+          "to": "Collar thickness"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 10
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 10,
+              "name": "Collar",
+              "equation": "\"Collar\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Collar thickness",
+            "equation": "\"Collar thickness\""
+          }
+        }
+      },
+      {
+        "do": "bevel",
+        "name": "Shaft end",
+        "edges": [
+          {
+            "pick": "face",
+            "face": "+X",
+            "which": "outside"
+          }
+        ],
+        "size": 0.5,
+        "names": {
+          "size": "End bevel"
+        },
+        "links": {
+          "size": {
+            "name": "End bevel",
+            "equation": "\"End bevel\""
+          }
+        }
+      },
+      {
+        "do": "thread",
+        "name": "Outside thread",
+        "face": "+X",
+        "diameter": 6,
+        "pitch": 1,
+        "length": 18,
+        "names": {
+          "diameter": "Thread",
+          "pitch": "Pitch",
+          "length": "Thread length"
+        },
+        "links": {}
+      },
+      {
+        "do": "hole",
+        "name": "Tapped hole",
+        "plane": "YZ",
+        "at": [
+          [
+            0,
+            0
+          ]
+        ],
+        "from": 0,
+        "to": 8,
+        "diameter": 2.5,
+        "thread": {
+          "diameter": 3,
+          "pitch": 0.5,
+          "depth": 6
+        },
+        "names": {
+          "to": "End depth",
+          "diameter": "End drill",
+          "thread.diameter": "End thread",
+          "thread.pitch": "End pitch",
+          "thread.depth": "End thread depth"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 2.5
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 2.5,
+              "name": "End drill",
+              "equation": "\"End drill\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "End depth",
+            "equation": "\"End depth\""
+          }
+        }
+      }
+    ],
+    "volumes": [
+      848.23,
+      150.8,
+      -2.23,
+      0,
+      -39.27
+    ],
+    "centres": [
+      [
+        15,
+        0,
+        0
+      ],
+      [
+        1.5,
+        0,
+        0
+      ],
+      [
+        29.83,
+        0,
+        0
+      ],
+      null,
+      [
+        4,
+        0,
+        0
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Thread",
+        "value": 6,
+        "unit": "mm"
+      },
+      {
+        "name": "Pitch",
+        "value": 1,
+        "unit": "mm"
+      },
+      {
+        "name": "Length",
+        "value": 30,
+        "unit": "mm"
+      },
+      {
+        "name": "Thread length",
+        "value": 18,
+        "unit": "mm"
+      },
+      {
+        "name": "Collar",
+        "value": 10,
+        "unit": "mm"
+      },
+      {
+        "name": "Collar thickness",
+        "value": 3,
+        "unit": "mm"
+      },
+      {
+        "name": "End bevel",
+        "value": 0.5,
+        "unit": "mm"
+      },
+      {
+        "name": "End thread",
+        "value": 3,
+        "unit": "mm"
+      },
+      {
+        "name": "End pitch",
+        "value": 0.5,
+        "unit": "mm"
+      },
+      {
+        "name": "End drill",
+        "value": 2.5,
+        "unit": "mm"
+      },
+      {
+        "name": "End depth",
+        "value": 8,
+        "unit": "mm"
+      },
+      {
+        "name": "End thread depth",
+        "value": 6,
+        "unit": "mm"
+      }
     ]
   }
 ]

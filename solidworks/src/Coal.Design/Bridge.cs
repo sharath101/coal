@@ -15,21 +15,36 @@ namespace Coal.Design
     {
         object Hello();
         object OpenPart();
-        object Build(string name, string designId, int proposal, IReadOnlyList<Step> steps, IReadOnlyList<double> volumes);
+        object Build(string name, string designId, int proposal, PartToBuild part);
         object Change(IReadOnlyList<Step> steps, IReadOnlyList<DimensionChange> dimensions);
         object Undo();
         object Collect(string project, string design);
         Task<object> Upload(string key, Uri url, IReadOnlyDictionary<string, string> headers);
         Task<object> Open(string project, string design, int version, IReadOnlyList<(string Name, Uri Url)> files);
-        object SelfTest(IReadOnlyList<(string Key, string Name, IReadOnlyList<Step> Steps, IReadOnlyList<double> Volumes)> parts);
+        object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts);
         object LogText();
         void Log(string words);
+    }
+
+    /// <summary>A whole part: its steps, the designer's sizes, and what each step does in COAL's own build.</summary>
+    public sealed class PartToBuild
+    {
+        public readonly IReadOnlyList<Step> Steps;
+        public readonly IReadOnlyList<double> Volumes;
+        /// <summary>The middle of what each step adds or takes away. Older proposals don't have it.</summary>
+        public readonly IReadOnlyList<double[]?> Centres;
+        public readonly IReadOnlyList<SizeValue> Sizes;
+
+        public PartToBuild(IReadOnlyList<Step> steps, IReadOnlyList<double> volumes, IReadOnlyList<double[]?> centres, IReadOnlyList<SizeValue> sizes)
+        {
+            Steps = steps; Volumes = volumes; Centres = centres; Sizes = sizes;
+        }
     }
 
     public sealed class Bridge
     {
         /// <summary>`BRIDGE_VERSION` in shared/src/design/bridge.ts.</summary>
-        public const int Version = 1;
+        public const int Version = 2;
         private readonly IBridgeActions actions;
         private bool busy;
         public Bridge(IBridgeActions actions) => this.actions = actions;
@@ -73,7 +88,7 @@ namespace Coal.Design
                 case "hello": return actions.Hello();
                 case "openPart": return actions.OpenPart();
                 case "build":
-                    return actions.Build(Text("name"), Text("designId"), (int)q["proposal"]!, Steps(q["steps"]), Numbers(q["volumes"]));
+                    return actions.Build(Text("name"), Text("designId"), (int)q["proposal"]!, Part(q));
                 case "change":
                     return actions.Change(Steps(q["steps"]), q["dimensions"]!.ToObject<DimensionChange[]>()!);
                 case "undo": return actions.Undo();
@@ -84,7 +99,7 @@ namespace Coal.Design
                     return await actions.Open(Text("project"), Text("design"), (int)q["version"]!,
                         q["files"]!.Select(f => ((string)f["name"]!, Web((string)f["url"]!))).ToList());
                 case "selfTest":
-                    return actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Steps(p["steps"]), Numbers(p["volumes"]))).ToList());
+                    return actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Part(p))).ToList());
                 case "log": return actions.LogText();
                 default: throw new DesignException("This add-in doesn't know how to do that. It may need an update.");
             }
@@ -92,6 +107,10 @@ namespace Coal.Design
 
         public static IReadOnlyList<Step> Steps(JToken? steps) => steps?.ToObject<Step[]>() ?? Array.Empty<Step>();
         private static IReadOnlyList<double> Numbers(JToken? numbers) => numbers?.ToObject<double[]>() ?? Array.Empty<double>();
+        private static PartToBuild Part(JToken q) => new PartToBuild(
+            Steps(q["steps"]), Numbers(q["volumes"]),
+            q["centres"]?.ToObject<double[]?[]>() ?? Array.Empty<double[]?>(),
+            q["sizes"]?.ToObject<SizeValue[]>() ?? Array.Empty<SizeValue>());
 
         /// <summary>Files come from and go to web addresses only, never a path on this computer.</summary>
         private static Uri Web(string address) =>

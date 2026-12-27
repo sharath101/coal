@@ -27,18 +27,39 @@ flowchart LR
 
 One definition, in `shared/src/design/`, is read by the assistant, COAL's build, the page and the add-in.
 
-- **A part is data, never code:** a list of named sizes and a list of steps that use them (`steps.ts`). The kinds: `pull`, `cut`, `spin`, `groove`, `hole` (plain, countersunk, counterbored), `repeat_row`, `repeat_circle`, `mirror`, `round`, `bevel`.
-- **Every length and count is a named size with a source:** given, stated, worked out, measured, read off a view, or proposed. A number written straight into a step is refused. The last two are marked until the designer confirms them. A size nobody knows has no value, and a step that uses it is refused.
-- **A formula is read, never run** (`formula.ts`): names, numbers, `+ - * /` and brackets.
+- **A part is data, never code:** a list of named sizes and a list of steps that use them (`steps.ts`). The kinds: `pull`, `cut`, `spin`, `groove`, `hole` (plain, countersunk, counterbored, threaded), `repeat_row`, `repeat_circle`, `repeat_curve` (along a bend, each copy square to it), `mirror`, `thread` (on a shaft), `round`, `bevel`.
+- **What a pull or a cut is drawn as:** a rectangle, a circle, a slot, or points with straight sides between them. Smooth shapes have two of their own ([P175](./decisions.md)): a `curve` goes from corner to corner, straight or in an arc through a place, with corners that may be rounded; a `band` is a bar that bends along a circle, such as a banana, kidney or crescent shaped cage, or the window that follows it.
+- **The lines and arcs are worked out once, in COAL** (`outline.ts`), for its own build and for the add-in alike. So another kind of smooth outline needs no new add-in.
+- **A thread is a mark,** as on a drawing: its name, its width and its length. The spiral isn't cut, and COAL's own view shows a plain hole or shaft.
+- **Every length and count is a named size with a source:** given, stated, worked out, measured, read off a view, or proposed. A number written straight into a step is refused, unless it shapes nothing (below). The last two are marked until the designer confirms them. A size nobody knows has no value, and a step that uses it is refused.
+- **A formula is read, never run** (`formula.ts`): names, numbers, `+ - * /`, brackets, and `sqr( )` for a square root, as SolidWorks writes one.
 - **One frame:** `XY` is SolidWorks' Front plane, `XZ` its Top plane, `YZ` its Right plane.
 - **The checks** (`check.ts`) tell every problem at once, each with its step, in words.
-- **Two things are understood, not refused,** because the assistant writes them so again and again: a place on the other side of the middle told as a size below 0 becomes the size and a minus (`withPlaces`), and a row mirrored together with the step it repeats is mirrored once. What was mirrored may be mirrored again, which is how four corners are made alike.
+- **Four things are understood, not refused,** because the assistant writes them so again and again, and each refusal costs the designer half a minute:
+  - a place on the other side of the middle told as a size below 0 becomes the size and a minus (`withPlaces`);
+  - a size that says how many there are is a count, whether that was said or not (`withCounts`);
+  - a row mirrored together with the step it repeats is mirrored once (what was mirrored may be mirrored again, which is how four corners are made alike);
+  - a number in a cut that only reaches past the part, such as a cut from -50 to 50, needs no name. COAL proves it: the same cut with that number a tenth smaller must take away just as much (`reaches`). One that does shape the part is refused as before.
 
 ⚠ The limits (0.05 to 2000 mm, 60 steps, 200 copies) and the margin two builds may differ by (0.01 mm, a thousandth of the volume) are assumptions.
 
 ## COAL's own build
 
-`CadBuilder` (`backend/src/modules/designs/builder.ts`) builds the steps with [replicad](https://github.com/sgenoud/replicad) (MIT) over Open CASCADE (LGPL-2.1, used unchanged), each in a process of its own, two at a time, within `DESIGN_BUILD_TIMEOUT_MS` (1 minute). It gives a STEP file, a 3D view, the size, the volume and what each step did to the volume. It notices what a person would miss: a cut that goes the wrong way, a repeated hole that misses the part, a rounding too large for its edge, a part in two pieces.
+`CadBuilder` (`backend/src/modules/designs/builder.ts`) builds the steps with [replicad](https://github.com/sgenoud/replicad) (MIT) over Open CASCADE (LGPL-2.1, used unchanged), each in a process of its own, two at a time, within `DESIGN_BUILD_TIMEOUT_MS` (2 minutes; a plate takes 2 seconds, a cage covered in small teeth about 25). A step's copies are cut in one go, which is what keeps a toothed cage from taking a minute. It gives a STEP file, a 3D view, the size, the volume, and for each step how much it added or took away and where the middle of that is. It notices what a person would miss: a cut that goes the wrong way, a repeated hole that misses the part, a rounding too large for its edge, a part in two pieces. For something that misses the part it says where that is and where the part is beside it, since a part that bends isn't where its ends suggest.
+
+**How it measures** ([P174](./decisions.md)). The library's own volume is exact, but not where two rounded edges meet at a corner: there it was off by more than the rounding took away, and the add-in, held to that number, refused a good part ([R9](./ai-issues.md)). So from a part's first rounding or bevel on, COAL measures from the surface: flat pieces, each with the bulge that the surface's own direction at its corners gives it (`fromSurface` in `build-worker.mjs`). Checked on 28 December 2026 against shapes with a known volume, against the exact sum where that is sound, and with pieces two and a half times finer on 39 parts: no step's number changed by a thousandth of a cubic millimetre.
+
+## Tied down
+
+A part that COAL builds in SolidWorks is one a designer can change ([P176](./decisions.md)). A designer showed why it matters: a cage came out right, but every line in its sketch could be dragged, because nothing held it.
+
+- **Every sketch is fully defined.** The relations a designer would set come first (level, concentric, tangent, equal, on the origin), then dimensions, their own sizes before anything worked out from them. Which ones a sketch needs is worked out in COAL (`ties.ts`), where it can be proven that there are exactly enough: a test lets each sketch settle as SolidWorks does and finds every line where it was drawn, and again after any size is changed.
+- **The sizes are in the part.** Each is one of its variables (Tools → Equations), under the designer's own name, and the numbers that come from it follow it: a dimension, a depth, a rounding, how many teeth. "Length" is changed once.
+- **Copies are patterns,** not more lines: a row, a turn, a mirror, teeth along a bend. Their number and spacing can be changed.
+- **The part comes before its ties.** If a line moves while it is being tied, the sketch is drawn again without; if a number comes out different once it follows the sizes, it is let go of. The part is right either way, and the panel says which steps the designer must look at.
+- **A part that has COAL's sizes is changed by them:** the assistant reads "Length" from the open part and sets it there, not the ten dimensions that follow it.
+
+⚠ All of this is tried against SolidWorks' own definitions and a made-up SolidWorks that is stricter than the real one (`solidworks/tests/Coal.AddIn.Tests`), and not yet on a real one.
 
 ## The assistant
 
@@ -53,6 +74,7 @@ A chat about a design (`context.designId`) gets four tools and its own instructi
 
 - **A size's source must be true** (`untrueSources`). The assistant can't call a number *given* or *measured* unless the person wrote it, or *stated* unless a document in the chat or a tool's answer holds it. What the design tools answer doesn't count, so a number can't become true by being proposed first. It can't confirm a size.
 - **PDFs are looked at, not only read.** In this chat a PDF of up to 30 pages goes to the model with its pages as pictures, with the message it is attached to. A longer one is read as words, and the assistant asks for the pages that hold the views.
+- **A reply has eight minutes** (eleven when a picture came with it), drafts, builds and comparisons included. When they run out the person is told so, and what stands ([R10](./ai-issues.md)); with too little left for another draft, the assistant answers with what it has.
 - **What is open in SolidWorks** goes with each message, read by the add-in: the part's steps, sizes, ends, and what is selected, never the file. Its names were typed by someone, so it is outside text and is not kept with the message.
 - **With outside text in the chat** (a file, the open part, the web), a proposal and the brief can still be saved, because each waits for the designer. Everything else is locked as in any chat ([ai-safety.md](./ai-safety.md#6-text-the-ai-reads-is-never-an-instruction)).
 - **The model** is `AI_MODEL_DESIGN` (the strong one unless set).
@@ -76,13 +98,14 @@ flowchart LR
 - **Three do it, because one could not.** Asked to check its own part, the assistant that had misread the picture found its mistake in the picture again. A reviewer that saw our drawing first saw that drawing in theirs too. So the picture is read alone, before anything is drawn (`readPicture`), and each drawing is held to that reading by a fresh look that knows nothing of the steps, or of what the assistant believed (`reviewPart`). Both are in `backend/src/modules/ai/pictures.ts`, and their instructions in `prompts/picture.ts`.
 - **Both looks use the stronger model** (`AI_MODEL_PICTURE`). On the picture that was reported ([R7](./ai-issues.md)), the everyday model saw the opening in the middle in 5 of 8 tries and which part the grooves cover in 4 of 8; the stronger one, reading it alone, got both right in 8 of 8.
 - **The designer's words count over their picture.** Both looks are told what the designer wrote since the picture came: a page that shows three plates is read for the one they mean, and "make the window smaller" isn't corrected back.
+- **A part is always compared with a picture that came with the message.** One sent without saying how it lies in the picture isn't taken.
 - **COAL decides whether it is corrected, not the model** (`afterReview` in `ai/tools.ts`): only what is *wrong* sends it back, at most twice in a reply. What could only be *closer* doesn't. A whole part is sent at most six times in a reply, those that couldn't be built included.
 - **COAL draws the part itself** (`backend/src/modules/designs/draw.mjs`), in the process that builds it, with no screen and no library: shaded faces, the edges, and X, Y and Z in the corner. The side is told by the faces in view (`shared/src/design/look.ts`).
 - **What was read stays with the reply** (`found`), so "make the grooves deeper" is compared with the same picture, and it isn't read or paid for twice.
 - **The picture gives the shape, never a size.** What the designer didn't give is proposed, and they confirm it.
 - **The part is made as before when there is no reading:** the picture shows no part, a look fails, or the person has used up their share. ⚠ A view inside a PDF is looked at by the assistant alone.
 
-What still can't be made, whatever the picture shows: a hole at an angle, a sloping or hollowed face, a thread, and several parts together ([solidworks.md](./solidworks.md#the-phases)).
+What still can't be made, whatever the picture shows: a hole at an angle, a hollowed face or one that curves two ways, and several parts together ([solidworks.md](./solidworks.md#the-phases)).
 
 ### What a request costs
 
@@ -96,18 +119,19 @@ Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./wo
 | Reading a 24-page guide for its sizes | US$0.23 | Not tried |
 
 - **Both got every one right,** in about the same time, so Sonnet stays the model here.
+- **A cage with everything on it costs the most.** On 28 December 2026 the five hardest requests of the first week were put to it again, on both models as set: four cages from catalogue pictures and one from a page of specification. Each came out with the shape and the teeth that were asked for, in 3 to 7½ minutes and for US$0.30 to 0.94. The version of two days before took about as long, and made blocks of the bent ones. Small things still differ from one try to the next: a side opening left out, a nose too blunt. Most of the time goes to corrections: a cage that was right at the first draft took 3 minutes and US$0.30.
 - **From a picture it costs more:** each look by the stronger model is 3 to 6 cents and 10 to 30 seconds. On 24 December 2026, over the two pictures of [R7](./ai-issues.md), a plate came to about US$0.30 and 1½ to 2½ minutes, a cage with many details to US$0.22 to 0.73 and 1½ to 4 minutes, and a simple block to US$0.14 to 0.28 and a little over a minute. The long ones were drawings that couldn't be built and were sent again; most of what stopped them is [understood now](#sizes-and-steps).
 - **Most of it is not the work on the part.** The tools and the instructions, about 32,000 tokens, go with every call: reading them in was 80% of what the plate cost, and after a pause of five minutes the next request paid for them again. So here they are kept ready for an hour after each use ([P171](./decisions.md)). Measured the same day: a request seven and a half minutes after another read nothing in again, and cost US$0.04 instead of about US$0.12. The first request of the hour costs about US$0.05 more.
 
 ### The design exam
 
-`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. One part is only in a picture, a made-up block that COAL draws itself: what is graded is the part, whichever way it lies (`backend/test/design-exam.test.ts` checks the grading without a model). Every reply is also checked for numbers nobody can vouch for. About US$1.20 and a minute and a half, so by hand: when the design instructions, tools, steps or model change.
+`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. One part is only in a picture, a made-up block that COAL draws itself: what is graded is the part, whichever way it lies. Another is a bent cage told in words, with a window and grooves that follow the bend and a thread ([R12](./ai-issues.md)). `backend/test/design-exam.test.ts` checks the grading of both without a model. Every reply is also checked for numbers nobody can vouch for. About US$1.20 and a minute and a half, so by hand: when the design instructions, tools, steps or model change.
 
-On 24 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture): **14 of 14** (and 13 of 13 before the picture was added). A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
+On 28 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture): **15 of 15** in a minute and a half, about US$0.95; the bent cage was right at the first try, in 46 seconds for US$0.09. Asked again after a small change to the words, two failed: a reply told a wall's thickness that it had worked out, and grooves were put on top of a block in place of being cut into it. Both are said more plainly now, and both questions were then right twice out of twice. **One run is one throw of the dice**, so after a change ask the questions near it two or three times (`EVAL_REPEAT=2`). On 24 December, before there was a bend: 14 of 14. A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
 
 ## The panel
 
-`/panel` on the website, made to be narrow. It asks for a project (only the ones the person works on), lists its designs, and opens one with three tabs:
+`/panel` on the website, made to be narrow. It asks for a project (only the ones the person works on), lists its designs, and opens one with three tabs. **New design** opens one at once, with *What do you want to make?* in the message box: the first part made gives it its name. (Designers used to type the whole request into the box that asked for a name.)
 
 - **Assistant.** The chat, with the last proposal and its button above the message box.
 - **Part.** The last whole part in 3D, its sizes to change or confirm, **Build in SolidWorks**, *How it is made*, and the STEP to download.
@@ -132,10 +156,13 @@ The admin tries the design assistant on any part, with no project ([D26, P170](.
 The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, collect files, upload one, open a version, self-test, give its log.
 
 - **It listens only to COAL's address,** written beside it by the installer. It holds no password and no key: a file goes to a one-time link the page was given.
-- **Each step is held to COAL's build.** If the volume comes out wrong, the step is taken back and tried the other way round; if it is still wrong, everything is taken back and it says at which step.
+- **Each step is held to COAL's build,** both in how much it adds or takes away and in where. If it comes out wrong, the step is taken back and tried another way: turned round, or its copies drawn one by one in place of a pattern. If it is still wrong, everything is taken back and it says at which step.
+- **How far a step may be off** ([P174](./decisions.md)): 0.02 mm³, or 0.2 % of the step (1 % for a rounding or a bevel, which two CAD programs end in a corner a little differently), or two hundred-thousandths of the part, whichever is most. SolidWorks' own measure of a whole part is good to about one hundred-thousandth.
+- **What SolidWorks refuses goes back to COAL.** The panel keeps what it said with the proposal, and one press asks the assistant to make the part in another way ([R11](./ai-issues.md)).
 - **A change is all or nothing,** and **Undo** takes it back at once. A change that breaks a later step of the part is taken back.
 - **Nothing on the designer's computer is written over.** Files are in `Documents\COAL\project\design`; an opened version is a new copy.
-- **The self-test** builds five made-up parts that use every kind of step, compares each with COAL's, and closes them.
+- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads. The page says that there is a newer one, and stops only a part that needs it (`bridgeFor`).
+- **The self-test** builds seven made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, and closes them.
 
 ## Versions and files
 

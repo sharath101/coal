@@ -171,7 +171,7 @@ A project's designs and the admin's test parts ([designs.md](./designs.md)). Who
 |---|---|---|
 | `GET /designs/projects` | The running projects whose designs I may see: what the panel offers to choose from | read |
 | `GET /projects/{id}/designs` | A project's designs, the one worked on last first, each with its newest version and what was proposed last | read |
-| `POST /projects/{id}/designs` | Start a design (`name`) | — |
+| `POST /projects/{id}/designs` | Start a design. With no `name` it is named after the first part made in it, and a person's own unused one is given again | — |
 | `GET /designs/tests`, `POST /designs/tests` | The admin's: the parts made to try the assistant, and starting another, in no project | — |
 | `GET /designs/{id}` | One design: its brief, the sizes found, the last proposal and the last whole part, its versions, and what I may do | read |
 | `PATCH /designs/{id}` | Change the brief (only the lines given), the sizes found, the name, or put it away. The assistant only the first two | auto |
@@ -180,6 +180,7 @@ A project's designs and the admin's test parts ([designs.md](./designs.md)). Who
 | `POST /designs/{id}/proposals/{n}/confirm` | Stand behind sizes that were read off a view or proposed (`names`) | never |
 | `GET /designs/{id}/proposals/{n}/links` | Short-lived links to COAL's build: the 3D view and the STEP file | — |
 | `POST /designs/{id}/proposals/{n}/built` | What SolidWorks measured (`facts`), compared with COAL's build | never |
+| `POST /designs/{id}/proposals/{n}/refused` | Why SolidWorks could not make it (`what`). Kept with the proposal, where the assistant reads it, until SolidWorks has built it | never |
 | `POST /designs/{id}/versions` | Save the designer's files as a new version (`files` with their roles, `note`, the `proposal` it came from) | never |
 | `GET /designs/{id}/versions/{n}/links` | Short-lived links to a version's files and its 3D view. The SolidWorks files only for the people who design | — |
 

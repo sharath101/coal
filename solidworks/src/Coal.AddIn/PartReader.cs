@@ -22,8 +22,11 @@ namespace Coal.AddIn
         {
             var box = new SolidWorksCad(app, model, _ => { }).Box();
             var steps = new List<object>();
-            var dimensions = new List<object>();
-            var seen = new HashSet<string>();
+            // The sizes COAL gave the part come first, by their own names. A dimension that follows
+            // them can't be set itself, so it is left out: the size is what to change.
+            var dimensions = SizeLinks.Of(model)
+                .Select(s => (object)new { name = Short(s.Name), value = Math.Round(s.Value, 6), unit = s.Unit }).ToList();
+            var seen = new HashSet<string>(SizeLinks.Following(model));
             for (var f = (IFeature?)model.FirstFeature(); f != null; f = (IFeature?)f.GetNextFeature())
             {
                 var kind = f.GetTypeName2();
@@ -32,8 +35,7 @@ namespace Coal.AddIn
                 {
                     if (dimensions.Count >= MostDimensions) break;
                     var d = (IDimension)shown.GetDimension2(0);
-                    // `D1@Sketch1@part.SLDPRT`: the file's name says nothing here.
-                    var name = string.Join("@", d.FullName.Split('@').Take(2));
+                    var name = SizeLinks.NameIn(d);
                     if (!seen.Add(name)) continue;
                     var type = (swDimensionParamType_e)d.GetType();
                     bool angle = type == swDimensionParamType_e.swDimensionParamTypeDoubleAngular;
@@ -61,7 +63,7 @@ namespace Coal.AddIn
 
         /// <summary>The tree also lists folders, lights and the part's own planes: those are not steps.</summary>
         private static bool IsStep(string kind) =>
-            !(kind.EndsWith("Folder", StringComparison.Ordinal) || kind == "RefPlane" || kind == "OriginProfileFeature"
+            !(kind.EndsWith("Folder", StringComparison.Ordinal) || kind == "RefPlane" || kind == "RefAxis" || kind == "OriginProfileFeature"
               || kind == "DetailCabinet" || kind == "MaterialFolder" || kind == "HistoryFolder" || kind == "SelectionSetFolder");
 
         private static object? BuiltFrom(IModelDoc2 model)

@@ -1,11 +1,13 @@
 using System;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Coal.Design;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using Newtonsoft.Json;
+using Xarial.XCad.Base.Attributes;
 using Xarial.XCad.SolidWorks;
 
 namespace Coal.AddIn
@@ -30,11 +32,29 @@ namespace Coal.AddIn
         }
     }
 
+    /// <summary>The picture on COAL's tab. xCAD takes white for see-through, so its letter is a hair off white.</summary>
+    internal static class Pictures
+    {
+        internal static byte[] Tab
+        {
+            get
+            {
+                using (var from = typeof(Pictures).Assembly.GetManifestResourceStream("Coal.AddIn.tab.png")!)
+                using (var bytes = new MemoryStream())
+                {
+                    from.CopyTo(bytes);
+                    return bytes.ToArray();
+                }
+            }
+        }
+    }
+
     /// <summary>
     /// The panel's window: a page of COAL's website and nothing else. It listens only to that
     /// website's own address, and any other link opens in the ordinary browser.
     /// </summary>
     [ComVisible(true), ProgId("Coal.Panel"), Guid("0D0C0D53-9B0C-4E0F-8C7B-52C62B0C1B8E")]
+    [DisplayName("COAL"), Icon(typeof(Pictures), nameof(Pictures.Tab))]
     public class Panel : UserControl
     {
         private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };

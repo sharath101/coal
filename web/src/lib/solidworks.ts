@@ -1,6 +1,7 @@
 import {
   BRIDGE_ANSWERS,
   BRIDGE_VERSION,
+  OLDEST_BRIDGE,
   type BridgeAction,
   type BridgeAnswer,
   type BridgeQuestions,
@@ -84,11 +85,15 @@ export function useSolidWorks() {
     staleTime: Infinity,
     retry: 1,
   });
+  const bridge = hello.data?.bridge ?? null;
   return {
     /** Null in an ordinary browser, or while nothing answered yet. */
     version: hello.data ?? null,
-    /** The add-in is of another age than this page: it must be updated first. */
-    outdated: !!hello.data && hello.data.bridge !== BRIDGE_VERSION,
-    ready: hello.data?.bridge === BRIDGE_VERSION,
+    /** Too old for this page: nothing can be built until there is a newer one. */
+    outdated: bridge !== null && bridge < OLDEST_BRIDGE,
+    /** It works, but the newer one does more. */
+    older: bridge !== null && bridge >= OLDEST_BRIDGE && bridge < BRIDGE_VERSION,
+    ready: bridge !== null && bridge >= OLDEST_BRIDGE,
+    bridge: bridge ?? 0,
   };
 }

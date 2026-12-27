@@ -246,8 +246,11 @@ export const getChat = defineEndpoint({
   response: ChatDetail,
 });
 
+/** The longest a message may be, in letters: a specification or a macro pasted whole. */
+export const MAX_MESSAGE_LETTERS = 20_000;
+
 export const SendMessageBody = z.object({
-  text: z.string().trim().min(1).max(4000),
+  text: z.string().trim().min(1).max(MAX_MESSAGE_LETTERS),
   /**
    * Files the person attached: uploaded first, as outside files (`POST /files/upload-url`). A
    * document (PDF, Word, text, CSV) or a picture (PNG, JPEG, WebP), each within `AI_UPLOAD_MAX_MB`.

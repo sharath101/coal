@@ -101,7 +101,9 @@ export type ScriptStep =
   | { tool: string; input?: unknown }
   | { fail: string }
   /** Waits until the person stops the reply, or the test lets it go. */
-  | { hold: Promise<void> };
+  | { hold: Promise<void> }
+  /** The time for the reply is up: nothing more comes from the model. */
+  | { outOfTime: true };
 
 /** What the scripted web assistant reports for one lookup: its words, its searches and the pages its tools returned. */
 export interface ScriptedWeb {
@@ -207,6 +209,9 @@ export class ScriptedAi implements AiProvider {
     let calls = 1;
     for (const step of steps) {
       if ('fail' in step) throw new Error(step.fail);
+      if ('outOfTime' in step) {
+        return { model: turn.model, usage: { calls, ...this.usage }, outOfTime: true };
+      }
       if ('hold' in step) {
         await Promise.race([
           step.hold,

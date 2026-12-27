@@ -39,6 +39,7 @@ export function PanelFooter() {
               addIn: solidworks.version?.addIn ?? '',
             })}
           </p>
+          {solidworks.older && <p className="font-semibold text-foreground">{t('older')}</p>}
           <SelfTestDialog />
         </>
       ) : (

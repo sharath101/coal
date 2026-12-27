@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SIZE_NAME } from './formula';
+import type { Link, Sketch } from './ties';
 
 /**
  * How a design is told (docs/solidworks.md#three-ways-to-work-with-it): named sizes, and a list of
@@ -88,7 +89,45 @@ const Outline = z.discriminatedUnion('shape', [
     along: z.enum(AXES),
   }),
   z.object({ shape: z.literal('points'), points: z.array(Point).min(3).max(80) }),
+  /**
+   * A closed outline with straight and curved sides, place after place. `at` is a corner, sharp or
+   * rounded by `round`. `through` is a place on a curved side: the outline goes from the corner
+   * before it to the one after it in one arc that passes there.
+   */
+  z.object({
+    shape: z.literal('curve'),
+    places: z
+      .array(
+        z.union([z.object({ at: Point, round: Amount.optional() }), z.object({ through: Point })]),
+      )
+      .min(2)
+      .max(80),
+  }),
+  /** A bar that bends along a circle: the body of a banana cage, or a window that follows it. */
+  z.object({
+    shape: z.literal('band'),
+    /** The middle of the bend, on the bar's own middle line. A window has the same as its body. */
+    at: Point.optional(),
+    /** The radius of the bar's middle line. */
+    radius: Amount,
+    /** The way its outer, bulging side looks. */
+    bulges: z.enum(FACES),
+    width: Amount,
+    /** End to end, measured straight across, its round ends included. */
+    length: Amount,
+    /** Half circles, or cut off square. */
+    ends: z.enum(['round', 'flat']).default('round'),
+    /** How far to the side of `at` its own middle is, measured straight across: for one of two windows side by side. */
+    along: Amount.optional(),
+  }),
 ]);
+
+const Thread = z.object({
+  diameter: Amount,
+  pitch: Amount,
+  /** How deep it goes; left out, as deep as the hole. */
+  depth: Amount.optional(),
+});
 
 const EdgePick = z.discriminatedUnion('pick', [
   z.object({
@@ -146,6 +185,8 @@ export const DesignStep = z.discriminatedUnion('do', [
     diameter: Amount,
     countersink: z.object({ diameter: Amount, angle: Amount }).optional(),
     counterbore: z.object({ diameter: Amount, depth: Amount }).optional(),
+    /** A thread in it, such as M4 x 0.7. The hole itself is as wide as its drill. */
+    thread: Thread.optional(),
   }),
   z.object({
     do: z.literal('repeat_row'),
@@ -166,10 +207,35 @@ export const DesignStep = z.discriminatedUnion('do', [
     angle: Amount.default(360),
   }),
   z.object({
+    /** Along a bend, such as teeth square to a curved body: the first one is drawn at `at`, and the others go evenly to both sides of it. */
+    do: z.literal('repeat_curve'),
+    name: StepName,
+    of: StepName,
+    /** The plane the bend lies on, and the bend itself, as its band has them. */
+    plane: z.enum(PLANES),
+    at: Point.optional(),
+    radius: Amount,
+    bulges: z.enum(FACES),
+    /** From one to the next, along the bend. */
+    spacing: Amount,
+    /** How many in all: an odd number, since the first is in the middle. */
+    count: Amount,
+  }),
+  z.object({
     do: z.literal('mirror'),
     name: StepName,
     of: z.array(StepName).min(1).max(20),
     plane: z.enum(PLANES),
+  }),
+  z.object({
+    /** A thread on a round shaft, from its end. The shaft is drawn as wide as the thread. */
+    do: z.literal('thread'),
+    name: StepName,
+    /** The end of the shaft it starts at. */
+    face: z.enum(FACES),
+    diameter: Amount,
+    pitch: Amount,
+    length: Amount,
   }),
   z.object({
     do: z.literal('round'),
@@ -199,11 +265,19 @@ export type DesignRecipe = z.infer<typeof DesignRecipe>;
 
 type Point2 = [number, number];
 
+/** One piece of an outline: a straight side, an arc through three places, or a whole circle. */
+export type OutlinePiece =
+  | { line: [Point2, Point2] }
+  | { arc: [from: Point2, through: Point2, to: Point2] }
+  | { circle: Point2; diameter: number };
+
 export type SolidOutline =
   | { shape: 'rectangle'; at: Point2; length: number; width: number; corner: number }
   | { shape: 'circle'; at: Point2; diameter: number }
   | { shape: 'slot'; at: Point2; length: number; width: number; along: Axis }
-  | { shape: 'points'; points: Point2[] };
+  | { shape: 'points'; points: Point2[] }
+  | { shape: 'curve'; pieces: OutlinePiece[] }
+  | { shape: 'band'; pieces: OutlinePiece[]; length: number; width: number; radius: number };
 
 export type SolidEdgePick =
   | { pick: 'face'; face: Face; which: 'outside' | 'all' }
@@ -215,6 +289,12 @@ export type SolidEdgePick =
 export type SolidStep = {
   /** Which of its numbers are a named size, by where they are (`outline.length` → `Length`): the add-in gives them that name. */
   names: Record<string, string>;
+  /** What it draws and what ties that down, for the add-in (`ties.ts`). COAL's own build needs none of it. */
+  sketch?: Sketch;
+  /** The wider mouth of a hole, which is a sketch of its own. */
+  top?: Sketch;
+  /** What drives the numbers of the feature itself, such as its `depth`. */
+  links?: Record<string, Link>;
 } & (
   | {
       do: 'pull' | 'cut';
@@ -235,10 +315,31 @@ export type SolidStep = {
       diameter: number;
       countersink?: { diameter: number; angle: number };
       counterbore?: { diameter: number; depth: number };
+      thread?: { diameter: number; pitch: number; depth: number };
     }
   | { do: 'repeat_row'; name: string; of: string; axis: Axis; spacing: number; count: number }
   | { do: 'repeat_circle'; name: string; of: string; axis: Axis; count: number; angle: number }
+  | {
+      do: 'repeat_curve';
+      name: string;
+      of: string;
+      plane: Plane;
+      /** The middle of the circle the bend is part of, on that plane. */
+      centre: Point2;
+      /** From one to the next, in degrees round it. */
+      turn: number;
+      count: number;
+      spacing: number;
+    }
   | { do: 'mirror'; name: string; of: string[]; plane: Plane }
+  | {
+      do: 'thread';
+      name: string;
+      face: Face;
+      diameter: number;
+      pitch: number;
+      length: number;
+    }
   | { do: 'round'; name: string; edges: SolidEdgePick[]; radius: number }
   | { do: 'bevel'; name: string; edges: SolidEdgePick[]; size: number }
 );

@@ -1,6 +1,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { SAMPLE_DESIGNS, solveDesign } from '@coal/shared';
+import {
+  BRIDGE_ANSWERS,
+  BRIDGE_VERSION,
+  bridgeFor,
+  SAMPLE_DESIGNS,
+  solveDesign,
+} from '@coal/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { startKernel, volumesOf, type Made } from './planned-parts.mjs';
 
@@ -16,7 +22,13 @@ const file = (name: string) =>
 const samples = `${JSON.stringify(
   SAMPLE_DESIGNS.map((s) => {
     const solved = solveDesign(s.recipe);
-    return { key: s.key, steps: solved.ok ? solved.steps : [], volumes: s.facts.volumes };
+    return {
+      key: s.key,
+      steps: solved.ok ? solved.steps : [],
+      volumes: s.facts.volumes,
+      centres: s.facts.centres,
+      sizes: s.recipe.sizes.map(({ name, value, unit }) => ({ name, value, unit })),
+    };
   }),
   null,
   2,
@@ -30,27 +42,65 @@ describe('the SolidWorks add-in', () => {
     expect(readFileSync(file('samples.json'), 'utf8')).toBe(samples);
   });
 
-  it.each(SAMPLE_DESIGNS.map((s) => [s.key, s] as const))(
-    'draws the made-up %s as COAL builds it, step by step',
-    (key, sample) => {
-      const planned = JSON.parse(readFileSync(file('planned.json'), 'utf8')) as {
-        key: string;
-        made: Made[];
-      }[];
-      const made = planned.find((x) => x.key === key)?.made ?? [];
-      // Rounding and bevelling come last in every sample, and are SolidWorks' own work.
-      const drawn = sample.recipe.steps.filter((s) => s.do !== 'round' && s.do !== 'bevel');
-      const volumes = volumesOf(
-        drawn.map((step) => {
-          const own = made.filter((m) => m.name === step.name);
-          expect(own.length, step.name).toBeGreaterThan(0);
-          return own;
-        }),
-      );
-      for (const [i, step] of drawn.entries()) {
+  const planned = JSON.parse(readFileSync(file('planned.json'), 'utf8')) as {
+    key: string;
+    /** Every copy drawn, as when SolidWorks makes no pattern. */
+    drawn: boolean;
+    made: Made[];
+  }[];
+
+  it.each(planned.map((p) => [p.key, p.drawn ? 'copy by copy' : 'with patterns', p] as const))(
+    'makes the made-up %s as COAL builds it, step by step, %s',
+    (key, _way, { made }) => {
+      const sample = SAMPLE_DESIGNS.find((s) => s.key === key)!;
+      const solved = solveDesign(sample.recipe);
+      if (!solved.ok) throw new Error('not solved');
+      // Rounding and bevelling are SolidWorks' own work: done here only where a later step is cut
+      // into them. The others come last, on edges this kernel is not asked to find.
+      const last = solved.steps.findLastIndex((s) => s.do !== 'round' && s.do !== 'bevel');
+      const steps = solved.steps.slice(0, last + 1);
+      const volumes = volumesOf(made, steps);
+      for (const [i, step] of steps.entries()) {
+        if (step.do !== 'thread') {
+          expect(made.filter((m) => m.name === step.name).length, step.name).toBeGreaterThan(0);
+        }
         const difference = Math.abs(volumes[i]! - sample.facts.volumes[i]!);
         expect(difference, step.name).toBeLessThan(0.05);
       }
     },
   );
+
+  it('is planned for every sample', () => {
+    const keys = planned.filter((p) => !p.drawn).map((p) => p.key);
+    expect(keys).toEqual(SAMPLE_DESIGNS.map((s) => s.key));
+  });
+});
+
+describe('the bridge between the page and the add-in', () => {
+  const bridge = readFileSync(
+    new URL('../../solidworks/src/Coal.Design/Bridge.cs', import.meta.url),
+    'utf8',
+  );
+
+  it('is of one version on both sides, with the same questions', () => {
+    expect(Number(/const int Version = (\d+);/.exec(bridge)?.[1])).toBe(BRIDGE_VERSION);
+    const asked = [...bridge.matchAll(/case "(\w+)":/g)].map((m) => m[1]);
+    expect(asked.sort()).toEqual(Object.keys(BRIDGE_ANSWERS).sort());
+  });
+
+  it('asks for the newer add-in only for what an older one can’t make', () => {
+    const needs = SAMPLE_DESIGNS.map((s) => {
+      const solved = solveDesign(s.recipe);
+      return [s.key, solved.ok && bridgeFor(solved.steps)];
+    });
+    expect(Object.fromEntries(needs)).toEqual({
+      plate: 1,
+      sleeve: 1,
+      'sunk-plate': 1,
+      knob: 1,
+      bracket: 1,
+      'curved-cage': 2,
+      stud: 2,
+    });
+  });
 });

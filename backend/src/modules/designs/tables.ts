@@ -48,7 +48,8 @@ export const designs = pgTable(
 
 /**
  * What the assistant or a person proposed the part to be: sizes and steps, and COAL's own build of
- * them. Its shape never changes: only a size's confirmation and what SolidWorks measured are added.
+ * them. Its shape never changes: only a size's confirmation, and what SolidWorks measured or
+ * refused, are added.
  */
 export const designProposals = pgTable(
   'design_proposals',
@@ -70,6 +71,8 @@ export const designProposals = pgTable(
     viewFileId: uuid('view_file_id').references(() => files.id),
     stepFileId: uuid('step_file_id').references(() => files.id),
     built: jsonb('built').$type<{ at: string; by: string; facts: BuiltFacts }>(),
+    /** What the add-in said when SolidWorks could not make it. Gone once it could. */
+    refused: jsonb('refused').$type<{ at: string; by: string; what: string }>(),
     viaAi: boolean('via_ai').notNull(),
     createdBy: uuid('created_by')
       .notNull()

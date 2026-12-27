@@ -10,29 +10,33 @@ namespace Coal.Design.Tests
 {
     public class PartBuilderTests
     {
-        public sealed record Sample(string Key, IReadOnlyList<Step> Steps, IReadOnlyList<double> Volumes);
+        public sealed record Sample(string Key, IReadOnlyList<Step> Steps, IReadOnlyList<double> Volumes, IReadOnlyList<double[]?> Centres);
 
         public static readonly IReadOnlyList<Sample> Samples =
             JArray.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "samples.json")))
-                .Select(s => new Sample((string)s["key"]!, Bridge.Steps(s["steps"]), s["volumes"]!.ToObject<double[]>()!))
+                .Select(s => new Sample((string)s["key"]!, Bridge.Steps(s["steps"]), s["volumes"]!.ToObject<double[]>()!, s["centres"]!.ToObject<double[]?[]>()!))
                 .ToList();
         public static IEnumerable<object[]> Keys => Samples.Select(s => new object[] { s.Key });
         private static Sample Get(string key) => Samples.Single(s => s.Key == key);
 
-        /// <summary>A stand-in where each step of a sample does to the volume what it should, spread over what it made.</summary>
+        private static void Build(StandInCad cad, Sample s) => new PartBuilder(cad).Build(s.Steps, s.Volumes, s.Centres);
+
+        /// <summary>A stand-in where each step of a sample does what it should and where it should, spread over what it made.</summary>
         private static StandInCad StandIn(Sample s, Func<StandInCad.Asked, double>? turnedWrong = null)
         {
             var cad = new StandInCad();
             var anyEdge = new object();
-            foreach (var looks in new[] { "+Z", "-Z" })
+            foreach (var looks in new[] { "+X", "+Y", "-Y", "+Z", "-Z" })
                 cad.AllFaces.Add(new FaceInfo { Looks = looks, OutsideEdges = new[] { anyEdge }, AllEdges = new[] { anyEdge } });
             cad.AllEdges.Add(new EdgeInfo { Handle = anyEdge, IsLine = true, Start = new P3(0, 0, 0), End = new P3(0, 0, 5) });
             cad.AllEdges.Add(new EdgeInfo { Handle = anyEdge, Diameter = 4.5 });
-            cad.Effect = asked =>
-            {
-                int i = s.Steps.ToList().FindIndex(x => x.Name == asked.Name);
-                return s.Volumes[i] * (turnedWrong?.Invoke(asked) ?? 1) / cad.Made.Count(m => m.Name == asked.Name);
-            };
+            // The stud's shaft, from its far end to its collar, and the hole in the other end.
+            foreach (var (diameter, x) in new[] { (6.0, 29.5), (6.0, 3.0), (2.5, 0.0), (2.5, 8.0) })
+                cad.AllEdges.Add(new EdgeInfo { Handle = (diameter, x), Diameter = diameter, Middle = new P3(x, 0, 0) });
+            int Of(StandInCad.Asked asked) => s.Steps.ToList().FindIndex(x => x.Name == asked.Name);
+            cad.Effect = asked => Of(asked) is int i && i < 0 ? 0
+                : s.Volumes[i] * (turnedWrong?.Invoke(asked) ?? 1) / cad.Made.Count(m => m.Name == asked.Name);
+            cad.Where = asked => Of(asked) is int i && i >= 0 && s.Centres[i] is double[] c ? new P3(c[0], c[1], c[2]) : default;
             return cad;
         }
 
@@ -41,9 +45,29 @@ namespace Coal.Design.Tests
         {
             var s = Get(key);
             var cad = StandIn(s);
-            new PartBuilder(cad).Build(s.Steps, s.Volumes);
-            Assert.Equal(s.Steps.Select(x => x.Name), cad.Made.Select(m => m.Name).Distinct());
-            Assert.Equal(s.Volumes.Sum(), cad.Volume(), 6);
+            Build(cad, s);
+            Assert.Equal(s.Steps.Select(x => x.Name), cad.Made.Select(m => m.Name.Replace("hole thread", "hole")).Distinct());
+            Assert.Equal(s.Volumes.Sum(), cad.Material().Volume, 6);
+            // Every step's numbers are tied to the designer's sizes, and nothing was left to say.
+            Assert.Equal(s.Steps.Where(x => x.Do != "thread").Select(x => x.Name), cad.Driven.Distinct());
+            Assert.Empty(cad.Noted);
+        }
+
+        [Theory, MemberData(nameof(Keys))]
+        public void Builds_every_sample_without_patterns_where_it_can_be_drawn(string key)
+        {
+            var s = Get(key);
+            var cad = StandIn(s);
+            cad.Refuses = asked => asked.What is "row" or "turn" or "mirror";
+            // Teeth that stand across the plane of their bend can only be made as a pattern.
+            if (key == "curved-cage")
+            {
+                Assert.Contains("SolidWorks made no pattern", Assert.Throws<DesignException>(() => Build(cad, s)).Message);
+                Assert.Empty(cad.Made);
+                return;
+            }
+            Build(cad, s);
+            Assert.Equal(s.Volumes.Sum(), cad.Material().Volume, 6);
         }
 
         /// <summary>
@@ -55,14 +79,22 @@ namespace Coal.Design.Tests
         public void Asks_for_what_the_kernel_test_builds()
         {
             object Point(P2 p) => new[] { Math.Round(p.A, 6) + 0.0, Math.Round(p.B, 6) + 0.0 };
-            var planned = Samples.Select(s =>
-            {
-                var cad = StandIn(s);
-                new PartBuilder(cad).Build(s.Steps, s.Volumes);
-                return new
+            object One(StandInCad cad, StandInCad.Asked m) => m.Drawing == null
+                ? new
                 {
-                    key = s.Key,
-                    made = cad.Made.Where(m => m.Drawing != null).Select(m => new
+                    what = m.What,
+                    name = m.Name,
+                    // What it repeats, by its place in this list.
+                    of = m.Of.Select(o => cad.Made.IndexOf((StandInCad.Asked)o)),
+                    plane = m.Plane?.Name,
+                    axis = m.What == "thread" ? null : m.Axis,
+                    about = Point(m.AxisPoint),
+                    by = Math.Round(m.Depth, 6),
+                    count = m.Count,
+                    bothWays = m.BothWays,
+                    flipped = m.Flipped,
+                }
+                : (object)new
                     {
                         what = m.What,
                         name = m.Name,
@@ -80,9 +112,15 @@ namespace Coal.Design.Tests
                             Piece.Kind.Arc => new { from = Point(p.Start), through = Point(p.Through), to = Point(p.End) },
                             _ => new { from = Point(p.Start), to = Point(p.End) },
                         })),
-                    }),
-                };
-            });
+                    };
+            // As patterns, and once more with every copy drawn, which is what is left when SolidWorks makes none.
+            var planned = Samples.SelectMany(s => new[] { false, true }.Where(drawn => !drawn || s.Key != "curved-cage").Select(drawn =>
+            {
+                var cad = StandIn(s);
+                if (drawn) cad.Refuses = asked => asked.What is "row" or "turn" or "mirror";
+                Build(cad, s);
+                return new { key = s.Key, drawn, made = cad.Made.Select(m => One(cad, m)).ToList() };
+            }));
             var text = JsonConvert.SerializeObject(planned, Formatting.Indented) + "\n";
             var file = Path.Combine(AppContext.BaseDirectory, "../../../../planned.json");
             if (Environment.GetEnvironmentVariable("COAL_WRITE_PLANNED") == "1") File.WriteAllText(file, text);
@@ -93,9 +131,97 @@ namespace Coal.Design.Tests
         public void Draws_a_row_of_holes_as_one_cut()
         {
             var cad = StandIn(Get("plate"));
-            new PartBuilder(cad).Build(Get("plate").Steps, Get("plate").Volumes);
+            cad.Refuses = asked => asked.What == "row";
+            Build(cad, Get("plate"));
             var row = Assert.Single(cad.Made, m => m.Name == "Hole row");
             Assert.Equal(new[] { -6.0, 6, 18 }, row.Drawing!.Outlines.Select(o => o[0].Start.A));
+        }
+
+        [Fact]
+        public void Makes_a_row_as_one_pattern_and_turns_it_when_it_goes_the_wrong_way()
+        {
+            var s = Get("plate");
+            var cad = StandIn(s);
+            Build(cad, s);
+            var row = Assert.Single(cad.Made, m => m.Name == "Hole row");
+            Assert.Equal(("row", "X", 12.0, 4, false), (row.What, row.Axis, row.Depth, row.Count, row.Flipped));
+            Assert.Equal(new[] { "First hole" }, row.Of.Select(o => ((StandInCad.Asked)o).Name));
+
+            // This SolidWorks runs the other way: as much is taken, but on the other side of the first hole.
+            cad = StandIn(s);
+            var right = cad.Where;
+            cad.Where = asked => asked.What == "row" && !asked.Flipped ? new P3(-42, 0, 1.5) : right(asked);
+            Build(cad, s);
+            Assert.True(Assert.Single(cad.Made, m => m.Name == "Hole row").Flipped);
+        }
+
+        [Fact]
+        public void Draws_the_copies_when_a_pattern_comes_out_wrong()
+        {
+            var s = Get("sunk-plate");
+            var cad = StandIn(s, asked => asked.What == "mirror" ? 0.5 : 1);
+            Build(cad, s);
+            Assert.All(cad.Made.Where(m => m.Name == "Other end"), m => Assert.Equal("cut", m.What));
+            Assert.Contains(cad.Said, w => w.Contains("drawn one by one"));
+        }
+
+        [Fact]
+        public void Notices_a_step_in_the_wrong_place()
+        {
+            var s = Get("plate");
+            var cad = StandIn(s);
+            var right = cad.Where;
+            cad.Where = asked => asked.Name == "First hole" ? new P3(18, 0, 1.5) : right(asked);
+            var e = Assert.Throws<DesignException>(() => Build(cad, s));
+            Assert.Contains("“First hole” came out in the wrong place", e.Message);
+            Assert.Empty(cad.Made);
+        }
+
+        [Fact]
+        public void Lets_a_rounding_differ_by_what_two_programs_differ_but_no_more()
+        {
+            // At Jayon on 26 December 2026: right in SolidWorks, and refused for 0.02 mm3 too much.
+            var steps = Bridge.Steps(JArray.Parse(@"[
+                { 'do': 'pull', 'name': 'Body', 'plane': 'XY', 'outline': { 'shape': 'circle', 'at': [0, 0], 'diameter': 6 }, 'from': 0, 'to': 5, 'names': {} },
+                { 'do': 'round', 'name': 'Edges', 'edges': [{ 'pick': 'face', 'face': '+Z', 'which': 'all' }], 'radius': 0.6, 'names': {} }
+            ]"));
+            object? Try(double rounding)
+            {
+                var cad = new StandInCad { Effect = asked => asked.What == "round" ? rounding : 1945.75 };
+                cad.AllFaces.Add(new FaceInfo { Looks = "+Z", AllEdges = new[] { new object() } });
+                return new PartBuilder(cad).Build(steps, new[] { 1945.75, -10.17 });
+            }
+            Assert.NotNull(Try(-10.195));
+            Assert.Throws<DesignException>(() => Try(-10.4));
+        }
+
+        [Fact]
+        public void Marks_threads_where_they_start_and_says_so_when_it_cannot()
+        {
+            var s = Get("stud");
+            var cad = StandIn(s);
+            Build(cad, s);
+            var marks = cad.Made.Where(m => m.What == "thread").ToList();
+            // On the shaft from its far end, as wide as the bottom of the thread; in the hole as wide as the thread.
+            Assert.Equal(new[] { ("M6 x 1", 18.0), ("M3 x 0.5", 6.0) }, marks.Select(m => (m.Axis!, m.Depth)));
+
+            cad = StandIn(s);
+            cad.Refuses = asked => asked.What == "thread";
+            Build(cad, s);
+            Assert.Equal(2, cad.Noted.Count);
+            Assert.Contains("Add it by hand: M6 x 1, 18 mm", cad.Noted[0]);
+        }
+
+        [Fact]
+        public void Goes_on_after_a_pattern_that_could_not_be_drawn()
+        {
+            var s = Get("curved-cage");
+            var cad = StandIn(s);
+            var hole = Get("plate").Steps[1];
+            cad.Effect = asked => asked.Name == hole.Name ? -28.863 : s.Volumes[s.Steps.ToList().FindIndex(x => x.Name == asked.Name)];
+            cad.Where = asked => asked.Name == hole.Name ? new P3(-18, 0, 1.5) : new P3(s.Centres[s.Steps.ToList().FindIndex(x => x.Name == asked.Name)]![0], s.Centres[s.Steps.ToList().FindIndex(x => x.Name == asked.Name)]![1], s.Centres[s.Steps.ToList().FindIndex(x => x.Name == asked.Name)]![2]);
+            new PartBuilder(cad).Build(s.Steps.Append(hole).ToList(), s.Volumes.Append(-28.863).ToList(), s.Centres.Append(new[] { -18, 0, 1.5 }).ToList());
+            Assert.Contains(cad.Made, m => m.Name == hole.Name);
         }
 
         [Fact]
@@ -120,7 +246,7 @@ namespace Coal.Design.Tests
             var s = Get("plate");
             // This SolidWorks cuts the way the plane faces, so the first try misses the part.
             var cad = StandIn(s, asked => asked.What == "cut" && !asked.Flipped ? 0 : 1);
-            new PartBuilder(cad).Build(s.Steps, s.Volumes);
+            Build(cad, s);
             Assert.All(cad.Made.Where(m => m.What == "cut"), m => Assert.True(m.Flipped));
             Assert.Equal(3, cad.Made.Count);
         }
@@ -130,7 +256,7 @@ namespace Coal.Design.Tests
         {
             var s = Get("plate");
             var cad = StandIn(s, asked => asked.Name == "Hole row" ? 0.5 : 1);
-            var e = Assert.Throws<DesignException>(() => new PartBuilder(cad).Build(s.Steps, s.Volumes));
+            var e = Assert.Throws<DesignException>(() => Build(cad, s));
             Assert.Contains("“Hole row” came out wrong", e.Message);
             Assert.Empty(cad.Made);
         }
@@ -141,7 +267,7 @@ namespace Coal.Design.Tests
             var s = Get("sunk-plate");
             var cad = StandIn(s);
             cad.Refuses = asked => asked.What == "round";
-            var e = Assert.Throws<DesignException>(() => new PartBuilder(cad).Build(s.Steps, s.Volumes));
+            var e = Assert.Throws<DesignException>(() => Build(cad, s));
             Assert.Contains("can't make that size on these edges", e.Message);
             Assert.Empty(cad.Made);
         }
@@ -208,13 +334,13 @@ namespace Coal.Design.Tests
             private object Do(string what) { Asked.Add(what); return Fails != null ? throw Fails : new { }; }
             public object Hello() => new { bridge = Bridge.Version, addIn = "x", solidworks = "y" };
             public object OpenPart() => Do("openPart");
-            public object Build(string n, string d, int p, IReadOnlyList<Step> s, IReadOnlyList<double> v) => Do($"build {n} {p} {s.Count} {v.Count}");
+            public object Build(string n, string d, int p, PartToBuild b) => Do($"build {n} {p} {b.Steps.Count} {b.Volumes.Count} {b.Centres.Count} {string.Join(",", b.Sizes.Select(s => $"{s.Name}={s.Value}{s.Unit}"))}");
             public object Change(IReadOnlyList<Step> s, IReadOnlyList<DimensionChange> d) => Do($"change {s.Count} {d[0].Dimension}={d[0].To}");
             public object Undo() => Do("undo");
             public object Collect(string p, string d) => Do("collect");
             public System.Threading.Tasks.Task<object> Upload(string k, Uri u, IReadOnlyDictionary<string, string> h) => System.Threading.Tasks.Task.FromResult(Do($"upload {k} {u.Host} {h.Count}"));
             public System.Threading.Tasks.Task<object> Open(string p, string d, int v, IReadOnlyList<(string Name, Uri Url)> f) => System.Threading.Tasks.Task.FromResult(Do($"open {f.Count}"));
-            public object SelfTest(IReadOnlyList<(string Key, string Name, IReadOnlyList<Step> Steps, IReadOnlyList<double> Volumes)> p) => Do($"selfTest {p.Count}");
+            public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p) => Do($"selfTest {p.Count}");
             public object LogText() => Do("log");
             public void Log(string words) { }
         }
@@ -229,7 +355,7 @@ namespace Coal.Design.Tests
             var r = Ask(new Actions(), new { id = "q7", @do = "hello" });
             Assert.Equal("q7", (string?)r["id"]);
             Assert.True((bool)r["ok"]!);
-            Assert.Equal(1, (int)r["result"]!["bridge"]!);
+            Assert.Equal(2, (int)r["result"]!["bridge"]!);
         }
 
         [Fact]
@@ -249,9 +375,12 @@ namespace Coal.Design.Tests
         {
             var a = new Actions();
             var step = new { @do = "cut", name = "C", names = new { } };
-            Ask(a, new { id = "1", @do = "build", name = "Plate", designId = "d", proposal = 3, steps = new[] { step }, volumes = new[] { -1.5 } });
-            Ask(a, new { id = "2", @do = "change", steps = new[] { step }, dimensions = new[] { new { dimension = "D1@S", to = 72 } } });
-            Assert.Equal(new[] { "build Plate 3 1 1", "change 1 D1@S=72" }, a.Asked);
+            var sizes = new[] { new { name = "Length", value = 60, unit = "mm" }, new { name = "Holes", value = 4, unit = "count" } };
+            Ask(a, new { id = "1", @do = "build", name = "Plate", designId = "d", proposal = 3, steps = new[] { step }, volumes = new[] { -1.5 }, centres = new double[]?[] { null }, sizes });
+            // A proposal from before there were centres and sizes is built as it was.
+            Ask(a, new { id = "2", @do = "build", name = "Old", designId = "d", proposal = 1, steps = new[] { step }, volumes = new[] { -1.5 } });
+            Ask(a, new { id = "3", @do = "change", steps = new[] { step }, dimensions = new[] { new { dimension = "D1@S", to = 72 } } });
+            Assert.Equal(new[] { "build Plate 3 1 1 1 Length=60mm,Holes=4count", "build Old 1 1 1 0 ", "change 1 D1@S=72" }, a.Asked);
         }
 
         [Fact]

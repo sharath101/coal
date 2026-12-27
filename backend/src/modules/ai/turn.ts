@@ -11,6 +11,7 @@ import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError } from '../../core/http/errors';
 import { newId } from '../../core/db/columns';
+import { nameDesign } from '../designs/service';
 import { getRole } from '../org/service';
 import { canUse } from '../permissions';
 import { isTestPartChat } from '../permissions/rules';
@@ -126,8 +127,38 @@ async function contextLines(
   return lines;
 }
 
+/** How many of the last messages the model reads whole, and how much of an older one. */
+const WHOLE_MESSAGES = 4;
+const OLDER_LETTERS = 4_000;
+/**
+ * A long paste is read again with every later message, and paid for each time: once the chat has
+ * moved on, its beginning is enough.
+ */
+const remembered = (text: string, ago: number): string =>
+  ago <= WHOLE_MESSAGES || text.length <= OLDER_LETTERS
+    ? text
+    : `${text.slice(0, OLDER_LETTERS)}\n[…the rest of this older message is left out here. Ask for it again if you need it.]`;
+
 /** What one more try at a part made from a picture may take: the comparison, the steps and the build. */
 const CORRECTION_MS = 90_000;
+/**
+ * A part is worked out, built and put right within one reply, so a chat about a design gets this
+ * long whether or not the Web switch is on: a cage told in a page of words took five and a half
+ * minutes (docs/designs.md#what-a-request-costs).
+ */
+const DESIGN_MS = 480_000;
+
+/**
+ * What the person reads when the time for a reply ran out (docs/ai-issues.md, R10). The model can't
+ * say it any more, so COAL does, as the rest of the reply speaks. `drew`: a part or a change of this
+ * reply stands.
+ */
+const outOfTimeText = (design: boolean, drew: boolean): string =>
+  !design
+    ? 'I ran out of time before I could finish this. Ask me again, for a little less at once.'
+    : drew
+      ? 'I ran out of time before I could finish this. The last one I drew stands: look at it, and ask me for what is still missing.'
+      : 'I ran out of time before I had a part that can be built, so there is nothing new to look at. Ask me for it in steps: the body and its windows first, then the teeth, the holes and the rounded edges.';
 
 /** A chat on WhatsApp where only status may be shown (docs/whatsapp.md#what-may-be-shown). */
 const statusOnlyIn = (deps: AppDeps, chat: ChatRow): boolean =>
@@ -202,7 +233,10 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
 
   const recent = await recentMessages(deps.db, chat.id, ai.historyMessages);
   const history = recent
-    .map((m) => ({ role: m.sender, text: plainText(m.parts) }))
+    .map((m, i) => ({
+      role: m.sender,
+      text: remembered(plainText(m.parts), recent.length - i),
+    }))
     .filter((m) => m.text);
   // A file from outside makes the whole chat "outside" for good (docs/workstation-and-ai.md#safety-basics).
   const { designId } = chat.context;
@@ -288,7 +322,15 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     testPart,
   });
 
+  // A reply that may look on the web gets the time its lookups may take, on top of its own, and one
+  // that makes a part from a picture the time to correct it.
+  const timeoutMs = designId
+    ? Math.max(ai.turnTimeoutMs, DESIGN_MS) +
+      (images.length > 0 ? MAX_CORRECTIONS * CORRECTION_MS : 0)
+    : ai.turnTimeoutMs + (web ? ai.web.lookupsPerReply * ai.web.timeoutMs : 0);
+
   const toolbox = buildToolbox({
+    until: Date.now() + timeoutMs,
     deps,
     ctx,
     actor,
@@ -303,6 +345,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     designId,
     testPart,
     before: picture?.done ?? [],
+    pictured: !!picture?.fresh && !!picture.reading,
     review: picture?.reading
       ? (ours) => reviewPart(looker, { ...picture, reading: picture.reading!, ours })
       : undefined,
@@ -337,12 +380,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       keepForHour: !!designId,
       maxSteps: ai.maxToolCalls + 1,
       signal: controller.signal,
-      // A reply that may look on the web gets the time its lookups may take, on top of its own, and
-      // one that makes a part from a picture the time to correct it.
-      timeoutMs:
-        ai.turnTimeoutMs +
-        (web ? ai.web.lookupsPerReply * ai.web.timeoutMs : 0) +
-        (designId && images.length > 0 ? MAX_CORRECTIONS * CORRECTION_MS : 0),
+      timeoutMs,
       onText: (delta) => {
         // Words that follow a lookup start a new paragraph, not the end of the last sentence.
         const lookups = toolbox.calls.length;
@@ -360,6 +398,12 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
   }
 
   const stopped = controller.signal.aborted;
+  const outOfTime = !stopped && !!outcome?.outOfTime;
+  if (outOfTime) {
+    const words = `${written.trim() ? '\n\n' : ''}${outOfTimeText(!!designId, toolbox.drew())}`;
+    written += words;
+    emit({ type: 'text', delta: words });
+  }
   const { text, citations } = withCitations(written, toolbox.citations);
   const parts: MessagePart[] = [];
   if (toolbox.activity.length > 0) parts.push({ type: 'activity', items: toolbox.activity });
@@ -397,8 +441,18 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     inputTokens: usage.inputTokens,
     outputTokens: usage.outputTokens,
     costUsd: costOf(model, usage.inputTokens, usage.outputTokens, usage),
-    outcome: stopped ? ('stopped' as const) : failure ? ('error' as const) : ('completed' as const),
-    errorCode: failure ? (failure.kind === 'unavailable' ? 'AI_UNAVAILABLE' : 'AI_FAILED') : null,
+    outcome: stopped
+      ? ('stopped' as const)
+      : failure || outOfTime
+        ? ('error' as const)
+        : ('completed' as const),
+    errorCode: failure
+      ? failure.kind === 'unavailable'
+        ? 'AI_UNAVAILABLE'
+        : 'AI_FAILED'
+      : outOfTime
+        ? 'AI_OUT_OF_TIME'
+        : null,
     durationMs: Date.now() - started,
   };
 
@@ -449,14 +503,16 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
 async function betterTitle(args: TurnArgs, answer: string): Promise<void> {
   const { deps, provider, ctx, actor, chat, emit } = args;
   const { ai } = deps.config;
+  const { designId } = chat.context;
   const started = Date.now();
   let title = '';
   let outcome: TurnOutcome | null = null;
   try {
     outcome = await provider.run({
       model: ai.models.title,
-      system:
-        'Write a title of at most six words for this conversation. Reply with the title only: no quotes, no full stop.',
+      system: designId
+        ? 'Name the part this conversation is about, in at most six words, as a designer would label it, such as: Six-hole plate, 60 mm. Name only the part, never what happened to it or that it is a draft. Reply with the name only: no quotes, no full stop.'
+        : 'Write a title of at most six words for this conversation. Reply with the title only: no quotes, no full stop.',
       history: [],
       prompt: `The person asked: ${args.text.slice(0, 400)}\n\nThe answer began: ${answer.slice(0, 400)}`,
       tools: [],
@@ -468,6 +524,9 @@ async function betterTitle(args: TurnArgs, answer: string): Promise<void> {
       },
     });
   } catch {
+    // The chat keeps its first words, and so does a design: it can't stay without a name.
+    if (designId)
+      await nameDesign(deps, ctx, designId, args.text.replace(/\s+/g, ' ').slice(0, 60));
     return;
   }
   title = title
@@ -503,6 +562,7 @@ async function betterTitle(args: TurnArgs, answer: string): Promise<void> {
   });
   if (title) {
     await setTitle(deps.db, chat.id, title);
+    if (designId) await nameDesign(deps, ctx, designId, title);
     emit({ type: 'title', title });
   }
 }

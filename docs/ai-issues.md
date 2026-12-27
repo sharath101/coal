@@ -139,3 +139,51 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Fixed by** | Research rebuilt around a switch and an answer: every name for the same thing is searched, every summary is judged against the question, COAL's own code ranks the papers and says how sure the answer is, the best are read in full where they are open, and every number is looked up in its paper ([P172](./decisions.md), [research.md](./research.md)) |
 | **Guarded by** | `cages-that-sink` (the research exam: the known papers must be found and the best of them shown, and a withdrawn one never), `test/research.test.ts` |
 | **Status** | fixed |
+
+### R9 · A good part was refused in SolidWorks
+
+| | |
+|---|---|
+| **Found** | 26 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | For a cage, and then for SolidWorks to build it |
+| **What went wrong** | SolidWorks made every step, and COAL's add-in took it all back: rounding the edges had taken away "10.19 mm³ and should take 11.11". SolidWorks was right. The same wrong number stood in all five versions of the part, so asking again could not help |
+| **Why** | The add-in is held to what COAL's own build says of each step, and that build measured wrong. The CAD library's volume is off where two rounded edges meet at a corner, by more than the rounding takes away. No test had such a corner |
+| **Fixed by** | From a part's first rounding on, COAL measures from its surface, and the add-in's margin is what SolidWorks' own measure is good to ([P174](./decisions.md)) |
+| **Guarded by** | `test/builder.test.ts`, `test/add-in.test.ts` |
+| **Status** | fixed |
+
+### R10 · A long request ended with nothing
+
+| | |
+|---|---|
+| **Found** | 26 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | Twice: once for a cage from a picture, once for one from a long written specification |
+| **What went wrong** | After eight minutes one reply was empty, with no word of what had happened. The other gave up after five drafts that couldn't be built |
+| **Why** | The time for a reply ran out while the model was still at work. The library that runs the model ends such a reply as quietly as a finished one, so COAL kept an empty message. The model didn't know that its time was nearly up, and began another draft |
+| **Fixed by** | COAL notices that the time ran out and says so: what stands, and that the person can go on from there. The model is told when too little time is left for another draft ([P177](./decisions.md)) |
+| **Guarded by** | `test/design-trouble.test.ts`, `test/ai-providers.test.ts` |
+| **Status** | fixed |
+
+### R11 · What SolidWorks refused never reached the assistant
+
+| | |
+|---|---|
+| **Found** | 26 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | For SolidWorks to build a part, which it refused; then for the same part again |
+| **What went wrong** | The panel showed what SolidWorks had said, and nobody else heard of it. The designer asked again, and the assistant, which thought the part was fine, sent the same steps |
+| **Why** | COAL recorded what was built in SolidWorks and not what was refused |
+| **Fixed by** | The refusal is kept with the proposal. One press asks the assistant to make the part in another way, and it reads what SolidWorks said ([P177](./decisions.md)) |
+| **Guarded by** | `test/design-trouble.test.ts` |
+| **Status** | fixed |
+
+### R12 · Bent cages came out as straight blocks
+
+| | |
+|---|---|
+| **Found** | 26 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | Four times, for a bent cage (a banana, a kidney, a crescent) from a picture or from a written specification |
+| **What went wrong** | The parts were straight or made of short straight sides, with one window for two or two for one, and no teeth. The reply said that teeth on a bent body and openings in its side can't be made, which was not so |
+| **Why** | The steps had no bend: the instructions told it to join circles and cut with large ones. The list of what can't be made was read as longer than it is. The reader of the picture took what it saw through a window for part of the face it looked through |
+| **Fixed by** | Outlines that curve, bodies and windows that bend, copies that fan out along a bend, and threads ([P175](./decisions.md)). The instructions say how a bent cage is made, and that everything they describe can be. The reader counts openings by the bridges between them |
+| **Guarded by** | `bent-cage`, `test/builder.test.ts`, `test/design-exam.test.ts` |
+| **Status** | fixed |

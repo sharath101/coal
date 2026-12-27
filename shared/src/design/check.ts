@@ -1,10 +1,13 @@
 import { withSizes, workOut } from './formula';
+import { middleOfBend, OutlineFault, piecesOf, walk, waysOfBend } from './outline';
+import { tiesOf } from './ties';
 import {
   PLANE_AXES,
   type Axis,
   type DesignRecipe,
   type DesignSize,
   type DesignStep,
+  type OutlinePiece,
   type Plane,
   type SolidEdgePick,
   type SolidOutline,
@@ -22,8 +25,22 @@ export interface DesignProblem {
   detail: string;
 }
 
+/**
+ * A cut told with numbers nobody named. That is fine as long as they only reach past the part, as in
+ * a cut from -50 to 50: the build tells, since the same cut with each of them a tenth smaller then
+ * takes away just as much. One that shapes the part needs a name and a source like any other.
+ */
+export interface UnnamedReach {
+  step: string;
+  /** With all of them smaller. */
+  smaller: SolidStep;
+  /** With one of them smaller, and what to call it: to tell which one the part hangs on. */
+  each: { what: string; smaller: SolidStep }[];
+}
+
 export type SolvedDesign =
-  { ok: true; steps: SolidStep[] } | { ok: false; problems: DesignProblem[] };
+  | { ok: true; steps: SolidStep[]; reaches: UnnamedReach[] }
+  | { ok: false; problems: DesignProblem[] };
 
 /** The smallest length a step may have and the largest a part may be, in millimetres ⚠. */
 export const MIN_LENGTH = 0.05;
@@ -37,16 +54,21 @@ const MIRRORABLE: readonly DesignStep['do'][] = [
   ...REPEATABLE,
   'repeat_row',
   'repeat_circle',
+  'repeat_curve',
   'mirror',
 ];
+/** What can be turned to stand square to a bend. A round body looks the same whichever way it stands. */
+const TURNABLE: readonly DesignStep['do'][] = ['pull', 'cut', 'hole'];
 
 type P2 = [number, number];
+type Outline = Extract<DesignStep, { do: 'pull' }>['outline'];
 
 /** Do two pieces of an outline cross or touch? Neighbours share a corner and are not asked. */
 function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
+  /** On which side of p-q a place is; 0 when it is as good as on it, however short that piece is. */
   const side = (p: P2, q: P2, r: P2) => {
     const v = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
-    return Math.abs(v) < NEAR ? 0 : Math.sign(v);
+    return Math.abs(v) < NEAR * Math.hypot(q[0] - p[0], q[1] - p[1]) ? 0 : Math.sign(v);
   };
   const within = (p: P2, q: P2, r: P2) =>
     Math.min(p[0], q[0]) - NEAR <= r[0] &&
@@ -72,13 +94,19 @@ function outlineFault(points: P2[]): string | null {
       return `points ${i + 1} and ${((i + 1) % n) + 1} are in the same place`;
     }
   }
+  return crossesItself(points) ? 'the outline crosses itself' : null;
+}
+
+function crossesItself(points: P2[]): boolean {
+  const n = points.length;
+  const at = (i: number) => points[i % n] as P2;
   for (let i = 0; i < n; i += 1) {
     for (let j = i + 2; j < n; j += 1) {
       if (i === 0 && j === n - 1) continue;
-      if (crosses(at(i), at(i + 1), at(j), at(j + 1))) return 'the outline crosses itself';
+      if (crosses(at(i), at(i + 1), at(j), at(j + 1))) return true;
     }
   }
-  return null;
+  return false;
 }
 
 /** New numbers for sizes the open part already has, each worked out from the named sizes. */
@@ -139,9 +167,45 @@ function sizeProblems(sizes: DesignSize[]): DesignProblem[] {
 }
 
 /**
- * Works out every formula and checks every step. `onOpenPart`: the steps are added to the part the
- * designer has open, so they need not start with material, and may use what is selected in it.
+ * The same design with every size that says how many there are told as a count: "Teeth" is no length,
+ * also when nobody said so, and `Teeth - 1` is then the number of gaps between them.
  */
+export function withCounts<R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R {
+  const many = new Set(
+    recipe.steps.flatMap((s) =>
+      'count' in s && typeof s.count === 'string' ? [s.count.trim().replace(/^=/, '').trim()] : [],
+    ),
+  );
+  const told = (s: DesignSize) => s.unit === 'mm' && many.has(s.name) && Number.isInteger(s.value);
+  if (!recipe.sizes.some(told)) return recipe;
+  return {
+    ...recipe,
+    sizes: recipe.sizes.map((s) => (told(s) ? { ...s, unit: 'count' as const } : s)),
+  };
+}
+
+/**
+ * The same design with every threaded hole as wide as its drill. "An M4 hole, 4 wide" is how people
+ * say it, and what is drilled is the thread's diameter less its pitch.
+ */
+export function withDrills<R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R {
+  const said = (v: number | string) =>
+    String(v).trim().replace(/^=/, '').replace(/\s+/g, ' ').trim();
+  const asWide = (s: DesignStep) =>
+    s.do === 'hole' && !!s.thread && said(s.diameter) === said(s.thread.diameter);
+  if (!recipe.steps.some(asWide)) return recipe;
+  const steps = recipe.steps.map((s) =>
+    s.do === 'hole' && s.thread && asWide(s)
+      ? { ...s, diameter: `=(${said(s.thread.diameter)}) - (${said(s.thread.pitch)})` }
+      : s,
+  );
+  return { ...recipe, steps };
+}
+
+/** What the assistant writes again and again in a way of its own, as COAL tells it. */
+export const understood = <R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R =>
+  withPlaces(withDrills(withCounts(recipe)));
+
 /**
  * The same design with every place on the other side of the middle told as a size and a minus. A
  * size is above 0, but a place is easily written as one below it ("Opening centre" is -1.5): here it
@@ -168,6 +232,17 @@ export function withPlaces<R extends { sizes: DesignSize[]; steps: DesignStep[] 
   return { ...recipe, sizes, steps: told(recipe.steps) as DesignStep[] };
 }
 
+/** The numbers of a cut that may only reach past the part: how far it goes, and where its outline runs. */
+const REACHES: Partial<Record<DesignStep['do'], RegExp>> = {
+  cut: /^(from|to|outline\.(points|places|at|length|width))/,
+  groove: /^points/,
+  hole: /^(from|to)/,
+};
+
+/**
+ * Works out every formula and checks every step. `onOpenPart`: the steps are added to the part the
+ * designer has open, so they need not start with material, and may use what is selected in it.
+ */
 export function solveDesign(
   recipe: DesignRecipe,
   { onOpenPart = false }: { onOpenPart?: boolean } = {},
@@ -176,18 +251,28 @@ export function solveDesign(
   const sizes = new Map(recipe.sizes.map((s) => [s.name, s.value]));
   const counts = new Set(recipe.sizes.filter((s) => s.unit === 'count').map((s) => s.name));
   const solved: SolidStep[] = [];
+  const reaches: UnnamedReach[] = [];
   const kinds = new Map<string, DesignStep['do']>();
   /** The plane each step that can be repeated is drawn on. */
   const planes = new Map<string, Plane>();
 
-  for (const step of recipe.steps) {
+  /** One step with every number worked out. `share`: how much is taken of what nobody named in a number or a formula. */
+  const solve = (
+    step: DesignStep,
+    fault: (code: string, detail: string) => void,
+    unnamed: Map<number | string, string>,
+    share: (raw: number | string) => number = () => 1,
+  ): SolidStep => {
     const names: Record<string, string> = {};
-    const fault = (code: string, detail: string) =>
-      problems.push({ step: step.name, code, detail });
+    const mayReach = (where: string) => !onOpenPart && !!REACHES[step.do]?.test(where);
 
     /** A number of the step. A length or a count must come from a named size, so it has a source. */
     const num = (raw: number | string, where: string, free = false): number => {
       if (typeof raw === 'number') {
+        if (raw !== 0 && !free && mayReach(where)) {
+          if (!unnamed.has(raw)) unnamed.set(raw, `${raw} (${where})`);
+          return raw * share(raw);
+        }
         if (raw !== 0 && !free) {
           fault(
             'unnamed_number',
@@ -200,7 +285,7 @@ export function solveDesign(
         fault('formula', `“${raw}” (${where}) is not a number. A formula starts with “=”.`);
         return NaN;
       }
-      const r = workOut(raw, sizes, counts);
+      const r = workOut(raw, sizes, counts, share(raw));
       if (!r.ok) {
         const why = {
           unreadable: `“${raw}” (${where}) can't be read. Use named sizes, numbers, + - * / and brackets.`,
@@ -211,7 +296,10 @@ export function solveDesign(
         fault(r.reason, why);
         return NaN;
       }
-      if (!free) {
+      if (!free && mayReach(where)) {
+        const what = `${r.bare.join(' and ')} in “${raw}” (${where})`;
+        if (r.bare.length > 0 && !unnamed.has(raw)) unnamed.set(raw, what);
+      } else if (!free) {
         for (const b of r.bare) {
           fault(
             'unnamed_number',
@@ -255,14 +343,22 @@ export function solveDesign(
       }
       return v;
     };
+    const threaded = (
+      t: { diameter: number | string; pitch: number | string },
+      where: string,
+    ): { diameter: number; pitch: number } => {
+      const diameter = length(t.diameter, `${where}diameter`);
+      const pitch = length(t.pitch, `${where}pitch`);
+      if (pitch > diameter / 3) {
+        fault('thread', `A pitch of ${pitch} mm is too coarse for a thread of ${diameter} mm.`);
+      }
+      return { diameter, pitch };
+    };
     const inPlane = (plane: Plane, axis: Axis) => {
       const p = PLANE_AXES[plane];
       if (axis === p.out) fault('axis', `${axis} is not a direction of the plane ${plane}.`);
     };
-    const outline = (
-      plane: Plane,
-      o: Extract<DesignStep, { do: 'pull' }>['outline'],
-    ): SolidOutline => {
+    const outline = (plane: Plane, o: Outline): SolidOutline => {
       const at: P2 = 'at' in o && o.at ? point(o.at, 'outline.at') : [0, 0];
       switch (o.shape) {
         case 'circle':
@@ -290,6 +386,42 @@ export function solveDesign(
           if (bad) fault('outline', `The outline can't be used: ${bad}.`);
           return { shape: 'points', points };
         }
+        case 'curve': {
+          o.places.forEach((p, i) => {
+            if ('through' in p) point(p.through, `outline.places[${i}].through`);
+            else {
+              point(p.at, `outline.places[${i}].at`);
+              if (p.round) length(p.round, `outline.places[${i}].round`);
+            }
+          });
+          return { shape: 'curve', pieces: drawn(plane, o) };
+        }
+        case 'band': {
+          const [l, w, radius] = [
+            length(o.length, 'outline.length'),
+            length(o.width, 'outline.width'),
+            length(o.radius, 'outline.radius'),
+          ];
+          if (o.along !== undefined) num(o.along, 'outline.along');
+          return { shape: 'band', pieces: drawn(plane, o), length: l, width: w, radius };
+        }
+      }
+    };
+    /** The lines and arcs of a smooth outline. None when a number or the shape is at fault, which is then told. */
+    const drawn = (plane: Plane, o: Outline): OutlinePiece[] => {
+      try {
+        const pieces = piecesOf(plane, o, (raw) => {
+          if (typeof raw === 'number') return raw * share(raw);
+          const r = workOut(raw, sizes, counts, share(raw));
+          if (!r.ok) throw new Error(r.reason);
+          return r.value;
+        });
+        if (crossesItself(walk(pieces))) fault('outline', 'The outline crosses itself.');
+        return pieces;
+      } catch (error) {
+        // Any other error is a formula that was told already.
+        if (error instanceof OutlineFault) fault('outline', `The outline can't be used: ${error.message}.`); // prettier-ignore
+        return [];
       }
     };
     const edges = (list: Extract<DesignStep, { do: 'round' }>['edges']): SolidEdgePick[] =>
@@ -316,15 +448,14 @@ export function solveDesign(
     switch (step.do) {
       case 'pull':
       case 'cut':
-        solved.push({
+        return {
           do: step.do,
           name: step.name,
           plane: step.plane,
           outline: outline(step.plane, step.outline),
           ...span(step),
           names,
-        });
-        break;
+        };
       case 'spin':
       case 'groove': {
         inPlane(step.plane, step.axis);
@@ -340,15 +471,14 @@ export function solveDesign(
             fault('across_axis', `The outline crosses the ${step.axis} axis. Keep it on one side.`);
           }
         }
-        solved.push({
+        return {
           do: step.do,
           name: step.name,
           plane: step.plane,
           axis: step.axis,
           points,
           names,
-        });
-        break;
+        };
       }
       case 'hole': {
         const reach = span(step);
@@ -384,7 +514,22 @@ export function solveDesign(
           fault('counterbore', 'The counterbore must be wider than the hole.');
         if (bore && bore.depth >= deep)
           fault('counterbore', 'The counterbore is as deep as the hole.');
-        solved.push({
+        const thread = step.thread && {
+          ...threaded(step.thread, 'thread.'),
+          depth: step.thread.depth === undefined ? deep : length(step.thread.depth, 'thread.depth'),
+        };
+        if (thread && thread.depth > deep + NEAR) {
+          fault('thread', 'The thread goes deeper than the hole.');
+        }
+        // The drill for a metric thread is as wide as the thread less its pitch.
+        const drill = thread && thread.diameter - thread.pitch;
+        if (drill && Math.abs(diameter - drill) > thread.pitch * 0.35) {
+          fault(
+            'thread',
+            `A hole for this thread is drilled ${Math.round(drill * 100) / 100} mm wide (the thread's diameter less its pitch), not ${diameter}.`,
+          );
+        }
+        return {
           do: 'hole',
           name: step.name,
           plane: step.plane,
@@ -393,16 +538,56 @@ export function solveDesign(
           diameter,
           ...(sink && { countersink: sink }),
           ...(bore && { counterbore: bore }),
+          ...(thread && { thread }),
           names,
-        });
-        break;
+        };
+      }
+      case 'thread': {
+        return {
+          do: 'thread',
+          name: step.name,
+          face: step.face,
+          ...threaded(step, ''),
+          length: length(step.length, 'length'),
+          names,
+        };
+      }
+      case 'repeat_curve': {
+        earlier(step.of, TURNABLE);
+        const at: P2 = step.at ? point(step.at, 'at') : [0, 0];
+        const radius = length(step.radius, 'radius');
+        const spacing = length(step.spacing, 'spacing');
+        const many = count(step.count);
+        const ways = waysOfBend(step.plane, step.bulges);
+        if (!ways) fault('axis', `${step.bulges} is not a direction of the plane ${step.plane}.`);
+        if (many % 2 === 0) {
+          fault(
+            'count',
+            `The first one is in the middle and the others go evenly to both sides, so there is an odd number of them: ${many - 1} or ${many + 1}, not ${many}.`,
+          );
+        }
+        const turn = (spacing / radius) * (180 / Math.PI);
+        if (turn * (many - 1) >= 360) {
+          fault('count', 'They go all the way round and meet: use fewer, or put them closer.');
+        }
+        return {
+          do: 'repeat_curve',
+          name: step.name,
+          of: step.of,
+          plane: step.plane,
+          centre: middleOfBend(at, radius, ways?.out ?? [0, 0]),
+          turn,
+          count: many,
+          spacing,
+          names,
+        };
       }
       case 'repeat_row': {
         earlier(step.of, REPEATABLE);
         const spacing = num(step.spacing, 'spacing');
         if (Math.abs(spacing) < MIN_LENGTH)
           fault('spacing', 'The copies would sit on top of each other.');
-        solved.push({
+        return {
           do: 'repeat_row',
           name: step.name,
           of: step.of,
@@ -410,8 +595,7 @@ export function solveDesign(
           spacing,
           count: count(step.count),
           names,
-        });
-        break;
+        };
       }
       case 'repeat_circle': {
         earlier(step.of, REPEATABLE);
@@ -428,7 +612,7 @@ export function solveDesign(
         const angle = num(step.angle, 'angle', true);
         if (angle <= 0 || angle > 360)
           fault('angle', 'Spread them over more than 0 and at most 360 degrees.');
-        solved.push({
+        return {
           do: 'repeat_circle',
           name: step.name,
           of: step.of,
@@ -436,43 +620,78 @@ export function solveDesign(
           count: count(step.count),
           angle,
           names,
-        });
-        break;
+        };
       }
       case 'mirror': {
         for (const name of step.of) earlier(name, MIRRORABLE);
         // A row is mirrored whole, the step it repeats included: naming that step beside its row
         // would mirror it twice, and the second time it takes nothing away.
         const inRows = solved.flatMap((s) =>
-          (s.do === 'repeat_row' || s.do === 'repeat_circle') && step.of.includes(s.name)
+          (s.do === 'repeat_row' || s.do === 'repeat_circle' || s.do === 'repeat_curve') &&
+          step.of.includes(s.name)
             ? [s.of]
             : [],
         );
         const of = [...new Set(step.of)].filter((name) => !inRows.includes(name));
-        solved.push({ do: 'mirror', name: step.name, of, plane: step.plane, names });
-        break;
+        return { do: 'mirror', name: step.name, of, plane: step.plane, names };
       }
       case 'round':
-        solved.push({
+        return {
           do: 'round',
           name: step.name,
           edges: edges(step.edges),
           radius: length(step.radius, 'radius'),
           names,
-        });
-        break;
+        };
       case 'bevel':
-        solved.push({
+        return {
           do: 'bevel',
           name: step.name,
           edges: edges(step.edges),
           size: length(step.size, 'size'),
           names,
-        });
-        break;
+        };
+    }
+  };
+
+  for (const step of recipe.steps) {
+    const unnamed = new Map<number | string, string>();
+    solved.push(
+      solve(step, (code, detail) => problems.push({ step: step.name, code, detail }), unnamed),
+    );
+    if (unnamed.size > 0) {
+      const tenthOff = (smaller: (raw: number | string) => boolean) =>
+        solve(
+          step,
+          () => undefined,
+          new Map(),
+          (raw) => (smaller(raw) ? 0.9 : 1),
+        );
+      reaches.push({
+        step: step.name,
+        smaller: tenthOff(() => true),
+        each: [...unnamed].map(([own, what]) => ({
+          what,
+          smaller: tenthOff((raw) => raw === own),
+        })),
+      });
     }
     kinds.set(step.name, step.do);
     if ('plane' in step && step.do !== 'mirror') planes.set(step.name, step.plane);
   }
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, steps: solved };
+  if (problems.length > 0) return { ok: false, problems };
+  return {
+    ok: true,
+    steps: solved.map((s, i) => ({ ...s, ...tiedDown(recipe.steps[i]!, recipe.sizes) })),
+    reaches,
+  };
+}
+
+/** What ties a step's sketch down. Should it ever fail, the add-in still draws the right shape, only loose. */
+function tiedDown(step: DesignStep, sizes: readonly DesignSize[]): ReturnType<typeof tiesOf> {
+  try {
+    return tiesOf(step, sizes);
+  } catch {
+    return { links: {} };
+  }
 }

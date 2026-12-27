@@ -767,7 +767,7 @@
       "text": "Ask a question, find a document or ask someone to do something.",
       "try": "Try asking",
       "promise": "The assistant only acts when you ask, and it sees only what you can see.",
-      "titleDesign": "What are we making?",
+      "titleDesign": "What do you want to make?",
       "textDesign": "Say what you need in your own words, or attach papers and pictures of a product that exists. You see the part before anything is built."
     },
     "usedWeb": "This chat holds something from outside COAL (the web or published papers), so the assistant only prepares cards for you to check.",
@@ -834,6 +834,8 @@
       "attached": "Attached files",
       "detach": "Remove {name}",
       "uploading": "Uploading…",
+      "tooLong": "This is {over, number} letters too long: a message holds up to {most, number}. Take something out, or attach it as a file.",
+      "tooLongResearch": "This is {over, number} letters too long: a research question holds up to {most, number}. Take something out.",
       "templateText": "Make this a template.",
       "webOn": "Web on",
       "webOff": "Web off",
@@ -2621,6 +2623,7 @@
     "none": "No designs in this project yet.",
     "connected": "Connected to SolidWorks {solidworks} · add-in {addIn}",
     "outdated": "COAL’s add-in on this computer is an older one. Ask for the new one before you go on.",
+    "older": "COAL has a newer add-in for this computer. Ask for it: it also ties down every sketch it draws.",
     "notInSolidWorks": "You are looking at this outside SolidWorks. You can talk to the assistant and look at parts here; building and saving happen in SolidWorks.",
     "back": "All designs",
     "look": "Look at it",
@@ -2629,14 +2632,7 @@
       "part": "Part",
       "versions": "Versions"
     },
-    "new": {
-      "button": "New design",
-      "title": "New design",
-      "text": "Give it a name. The assistant asks the rest.",
-      "name": "Name",
-      "placeholder": "For example: Six-hole plate",
-      "start": "Start"
-    },
+    "newDesign": "New design",
     "sizes": {
       "missing": "Not known yet",
       "unknown": "?",
@@ -2674,7 +2670,10 @@
       "doIt": "Do it",
       "done": "Done in SolidWorks.",
       "undo": "Undo",
-      "undone": "Taken back."
+      "undone": "Taken back.",
+      "needsNewer": "This part needs COAL’s newer add-in. Ask for it before you build this one.",
+      "askToFix": "Ask the assistant to fix it",
+      "fixIt": "SolidWorks could not make this. It said: {what} Please make it in another way that SolidWorks can build."
     },
     "steps": {
       "button": "How it is made",
@@ -2724,10 +2723,10 @@
     "test": {
       "button": "Test SolidWorks",
       "title": "Test SolidWorks",
-      "text": "Builds five small made-up parts, measures them and closes them again. Your own files are not touched. It takes about a minute.",
+      "text": "Builds {count} small made-up parts, measures them and closes them again. Your own files are not touched. It takes about two minutes.",
       "run": "Run the test",
       "running": "Testing…",
-      "allRight": "All five parts are right.",
+      "allRight": "All {count} parts are right.",
       "someWrong": "{count, plural, one {One part is wrong} other {# parts are wrong}}. Don’t build with this add-in yet.",
       "right": "Right",
       "wrong": "Wrong",

@@ -1,14 +1,20 @@
 'use client';
 
-import { buildDifferences, SAMPLE_DESIGNS, solveDesign } from '@coal/shared';
+import {
+  bridgeFor,
+  buildDifferences,
+  SAMPLE_DESIGNS,
+  sizesToBuild,
+  solveDesign,
+} from '@coal/shared';
 import { useMutation } from '@tanstack/react-query';
 import { Check, X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { askSolidWorks } from '@/lib/solidworks';
+import { askSolidWorks, useSolidWorks } from '@/lib/solidworks';
 
 /**
  * Builds COAL's made-up sample parts in this SolidWorks and holds each to COAL's own build
@@ -19,20 +25,36 @@ export function SelfTestDialog() {
   const t = useTranslations('panel.test');
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
+  const { bridge } = useSolidWorks();
+  // An older add-in is tried on what it knows. Worked out only when the box is opened.
+  const samples = useMemo(
+    () =>
+      (open ? SAMPLE_DESIGNS : []).flatMap((s) => {
+        const solved = solveDesign(s.recipe);
+        return solved.ok && bridgeFor(solved.steps) <= bridge
+          ? [{ ...s, steps: solved.steps }]
+          : [];
+      }),
+    [open, bridge],
+  );
   const run = useMutation({
     mutationFn: async () => {
-      const parts = SAMPLE_DESIGNS.flatMap((s) => {
-        const solved = solveDesign(s.recipe);
-        return solved.ok
-          ? [{ key: s.key, name: s.name, steps: solved.steps, volumes: s.facts.volumes }]
-          : [];
+      const { results } = await askSolidWorks('selfTest', {
+        parts: samples.map((s) => ({
+          key: s.key,
+          name: s.name,
+          steps: s.steps,
+          volumes: s.facts.volumes,
+          centres: s.facts.centres ?? [],
+          sizes: sizesToBuild(s.recipe.sizes),
+        })),
       });
-      const { results } = await askSolidWorks('selfTest', { parts });
-      return SAMPLE_DESIGNS.map((s) => {
+      return samples.map((s) => {
         const r = results.find((x) => x.key === s.key);
         return {
           name: s.name,
           problems: r?.facts ? buildDifferences(s.facts, r.facts) : [r?.error || t('notRun')],
+          notes: r?.notes ?? [],
         };
       });
     },
@@ -59,12 +81,14 @@ export function SelfTestDialog() {
         <DialogContent>
           <DialogTitle className="text-xl font-bold">{t('title')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {t('text')}
+            {t('text', { count: samples.length })}
           </DialogDescription>
           {run.data && (
             <>
               <p className="text-sm font-semibold">
-                {wrong === 0 ? t('allRight') : t('someWrong', { count: wrong })}
+                {wrong === 0
+                  ? t('allRight', { count: run.data.length })
+                  : t('someWrong', { count: wrong })}
               </p>
               <ul className="grid gap-2">
                 {run.data.map((r) => (
@@ -80,6 +104,11 @@ export function SelfTestDialog() {
                     {r.problems.map((p) => (
                       <span key={p} className="text-xs text-bad-foreground">
                         {p}
+                      </span>
+                    ))}
+                    {r.notes.map((note) => (
+                      <span key={note} className="text-xs text-muted-foreground">
+                        {note}
                       </span>
                     ))}
                   </li>

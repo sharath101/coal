@@ -331,6 +331,35 @@ describe('the Anthropic provider', () => {
     ).resolves.toMatchObject({ usage: { calls: 0 } });
   });
 
+  it('says so when the time ran out while the model was still thinking (R10)', async () => {
+    // It writes a few words, and then goes on thinking for longer than it has.
+    const thinking = new MockLanguageModelV4({
+      doStream: async ({ abortSignal }) => ({
+        stream: new ReadableStream({
+          start(controller) {
+            for (const part of text('t', ['I am working out the curve.'])) {
+              controller.enqueue(part as never);
+            }
+            abortSignal?.addEventListener('abort', () => controller.error(abortSignal.reason));
+          },
+        }),
+      }),
+    });
+    const provider = new AnthropicProvider({ model: () => thinking });
+    const said: string[] = [];
+    const outcome = await provider.run(
+      turnOf({ timeoutMs: 150, onText: (delta) => said.push(delta) }),
+    );
+    expect(outcome.outOfTime).toBe(true);
+    expect(said.join('')).toBe('I am working out the curve.');
+
+    // The person stopping it is another thing: nothing ran out.
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), 50);
+    const stopped = await provider.run(turnOf({ signal: controller.signal }));
+    expect(stopped.outOfTime).toBeUndefined();
+  });
+
   it('runs the web assistant with only its web search and reader, keeps only the pages they returned, and goes on after a pause', async () => {
     const page = 'https://standards.example.org/plates';
     const calls: Part[][] = [

@@ -1,6 +1,6 @@
 'use client';
 
-import { MAX_CHAT_FILES, RESEARCH_LIMITS, chatFileKind } from '@coal/shared';
+import { MAX_CHAT_FILES, MAX_MESSAGE_LETTERS, RESEARCH_LIMITS, chatFileKind } from '@coal/shared';
 import {
   ArrowUp,
   FileText,
@@ -150,6 +150,9 @@ export function Composer({
   const [dismissed, setDismissed] = useState('');
   const fileInput = useRef<HTMLInputElement | null>(null);
   const researching = !!research?.on;
+  // Never cut by the box itself: a paste that lost its end without a word was answered as if whole.
+  const most = researching ? RESEARCH_LIMITS.question : MAX_MESSAGE_LETTERS;
+  const over = value.trim().length - most;
 
   // The box fits its text as it changes, and again when its width changes the wrapping.
   useLayoutEffect(() => {
@@ -226,7 +229,7 @@ export function Composer({
   };
   const submit = () => {
     const text = value.trim();
-    if (!text || replying || busy || uploading) return;
+    if (!text || over > 0 || replying || busy || uploading) return;
     onChange('');
     onSend(text);
   };
@@ -340,7 +343,6 @@ export function Composer({
           ref={inputRef}
           value={value}
           rows={1}
-          maxLength={researching ? RESEARCH_LIMITS.question : 4000}
           placeholder={t(
             researching
               ? 'composer.placeholderResearch'
@@ -366,6 +368,11 @@ export function Composer({
           }}
           onKeyDown={keys}
         />
+        {over > 0 && (
+          <p role="alert" className="px-4 pb-2 text-sm text-destructive">
+            {t(researching ? 'composer.tooLongResearch' : 'composer.tooLong', { over, most })}
+          </p>
+        )}
         <div className="flex items-center gap-1 px-2 pb-2">
           <input
             ref={fileInput}
@@ -436,7 +443,7 @@ export function Composer({
               type="button"
               size="icon-sm"
               className="rounded-full"
-              disabled={!value.trim() || uploading || busy}
+              disabled={!value.trim() || over > 0 || uploading || busy}
               onClick={submit}
               title={t('composer.send')}
             >

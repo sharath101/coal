@@ -1,7 +1,8 @@
 /**
  * The formulas a design's steps may hold (docs/solidworks.md#three-ways-to-work-with-it): named
- * sizes, numbers, + - * / and brackets, such as `=Length/2 - Edge`. Nothing else is understood, so
- * a formula can only ever be a number: it is read here, never run as code.
+ * sizes, numbers, + - * / and brackets, such as `=Length/2 - Edge`, and `sqr( )` for a square root,
+ * which is what SolidWorks calls it too. Nothing else is understood, so a formula can only ever be a
+ * number: it is read here, never run as code.
  */
 
 /** What a size may be called: words and digits, starting with a letter. */
@@ -53,6 +54,26 @@ export function withSizes(text: string, put: ReadonlyMap<string, string>): strin
   return `=${words.join(' ')}`;
 }
 
+/** Whether this is the square root and not a size: a size is never followed by a bracket. */
+const isRoot = (tokens: readonly Token[], i: number): boolean => {
+  const [t, next] = [tokens[i], tokens[i + 1]];
+  return t?.kind === 'name' && t.text === 'sqr' && next?.kind === 'sign' && next.text === '(';
+};
+
+/** The formula as SolidWorks reads one: each size's name in quotes, as it is among the part's own variables. */
+export function asEquation(text: string): string {
+  const tokens = tokensOf(text.trim().replace(/^=/, '')) ?? [];
+  return tokens
+    .map((t, i) =>
+      t.kind === 'number'
+        ? String(t.value)
+        : t.kind === 'name' && !isRoot(tokens, i)
+          ? `"${t.text}"`
+          : t.text,
+    )
+    .join(' ');
+}
+
 class Unreadable extends Error {}
 class Missing extends Error {
   constructor(
@@ -65,12 +86,14 @@ class Missing extends Error {
 
 /**
  * Works a formula out. `sizes` holds every named size; one with no value yet is `null`. `counts`
- * names the ones that count something, such as how many holes.
+ * names the ones that count something, such as how many holes. `share`: the lengths nobody named are
+ * taken as this much of themselves, to see whether anything hangs on them.
  */
 export function workOut(
   text: string,
   sizes: ReadonlyMap<string, number | null>,
   counts: ReadonlySet<string> = new Set(),
+  share = 1,
 ): Formula {
   const body = text.trim().replace(/^=/, '');
   const tokens = tokensOf(body);
@@ -91,6 +114,10 @@ export function workOut(
       const v = sum();
       if (!sign(')')) throw new Unreadable();
       return v;
+    }
+    if (isRoot(tokens, i)) {
+      i += 1;
+      return Math.sqrt(one());
     }
     const t = tokens[i];
     if (!t || t.kind === 'sign') throw new Unreadable();
@@ -115,19 +142,18 @@ export function workOut(
     };
   };
   function sum(): number {
-    let part = product();
-    let v = part.v;
-    const parts = [part];
+    const parts = [{ ...product(), way: 1 }];
     for (let s = sign('+', '-'); s; s = sign('+', '-')) {
-      part = product();
-      parts.push(part);
-      v = s === '+' ? v + part.v : v - part.v;
+      parts.push({ ...product(), way: s === '+' ? 1 : -1 });
     }
     // A number may scale a size (`Length/2`), and a whole number may be added to a count (four
     // holes have `Holes - 1` gaps). One that stands alone otherwise is a length nobody named.
     const counting = parts.some((p) => p.count);
+    let v = 0;
     for (const p of parts) {
-      if (p.plain && p.v !== 0 && !(counting && Number.isInteger(p.v))) bare.push(p.v);
+      const unnamed = p.plain && p.v !== 0 && !(counting && Number.isInteger(p.v));
+      if (unnamed) bare.push(p.v);
+      v += p.way * p.v * (unnamed ? share : 1);
     }
     return v;
   }

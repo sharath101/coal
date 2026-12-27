@@ -74,6 +74,8 @@ export interface TurnOutcome {
   /** The model that answered, as the provider names it. */
   model: string;
   usage: TurnUsage;
+  /** The time ran out before the model had finished: what it wrote until then was told through `onText`. */
+  outOfTime?: true;
 }
 
 export interface AiProvider {

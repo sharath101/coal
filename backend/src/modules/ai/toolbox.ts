@@ -31,6 +31,8 @@ const MAX_LOGGED_INPUT_CHARS = 1_000;
 const COMPARING = 'Comparing it with your picture';
 
 export interface ToolboxEnv {
+  /** When the time for this reply is up (milliseconds since 1970). */
+  until: number;
   deps: AppDeps;
   /** The person's own request. The tools run as them, marked "via AI". */
   ctx: RequestContext;
@@ -52,6 +54,8 @@ export interface ToolboxEnv {
   testPart?: boolean;
   /** What was done for this reply before its first tool, such as reading the designer's picture. */
   before?: ChatActivityItem[];
+  /** A picture of a part came with this very message, and was read. */
+  pictured?: boolean;
   /** Compares COAL's drawing of a part with the picture the designer gave of it. */
   review?: ((ours: OurPicture) => Promise<PictureReview | null>) | undefined;
   /** The words of the documents in a design chat, and of the open part: what a stated size may rest on. */
@@ -89,6 +93,8 @@ export function buildToolbox(env: ToolboxEnv) {
   const counts = { webLookups: 0 };
   /** Parts drawn from the designer's picture and shown to the model: the first, and its corrections. */
   let drawn = 0;
+  /** A part, or a change to the open one, that this reply made stands. */
+  let drew = false;
   /** The context one tool call runs in: the person's request, marked "via AI", with what the reply knows. */
   const contextFor = (callId: string, tool: string): RequestContext => ({
     ...env.ctx,
@@ -155,6 +161,8 @@ export function buildToolbox(env: ToolboxEnv) {
       ...(env.designId && { designId: env.designId }),
       drawn,
       sent: calls.filter((c) => c.tool === def.name).length,
+      left: env.until - started,
+      pictured: !!env.pictured,
     };
     let label = parsed.success ? def.label(parsed.data as never, callEnv) : def.name;
     env.emit({ type: 'activity', id: callId, tool: def.name, label, state: 'start' });
@@ -234,6 +242,7 @@ export function buildToolbox(env: ToolboxEnv) {
           state.usedWeb = true;
           await markUsedWeb(env.deps.db, env.chatId);
         }
+        if (shaped.stands) drew = true;
         if (shaped.label) label = shaped.label;
         let data = shaped.data;
         if (shaped.picture) {
@@ -309,6 +318,8 @@ export function buildToolbox(env: ToolboxEnv) {
     webRefs,
     choices: () => offered.choices,
     researchOffer: () => offer.research,
+    /** Whether a part or a change this reply made stands. */
+    drew: () => drew,
     /** Whether the reply ended in a chat that has used the web. */
     usedWeb: () => state.usedWeb,
     /** Whether the reply ended in a chat that holds the words of a file. */

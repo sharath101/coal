@@ -11,6 +11,7 @@ import {
   listTestParts,
   proposeDesign,
   reportDesignBuild,
+  reportDesignRefusal,
   saveDesignVersion,
   updateDesign,
 } from '@coal/shared';
@@ -49,6 +50,9 @@ export const designsRoutes = [
   ),
   implement(reportDesignBuild, ({ deps, ctx, actor, params, body }) =>
     service.reportBuild(deps, ctx, actor, params.id, params.n, body.facts),
+  ),
+  implement(reportDesignRefusal, ({ deps, ctx, actor, params, body }) =>
+    service.reportRefusal(deps, ctx, actor, params.id, params.n, body.what),
   ),
   implement(saveDesignVersion, ({ deps, ctx, actor, params, body }) =>
     service.saveVersion(deps, ctx, actor, params.id, body),

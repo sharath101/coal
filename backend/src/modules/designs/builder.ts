@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DesignFacts, DesignProblem, SolidStep, ViewFrom } from '@coal/shared';
+import type { DesignFacts, DesignProblem, SolidStep, UnnamedReach, ViewFrom } from '@coal/shared';
 import type { AppConfig } from '../../core/config';
 import { runInProcess } from '../../core/worker-process';
 
@@ -26,8 +26,11 @@ export type BuildResult =
  * production and in its own test, a stand-in in the others.
  */
 export interface DesignBuilder {
-  /** `look`: draw the part too, as it is seen from there. */
-  build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult>;
+  /**
+   * `look`: draw the part too, as it is seen from there. `reaches`: the cuts told with numbers
+   * nobody named, which the build refuses where they shape the part (`solveDesign`).
+   */
+  build(steps: SolidStep[], look?: ViewFrom, reaches?: UnnamedReach[]): Promise<BuildResult>;
 }
 
 const WORKER = fileURLToPath(new URL('./build-worker.mjs', import.meta.url));
@@ -49,11 +52,15 @@ export class CadBuilder implements DesignBuilder {
 
   constructor(private readonly config: AppConfig['designs']) {}
 
-  async build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
+  async build(
+    steps: SolidStep[],
+    look?: ViewFrom,
+    reaches: UnnamedReach[] = [],
+  ): Promise<BuildResult> {
     if (this.running >= AT_ONCE) await new Promise<void>((go) => this.waiting.push(go));
     else this.running += 1;
     try {
-      return await this.run(steps, look);
+      return await this.run({ steps, reaches }, look);
     } finally {
       const next = this.waiting.shift();
       // The next one takes this one's place, so the count stays as it is.
@@ -62,13 +69,16 @@ export class CadBuilder implements DesignBuilder {
     }
   }
 
-  private async run(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
+  private async run(
+    part: { steps: SolidStep[]; reaches: UnnamedReach[] },
+    look?: ViewFrom,
+  ): Promise<BuildResult> {
     const folder = await mkdtemp(join(tmpdir(), 'coal-design-'));
     const [input, view, step, picture] = ['steps.json', 'part.glb', 'part.step', 'part.png'].map(
       (n) => join(folder, n),
     ) as [string, string, string, string];
     try {
-      await writeFile(input, JSON.stringify(steps));
+      await writeFile(input, JSON.stringify(part));
       const ran = await runInProcess<WorkerAnswer>(
         WORKER,
         [input, view, step, ...(look ? [picture, JSON.stringify(look)] : [])],

@@ -146,6 +146,7 @@ import {
   listTestParts,
   proposeDesign,
   reportDesignBuild,
+  reportDesignRefusal,
   saveDesignVersion,
   updateDesign,
 } from '../schemas/designs';
@@ -201,6 +202,7 @@ export const ENDPOINTS = [
   confirmDesignSizes,
   getProposalLinks,
   reportDesignBuild,
+  reportDesignRefusal,
   saveDesignVersion,
   getDesignVersionLinks,
   createUpload,

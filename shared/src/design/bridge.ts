@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { BuiltFacts } from './compare';
 import { OpenPart } from './open-part';
-import type { SolidStep } from './steps';
+import type { DesignSize, SolidStep } from './steps';
 
 /**
  * What COAL's page in the SolidWorks panel may ask of the add-in, and what the add-in answers
@@ -10,18 +10,38 @@ import type { SolidStep } from './steps';
  * answer the same one: `{ id, ok: true, result }` or `{ id, ok: false, error }`.
  */
 
-/** Raised when a question or an answer changes, so an old add-in can say it must be updated. */
-export const BRIDGE_VERSION = 1;
+/**
+ * Raised when an add-in can do more than the one before it: 2 ties sketches down, follows a bend
+ * and marks threads. The page goes on with an older one as far as that one reaches (`bridgeFor`).
+ */
+export const BRIDGE_VERSION = 2;
+/** The oldest add-in the page still talks to. */
+export const OLDEST_BRIDGE = 1;
+
+/** Which add-in these steps need: an older one refuses a kind of shape it has never heard of. */
+export const bridgeFor = (steps: readonly SolidStep[]): number =>
+  steps.some(
+    (s) =>
+      s.do === 'repeat_curve' ||
+      s.do === 'thread' ||
+      (s.do === 'hole' && s.thread) ||
+      ((s.do === 'pull' || s.do === 'cut') && 'pieces' in s.outline),
+  )
+    ? 2
+    : 1;
 
 /** Where a part in no project is kept on the designer's computer, in place of a project's code. */
 export const TEST_PARTS_FOLDER = 'Test parts';
 
 const FileRole = z.enum(['native', 'step', 'drawing', 'picture']);
+/** An older add-in has none to tell. */
+const Notes = z.array(z.string()).default([]);
 
 export const BRIDGE_ANSWERS = {
   hello: z.object({ bridge: z.number().int(), addIn: z.string(), solidworks: z.string() }),
   openPart: z.object({ part: OpenPart.nullable() }),
-  build: z.object({ facts: BuiltFacts }),
+  /** `notes`: what the designer should know though the part is right, such as a line still loose. */
+  build: z.object({ facts: BuiltFacts, notes: Notes }),
   change: z.object({ steps: z.number().int() }),
   undo: z.object({ steps: z.number().int() }),
   collect: z.object({
@@ -35,7 +55,12 @@ export const BRIDGE_ANSWERS = {
   open: z.object({ folder: z.string() }),
   selfTest: z.object({
     results: z.array(
-      z.object({ key: z.string(), facts: BuiltFacts.nullable(), error: z.string().nullable() }),
+      z.object({
+        key: z.string(),
+        facts: BuiltFacts.nullable(),
+        error: z.string().nullable(),
+        notes: Notes,
+      }),
     ),
   }),
   log: z.object({ text: z.string() }),
@@ -44,18 +69,26 @@ export const BRIDGE_ANSWERS = {
 export type BridgeAction = keyof typeof BRIDGE_ANSWERS;
 export type BridgeAnswer<A extends BridgeAction> = z.infer<(typeof BRIDGE_ANSWERS)[A]>;
 
+/** A whole part to build, and what COAL's own build of it says of each step. */
+export interface PartToBuild {
+  steps: SolidStep[];
+  /** How much each step should add or take away. */
+  volumes: number[];
+  /** The middle of what it adds or takes away; none when the part was built before COAL kept it. */
+  centres: (number[] | null)[];
+  /** The designer's sizes: they become the part's own variables, which drive its numbers. */
+  sizes: { name: string; value: number; unit: DesignSize['unit'] }[];
+}
+
+/** The sizes of a part as the add-in takes them: one without a value drives nothing yet. */
+export const sizesToBuild = (sizes: readonly DesignSize[]): PartToBuild['sizes'] =>
+  sizes.flatMap(({ name, value, unit }) => (value === null ? [] : [{ name, value, unit }]));
+
 export interface BridgeQuestions {
   hello: object;
   openPart: object;
   /** A new part, in a new window. `designId` and `proposal` are kept in the part, so it is known again. */
-  build: {
-    name: string;
-    designId: string;
-    proposal: number;
-    steps: SolidStep[];
-    /** How much each step should add or take away, from COAL's own build. */
-    volumes: number[];
-  };
+  build: { name: string; designId: string; proposal: number } & PartToBuild;
   /** Onto the open part: all of it, or none if a step fails. */
   change: { steps: SolidStep[]; dimensions: { dimension: string; to: number }[] };
   /** Takes the last change back at once. */
@@ -72,6 +105,6 @@ export interface BridgeQuestions {
     files: { name: string; url: string }[];
   };
   /** Builds the sample parts, measures each and closes it without saving. */
-  selfTest: { parts: { key: string; name: string; steps: SolidStep[]; volumes: number[] }[] };
+  selfTest: { parts: ({ key: string; name: string } & PartToBuild)[] };
   log: object;
 }

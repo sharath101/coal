@@ -60,4 +60,5 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - run: dotnet test solidworks/tests/Coal.Design.Tests
+      - run: dotnet test solidworks/tests/Coal.AddIn.Tests
       - run: dotnet build solidworks/src/Coal.AddIn -c Release

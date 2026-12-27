@@ -308,6 +308,7 @@ export class AnthropicProvider implements AiProvider {
       cacheWriteTokens: 0,
       cacheWriteHourTokens: 0,
     };
+    let outOfTime = false;
     const lastTool = turn.tools.at(-1)?.name;
     const ready = turn.keepForHour ? CACHED_HOUR : CACHED;
     const result = streamText({
@@ -370,11 +371,13 @@ export class AnthropicProvider implements AiProvider {
           // When it does not say how long, all of it counts as the dearer kind: limits err on the safe side.
           usage.cacheWriteHourTokens += cached.writeHour ?? (turn.keepForHour ? cached.write : 0);
         } else if (part.type === 'error') throw part.error;
+        // Its own time limit ends the stream as quietly as a finished one (docs/ai-issues.md, R10).
+        else if (part.type === 'abort' && !turn.signal.aborted) outOfTime = true;
       }
     } catch (error) {
       if (turn.signal.aborted) return { model: turn.model, usage };
       throw new AiProviderError(error instanceof Error ? error.message : 'The model call failed.');
     }
-    return { model: turn.model, usage };
+    return { model: turn.model, usage, ...(outOfTime && { outOfTime }) };
   }
 }

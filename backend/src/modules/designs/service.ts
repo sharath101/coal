@@ -4,13 +4,14 @@ import {
   DesignBrief,
   fileExtension,
   mm,
+  NEW_DESIGN,
   solveDesign,
   solveDimensions,
   STEP_MIME,
   stepInWords,
   untrueSources,
   viewFrom,
-  withPlaces,
+  understood,
   type Design,
   type DesignFileRole,
   type DesignProblem,
@@ -98,6 +99,11 @@ async function open(
   return { row, project, scope };
 }
 
+const peopleOf = (row: ProposalRow): string[] => [
+  row.createdBy,
+  ...[row.built?.by, row.refused?.by].filter((id) => id !== undefined),
+];
+
 const presentProposal = (row: ProposalRow, names: Names): DesignProposal => ({
   number: row.number,
   kind: row.kind,
@@ -116,6 +122,11 @@ const presentProposal = (row: ProposalRow, names: Names): DesignProposal => ({
     by: person(names, row.built.by),
     facts: row.built.facts,
     differences: row.facts ? buildDifferences(row.facts, row.built.facts) : [],
+  },
+  refused: row.refused && {
+    at: row.refused.at,
+    by: person(names, row.refused.by),
+    what: row.refused.what,
   },
   viaAi: row.viaAi,
   createdBy: person(names, row.createdBy),
@@ -204,7 +215,7 @@ async function present(
   const names = await namesOf(ex, ctx.orgId, [
     row.createdBy,
     ...versions.map((v) => v.createdBy),
-    ...[latest, part].flatMap((p) => (p ? [p.createdBy, ...(p.built ? [p.built.by] : [])] : [])),
+    ...[latest, part].flatMap((p) => (p ? peopleOf(p) : [])),
   ]);
   const write = canAccess('designs.write', actor, scope).allowed;
   return {
@@ -338,16 +349,71 @@ async function start(
   });
 }
 
+/**
+ * Starts a design in a project. Nobody has to think of a name first (docs/designs.md#the-panel):
+ * without one, `nameDesign` names it after what is made in it. One that this person started and
+ * never used is given again, so pressing the button twice leaves no empty design behind.
+ */
 export async function createDesign(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
   projectId: string,
-  name: string,
+  name?: string,
 ): Promise<Design> {
   const { project, scope } = await projectOf(deps.db, ctx.orgId, projectId);
   assertCanAccess('designs.create', actor, scope);
-  return start(deps, ctx, actor, project.id, () => name);
+  if (name === undefined) {
+    const [unused] = await deps.db
+      .select({ id: designs.id })
+      .from(designs)
+      .leftJoin(designProposals, eq(designProposals.designId, designs.id))
+      .where(
+        and(
+          eq(designs.orgId, ctx.orgId),
+          eq(designs.projectId, project.id),
+          eq(designs.createdBy, actor.userId),
+          eq(designs.name, NEW_DESIGN),
+          eq(designs.putAway, false),
+          isNull(designProposals.id),
+        ),
+      )
+      .limit(1);
+    if (unused) return getDesign(deps, ctx, actor, unused.id);
+  }
+  return start(deps, ctx, actor, project.id, () => name ?? NEW_DESIGN);
+}
+
+/** Names a design that has no name of its own yet, and leaves any other as it is. */
+export async function nameDesign(
+  deps: AppDeps,
+  ctx: RequestContext,
+  id: string,
+  title: string,
+): Promise<void> {
+  await change(deps.db, ctx, async (tx, log) => {
+    const [row] = await tx
+      .select()
+      .from(designs)
+      .where(and(eq(designs.orgId, ctx.orgId), eq(designs.id, id), eq(designs.name, NEW_DESIGN)));
+    if (!row?.projectId) return;
+    // Its files are kept in a folder of its name, so two of a project never share one.
+    const others = await tx
+      .select({ name: designs.name })
+      .from(designs)
+      .where(and(eq(designs.orgId, ctx.orgId), eq(designs.projectId, row.projectId)));
+    const taken = new Set(others.map((d) => d.name.toLowerCase()));
+    let name = title;
+    for (let n = 2; taken.has(name.toLowerCase()); n += 1) name = `${title} ${n}`;
+    await tx.update(designs).set({ name }).where(eq(designs.id, id));
+    log.audit({
+      action: 'design.named',
+      recordType: 'design',
+      recordId: id,
+      before: { name: row.name },
+      after: { name },
+    });
+  });
 }
 
 // The admin's test parts (P170, docs/designs.md#test-parts): the same designs, in no project.
@@ -469,7 +535,7 @@ export async function propose(
   sent: EndpointBody<typeof proposeDesign>,
 ): Promise<ProposeResult> {
   const { row } = await open(deps.db, ctx, actor, id, 'designs.write');
-  const body = ctx.viaAi && sent.kind === 'part' ? withPlaces(sent) : sent;
+  const body = ctx.viaAi && sent.kind === 'part' ? understood(sent) : sent;
   const part = await latestPart(deps.db, id);
   const known = [...row.found, ...(part?.sizes ?? [])];
   const checked = ctx.viaAi
@@ -496,7 +562,9 @@ export async function propose(
 
   // Only SolidWorks can build onto a part it has open; a whole part COAL builds itself first.
   const build =
-    body.kind === 'part' ? await deps.designs.build(solved.steps, look ?? undefined) : null;
+    body.kind === 'part'
+      ? await deps.designs.build(solved.steps, look ?? undefined, solved.reaches)
+      : null;
   if (build && !build.ok) {
     if (build.problem) return refuse([build.problem]);
     throw new AppError(
@@ -566,7 +634,7 @@ async function requireProposal(ex: Executor, designId: string, number: number) {
 }
 
 const proposalNames = (ex: Executor, orgId: string, row: ProposalRow) =>
-  namesOf(ex, orgId, [row.createdBy, ...(row.built ? [row.built.by] : [])]);
+  namesOf(ex, orgId, peopleOf(row));
 
 export async function getProposal(
   deps: AppDeps,
@@ -654,7 +722,7 @@ export async function reportBuild(
     const built = { at: deps.now().toISOString(), by: actor.userId, facts };
     const [updated] = await tx
       .update(designProposals)
-      .set({ built })
+      .set({ built, refused: null })
       .where(eq(designProposals.id, row.id))
       .returning();
     log.audit({
@@ -662,6 +730,37 @@ export async function reportBuild(
       recordType: 'design',
       recordId: id,
       after: { number, facts, differences: row.facts ? buildDifferences(row.facts, facts) : null },
+    });
+    return presentProposal(updated!, await proposalNames(tx, ctx.orgId, updated!));
+  });
+}
+
+/**
+ * SolidWorks could not make a proposal (docs/ai-issues.md, R11). It is kept with the proposal, so
+ * the assistant knows it when it is asked to put the part right, and so does whoever looks later.
+ */
+export async function reportRefusal(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  number: number,
+  what: string,
+): Promise<DesignProposal> {
+  await open(deps.db, ctx, actor, id, 'designs.write');
+  return change(deps.db, ctx, async (tx, log) => {
+    const row = await requireProposal(tx, id, number);
+    const refused = { at: deps.now().toISOString(), by: actor.userId, what };
+    const [updated] = await tx
+      .update(designProposals)
+      .set({ refused })
+      .where(eq(designProposals.id, row.id))
+      .returning();
+    log.audit({
+      action: 'design.refused',
+      recordType: 'design',
+      recordId: id,
+      after: { number, what },
     });
     return presentProposal(updated!, await proposalNames(tx, ctx.orgId, updated!));
   });

@@ -1,5 +1,6 @@
 import {
   PLANE_AXES,
+  walk,
   type Axis,
   type Design,
   type DesignLook,
@@ -116,6 +117,10 @@ function reach(s: SolidStep, axis: Axis): [number, number] | null {
     const all = o.points.map((p) => p[k]);
     return [Math.min(...all), Math.max(...all)];
   }
+  if ('pieces' in o) {
+    const all = walk(o.pieces).map((p) => p[k]);
+    return [Math.min(...all), Math.max(...all)];
+  }
   if (o.shape === 'circle') return round(o.at, o.diameter);
   const along = o.shape === 'slot' ? axis === o.along : k === 0;
   return round(o.at, along ? o.length : o.width);
@@ -131,6 +136,18 @@ function grooves(steps: SolidStep[]) {
       const last = (s.count - 1) * s.spacing;
       const [from, to] = [Math.min(at[0], at[0] + last), Math.max(at[1], at[1] + last)];
       return [{ runs: PLANE_AXES[first.plane].out, follow: s.axis, count: s.count, from, to }];
+    }
+    if (s.do === 'repeat_curve') {
+      // Along a bend, evenly to both sides of the first: they follow the way it is longest.
+      const first = steps.find((x) => x.name === s.of);
+      if (first?.do !== 'cut') return [];
+      const { first: a, second: b } = PLANE_AXES[s.plane];
+      const follow = Math.abs(s.centre[0]) > Math.abs(s.centre[1]) ? b : a;
+      const at = reach(first, follow);
+      if (!at) return [];
+      const half = ((s.count - 1) / 2) * s.spacing;
+      const [from, to] = [at[0] - half, at[1] + half];
+      return [{ runs: PLANE_AXES[first.plane].out, follow, count: s.count, from, to }];
     }
     // All of them in one zigzag outline: they follow one another the way it is longest.
     if (s.do !== 'cut' || s.outline.shape !== 'points' || s.outline.points.length < 9) return [];
@@ -295,6 +312,34 @@ export const DESIGN_CASES: DesignCase[] = [
         )
           ? []
           : ['the round pocket in the top is missing']),
+      ];
+    },
+  },
+  {
+    // A body that bends, a window and teeth that follow it, and a thread: none of it could be made at first.
+    id: 'bent-cage',
+    issue: 'R12',
+    say: [
+      'A bent cage, like a banana: a bar 30 mm long from end to end, 11 wide and 9 high, that bends to a radius of 20 on its middle line, with half-round ends. One window right through from top to bottom that follows the bend, 18 long and 6 wide, with half-round ends. Seven V grooves across the top and seven across the bottom, fanned out with the bend: each 1.2 wide and 0.7 deep, 2 apart along the middle line, the middle one in the middle of the cage. And an M4 x 0.7 thread through the wall on the bulging side only, in the middle of the length and of the height. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      /** What a bent bar covers: its middle line times its width, and its two round ends. */
+      const covers = (length: number, width: number) =>
+        2 * 20 * Math.asin((length - width) / 40) * width + (PI * width ** 2) / 4;
+      // Each groove runs over the two walls the window leaves; the thread's hole is drilled 3.3 wide.
+      const taken = covers(18, 6) * 9 + 14 * 0.42 * 5 + PI * 1.65 ** 2 * 2.5;
+      const deep = 31 - Math.sqrt(400 - 9.5 ** 2);
+      const steps = p?.solid ?? [];
+      const threads = steps.flatMap((s) => (s.do === 'hole' && s.thread ? [s.thread] : []));
+      return [
+        ...part(p, [30, 9, deep], covers(30, 11) * 9 - taken, 0.003),
+        ...(steps.some((s) => s.do === 'repeat_curve' && s.count === 7)
+          ? []
+          : ['its grooves do not fan out with the bend']),
+        ...(threads.length === 1 && threads[0]?.diameter === 4 && threads[0].pitch === 0.7
+          ? []
+          : [`its threads are ${JSON.stringify(threads)}`]),
       ];
     },
   },
