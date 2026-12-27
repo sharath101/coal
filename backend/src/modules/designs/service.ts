@@ -9,6 +9,8 @@ import {
   STEP_MIME,
   stepInWords,
   untrueSources,
+  viewFrom,
+  withPlaces,
   type Design,
   type DesignFileRole,
   type DesignProblem,
@@ -448,6 +450,13 @@ export async function updateDesign(
   });
 }
 
+const NO_SUCH_SIDE: DesignProblem = {
+  step: null,
+  code: 'no_such_side',
+  detail:
+    'The faces in view must each look along another direction (X, Y or Z), and up must not be towards the viewer.',
+};
+
 /**
  * Checks a proposal, builds it, and saves it as a draft for the designer. Anything wrong is
  * answered and nothing is saved, so the assistant can put it right in the same reply.
@@ -457,25 +466,28 @@ export async function propose(
   ctx: RequestContext,
   actor: Actor,
   id: string,
-  body: EndpointBody<typeof proposeDesign>,
+  sent: EndpointBody<typeof proposeDesign>,
 ): Promise<ProposeResult> {
   const { row } = await open(deps.db, ctx, actor, id, 'designs.write');
+  const body = ctx.viaAi && sent.kind === 'part' ? withPlaces(sent) : sent;
   const part = await latestPart(deps.db, id);
   const known = [...row.found, ...(part?.sizes ?? [])];
   const checked = ctx.viaAi
     ? sizesFromAi(ctx, body.sizes, known)
     : { sizes: sizesFromPerson(body.sizes, part?.sizes ?? []), problems: [] };
-  const refuse = (problems: DesignProblem[]) => ({ proposal: null, problems });
+  const refuse = (problems: DesignProblem[]) => ({ proposal: null, problems, picture: null });
 
   const solved = solveDesign(
     { sizes: checked.sizes, steps: body.steps },
     { onOpenPart: body.kind === 'change' },
   );
   const numbers = solveDimensions(checked.sizes, body.kind === 'change' ? body.dimensions : []);
+  const look = body.kind === 'part' && body.look ? viewFrom(body.look) : undefined;
   const problems = [
     ...checked.problems,
     ...(solved.ok ? [] : solved.problems),
     ...numbers.problems,
+    ...(look === null ? [NO_SUCH_SIDE] : []),
   ];
   if (problems.length > 0 || !solved.ok) return refuse(problems);
   if (solved.steps.length + numbers.dimensions.length === 0) {
@@ -483,7 +495,8 @@ export async function propose(
   }
 
   // Only SolidWorks can build onto a part it has open; a whole part COAL builds itself first.
-  const build = body.kind === 'part' ? await deps.designs.build(solved.steps) : null;
+  const build =
+    body.kind === 'part' ? await deps.designs.build(solved.steps, look ?? undefined) : null;
   if (build && !build.ok) {
     if (build.problem) return refuse([build.problem]);
     throw new AppError(
@@ -538,6 +551,7 @@ export async function propose(
     return {
       proposal: presentProposal(made!, new Map([[actor.userId, actor.name]])),
       problems: [],
+      picture: build?.ok ? (build.picture?.toString('base64') ?? null) : null,
     };
   });
 }

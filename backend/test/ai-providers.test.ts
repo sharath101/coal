@@ -173,6 +173,35 @@ describe('the Anthropic provider', () => {
     expect(JSON.stringify(model.doStreamCalls[1]!.prompt)).toContain('the answer is 42');
   });
 
+  it('shows Claude the picture a tool answered with, beside its words', async () => {
+    const calls: Part[][] = [
+      [
+        { type: 'tool-call', toolCallId: 'c1', toolName: 'draw', input: '{}' },
+        finish('tool-calls', 100, 20),
+      ],
+      [...text('a', ['The hole is on the wrong side.']), finish('stop', 900, 10)],
+    ];
+    const model = new MockLanguageModelV4({ doStream: async () => streamOf(calls.shift()!) });
+    const picture = { name: 'part.png', mediaType: 'image/png', data: Buffer.from('a picture') };
+    const draw: AiTool = {
+      ...lookup([]),
+      name: 'draw',
+      run: async () => ({ text: 'Compare it.', picture }),
+    };
+    await new AnthropicProvider({ model: () => model }).run(turnOf({ tools: [draw] }));
+    const [result] = model.doStreamCalls[1]!.prompt.at(-1)!.content as { output?: unknown }[];
+    expect(result).toMatchObject({
+      type: 'tool-result',
+      output: {
+        type: 'content',
+        value: [
+          { type: 'text', text: 'Compare it.' },
+          { type: 'file', mediaType: 'image/png', data: { type: 'data' } },
+        ],
+      },
+    });
+  });
+
   it('asks Anthropic to keep the tools and the instructions ready, and counts what was read from there', async () => {
     const cached = (read: number, write: number): Part => ({
       type: 'finish',
@@ -567,6 +596,7 @@ describe('settings', () => {
       research_judge: 'claude-haiku-5-5',
       web: 'claude-sonnet-5-5',
       design: 'claude-sonnet-5-5',
+      picture: 'claude-opus-5-5',
     });
     // Turning a sample into a template, and research, stay on the strong model when the everyday one is made cheaper.
     expect(config({ AI_PROVIDER: 'copilot', AI_MODEL_CHAT: 'claude-haiku-5.5' }).ai.models).toEqual(
@@ -579,6 +609,7 @@ describe('settings', () => {
         research_judge: 'claude-haiku-5.5',
         web: 'claude-sonnet-5.5',
         design: 'claude-sonnet-5.5',
+        picture: 'claude-opus-5.5',
       },
     );
     // The web assistant follows the research model, unless it has its own.

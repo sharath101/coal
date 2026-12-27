@@ -2,13 +2,20 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DesignFacts, DesignProblem, SolidStep } from '@coal/shared';
+import type { DesignFacts, DesignProblem, SolidStep, ViewFrom } from '@coal/shared';
 import type { AppConfig } from '../../core/config';
 import { runInProcess } from '../../core/worker-process';
 
 /** What a build gives: the part as a STEP file and a 3D view with what COAL measured, or what is wrong. */
 export type BuildResult =
-  | { ok: true; step: Buffer; view: Buffer; facts: DesignFacts }
+  | {
+      ok: true;
+      step: Buffer;
+      view: Buffer;
+      facts: DesignFacts;
+      /** The part as a picture, when one was asked for and could be drawn. */
+      picture: Buffer | null;
+    }
   /** A step can't be built as described: for the assistant to put right. */
   | { ok: false; problem: DesignProblem }
   /** The build itself failed, whatever the steps say. */
@@ -19,13 +26,15 @@ export type BuildResult =
  * production and in its own test, a stand-in in the others.
  */
 export interface DesignBuilder {
-  build(steps: SolidStep[]): Promise<BuildResult>;
+  /** `look`: draw the part too, as it is seen from there. */
+  build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult>;
 }
 
 const WORKER = fileURLToPath(new URL('./build-worker.mjs', import.meta.url));
 
 type WorkerAnswer =
-  { ok: true; facts: DesignFacts } | { ok: false; problem?: DesignProblem; error?: string };
+  | { ok: true; facts: DesignFacts; drawn: boolean }
+  | { ok: false; problem?: DesignProblem; error?: string };
 
 /** Builds at once: each takes a few hundred megabytes for the seconds it runs. */
 const AT_ONCE = 2;
@@ -40,11 +49,11 @@ export class CadBuilder implements DesignBuilder {
 
   constructor(private readonly config: AppConfig['designs']) {}
 
-  async build(steps: SolidStep[]): Promise<BuildResult> {
+  async build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
     if (this.running >= AT_ONCE) await new Promise<void>((go) => this.waiting.push(go));
     else this.running += 1;
     try {
-      return await this.run(steps);
+      return await this.run(steps, look);
     } finally {
       const next = this.waiting.shift();
       // The next one takes this one's place, so the count stays as it is.
@@ -53,16 +62,16 @@ export class CadBuilder implements DesignBuilder {
     }
   }
 
-  private async run(steps: SolidStep[]): Promise<BuildResult> {
+  private async run(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
     const folder = await mkdtemp(join(tmpdir(), 'coal-design-'));
-    const [input, view, step] = ['steps.json', 'part.glb', 'part.step'].map((n) =>
-      join(folder, n),
-    ) as [string, string, string];
+    const [input, view, step, picture] = ['steps.json', 'part.glb', 'part.step', 'part.png'].map(
+      (n) => join(folder, n),
+    ) as [string, string, string, string];
     try {
       await writeFile(input, JSON.stringify(steps));
       const ran = await runInProcess<WorkerAnswer>(
         WORKER,
-        [input, view, step],
+        [input, view, step, ...(look ? [picture, JSON.stringify(look)] : [])],
         this.config.buildTimeoutMs,
       );
       if (!ran.ok) return { ok: false, problem: null, detail: ran.detail };
@@ -77,6 +86,7 @@ export class CadBuilder implements DesignBuilder {
         step: await readFile(step),
         view: await readFile(view),
         facts: answer.facts,
+        picture: answer.drawn ? await readFile(picture) : null,
       };
     } finally {
       await rm(folder, { recursive: true, force: true });

@@ -1,4 +1,4 @@
-import { workOut } from './formula';
+import { withSizes, workOut } from './formula';
 import {
   PLANE_AXES,
   type Axis,
@@ -32,7 +32,13 @@ export const MAX_COUNT = 200;
 
 const NEAR = 1e-6;
 const REPEATABLE: readonly DesignStep['do'][] = ['pull', 'cut', 'spin', 'groove', 'hole'];
-const MIRRORABLE: readonly DesignStep['do'][] = [...REPEATABLE, 'repeat_row', 'repeat_circle'];
+/** What was mirrored may be mirrored again: the way to four corners alike. */
+const MIRRORABLE: readonly DesignStep['do'][] = [
+  ...REPEATABLE,
+  'repeat_row',
+  'repeat_circle',
+  'mirror',
+];
 
 type P2 = [number, number];
 
@@ -136,6 +142,32 @@ function sizeProblems(sizes: DesignSize[]): DesignProblem[] {
  * Works out every formula and checks every step. `onOpenPart`: the steps are added to the part the
  * designer has open, so they need not start with material, and may use what is selected in it.
  */
+/**
+ * The same design with every place on the other side of the middle told as a size and a minus. A
+ * size is above 0, but a place is easily written as one below it ("Opening centre" is -1.5): here it
+ * becomes 1.5, and `(-Opening centre)` wherever it is used. One that is 0 is the middle itself.
+ */
+export function withPlaces<R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R {
+  const put = new Map<string, string>();
+  const sizes = recipe.sizes.flatMap((size) => {
+    if (size.unit !== 'mm' || size.value === null || size.value > 0) return [size];
+    put.set(size.name, size.value === 0 ? '0' : `(-${size.name})`);
+    return size.value === 0 ? [] : [{ ...size, value: -size.value }];
+  });
+  if (put.size === 0) return recipe;
+  const told = (part: unknown): unknown => {
+    if (typeof part === 'string') {
+      return part.trim().startsWith('=') ? (withSizes(part, put) ?? part) : part;
+    }
+    if (Array.isArray(part)) return part.map(told);
+    if (part && typeof part === 'object') {
+      return Object.fromEntries(Object.entries(part).map(([key, value]) => [key, told(value)]));
+    }
+    return part;
+  };
+  return { ...recipe, sizes, steps: told(recipe.steps) as DesignStep[] };
+}
+
 export function solveDesign(
   recipe: DesignRecipe,
   { onOpenPart = false }: { onOpenPart?: boolean } = {},
@@ -407,10 +439,19 @@ export function solveDesign(
         });
         break;
       }
-      case 'mirror':
+      case 'mirror': {
         for (const name of step.of) earlier(name, MIRRORABLE);
-        solved.push({ do: 'mirror', name: step.name, of: step.of, plane: step.plane, names });
+        // A row is mirrored whole, the step it repeats included: naming that step beside its row
+        // would mirror it twice, and the second time it takes nothing away.
+        const inRows = solved.flatMap((s) =>
+          (s.do === 'repeat_row' || s.do === 'repeat_circle') && step.of.includes(s.name)
+            ? [s.of]
+            : [],
+        );
+        const of = [...new Set(step.of)].filter((name) => !inRows.includes(name));
+        solved.push({ do: 'mirror', name: step.name, of, plane: step.plane, names });
         break;
+      }
       case 'round':
         solved.push({
           do: 'round',

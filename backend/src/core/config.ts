@@ -16,6 +16,7 @@ export const AI_PURPOSES = [
   'research_judge',
   'web',
   'design',
+  'picture',
 ] as const;
 export type AiPurpose = (typeof AI_PURPOSES)[number];
 export const AI_PROVIDERS = ['anthropic', 'copilot', 'none'] as const;
@@ -32,6 +33,8 @@ const DEFAULT_MODELS: Record<'anthropic' | 'copilot', Record<AiPurpose, string>>
     research_judge: 'claude-haiku-5-5',
     web: 'claude-sonnet-5-5',
     design: 'claude-sonnet-5-5',
+    // Reading a picture is where the everyday model fails (P173).
+    picture: 'claude-opus-5-5',
   },
   copilot: {
     chat: 'claude-sonnet-5.5',
@@ -42,6 +45,7 @@ const DEFAULT_MODELS: Record<'anthropic' | 'copilot', Record<AiPurpose, string>>
     research_judge: 'claude-haiku-5.5',
     web: 'claude-sonnet-5.5',
     design: 'claude-sonnet-5.5',
+    picture: 'claude-opus-5.5',
   },
 };
 
@@ -146,6 +150,7 @@ const Env = z.object({
   AI_MODEL_WEB: z.string().default(''),
   /** Designing a part with the designer (docs/solidworks.md). */
   AI_MODEL_DESIGN: z.string().default(''),
+  AI_MODEL_PICTURE: z.string().default(''),
   /**
    * Looking things up on the web (docs/workstation-and-ai.md#looking-things-up-on-the-web): a
    * separate web assistant, which sees only the brief COAL checked, searches and reads public pages.
@@ -214,6 +219,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     research_judge: e.AI_MODEL_RESEARCH_JUDGE,
     web: e.AI_MODEL_WEB || e.AI_MODEL_RESEARCH,
     design: e.AI_MODEL_DESIGN,
+    picture: e.AI_MODEL_PICTURE,
   };
   const defaults = provider === 'none' ? DEFAULT_MODELS.anthropic : DEFAULT_MODELS[provider];
   return {

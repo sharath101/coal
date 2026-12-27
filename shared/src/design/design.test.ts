@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildDifferences } from './compare';
-import { solveDesign, type SolvedDesign } from './check';
+import { solveDesign, withPlaces, type SolvedDesign } from './check';
 import { workOut } from './formula';
+import { viewFrom } from './look';
 import { untrueSources } from './open-part';
 import { SAMPLE_DESIGNS } from './samples';
 import { DesignRecipe, needsConfirming, type DesignSize, type SolidStep } from './steps';
@@ -352,6 +353,83 @@ describe('solveDesign', () => {
   });
 });
 
+describe('a row and the step it repeats, mirrored together', () => {
+  it('is mirrored once: the row already has the step in it', () => {
+    const plate = SAMPLE_DESIGNS.find((s) => s.key === 'plate')!.recipe;
+    const mirrored = (of: string[]) => {
+      const mirror = { do: 'mirror' as const, name: 'Other side', of, plane: 'XZ' as const };
+      const r = solveDesign({ ...plate, steps: [...plate.steps, mirror] });
+      if (!r.ok) throw new Error(JSON.stringify(r.problems));
+      return r.steps.at(-1);
+    };
+    expect(mirrored(['First hole', 'Hole row'])).toMatchObject({ of: ['Hole row'] });
+    expect(mirrored(['Hole row', 'Hole row'])).toMatchObject({ of: ['Hole row'] });
+    expect(mirrored(['First hole'])).toMatchObject({ of: ['First hole'] });
+  });
+});
+
+describe('what was mirrored, mirrored again', () => {
+  it('makes four corners alike from one', () => {
+    const { sizes, steps } = SAMPLE_DESIGNS.find((s) => s.key === 'plate')!.recipe;
+    const mirror = (name: string, of: string[], plane: 'XZ' | 'YZ') => ({ do: 'mirror' as const, name, of, plane }); // prettier-ignore
+    const four = [mirror('Across', ['First hole'], 'YZ'), mirror('Along', ['First hole', 'Across'], 'XZ')]; // prettier-ignore
+    expect(solveDesign({ sizes, steps: [...steps, ...four] })).toMatchObject({ ok: true });
+    // A rounding is no body of its own, so it still can't be.
+    const round = { do: 'round' as const, name: 'Edge', edges: [{ pick: 'along' as const, axis: 'Z' as const }], radius: '=Thickness/4' }; // prettier-ignore
+    const refused = solveDesign({
+      sizes,
+      steps: [...steps, round, mirror('Other', ['Edge'], 'YZ')],
+    });
+    expect(JSON.stringify(refused)).toContain('cannot_repeat');
+  });
+});
+
+describe('withPlaces', () => {
+  const mm = (name: string, value: number | null) =>
+    ({ name, value, unit: 'mm', source: 'given', from: '', confirmed: false }) as const;
+  const block = (offset: number) => ({
+    sizes: [mm('Length', 20), mm('Hole', 3), mm('Hole place', offset), mm('Unknown', null)],
+    steps: DesignRecipe.shape.steps.parse([
+      {
+        do: 'pull',
+        name: 'Body',
+        plane: 'XY',
+        outline: { shape: 'rectangle', length: '=Length', width: '=Length' },
+        from: 0,
+        to: '=Length',
+      },
+      {
+        do: 'hole',
+        name: 'Hole',
+        plane: 'XY',
+        at: [['=Hole place', '=Length/4 - Hole place*2']],
+        from: '=Length',
+        to: 0,
+        diameter: '=Hole',
+      },
+    ]),
+  });
+  const at = (recipe: ReturnType<typeof block>) => {
+    const r = solveDesign({ ...recipe, sizes: recipe.sizes.filter((s) => s.value !== null) });
+    return r.ok ? r.steps.flatMap((s) => (s.do === 'hole' ? s.at : [])) : r.problems;
+  };
+
+  it('tells a place below the middle as a size and a minus, and the hole stays where it was meant', () => {
+    expect(JSON.stringify(at(block(-1.5)))).toContain('size_range');
+    const told = withPlaces(block(-1.5));
+    expect(told.sizes.find((s) => s.name === 'Hole place')?.value).toBe(1.5);
+    expect(at(told)).toEqual([[-1.5, 8]]);
+    const middle = withPlaces(block(0));
+    expect(middle.sizes.map((s) => s.name)).not.toContain('Hole place');
+    expect(at(middle)).toEqual([[0, 5]]);
+  });
+
+  it('leaves everything else exactly as it was', () => {
+    const plain = block(2);
+    expect(withPlaces(plain)).toBe(plain);
+  });
+});
+
 describe('what a person must confirm', () => {
   it('is a size read off a view or proposed, until they do', () => {
     const size = (source: DesignSize['source'], confirmed = false, v: number | null = 1) =>
@@ -407,6 +485,27 @@ describe('stepInWords', () => {
       'Cut a 12 × 4 slot, 4 mm deep',
       'Round the outside edge of the back face by 0.5',
     ]);
+  });
+});
+
+describe('viewFrom', () => {
+  it('stands towards the faces in view, most of all the first', () => {
+    expect(viewFrom({ faces: ['-Y'], up: '+Z' })).toEqual({ from: [0, -1, 0], up: [0, 0, 1] });
+    const corner = viewFrom({ faces: ['-Y', '-X', '+Z'], up: '+Z' })!.from;
+    expect(corner.map(Math.sign)).toEqual([-1, -1, 1]);
+    expect(Math.abs(corner[1])).toBeGreaterThan(Math.abs(corner[0]));
+    expect(Math.abs(corner[0])).toBeGreaterThan(Math.abs(corner[2]));
+    // A plate seen from above, over its near edge.
+    expect(viewFrom({ faces: ['+Z', '-Y'], up: '+Y' })).toEqual({
+      from: [0, -0.6, 1],
+      up: [0, 1, 0],
+    });
+  });
+
+  it('is no side when a face and its opposite are in view, or when up is towards the viewer', () => {
+    expect(viewFrom({ faces: ['-Y', '+Y'], up: '+Z' })).toBeNull();
+    expect(viewFrom({ faces: ['+Z'], up: '-Z' })).toBeNull();
+    expect(viewFrom({ faces: ['+Z', '-Y'], up: '+Z' })).not.toBeNull();
   });
 });
 

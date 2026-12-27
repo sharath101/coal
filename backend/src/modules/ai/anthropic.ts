@@ -14,6 +14,7 @@ import {
   type ModelTurn,
   type ShapedAsk,
   type ShapedOutcome,
+  type ToolAnswer,
   type TurnOutcome,
   type WebLookupOutcome,
   type WebLookupRun,
@@ -63,6 +64,22 @@ const cachedOf = (usage: {
 };
 /** How often a turn Anthropic paused (a long run of searches) is continued. */
 const MAX_CONTINUATIONS = 2;
+
+/** A tool's answer as Claude gets it: the words, then the picture when there is one. */
+const modelOutput = (answer: ToolAnswer) =>
+  typeof answer === 'string'
+    ? { type: 'text' as const, value: answer }
+    : {
+        type: 'content' as const,
+        value: [
+          { type: 'text' as const, text: answer.text },
+          {
+            type: 'file' as const,
+            mediaType: answer.picture.mediaType,
+            data: { type: 'data' as const, data: answer.picture.data },
+          },
+        ],
+      };
 
 type FoundPage = WebLookupOutcome['pages'][number];
 
@@ -329,6 +346,7 @@ export class AnthropicProvider implements AiProvider {
             description: t.description,
             inputSchema: jsonSchema(t.inputSchema),
             execute: (input: unknown) => t.run(input),
+            toModelOutput: ({ output }) => modelOutput(output),
             ...(t.name === lastTool && { providerOptions: ready }),
           }),
         ]),

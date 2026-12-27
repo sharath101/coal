@@ -29,6 +29,7 @@ const KINDS: Record<string, ActivityKind> = {
   read_document: 'read',
   read_source: 'read',
   read_attachment: 'read',
+  read_picture: 'read',
   read_sample: 'read',
   read_form: 'read',
   compare_versions: 'read',
@@ -165,7 +166,7 @@ function StepChips({ steps }: { steps: Omit<LiveStep, 'id'>[] }) {
             key={chip.key}
             title={chip.lines.join('\n')}
             className={cn(
-              'relative inline-flex h-7 animate-pop items-center gap-1.5 overflow-hidden rounded-full pr-2.5 pl-1 text-xs font-medium transition-colors duration-500',
+              'relative inline-flex min-h-7 animate-pop items-center gap-1.5 overflow-hidden rounded-[14px] py-1 pr-2.5 pl-1 text-xs font-medium transition-colors duration-500',
               running && 'bg-info text-info-foreground',
               chip.state === 'done' && 'bg-background text-foreground/80',
               chip.state === 'error' && 'bg-bad text-bad-foreground',
@@ -174,7 +175,7 @@ function StepChips({ steps }: { steps: Omit<LiveStep, 'id'>[] }) {
             <span
               aria-hidden
               className={cn(
-                'flex size-5 items-center justify-center rounded-full transition-colors duration-500',
+                'flex size-5 shrink-0 items-center justify-center rounded-full transition-colors duration-500',
                 running && 'bg-primary text-primary-foreground',
                 chip.state === 'done' && 'bg-info text-primary',
                 chip.state === 'error' && 'bg-card',

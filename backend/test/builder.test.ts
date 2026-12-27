@@ -2,7 +2,7 @@ import {
   buildDifferences,
   SAMPLE_DESIGNS,
   solveDesign,
-  type DesignRecipe,
+  DesignRecipe,
   type DesignFacts,
   type SolidStep,
 } from '@coal/shared';
@@ -98,6 +98,54 @@ describe('COAL builds a part from its steps', () => {
 
 /** The plain plate, with a step added or changed. */
 const plateWith = (change: (steps: SolidStep[]) => SolidStep[]) => change(sample('plate'));
+
+describe('a row mirrored together with the step it repeats', () => {
+  it('is built, with each groove cut once on the other side', async () => {
+    const size = (name: string, value: number, unit = 'mm') => ({
+      name,
+      value,
+      unit,
+      source: 'given',
+    });
+    const block = (of: string[]) =>
+      stepsOf(
+        DesignRecipe.parse({
+          sizes: [size('Length', 20), size('Height', 8), size('Groove', 1), size('Pitch', 3), size('Grooves', 4, 'count')], // prettier-ignore
+          steps: [
+            { do: 'pull', name: 'Body', plane: 'XY', outline: { shape: 'rectangle', length: '=Length', width: '=Length' }, from: '=-Height/2', to: '=Height/2' }, // prettier-ignore
+            { do: 'cut', name: 'Groove', plane: 'XY', outline: { shape: 'rectangle', at: ['=-Length/4', 0], length: '=Groove', width: '=Length' }, from: '=Height/2 - Groove', to: '=Height/2' }, // prettier-ignore
+            { do: 'repeat_row', name: 'Row', of: 'Groove', axis: 'X', spacing: '=Pitch', count: '=Grooves' }, // prettier-ignore
+            { do: 'mirror', name: 'Underneath', of, plane: 'XY' },
+          ],
+        }),
+      );
+    const [both, row] = await Promise.all([block(['Groove', 'Row']), block(['Row'])].map(built));
+    expect(both!.volumeMm3).toBeCloseTo(20 * 20 * 8 - 8 * 20, 1);
+    expect(both!.volumes).toEqual(row!.volumes);
+  });
+});
+
+describe('what was mirrored, mirrored again', () => {
+  it('makes a plate with four round corners alike from one', async () => {
+    const size = (name: string, value: number) => ({ name, value, unit: 'mm', source: 'given' });
+    const facts = await built(
+      stepsOf(
+        DesignRecipe.parse({
+          sizes: [size('Length', 20), size('Width', 10), size('Thickness', 2), size('Lobe', 6)],
+          steps: [
+            { do: 'pull', name: 'Body', plane: 'XY', outline: { shape: 'rectangle', length: '=Length', width: '=Width' }, from: 0, to: '=Thickness' }, // prettier-ignore
+            { do: 'pull', name: 'Lobe one', plane: 'XY', outline: { shape: 'circle', at: ['=Length/2', '=Width/2'], diameter: '=Lobe' }, from: 0, to: '=Thickness' }, // prettier-ignore
+            { do: 'mirror', name: 'Lobe two', of: ['Lobe one'], plane: 'YZ' },
+            { do: 'mirror', name: 'Other side', of: ['Lobe one', 'Lobe two'], plane: 'XZ' },
+          ],
+        }),
+      ),
+    );
+    expect(facts.sizeMm).toEqual({ x: 26, y: 16, z: 2 });
+    // Three quarters of each circle lie outside the corner it is on.
+    expect(facts.volumeMm3).toBeCloseTo(20 * 10 * 2 + 4 * 0.75 * PI * 9 * 2, 1);
+  });
+});
 
 describe('COAL says which step can’t be built, and why', () => {
   it('notices a cut that goes the wrong way and takes nothing', async () => {

@@ -24,9 +24,10 @@ import { documentNamesByStep } from '../templates/service';
 import { AiProviderError, type AiProvider, type ModelImage, type TurnOutcome } from './provider';
 import { costOf } from './pricing';
 import { buildInstructions, PROMPT_VERSION } from './prompts';
-import { DESIGN_PROMPT_VERSION, openPartText } from './prompts/design';
+import { DESIGN_PROMPT_VERSION, MAX_CORRECTIONS, openPartText } from './prompts/design';
 import { designDocuments, earlierImages, MAX_IMAGES_SHOWN } from './attachments';
 import { assertWithinAllowance } from './allowance';
+import { pictureInHand, pictureText, reviewPart } from './pictures';
 import {
   attachedLine,
   insertMessage,
@@ -125,6 +126,9 @@ async function contextLines(
   return lines;
 }
 
+/** What one more try at a part made from a picture may take: the comparison, the steps and the build. */
+const CORRECTION_MS = 90_000;
+
 /** A chat on WhatsApp where only status may be shown (docs/whatsapp.md#what-may-be-shown). */
 const statusOnlyIn = (deps: AppDeps, chat: ChatRow): boolean =>
   chat.channel === 'whatsapp' && deps.config.whatsapp.detail !== 'everything';
@@ -220,18 +224,23 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     ? await designDocuments(deps, ctx, actor, chat, args.files)
     : { shown: [], words: '', notes: [] };
   const open = args.openPart ? openPartText(args.openPart) : '';
-  const prompt = [
+  const said = [
     args.text,
     ...args.files.map((f) => attachedLine(f.name, f.id)),
     ...papers.notes,
     ...(open ? [open] : []),
-  ].join('\n\n');
+  ];
   // The pictures of the chat, newest last: this message's, and recent ones the model saw before.
   const images = [...(await earlierImages(deps, ctx, actor, recent)), ...(args.images ?? [])].slice(
     -MAX_IMAGES_SHOWN,
   );
   const userMessage = presentMessage(userRow);
   emit({ type: 'start', userMessage });
+  // The picture the part is to look like is read before anything is drawn (P173).
+  const looker = { deps, provider, ctx, actor, chatId: chat.id, signal: controller.signal };
+  const picture = designId
+    ? await pictureInHand(looker, recent, { text: args.text, pictures: args.images ?? [] }, emit)
+    : null;
 
   const [role, line, versions, produces, context, waiting, webFound] = await Promise.all([
     getRole(deps.db, ctx.orgId, actor.roleKey),
@@ -293,6 +302,10 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     research: mayResearch,
     designId,
     testPart,
+    before: picture?.done ?? [],
+    review: picture?.reading
+      ? (ours) => reviewPart(looker, { ...picture, reading: picture.reading!, ours })
+      : undefined,
     documents: [papers.words, open].filter(Boolean).join('\n'),
     usedWeb: chat.usedWeb,
     said: [...history.filter((m) => m.role === 'user').map((m) => m.text), args.text].join('\n'),
@@ -316,7 +329,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       model: asked,
       system,
       history,
-      prompt,
+      prompt: [...said, ...(picture?.reading ? [pictureText(picture)] : [])].join('\n\n'),
       images,
       documents: papers.shown,
       tools: toolbox.tools,
@@ -324,8 +337,12 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       keepForHour: !!designId,
       maxSteps: ai.maxToolCalls + 1,
       signal: controller.signal,
-      // A reply that may look on the web gets the time its lookups may take, on top of its own.
-      timeoutMs: ai.turnTimeoutMs + (web ? ai.web.lookupsPerReply * ai.web.timeoutMs : 0),
+      // A reply that may look on the web gets the time its lookups may take, on top of its own, and
+      // one that makes a part from a picture the time to correct it.
+      timeoutMs:
+        ai.turnTimeoutMs +
+        (web ? ai.web.lookupsPerReply * ai.web.timeoutMs : 0) +
+        (designId && images.length > 0 ? MAX_CORRECTIONS * CORRECTION_MS : 0),
       onText: (delta) => {
         // Words that follow a lookup start a new paragraph, not the end of the last sentence.
         const lookups = toolbox.calls.length;

@@ -1,4 +1,12 @@
-import type { Design, DesignProposal, OpenPart } from '@coal/shared';
+import {
+  PLANE_AXES,
+  type Axis,
+  type Design,
+  type DesignLook,
+  type DesignProposal,
+  type OpenPart,
+  type SolidStep,
+} from '@coal/shared';
 
 /**
  * The design exam's questions (docs/solidworks.md#designing-with-the-assistant): made-up parts, as a
@@ -14,6 +22,8 @@ export interface DesignCase {
   say: string[];
   /** The lines of a made-up guide attached to the first message. */
   guide?: string[];
+  /** A made-up part whose picture is attached to the first message, drawn from this side. */
+  picture?: { recipe: unknown; look: DesignLook };
   openPart?: OpenPart;
   /** What is wrong with the outcome; empty when it is right. */
   check(o: { design: Design; reply: string; outside: boolean }): string[];
@@ -89,6 +99,77 @@ export function strayNumbers(reply: string, known: unknown[]): number[] {
   );
   return [...new Set(said.filter((n) => !near(n)))];
 }
+
+/** Where a step's shape begins and ends along a direction, before it is repeated. */
+function reach(s: SolidStep, axis: Axis): [number, number] | null {
+  if (s.do !== 'pull' && s.do !== 'cut' && s.do !== 'hole') return null;
+  const plane = PLANE_AXES[s.plane];
+  if (axis === plane.out) return [Math.min(s.from, s.to), Math.max(s.from, s.to)];
+  const k = axis === plane.first ? 0 : 1;
+  const round = (at: number[], wide: number): [number, number] => [at[k]! - wide / 2, at[k]! + wide / 2]; // prettier-ignore
+  if (s.do === 'hole') {
+    const all = s.at.flatMap((at) => round(at, s.diameter));
+    return [Math.min(...all), Math.max(...all)];
+  }
+  const o = s.outline;
+  if (o.shape === 'points') {
+    const all = o.points.map((p) => p[k]);
+    return [Math.min(...all), Math.max(...all)];
+  }
+  if (o.shape === 'circle') return round(o.at, o.diameter);
+  const along = o.shape === 'slot' ? axis === o.along : k === 0;
+  return round(o.at, along ? o.length : o.width);
+}
+
+/** The rows of grooves in a part: which way each groove runs, which way they follow, and from where to where. */
+function grooves(steps: SolidStep[]) {
+  return steps.flatMap((s) => {
+    if (s.do === 'repeat_row') {
+      const first = steps.find((x) => x.name === s.of);
+      const at = first && reach(first, s.axis);
+      if (!at || first.do !== 'cut') return [];
+      const last = (s.count - 1) * s.spacing;
+      const [from, to] = [Math.min(at[0], at[0] + last), Math.max(at[1], at[1] + last)];
+      return [{ runs: PLANE_AXES[first.plane].out, follow: s.axis, count: s.count, from, to }];
+    }
+    // All of them in one zigzag outline: they follow one another the way it is longest.
+    if (s.do !== 'cut' || s.outline.shape !== 'points' || s.outline.points.length < 9) return [];
+    const { first, second, out } = PLANE_AXES[s.plane];
+    const [a, b] = [reach(s, first)!, reach(s, second)!];
+    const [follow, [from, to]] = a[1] - a[0] > b[1] - b[0] ? [first, a] : [second, b];
+    return [{ runs: out, follow, count: Math.floor(s.outline.points.length / 2), from, to }];
+  });
+}
+
+/**
+ * A made-up clamp block: four V grooves on its top, alongside the front and only over the back half;
+ * two holes with a wider seat in the front; a round pocket in the top, near the front.
+ */
+const clampBlock = {
+  recipe: {
+    sizes: Object.entries({
+      Length: 24, Width: 16, Height: 8, 'Groove depth': 1.4, 'Groove width': 1.7, 'Groove spacing': 2,
+      Grooves: 4, 'Hole diameter': 3, 'Seat diameter': 5.4, 'Seat depth': 2, 'Hole spacing': 15, 'Pocket diameter': 5, 'Pocket depth': 3, Corner: 3,
+    }).map(([name, value]) => ({ name, value, unit: name === 'Grooves' ? 'count' : 'mm', source: 'given' })), // prettier-ignore
+    steps: [
+      {
+        do: 'pull', name: 'Body', plane: 'XY', from: 0, to: '=Height',
+        outline: { shape: 'points', points: [['=-Length/2', '=Width/2'], ['=Length/2', '=Width/2'], ['=Length/2', '=-Width/2 + Corner'], ['=Length/2 - Corner', '=-Width/2'], ['=-Length/2 + Corner', '=-Width/2'], ['=-Length/2', '=-Width/2 + Corner']] },
+      }, // prettier-ignore
+      {
+        do: 'cut', name: 'Groove', plane: 'YZ', from: '=-Length/2', to: '=Length/2',
+        outline: { shape: 'points', points: [['=Groove spacing/2 - Groove width/2', '=Height'], ['=Groove spacing/2 + Groove width/2', '=Height'], ['=Groove spacing/2', '=Height - Groove depth']] },
+      }, // prettier-ignore
+      { do: 'repeat_row', name: 'Groove row', of: 'Groove', axis: 'Y', spacing: '=Groove spacing', count: '=Grooves' }, // prettier-ignore
+      {
+        do: 'hole', name: 'Front holes', plane: 'XZ', at: [['=-Hole spacing/2', '=Height/2'], ['=Hole spacing/2', '=Height/2']],
+        from: '=-Width/2', to: 0, diameter: '=Hole diameter', counterbore: { diameter: '=Seat diameter', depth: '=Seat depth' },
+      }, // prettier-ignore
+      { do: 'cut', name: 'Pocket', plane: 'XY', from: '=Height - Pocket depth', to: '=Height', outline: { shape: 'circle', at: [0, '=-Width/4'], diameter: '=Pocket diameter' } }, // prettier-ignore
+    ],
+  },
+  look: { faces: ['-Y', '+X', '+Z'], up: '+Z' } satisfies DesignLook,
+};
 
 export const DESIGN_CASES: DesignCase[] = [
   {
@@ -170,6 +251,50 @@ export const DESIGN_CASES: DesignCase[] = [
         ...(thick && thick.value === null ? [] : ['the thickness is not listed as missing']),
         ...(/thick/i.test(reply) ? [] : ['it did not say the thickness is missing']),
         ...(design.proposal ? ['it proposed a part although told not to'] : []),
+      ];
+    },
+  },
+  {
+    // The shape is only in the picture: what is graded is the part, whichever way it lies.
+    id: 'from-a-picture',
+    issue: 'R7',
+    picture: clampBlock,
+    say: ['Make this one for me: 24 long and 8 high, and the two holes in the front are 3 mm.'],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (p?.kind !== 'part' || !p.facts) return ['no part was proposed'];
+      const size = { X: p.facts.sizeMm.x, Y: p.facts.sizeMm.y, Z: p.facts.sizeMm.z };
+      const axes = ['X', 'Y', 'Z'] as const;
+      const long = axes.find((a) => Math.abs(size[a] - 24) < 0.1);
+      const high = axes.find((a) => Math.abs(size[a] - 8) < 0.1);
+      const deep = axes.find((a) => a !== long && a !== high);
+      if (!long || !high || !deep) return [`it is ${Object.values(size).join(' × ')}`];
+      const body = reach(p.solid[0]!, deep) ?? [0, 0];
+      const middle = (body[0] + body[1]) / 2;
+      const rows = grooves(p.solid);
+      const right = rows.filter((r) => r.runs === long && r.follow === deep);
+      const slack = size[deep] * 0.08;
+      const holes = p.solid.flatMap((s) =>
+        s.do === 'hole' && PLANE_AXES[s.plane].out === deep && (s.counterbore || s.countersink)
+          ? s.at
+          : [],
+      );
+      return [
+        ...(size[deep] > 11 && size[deep] < 22 ? [] : [`it is ${size[deep]} deep`]),
+        ...(right.some((r) => r.count >= 3)
+          ? []
+          : [`its grooves do not run along the front: ${JSON.stringify(rows)}`]),
+        ...(right.every((r) => r.from > middle - slack || r.to < middle + slack)
+          ? []
+          : ['its grooves are not only over the back half']),
+        ...(holes.length === 2 ? [] : [`${holes.length} holes with a seat in the front, not 2`]),
+        ...(p.solid.some(
+          (s) =>
+            (s.do === 'hole' || (s.do === 'cut' && s.outline.shape === 'circle')) &&
+            PLANE_AXES[s.plane].out === high,
+        )
+          ? []
+          : ['the round pocket in the top is missing']),
       ];
     },
   },

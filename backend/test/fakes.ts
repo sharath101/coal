@@ -1,14 +1,16 @@
-import type { SolidStep } from '@coal/shared';
+import type { SolidStep, ViewFrom } from '@coal/shared';
 import PizZip from 'pizzip';
 import { AppError } from '../src/core/http/errors';
-import type {
-  AiProvider,
-  ModelTurn,
-  ShapedAsk,
-  ShapedOutcome,
-  TurnOutcome,
-  WebLookupOutcome,
-  WebLookupRun,
+import {
+  answerText,
+  type AiProvider,
+  type ModelImage,
+  type ModelTurn,
+  type ShapedAsk,
+  type ShapedOutcome,
+  type TurnOutcome,
+  type WebLookupOutcome,
+  type WebLookupRun,
 } from '../src/modules/ai/provider';
 import type { BuildResult, DesignBuilder } from '../src/modules/designs/builder';
 import type { ModelConverter, ModelResult } from '../src/modules/documents/model';
@@ -36,11 +38,14 @@ export class FakePdfRenderer implements PdfRenderer {
 export class FakeDesignBuilder implements DesignBuilder {
   /** The steps it was asked to build, build by build. */
   readonly asked: SolidStep[][] = [];
+  /** From where each of those was to be drawn, if it was. */
+  readonly looks: (ViewFrom | undefined)[] = [];
   /** What the next build answers instead of a part. */
   next: Extract<BuildResult, { ok: false }> | null = null;
 
-  async build(steps: SolidStep[]): Promise<BuildResult> {
+  async build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
     this.asked.push(steps);
+    this.looks.push(look);
     const answer = this.next;
     this.next = null;
     return (
@@ -49,6 +54,7 @@ export class FakeDesignBuilder implements DesignBuilder {
         step: Buffer.from(`ISO-10303-21; fake part of ${steps.length} steps`),
         view: Buffer.from(`glTF fake part of ${steps.length} steps`),
         facts: { sizeMm: { x: 60, y: 12, z: 3 }, volumeMm3: 2044.55, volumes: [], triangles: 620 },
+        picture: look ? Buffer.from(`PNG fake picture of ${steps.length} steps`) : null,
       }
     );
   }
@@ -119,8 +125,13 @@ export class ScriptedAi implements AiProvider {
   readonly turns: ModelTurn[] = [];
   /** What each tool answered, in order, for the tests to read. */
   readonly results: string[] = [];
+  /** The pictures tools answered with, in order. */
+  readonly pictures: ModelImage[] = [];
   /** What the web assistant was given, lookup by lookup. */
   readonly lookups: WebLookupRun[] = [];
+  /** The looks at a designer's picture it was asked for: reading it, and comparing a part with it. */
+  readonly looks: ModelTurn[] = [];
+  private readonly lookScripts: string[] = [];
   private readonly scripts: ScriptStep[][] = [];
   private readonly webScripts: ScriptedWeb[] = [];
   /** Each question that wants an answer in a fixed shape (the stages of a research), as it was asked. */
@@ -151,8 +162,14 @@ export class ScriptedAi implements AiProvider {
     return { model: ask.model, value, usage: { calls: 1, ...this.usage } };
   }
 
+  /** What the next looks at a designer's picture answer: what is read in it, then each comparison. */
+  look(...answers: string[]): this {
+    this.lookScripts.push(...answers);
+    return this;
+  }
+
   get pending(): number {
-    return this.scripts.length + this.webScripts.length;
+    return this.scripts.length + this.webScripts.length + this.lookScripts.length;
   }
 
   async lookUpWeb(lookup: WebLookupRun): Promise<WebLookupOutcome> {
@@ -176,6 +193,14 @@ export class ScriptedAi implements AiProvider {
   }
 
   async run(turn: ModelTurn): Promise<TurnOutcome> {
+    // Pictures and no tools: a look at a picture, on its own.
+    if (turn.images?.length && turn.tools.length === 0) {
+      this.looks.push(turn);
+      const answer = this.lookScripts.shift();
+      if (answer === undefined) throw new Error('No look was scripted.');
+      turn.onText(answer);
+      return { model: turn.model, usage: { calls: 1, ...this.usage } };
+    }
     this.turns.push(turn);
     const steps = this.scripts.shift() ?? [{ say: 'Nothing was scripted for this turn.' }];
     const results: string[] = [];
@@ -198,7 +223,9 @@ export class ScriptedAi implements AiProvider {
           typeof step.input === 'function'
             ? (step.input as (results: string[]) => unknown)(results)
             : step.input;
-        const text = await tool.run(input ?? {});
+        const answer = await tool.run(input ?? {});
+        if (typeof answer !== 'string') this.pictures.push(answer.picture);
+        const text = answerText(answer);
         results.push(text);
         this.results.push(text);
       }

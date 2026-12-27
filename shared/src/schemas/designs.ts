@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
 import { BuiltFacts, DesignFacts } from '../design/compare';
+import { DesignLook } from '../design/look';
 import { DesignSizes, DesignStep, DesignSteps, type SolidStep } from '../design/steps';
 import { Id, IdParams, Timestamp } from './common';
 import { ModelView } from './documents';
@@ -250,6 +251,8 @@ export const ProposeDesignBody = z.discriminatedUnion('kind', [
     title: z.string().trim().min(2).max(200),
     sizes: DesignSizes,
     steps: DesignSteps,
+    /** Asks for a picture of COAL's own build, from this side. */
+    look: DesignLook.optional(),
   }),
   z.object({
     kind: z.literal('change'),
@@ -264,6 +267,8 @@ export const ProposeDesignBody = z.discriminatedUnion('kind', [
 export const ProposeResult = z.object({
   proposal: DesignProposal.nullable(),
   problems: z.array(DesignProblemView),
+  /** COAL's build of the part as a picture (a PNG, in base64), when `look` asked for one. */
+  picture: z.string().nullable(),
 });
 export type ProposeResult = z.infer<typeof ProposeResult>;
 

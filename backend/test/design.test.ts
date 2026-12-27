@@ -203,7 +203,11 @@ describe('the 3D view of a model', () => {
     const readDocument = aiToolDefs().find((tool) => tool.name === 'read_document')!;
     const seen = (as: string) =>
       open(doc.id, as).then(
-        (d) => (readDocument.shape(d as never, {} as never).data as any).current,
+        (d) =>
+          (
+            readDocument.shape(d as never, {} as never, { chatId: '', drawn: 0, sent: 0 })
+              .data as any
+          ).current,
       );
     expect((await seen('designer')).model3d).toEqual({
       view: 'ready',

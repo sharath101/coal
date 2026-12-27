@@ -128,11 +128,21 @@ export type ChoiceOption = z.infer<typeof ChoiceOption>;
  * The parts of a message, in a form that every channel shows in its own way: text with the
  * records it cites, what the AI looked at, and action cards (proposals, by id).
  */
+/** One thing the assistant did for a reply, told in a line. */
+export const ChatActivityItem = z.object({
+  tool: z.string(),
+  label: z.string(),
+  ok: z.boolean(),
+  /** What it found, where later replies go on with it: what was read in a designer's picture. */
+  found: z.string().optional(),
+});
+export type ChatActivityItem = z.infer<typeof ChatActivityItem>;
+
 export const MessagePart = z.discriminatedUnion('type', [
   z.object({ type: z.literal('text'), text: z.string(), citations: z.array(Citation) }),
   z.object({
     type: z.literal('activity'),
-    items: z.array(z.object({ tool: z.string(), label: z.string(), ok: z.boolean() })),
+    items: z.array(ChatActivityItem),
   }),
   z.object({ type: z.literal('card'), proposalId: Id }),
   /** A file the person attached to their message, such as a sample document. */

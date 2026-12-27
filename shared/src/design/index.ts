@@ -1,5 +1,6 @@
 export * from './formula';
 export * from './steps';
+export * from './look';
 export * from './check';
 export * from './words';
 export * from './compare';

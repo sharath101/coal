@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { CopilotClient } from '@microsoft/copilot-sdk';
 import {
   AiProviderError,
+  answerText,
   transcriptPrompt,
   type AiProvider,
   type ModelTurn,
@@ -58,7 +59,8 @@ export class CopilotProvider implements AiProvider {
             description: t.description,
             parameters: t.inputSchema,
             skipPermission: true,
-            handler: (args: unknown) => t.run(args),
+            // Words only: this stand-in shows the model no picture a tool made.
+            handler: async (args: unknown) => answerText(await t.run(args)),
           }),
         ),
         availableTools: ['custom:*'],

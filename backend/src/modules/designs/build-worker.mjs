@@ -1,6 +1,7 @@
 // Builds one part from its steps, in a process of its own (see builder.ts). It is started with the
-// names of the steps' file, of the 3D view and of the STEP file it writes, answers once with what
-// it measured or what went wrong, and ends. Plain JavaScript, so it needs no loader to start.
+// names of the steps' file, of the 3D view and of the STEP file it writes, and, when a picture is
+// asked for, with that file's name and the side to draw it from. It answers once with what it
+// measured or what went wrong, and ends. Plain JavaScript, so it needs no loader to start.
 //
 // The steps are worked out and checked before they come here (`solveDesign` in shared/): this only
 // builds. What each kind of step means is written in shared/src/design/steps.ts, and the add-in
@@ -9,8 +10,9 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { Document, NodeIO } from '@gltf-transform/core';
 import initOpenCascade from 'replicad-opencascadejs';
 import * as cad from 'replicad';
+import { drawPart } from './draw.mjs';
 
-const [stepsPath, glbPath, stepPath] = process.argv.slice(2);
+const [stepsPath, glbPath, stepPath, picturePath, look] = process.argv.slice(2);
 
 const GREY = [0.72, 0.74, 0.78];
 const NEAR = 1e-4;
@@ -315,7 +317,18 @@ async function writeView(part) {
     .setMaterial(material(GREY));
   scene.addChild(doc.createNode('part').setMesh(doc.createMesh().addPrimitive(solid)));
   await writeFile(glbPath, await new NodeIO().writeBinary(doc));
-  return mesh.triangles.length / 3;
+  return mesh;
+}
+
+/** The picture is a help, not the part: when it can't be drawn, the part stands without it. */
+async function writePicture(mesh) {
+  if (!picturePath) return false;
+  try {
+    await writeFile(picturePath, drawPart(mesh, JSON.parse(look)));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
@@ -324,11 +337,13 @@ async function run() {
   cad.setOC(await initOpenCascade());
   const built = build(JSON.parse(await readFile(stepsPath, 'utf8')));
   if (!built.ok) return built;
-  const triangles = await writeView(built.part);
+  const mesh = await writeView(built.part);
+  const drawn = await writePicture(mesh);
   await writeFile(stepPath, Buffer.from(await built.part.blobSTEP().arrayBuffer()));
   const [min, max] = built.part.boundingBox.bounds;
   return {
     ok: true,
+    drawn,
     facts: {
       sizeMm: {
         x: round(max[0] - min[0], 3),
@@ -337,7 +352,7 @@ async function run() {
       },
       volumeMm3: round(volumeOf(built.part), 2),
       volumes: built.report.map((change) => round(change, 2)),
-      triangles,
+      triangles: mesh.triangles.length / 3,
     },
   };
 }

@@ -1,12 +1,13 @@
 import { and, eq, gt, max, ne } from 'drizzle-orm';
 import type { AppDeps } from '../src/core/deps';
-import type {
-  AiProvider,
-  ModelTurn,
-  ShapedAsk,
-  TurnOutcome,
-  WebLookupOutcome,
-  WebLookupRun,
+import {
+  answerText,
+  type AiProvider,
+  type ModelTurn,
+  type ShapedAsk,
+  type TurnOutcome,
+  type WebLookupOutcome,
+  type WebLookupRun,
 } from '../src/modules/ai/provider';
 import { aiRequests, aiToolCalls, aiWebLookups } from '../src/modules/ai/tables';
 import { auditEvents } from '../src/modules/audit/tables';
@@ -65,14 +66,15 @@ export class RecordingProvider implements AiProvider {
     const tools = turn.tools.map((tool) => ({
       ...tool,
       run: async (input: unknown) => {
-        const result = await tool.run(input);
+        const answer = await tool.run(input);
+        const result = answerText(answer);
         this.shown.push(result);
         if (process.env.EVAL_TRACE) {
           console.log(
             `  tool ${tool.name} ${JSON.stringify(input).slice(0, 120)} → ${result.length} chars`,
           );
         }
-        return result;
+        return answer;
       },
     }));
     const started = Date.now();

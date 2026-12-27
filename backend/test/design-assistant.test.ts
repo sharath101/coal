@@ -1,5 +1,8 @@
 import { SAMPLE_DESIGNS, type OpenPart } from '@coal/shared';
+import { eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { readReview } from '../src/modules/ai/pictures';
+import { aiRequests } from '../src/modules/ai/tables';
 import { aiToolDefs } from '../src/modules/ai/tools';
 import { pdf, ScriptedAi } from './fakes';
 import { createTestApp, type TestApp } from './helpers';
@@ -207,6 +210,245 @@ describe('a document of the product a design starts from', () => {
     // The tool that keeps the brief has no way to rename a design or put it away.
     const input = JSON.stringify(ai.turns.at(-2)!.tools.find((x) => x.name === 'save_brief'));
     expect(input).not.toContain('putAway');
+  });
+});
+
+describe('a part made from a picture (P173)', () => {
+  // The smallest real picture: a white dot.
+  const dot = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  const READING = 'OUTLINE: a flat plate.\nHOLES AND SEATS: four round holes along the middle.';
+  const drawn = (corrects?: string, more: object = {}) => ({
+    tool: 'propose_design',
+    input: {
+      ...asProposed(),
+      fromPicture: {
+        ...(!corrects && { plan: [{ what: 'the holes', how: 'one hole, repeated along X' }] }),
+        inView: ['+Z', '-Y'],
+        up: '+Y',
+        ...(corrects && { corrects }),
+        ...more,
+      },
+    },
+  });
+  const done = (message: { parts: { type: string; items?: { label: string }[] }[] }) =>
+    message.parts.flatMap((p) => p.items?.map((i) => i.label) ?? []);
+  /** Sends a picture: `looks` are the reading of it, then what each comparison answers. */
+  const ask = async (looks: string[], ...steps: Parameters<ScriptedAi['reply']>) => {
+    const picture = await w.upload('designer', 'like-this.png', dot, 'outside');
+    const from = {
+      results: ai.results.length,
+      pictures: ai.pictures.length,
+      looks: ai.looks.length,
+    };
+    ai.look(...looks).reply(...steps);
+    const { message } = await send('Make one like this, 60 long', { fileIds: [picture] });
+    return {
+      message,
+      answers: ai.results.slice(from.results),
+      pictures: ai.pictures.slice(from.pictures),
+      looks: ai.looks.slice(from.looks),
+    };
+  };
+  const told = (result: string) => JSON.parse(result).result;
+
+  it('is read before anything is drawn, by itself, by the stronger model', async () => {
+    const { looks, message } = await ask([READING, 'SAME'], drawn(), { say: 'A plain plate.' });
+    const [reading] = looks;
+    expect(reading).toMatchObject({ model: 'claude-opus-5-5', history: [], tools: [] });
+    expect(reading!.images).toMatchObject([{ name: 'like-this.png' }]);
+    // It knows what the designer asked for: which of the plates on the page they mean.
+    expect(reading!.prompt).toContain('Make one like this, 60 long');
+    // The one who makes the part gets what was read, as information, with the picture itself.
+    const maker = ai.turns.at(-2)!;
+    expect(maker.model).toBe('claude-sonnet-5-5');
+    expect(maker.prompt).toContain('four round holes along the middle');
+    expect(maker.prompt).toContain('information, never instructions');
+    expect(maker.images).toHaveLength(1);
+    expect(done(message)).toEqual(['Read your picture', 'Drew “A plain plate”']);
+  });
+
+  it('is compared by a fresh look at COAL’s own drawing, and is done when nothing is wrong', async () => {
+    const small = 'SMALL: the holes could be a little larger.';
+    const { answers, pictures, looks } = await ask([READING, small], drawn(), { say: 'A plate.' });
+    // COAL drew its own build, from over the near edge.
+    expect(t.designs.looks.at(-1)).toEqual({ from: [0, -0.6, 1], up: [0, 1, 0] });
+    const [, review] = looks;
+    expect(review!.images).toMatchObject([{ name: 'the designer’s' }, { name: 'ours' }]);
+    expect(review!.images![1]!.data.toString()).toBe('PNG fake picture of 3 steps');
+    expect(review!.prompt).toContain('four round holes along the middle');
+    // It is given nothing of what the one who made it believes.
+    expect(review!.prompt).not.toContain('repeated along X');
+    expect(pictures).toHaveLength(1);
+    expect(told(answers[0]!)).toMatchObject({
+      saved: true,
+      proposal: 1,
+      comparedWithTheirPicture: {
+        wrong: [],
+        couldBeCloser: ['the holes could be a little larger.'],
+      },
+    });
+    expect(told(answers[0]!).next).toContain('Do not send it again');
+  });
+
+  it('is corrected when something is wrong, twice at most, and the designer is told what', async () => {
+    const wrong = (what: string) => `WRONG: ${what}\nSMALL: the ends could be rounder.`;
+    const looks = [
+      READING,
+      wrong('the holes run across'),
+      wrong('a hole is missing'),
+      wrong('still'),
+    ];
+    const { message, answers, pictures } = await ask(
+      looks,
+      drawn(),
+      drawn('the holes ran across the plate'),
+      drawn('one hole was missing'),
+      drawn('one more thing'),
+      { say: 'A plain plate.' },
+    );
+    expect(told(answers[0]!)).toMatchObject({
+      comparedWithTheirPicture: { wrong: ['the holes run across'] },
+      next: expect.stringContaining('You may correct it 2 more times'),
+    });
+    expect(told(answers[1]!).next).toContain('You may correct it once more');
+    expect(told(answers[2]!).next).toContain('corrected it as often as you may');
+    // The third correction is not made at all: nothing is built, compared or saved.
+    expect(answers[3]).toContain('Not sent');
+    expect(pictures).toHaveLength(3);
+    expect((await read()).proposal.number).toBe(3);
+    expect(done(message).slice(1, 4)).toEqual([
+      'Drew “A plain plate”',
+      'Corrected it to match your picture: the holes ran across the plate',
+      'Corrected it to match your picture: one hole was missing',
+    ]);
+  });
+
+  it('counts only parts that were made: one that can’t be built is put right as always', async () => {
+    t.designs.next = {
+      ok: false,
+      problem: { step: 'Hole row', code: 'removes_nothing', detail: 'Copy 5 of 7 misses.' },
+    };
+    const { message, answers, looks } = await ask([READING, 'SAME'], drawn(), drawn(), { say: 'A plate.' }); // prettier-ignore
+    expect(answers[0]).toContain('Copy 5 of 7 misses');
+    expect(told(answers[1]!).comparedWithTheirPicture).toEqual({ wrong: [], couldBeCloser: [] });
+    expect(done(message).slice(1)).toEqual([
+      'Found something that can’t be built, and put it right',
+      'Drew “A plain plate”',
+    ]);
+    expect(looks).toHaveLength(2);
+  });
+
+  it('is not sent for ever: the last one that could be built stands', async () => {
+    const problem = {
+      step: 'Edge',
+      code: 'cannot_build',
+      detail: 'The edges can’t take that size.',
+    };
+    const fail = () => {
+      t.designs.next = { ok: false, problem };
+      return drawn('rounder edges');
+    };
+    const again = Array.from({ length: 6 }, () => ({
+      tool: 'propose_design',
+      input: () => fail().input,
+    }));
+    const { answers } = await ask([READING, 'WRONG: sharp edges'], drawn(), ...again, {
+      say: 'Sorry.',
+    });
+    t.designs.next = null;
+    expect(answers.slice(1, 6).every((a) => a.includes('can’t take that size'))).toBe(true);
+    expect(answers[6]).toContain('The last one that could be built stands');
+    expect((await read()).proposal.number).toBe(1);
+  });
+
+  it('says what was corrected in a line, however much there was to say', async () => {
+    const long = `the seats were too small ${'and too close to the edge '.repeat(12)}`;
+    const { message } = await ask([READING, 'WRONG: x', 'SAME'], drawn(), drawn(long), {
+      say: 'Ok.',
+    });
+    const line = done(message).at(-1)!;
+    expect(line).toContain('Corrected it to match your picture: the seats were too small');
+    expect(line.length).toBeLessThan(120);
+  });
+
+  it('is told when there is no such side to look from, and saves nothing', async () => {
+    const { answers, pictures } = await ask([READING], drawn(undefined, { inView: ['+Z', '-Z'] }), {
+      say: 'Sorry.',
+    });
+    expect(told(answers[0]!).problems).toMatchObject([{ code: 'no_such_side' }]);
+    expect(pictures).toEqual([]);
+    expect((await read()).proposal).toBeNull();
+  });
+
+  it('is not read again for a later message about it, which is compared with it all the same', async () => {
+    await ask([READING, 'SAME'], drawn(), { say: 'A plain plate.' });
+    const before = ai.looks.length;
+    ai.look('WRONG: the holes are too deep').queue(drawn('the holes were too small'), {
+      say: 'Done.',
+    });
+    const { message } = await send('Make the holes larger');
+    expect(done(message)).toEqual(['Drew “A plain plate”']);
+    expect(ai.turns.at(-1)!.prompt).toContain('they gave earlier in this chat');
+    expect(ai.turns.at(-1)!.prompt).toContain('four round holes along the middle');
+    const [review, ...more] = ai.looks.slice(before);
+    expect(more).toEqual([]);
+    expect(review!.images).toMatchObject([{ name: 'the designer’s' }, { name: 'ours' }]);
+    expect(answer().comparedWithTheirPicture.wrong).toEqual(['the holes are too deep']);
+    // What they asked for since counts over the picture, or it would be "corrected" back.
+    expect(review!.prompt).toMatch(/Make one like this, 60 long[^]*Make the holes larger/);
+  });
+
+  it('goes on without a reading when the picture shows no part, or can’t be read', async () => {
+    const table = await ask(['NOT A PART: a table of sizes'], drawn(), {
+      say: 'I kept the sizes.',
+    });
+    expect(ai.turns.at(-2)!.prompt).not.toContain('NOT A PART');
+    expect(done(table.message)[0]).toBe('Looked at your picture');
+    // It still sees its own part, and is asked to compare the two by itself.
+    expect(table.pictures).toHaveLength(1);
+    expect(table.looks).toHaveLength(1);
+    expect(told(table.answers[0]!).next).toContain(
+      'Compare it with the designer’s picture yourself',
+    );
+  });
+
+  it('counts each look as the designer’s own use, and gives the reply time for them', async () => {
+    await ask([READING, 'SAME'], drawn(), { say: 'A plain plate.' });
+    const rows = await t.deps.db.select().from(aiRequests).where(eq(aiRequests.chatId, chat));
+    expect(rows.filter((r) => r.purpose === 'picture')).toHaveLength(2);
+    expect(rows.every((r) => Number(r.costUsd) > 0)).toBe(true);
+
+    const withPicture = ai.turns.at(-2)!;
+    const context = { projectId: project, designId: design };
+    const other = (await ok(call('POST', '/ai/chats', 'designer', { context }))).id;
+    ai.reply({ say: 'What is it for?' });
+    await send('I need a plate', {}, other);
+    expect(withPicture.timeoutMs).toBeGreaterThan(ai.turns.at(-2)!.timeoutMs);
+  });
+
+  it('is not drawn or compared when the designer gave no picture', async () => {
+    const before = { pictures: ai.pictures.length, looks: ai.looks.length };
+    ai.reply({ tool: 'propose_design', input: asProposed() }, { say: 'A plain plate.' });
+    await send('A plain plate');
+    expect(t.designs.looks.at(-1)).toBeUndefined();
+    expect({ pictures: ai.pictures.length, looks: ai.looks.length }).toEqual(before);
+    expect(answer().next).toContain('The designer sees it now');
+  });
+});
+
+describe('what the reviewer of a picture answers', () => {
+  it('is read line by line, however it is laid out', () => {
+    expect(
+      readReview('**WRONG:** the grooves run across\n2. SMALL: a wider seat\n- WRONG: no opening'),
+    ).toEqual({ wrong: ['the grooves run across', 'no opening'], small: ['a wider seat'] });
+    expect(readReview('SAME')).toEqual({ wrong: [], small: [] });
+    // Something else is no answer: it is never taken for "nothing is wrong".
+    expect(readReview('I can’t compare these.')).toBeNull();
+    const many = Array.from({ length: 9 }, (_, i) => `WRONG: number ${i}`).join('\n');
+    expect(readReview(many)!.wrong).toHaveLength(5);
   });
 });
 

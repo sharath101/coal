@@ -99,6 +99,22 @@ namespace Coal.Design.Tests
         }
 
         [Fact]
+        public void Mirrors_again_what_was_mirrored()
+        {
+            // One lobe, across to the other end, and both to the other side: four corners alike.
+            var steps = Bridge.Steps(JArray.Parse(@"[
+                { 'do': 'pull', 'name': 'Body', 'plane': 'XY', 'outline': { 'shape': 'rectangle', 'at': [0, 0], 'length': 20, 'width': 10, 'corner': 0 }, 'from': 0, 'to': 2, 'names': {} },
+                { 'do': 'pull', 'name': 'Lobe one', 'plane': 'XY', 'outline': { 'shape': 'circle', 'at': [10, 5], 'diameter': 6 }, 'from': 0, 'to': 2, 'names': {} },
+                { 'do': 'mirror', 'name': 'Lobe two', 'of': ['Lobe one'], 'plane': 'YZ', 'names': {} },
+                { 'do': 'mirror', 'name': 'Other side', 'of': ['Lobe one', 'Lobe two'], 'plane': 'XZ', 'names': {} }
+            ]"));
+            var cad = new StandInCad { Effect = _ => 1 };
+            new PartBuilder(cad).Build(steps, null);
+            var lobes = cad.Made.Where(m => m.Name != "Body").SelectMany(m => m.Drawing!.Outlines).Select(o => o[0].Start);
+            Assert.Equal(new[] { (10.0, 5.0), (-10, 5), (10, -5), (-10, -5) }, lobes.Select(p => (p.A, p.B)));
+        }
+
+        [Fact]
         public void Tries_the_other_way_when_a_cut_goes_wrong()
         {
             var s = Get("plate");

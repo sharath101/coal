@@ -2,7 +2,7 @@
 
 The thin part of COAL that runs inside SolidWorks: a panel that shows COAL's website, and the few actions that page may ask for. What it is for, and what is planned: [docs/solidworks.md](../docs/solidworks.md).
 
-⚠ **It has never run on a real SolidWorks.** It compiles against SolidWorks' own definitions, and its geometry is tested against COAL's own build. The first visit to Jayon's PC, and the self-test in the panel, are what prove the rest.
+**A designer has made simple parts with it in SolidWorks** ([what has been tried](../docs/solidworks.md#what-has-been-tried)). ⚠ What those parts didn't use compiles against SolidWorks' own definitions and is tested against COAL's own build; the self-test in the panel is what proves it there.
 
 | Folder | What it is |
 |---|---|
@@ -32,7 +32,7 @@ The thin part of COAL that runs inside SolidWorks: a panel that shows COAL's web
 With SolidWorks closed, on the PC:
 
 1. Unzip `coal-solidworks.zip`, open PowerShell as administrator in it, and run `.\install.ps1 -Address https://<COAL's address>`. If Windows refuses scripts: `Set-ExecutionPolicy -Scope Process Bypass` first, for that window only.
-2. Start SolidWorks. COAL is a tab in the strip on the right. Sign in as the admin: the panel then makes [test parts](../docs/designs.md#test-parts), with no project to choose. (**Sign out** is at the foot of the panel, for a designer to sign in after.)
+2. Start SolidWorks. COAL is a tab in the strip on the right. ⚠ Its label is probably **Panel**: the `Panel` class in `AddIn.cs` has no `[DisplayName]` or `[Icon]`, so give it both with the next change to the add-in. Sign in as the admin: the panel then makes [test parts](../docs/designs.md#test-parts), with no project to choose. (**Sign out** is at the foot of the panel, for a designer to sign in after.)
 3. Press **Test SolidWorks**, then **Run the test**. Each of the five parts says right or what is wrong; **Copy the log** has the detail.
 4. Only when all five are right: press **New part**, describe one, build it, add a hole to it and undo it, save a version, open it again.
 

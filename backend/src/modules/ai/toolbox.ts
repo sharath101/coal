@@ -1,4 +1,5 @@
 import type {
+  ChatActivityItem,
   ChatStreamEvent,
   ChoiceOption,
   Citation,
@@ -12,13 +13,22 @@ import { callEndpoint } from '../../core/http/call';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { implementationOf } from '../../core/http/endpoint';
 import { AppError } from '../../core/http/errors';
-import type { AiTool } from './provider';
+import type { OurPicture, PictureReview } from './pictures';
+import type { AiTool, ModelImage, ToolAnswer } from './provider';
 import { markOutsideText, markUsedWeb, type ToolCallLog } from './service';
-import { aiToolDefs, inputSchemaOf, type AiToolDef, type ToolSource } from './tools';
+import {
+  aiToolDefs,
+  inputSchemaOf,
+  type AiToolDef,
+  type ToolCallEnv,
+  type ToolSource,
+} from './tools';
 
 /** The longest a tool's answer may be before it is cut, so one lookup can't fill the model's context. */
 const MAX_RESULT_CHARS = 12_000;
 const MAX_LOGGED_INPUT_CHARS = 1_000;
+/** Shown while a part made from a picture is being compared with it. */
+const COMPARING = 'Comparing it with your picture';
 
 export interface ToolboxEnv {
   deps: AppDeps;
@@ -40,6 +50,10 @@ export interface ToolboxEnv {
   designId?: string | undefined;
   /** The design is a part the admin is trying out: only the tools to design with are offered (P170). */
   testPart?: boolean;
+  /** What was done for this reply before its first tool, such as reading the designer's picture. */
+  before?: ChatActivityItem[];
+  /** Compares COAL's drawing of a part with the picture the designer gave of it. */
+  review?: ((ours: OurPicture) => Promise<PictureReview | null>) | undefined;
   /** The words of the documents in a design chat, and of the open part: what a stated size may rest on. */
   documents?: string;
   /** The chat used the web in an earlier reply, so nothing is saved without a card. */
@@ -73,6 +87,8 @@ export function buildToolbox(env: ToolboxEnv) {
    */
   const state = { usedWeb: !!env.usedWeb, outsideText: !!env.outsideText };
   const counts = { webLookups: 0 };
+  /** Parts drawn from the designer's picture and shown to the model: the first, and its corrections. */
+  let drawn = 0;
   /** The context one tool call runs in: the person's request, marked "via AI", with what the reply knows. */
   const contextFor = (callId: string, tool: string): RequestContext => ({
     ...env.ctx,
@@ -97,7 +113,7 @@ export function buildToolbox(env: ToolboxEnv) {
   const citations = new Map<string, Citation>();
   const known = new Map<string, string>();
   const calls: ToolCallLog[] = [];
-  const activity: { tool: string; label: string; ok: boolean }[] = [];
+  const activity: ChatActivityItem[] = [...(env.before ?? [])];
   const cards: string[] = [];
   const drafts = new Map<string, DraftRef>();
   const ideas: IdeaRef[] = [];
@@ -125,7 +141,7 @@ export function buildToolbox(env: ToolboxEnv) {
     return ref;
   }
 
-  async function run(def: AiToolDef, raw: unknown): Promise<string> {
+  async function run(def: AiToolDef, raw: unknown): Promise<ToolAnswer> {
     if (env.signal.aborted) return 'The person stopped this reply.';
     if (used >= env.maxToolCalls) {
       return 'You have used all the lookups you may use for this reply. Answer with what you already have, and say what is missing.';
@@ -134,7 +150,13 @@ export function buildToolbox(env: ToolboxEnv) {
     const callId = `t${used}`;
     const started = Date.now();
     const parsed = def.input.safeParse(raw ?? {});
-    const label = parsed.success ? def.label(parsed.data as never) : def.name;
+    const callEnv: ToolCallEnv = {
+      chatId: env.chatId,
+      ...(env.designId && { designId: env.designId }),
+      drawn,
+      sent: calls.filter((c) => c.tool === def.name).length,
+    };
+    let label = parsed.success ? def.label(parsed.data as never, callEnv) : def.name;
     env.emit({ type: 'activity', id: callId, tool: def.name, label, state: 'start' });
 
     const json = JSON.stringify(raw ?? {});
@@ -153,9 +175,14 @@ export function buildToolbox(env: ToolboxEnv) {
       durationMs: 0,
     };
     let text: string;
+    let picture: ModelImage | null = null;
     let ok = true;
+    const notNow = parsed.success ? def.refuse?.(parsed.data as never, callEnv) : null;
     try {
-      if (!parsed.success) {
+      if (notNow) {
+        ok = false;
+        text = notNow;
+      } else if (!parsed.success) {
         ok = false;
         text = `The input was not valid: ${parsed.error.issues
           .map((i) => `${i.path.join('.') || 'input'}: ${i.message}`)
@@ -168,12 +195,9 @@ export function buildToolbox(env: ToolboxEnv) {
           env.deps,
           contextFor(callId, def.name),
           env.actor,
-          def.call(parsed.data as never, {
-            chatId: env.chatId,
-            ...(env.designId && { designId: env.designId }),
-          }),
+          def.call(parsed.data as never, callEnv),
         );
-        const shaped = def.shape(output as never, parsed.data as never);
+        const shaped = def.shape(output as never, parsed.data as never, callEnv);
         const refs = shaped.sources.map((s) => ({ ref: cite(s), is: `${s.type}: ${s.label}` }));
         log.recordsReturned = shaped.sources.map((s) => ({
           type: s.type,
@@ -210,12 +234,21 @@ export function buildToolbox(env: ToolboxEnv) {
           state.usedWeb = true;
           await markUsedWeb(env.deps.db, env.chatId);
         }
+        if (shaped.label) label = shaped.label;
+        let data = shaped.data;
+        if (shaped.picture) {
+          drawn += 1;
+          picture = shaped.picture.ours.image;
+          env.emit({ type: 'activity', id: callId, tool: def.name, label: COMPARING, state: 'start' }); // prettier-ignore
+          const review = (await env.review?.(shaped.picture.ours)) ?? null;
+          data = { ...(data as object), ...shaped.picture.told(review) };
+        }
         if (shaped.outsideFile && !state.outsideText) {
           // The words of a file are in the chat now, for good: later replies start locked too.
           state.outsideText = true;
           await markOutsideText(env.deps.db, env.chatId);
         }
-        text = JSON.stringify({ result: shaped.data, sources: refs });
+        text = JSON.stringify({ result: data, sources: refs });
         if (shaped.tags) {
           // The tool's own tags ([W1]) become the source tags the answer cites ([S4]).
           text = text.replace(new RegExp(`\\[${shaped.tags}(\\d+)\\]`, 'g'), (_tag, n: string) => {
@@ -248,7 +281,7 @@ export function buildToolbox(env: ToolboxEnv) {
     calls.push(log);
     activity.push({ tool: def.name, label, ok });
     env.emit({ type: 'activity', id: callId, tool: def.name, label, state: ok ? 'done' : 'error' });
-    return text;
+    return picture ? { text, picture } : text;
   }
 
   const tools: AiTool[] = aiToolDefs({

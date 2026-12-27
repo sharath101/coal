@@ -1,16 +1,18 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { Design } from '@coal/shared';
+import { NodeIO } from '@gltf-transform/core';
+import { DesignRecipe, solveDesign, viewFrom, type Design } from '@coal/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/core/config';
 import { createProvider } from '../src/modules/ai/gateway';
 import { aiLimits, aiRequests, aiToolCalls } from '../src/modules/ai/tables';
 import { CadBuilder } from '../src/modules/designs/builder';
+import { drawPart } from '../src/modules/designs/draw.mjs';
 import { pdf } from '../test/fakes';
 import { createTestApp, type TestApp } from '../test/helpers';
 import { addAdmin, createWorld, type World } from '../test/world';
-import { DESIGN_CASES, strayNumbers } from './design-cases';
+import { DESIGN_CASES, strayNumbers, type DesignCase } from './design-cases';
 
 /**
  * The design exam, run by hand against the real model (docs/solidworks.md#the-design-exam):
@@ -34,6 +36,7 @@ const settings = Object.fromEntries(
 // The questions are about the part, not the web: with it off, a run costs less and repeats better.
 settings.AI_WEB = 'false';
 
+const designs = new CadBuilder({ buildTimeoutMs: 60_000 });
 let t: TestApp;
 let w: World;
 let project: string;
@@ -44,7 +47,6 @@ beforeAll(async () => {
     loadConfig({ NODE_ENV: 'test', DATABASE_URL: 'postgres://unused', ...settings }),
   );
   if (!provider) throw new Error('The AI is not set up: set AI_PROVIDER and its key in .env.');
-  const designs = new CadBuilder({ buildTimeoutMs: 60_000 });
   t = await createTestApp(settings, { ai: provider, designs });
   await t.deps.db.delete(aiLimits);
   w = await createWorld(t);
@@ -57,6 +59,24 @@ afterAll(async () => {
   writeFileSync(`${resultsDir}/design-latest.md`, `${lines.join('\n\n')}\n`);
   await t?.close();
 });
+
+/** A made-up part as a picture somebody might send: COAL's own drawing, without its directions. */
+async function pictureOf({ recipe, look }: NonNullable<DesignCase['picture']>): Promise<Buffer> {
+  const solved = solveDesign(DesignRecipe.parse(recipe));
+  const view = viewFrom(look);
+  if (!solved.ok || !view) throw new Error('The made-up part is not right.');
+  const built = await designs.build(solved.steps);
+  if (!built.ok) throw new Error('The made-up part could not be built.');
+  const file = await new NodeIO().readBinary(built.view);
+  const surface = file.getRoot().listMeshes()[0]!.listPrimitives()[0]!;
+  const list = (name: string) => surface.getAttribute(name)!.getArray()!;
+  const mesh = {
+    vertices: list('POSITION'),
+    normals: list('NORMAL'),
+    triangles: surface.getIndices()!.getArray()!,
+  };
+  return drawPart(mesh, view, { axes: false });
+}
 
 describe('the design exam', () => {
   // Four at a time: the model does the work, and each part is a chat and a design of its own.
@@ -74,8 +94,13 @@ describe('the design exam', () => {
       const replies: string[] = [];
       const started = Date.now();
       for (const [i, text] of c.say.entries()) {
-        const fileIds =
-          i === 0 && c.guide ? [await w.upload(as, 'guide.pdf', pdf(c.guide), 'outside')] : [];
+        const fileIds: string[] = [];
+        if (i === 0 && c.guide) {
+          fileIds.push(await w.upload(as, 'guide.pdf', pdf(c.guide), 'outside'));
+        }
+        if (i === 0 && c.picture) {
+          fileIds.push(await w.upload(as, 'part.png', await pictureOf(c.picture), 'outside'));
+        }
         const body = { text, fileIds, ...(c.openPart && { openPart: c.openPart }) };
         const sent = await w.ok(w.call('POST', `/ai/chats/${chat.id}/messages`, as, body));
         const parts = sent.message.parts as { type: string; text?: string }[];

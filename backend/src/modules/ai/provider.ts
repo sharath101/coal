@@ -9,11 +9,16 @@ export interface AiTool {
   description: string;
   /** JSON Schema of the input. */
   inputSchema: Record<string, unknown>;
-  /** Runs the tool. Returns text for the model, and never throws: a refusal is text too. */
-  run(input: unknown): Promise<string>;
+  /** Runs the tool. Answers the model, and never throws: a refusal is an answer too. */
+  run(input: unknown): Promise<ToolAnswer>;
 }
 
-/** A picture the person attached to the chat. The model looks at it with the person's message. */
+/** What a tool answers: words, and from some a picture COAL made, for the model to look at with them. */
+export type ToolAnswer = string | { text: string; picture: ModelImage };
+export const answerText = (answer: ToolAnswer): string =>
+  typeof answer === 'string' ? answer : answer.text;
+
+/** A picture the model looks at: one the person attached to the chat, or one COAL made. */
 export interface ModelImage {
   name: string;
   mediaType: string;

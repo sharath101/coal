@@ -124,9 +124,9 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Asked** | Twice, for a part like the one in an attached picture, with one or two sizes given |
 | **What went wrong** | Both parts could be built and had the sizes that were given, but neither looked like its picture. On one, the grooves ran a quarter turn from the way they run in the picture, and over the whole face instead of its back. On both, shapes the steps can already make were left out: countersinks, pockets for the screw heads, a larger opening, a curved outline. The replies named some of what was missing, and not the turned grooves |
 | **Why** | The assistant never sees what it drew: a proposal answers with the size, the volume and the steps in words. The instructions say how to read a size off a picture, and nothing about reading its shape. Built by hand from the same kinds of step, both parts came out much closer. The rest no step can make yet: a hole at an angle, and several parts together |
-| **Fixed by** | Not yet |
-| **Guarded by** | None yet: a case of the design exam with a made-up picture comes with the fix |
-| **Status** | open |
+| **Fixed by** | The picture is read by a stronger model before anything is drawn, COAL draws its own build from the same side, and a fresh look compares the two. What is wrong is corrected, at most twice ([P173](./decisions.md)). The instructions say how a curved outline, a seat and a row of grooves are made. A hole at an angle and several parts together still can't be |
+| **Guarded by** | `from-a-picture`, `test/design-exam.test.ts`, `test/design-assistant.test.ts`, `test/draw.test.ts` |
+| **Status** | fixed |
 
 ### R8 · Research gave a long list of links, and no answer
 

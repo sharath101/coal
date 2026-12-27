@@ -23,6 +23,7 @@ import {
   DesignSizes,
   DesignStep,
   DesignSteps,
+  FACES,
   getDesign,
   MAX_COUNT,
   proposeDesign,
@@ -54,6 +55,7 @@ import {
   OfferChoicesBody,
   offerResearch,
   type ChoiceOption,
+  type DesignLook,
   type DetailLevel,
   type DraftRef,
   type EndpointOutput,
@@ -68,6 +70,8 @@ import type { EndpointCall } from '../../core/http/call';
 import { proposableImplementations } from '../../core/http/endpoint';
 import { roleNameOf } from '../documents/signing';
 import { reportWords } from '../research/text';
+import { MAX_CORRECTIONS, MAX_PARTS_SENT } from './prompts/design';
+import type { OurPicture, PictureReview } from './pictures';
 
 /** A record a tool returned, which an answer can cite (`Citation` in shared/). */
 export interface ToolSource {
@@ -112,6 +116,10 @@ export interface ToolShape {
    * holds outside text, so nothing is saved without a card, as in a chat with an attached file.
    */
   outsideFile?: true;
+  /** What the activity line says once it is done, when that is not what it set out to do. */
+  label?: string;
+  /** A picture COAL drew of what was made, and what to tell the model once it was compared. */
+  picture?: { ours: OurPicture; told(review: PictureReview | null): object };
 }
 
 /**
@@ -126,7 +134,7 @@ export interface AiToolDef {
   input: z.ZodObject;
   call(input: never, env: ToolCallEnv): EndpointCall;
   /** What the activity line says, in plain words. */
-  label(input: never): string;
+  label(input: never, env: ToolCallEnv): string;
   /** How much of its answer the model may be shown, where the usual limit is too small (a whole sample document). */
   maxChars?: number;
   /**
@@ -139,7 +147,9 @@ export interface AiToolDef {
    * can't become true by being proposed first (`untrueSources`).
    */
   notGround?: true;
-  shape(output: never, input: never): ToolShape;
+  /** Why this call is not made now, in words for the model; null when it may go ahead. */
+  refuse?(input: never, env: ToolCallEnv): string | null;
+  shape(output: never, input: never, env: ToolCallEnv): ToolShape;
 }
 
 /** What a tool may know about the reply it runs in, besides its own input. */
@@ -148,6 +158,10 @@ export interface ToolCallEnv {
   chatId: string;
   /** The design the chat is about, in COAL's panel in SolidWorks. */
   designId?: string;
+  /** How many parts made from a picture this reply has been shown so far, the first one included. */
+  drawn: number;
+  /** How often this reply has used this very tool before, whatever came of it. */
+  sent: number;
 }
 
 function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
@@ -156,11 +170,12 @@ function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
   description: string;
   input: I;
   call: (input: z.infer<I>, env: ToolCallEnv) => EndpointCall;
-  label: (input: z.infer<I>) => string;
-  shape: (output: EndpointOutput<E>, input: z.infer<I>) => ToolShape;
+  label: (input: z.infer<I>, env: ToolCallEnv) => string;
+  shape: (output: EndpointOutput<E>, input: z.infer<I>, env: ToolCallEnv) => ToolShape;
   maxChars?: number;
   outside?: true;
   notGround?: true;
+  refuse?: (input: z.infer<I>, env: ToolCallEnv) => string | null;
 }): AiToolDef {
   return def;
 }
@@ -1530,7 +1545,74 @@ const proposed = (out: EndpointOutput<typeof proposeDesign>): ToolShape => ({
         next: 'Nothing was saved. Put these right and call the tool again with the whole proposal.',
       },
   sources: [],
+  ...(!out.proposal && { label: 'Found something that can’t be built, and put it right' }),
 });
+/** How a part is made from a picture: how each thing that was read in it is made, and from where COAL draws it. */
+const FromPicture = z.object({
+  plan: z
+    .array(
+      z.object({
+        what: z.string().max(200).describe('One thing from the reading, such as "the grooves"'),
+        how: z
+          .string()
+          .max(300)
+          .describe(
+            'Which steps make it, with the directions of your own frame, such as "V cut along X, repeated along Z from the back, 7 times; the front third stays smooth". If it can’t be made, the nearest that can, or why it is left out',
+          ),
+      }),
+    )
+    .max(24)
+    .default([])
+    .describe(
+      'Everything in the reading that shapes the part, before you write a step. Leave it out on a correction',
+    ),
+  inView: z
+    .array(z.enum(FACES))
+    .min(1)
+    .max(3)
+    .describe(
+      'Which faces of your part are the ones in view in the picture, in your own frame, the one you see most of first. A block seen from its front, a little from the left and from above: ["-Y", "-X", "+Z"]. A flat plate drawn on XY, seen from above over its near long edge: ["+Z", "-Y"]',
+    ),
+  up: z.enum(FACES).describe('Which way of your frame points up in the picture'),
+  corrects: z
+    .string()
+    .max(600)
+    .optional()
+    .describe(
+      'Only on a correction: what was wrong, in at most ten words the designer reads, such as "the grooves ran the wrong way"',
+    ),
+});
+
+const shortened = (text: string, most: number): string =>
+  text.length <= most ? text : `${text.slice(0, most).replace(/\s+\S*$/, '')}…`;
+
+const lookOf = ({ inView, up }: z.infer<typeof FromPicture>): DesignLook => ({ faces: inView, up });
+
+/**
+ * What the assistant is told once COAL has compared its part with the designer's picture. Whether it
+ * is corrected again is decided here and not by the model: only something wrong is, and only so often.
+ */
+function afterReview(review: PictureReview | null, left: number) {
+  const again = `You may correct it ${left === 1 ? 'once more' : `${left} more times`}.`;
+  const answer =
+    'Do not send it again. Answer the designer, and say in one line what still differs from their picture, and why.';
+  if (!review) {
+    return {
+      next: `The picture that follows is your part, drawn by COAL from the side you named; X, Y and Z in its corner are the ways of your frame. Compare it with the designer’s picture yourself. ${left > 0 ? `If something these steps can make is missing or wrong, send the whole part again with “corrects”. ${again} Otherwise answer the designer.` : answer}`,
+    };
+  }
+  const { wrong, small } = review;
+  return {
+    comparedWithTheirPicture: { wrong, couldBeCloser: small },
+    next:
+      wrong.length === 0
+        ? `Compared with the designer’s picture, your part has its shape. ${answer}`
+        : left > 0
+          ? `Compared with the designer’s picture, something is wrong. Put right everything under “wrong”, and what could be closer along with it where that is easy: send the whole part again with “corrects”. ${again} The picture that follows is your part as it is now, with the ways of your frame in its corner. Leave a remark aside only if these steps can’t do it, or if it asks for something the designer’s picture does not show.`
+          : `You have corrected it as often as you may. ${answer}`,
+  };
+}
+
 const ProposalTitle = z
   .string()
   .min(2)
@@ -1610,12 +1692,52 @@ const DESIGN_TOOLS: AiToolDef[] = [
     endpoint: proposeDesign,
     description:
       'Propose the whole part: every named size with its source, and the building steps that use them. COAL checks it and builds it by itself, without SolidWorks. It answers with what it built, or with the problems to put right. Always send the whole part, not only what changed.',
-    input: z.object({ title: ProposalTitle, sizes: DesignSizes, steps: DesignSteps }),
-    call: (body, env) => ({ params: theDesign(env), body: { kind: 'part', ...body } }),
-    label: ({ title }) => `Drew “${title}”`,
+    input: z.object({
+      title: ProposalTitle,
+      fromPicture: FromPicture.optional().describe(
+        'When the part should look like a picture the designer gave. COAL then draws your part from the same side and compares the two',
+      ),
+      sizes: DesignSizes,
+      steps: DesignSteps,
+    }),
+    call: ({ fromPicture, ...body }, env) => ({
+      params: theDesign(env),
+      body: {
+        kind: 'part',
+        ...body,
+        ...(fromPicture && { look: lookOf(fromPicture) }),
+      },
+    }),
+    refuse: (_input, { drawn, sent }) =>
+      drawn > MAX_CORRECTIONS
+        ? 'Not sent: you have corrected this part as often as you may in one reply. Answer the designer now, and say what still differs from their picture.'
+        : sent >= MAX_PARTS_SENT
+          ? `Not sent: you have sent this part ${MAX_PARTS_SENT} times in one reply. ${drawn > 0 ? 'The last one that could be built stands. Answer the designer now, and say what still differs from their picture.' : 'Tell the designer in plain words what cannot be made, and what you would change.'}`
+          : null,
+    // Only once COAL compared one in this reply: a change the designer asks for is no correction.
+    label: ({ title, fromPicture }, { drawn }) =>
+      fromPicture?.corrects && drawn > 0
+        ? `Corrected it to match your picture: ${shortened(fromPicture.corrects, 80)}`
+        : `Drew “${title}”`,
     maxChars: 20_000,
     notGround: true,
-    shape: proposed,
+    shape: (out, { fromPicture }, { drawn }) => ({
+      ...proposed(out),
+      ...(out.picture &&
+        fromPicture && {
+          picture: {
+            ours: {
+              image: {
+                name: 'your part.png',
+                mediaType: 'image/png',
+                data: Buffer.from(out.picture, 'base64'),
+              },
+              look: lookOf(fromPicture),
+            },
+            told: (review) => afterReview(review, MAX_CORRECTIONS - drawn),
+          },
+        }),
+    }),
   }),
 
   aiTool({
@@ -1755,8 +1877,8 @@ const statusOnly = (def: AiToolDef): AiToolDef => {
   const trim = STATUS_ONLY[def.name] as (data: unknown) => unknown;
   return {
     ...def,
-    shape(output, input) {
-      const shaped = def.shape(output, input);
+    shape(output, input, env) {
+      const shaped = def.shape(output, input, env);
       return {
         ...shaped,
         data: trim(shaped.data),

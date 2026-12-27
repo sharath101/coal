@@ -39,6 +39,20 @@ function tokensOf(text: string): Token[] | null {
   return out;
 }
 
+/** The formula with some of its sizes put another way, such as `(-Edge)` for `Edge`. Null when it can't be read. */
+export function withSizes(text: string, put: ReadonlyMap<string, string>): string | null {
+  const tokens = tokensOf(text.trim().replace(/^=/, ''));
+  if (!tokens) return null;
+  const words = tokens.map((t) =>
+    t.kind === 'number'
+      ? String(t.value)
+      : t.kind === 'name'
+        ? (put.get(t.text) ?? t.text)
+        : t.text,
+  );
+  return `=${words.join(' ')}`;
+}
+
 class Unreadable extends Error {}
 class Missing extends Error {
   constructor(
