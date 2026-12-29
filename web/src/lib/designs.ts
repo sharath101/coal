@@ -7,9 +7,11 @@ import {
   listDesignProjects,
   listDesigns,
   listTestParts,
+  planDrawing,
   saveDesignVersion,
   TEST_PARTS_FOLDER,
   type Design,
+  type DrawingPlan,
 } from '@coal/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
@@ -70,9 +72,24 @@ export function useRefreshDesign(design: Pick<Design, 'id' | 'projectId'>) {
     ]);
 }
 
+/** Where the add-in keeps a design's files on the designer's computer. */
+const folderOf = (design: Design) => ({
+  project: design.projectCode ?? TEST_PARTS_FOLDER,
+  design: design.name,
+});
+
+/** Sends one file the add-in prepared straight from the designer's computer, by a one-time link. */
+async function send(file: { key: string; name: string; size: number }): Promise<string> {
+  const { file: started, upload } = await api(createUpload, {
+    body: { name: file.name, size: file.size, purpose: 'design' },
+  });
+  await askSolidWorks('upload', { key: file.key, url: upload.url, headers: upload.headers });
+  return started.id;
+}
+
 /**
- * Save to COAL: the add-in saves the open part and makes its STEP, each file goes straight from
- * the designer's computer to storage by a one-time link, and COAL keeps them as a new version.
+ * Save to COAL: the add-in saves the open part, makes its STEP and the PDF of its drawing, each file
+ * goes to storage, and COAL keeps them as a new version.
  */
 export async function saveOpenPart(
   design: Design,
@@ -80,19 +97,13 @@ export async function saveOpenPart(
   onStep: (done: number, of: number) => void,
 ) {
   const { part } = await askSolidWorks('openPart', {});
-  const { files } = await askSolidWorks('collect', {
-    project: design.projectCode ?? TEST_PARTS_FOLDER,
-    design: design.name,
-  });
+  const { files } = await askSolidWorks('collect', folderOf(design));
   const kept = [];
   for (const [i, file] of files.entries()) {
     onStep(i, files.length);
-    const { file: started, upload } = await api(createUpload, {
-      body: { name: file.name, size: file.size, purpose: 'design' },
-    });
-    await askSolidWorks('upload', { key: file.key, url: upload.url, headers: upload.headers });
-    await api(completeUpload, { params: { id: started.id } });
-    kept.push({ fileId: started.id, role: file.role });
+    const fileId = await send(file);
+    await api(completeUpload, { params: { id: fileId } });
+    kept.push({ fileId, role: file.role });
   }
   const from = part?.builtFrom;
   return api(saveDesignVersion, {
@@ -101,12 +112,24 @@ export async function saveOpenPart(
   });
 }
 
+/** The drawing of the part open in SolidWorks, worked out by COAL: the part is read once, and not kept. */
+export async function drawingOfOpenPart(design: Design) {
+  const part = await askSolidWorks('shape', {});
+  const fileId = await send(part);
+  return api(planDrawing, {
+    params: { id: design.id },
+    body: { fileId, threads: part.threads },
+  });
+}
+
+export const makeDrawing = (design: Design, plan: DrawingPlan) =>
+  askSolidWorks('draw', { ...folderOf(design), plan });
+
 /** Opens a saved version in SolidWorks, from copies in COAL's folder on the designer's computer. */
 export async function openVersion(design: Design, version: number) {
   const { files } = await api(getDesignVersionLinks, { params: { id: design.id, n: version } });
   return askSolidWorks('open', {
-    project: design.projectCode ?? TEST_PARTS_FOLDER,
-    design: design.name,
+    ...folderOf(design),
     version,
     files: files.filter((f) => f.role === 'native').map((f) => ({ name: f.name, url: f.link.url })),
   });

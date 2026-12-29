@@ -112,36 +112,6 @@ namespace Coal.AddIn
             relations = missed = 0;
         }
 
-        /// <summary>
-        /// While it is held, SolidWorks asks nothing: a new dimension opens no box for its value, and
-        /// one too many becomes a reference instead of a question. The person's own choices come back after.
-        /// </summary>
-        private sealed class Unasked : IDisposable
-        {
-            private readonly ISldWorks app;
-            private readonly List<(int Choice, bool Was)> was = new List<(int, bool)>();
-
-            public Unasked(ISldWorks app)
-            {
-                this.app = app;
-                foreach (var (choice, on) in new[]
-                {
-                    (swUserPreferenceToggle_e.swInputDimValOnCreate, false),
-                    (swUserPreferenceToggle_e.swSketchOverdefiningDimsPromptToSetState, false),
-                    (swUserPreferenceToggle_e.swSketchOverdefiningDimsSetDrivenByDefault, true),
-                })
-                {
-                    was.Add(((int)choice, app.GetUserPreferenceToggle((int)choice)));
-                    app.SetUserPreferenceToggle((int)choice, on);
-                }
-            }
-
-            public void Dispose()
-            {
-                foreach (var (choice, on) in was) app.SetUserPreferenceToggle(choice, on);
-            }
-        }
-
         // The lines
 
         /// <summary>A place of the plane in the sketch's own directions, in metres. SolidWorks works it out, so nothing here assumes which way they run.</summary>

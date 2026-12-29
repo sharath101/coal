@@ -181,6 +181,7 @@ A project's designs and the admin's test parts ([designs.md](./designs.md)). Who
 | `GET /designs/{id}/proposals/{n}/links` | Short-lived links to COAL's build: the 3D view and the STEP file | — |
 | `POST /designs/{id}/proposals/{n}/built` | What SolidWorks measured (`facts`), compared with COAL's build | never |
 | `POST /designs/{id}/proposals/{n}/refused` | Why SolidWorks could not make it (`what`). Kept with the proposal, where the assistant reads it, until SolidWorks has built it | never |
+| `POST /designs/{id}/drawing` | The [2D drawing](./drawings.md) of a part, worked out and not kept: the `plan` (sheet, views, sizes and their places, what has no size, whether it is proven) and the `lines` to show it by. Of a part COAL built (`proposal`), or of the one open in SolidWorks (`fileId`, `threads`): its STEP file, sent with `POST /files/upload-url` and **not** completed, which is read once and dropped. `409 UPLOAD_INCOMPLETE` when it isn't there; `503 DRAWING_FAILED` when the part can't be read. For the people who design | — |
 | `POST /designs/{id}/versions` | Save the designer's files as a new version (`files` with their roles, `note`, the `proposal` it came from) | never |
 | `GET /designs/{id}/versions/{n}/links` | Short-lived links to a version's files and its 3D view. The SolidWorks files only for the people who design | — |
 

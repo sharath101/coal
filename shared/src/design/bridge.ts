@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BuiltFacts } from './compare';
+import type { DrawingPlan } from './drawing';
 import { OpenPart } from './open-part';
 import type { DesignSize, SolidStep } from './steps';
 
@@ -12,9 +13,12 @@ import type { DesignSize, SolidStep } from './steps';
 
 /**
  * Raised when an add-in can do more than the one before it: 2 ties sketches down, follows a bend
- * and marks threads. The page goes on with an older one as far as that one reaches (`bridgeFor`).
+ * and marks threads; 3 makes 2D drawings. The page goes on with an older one as far as that one
+ * reaches (`bridgeFor`, `DRAWS_FROM`).
  */
-export const BRIDGE_VERSION = 2;
+export const BRIDGE_VERSION = 3;
+/** The first add-in that can make a drawing. */
+export const DRAWS_FROM = 3;
 /** The oldest add-in the page still talks to. */
 export const OLDEST_BRIDGE = 1;
 
@@ -30,6 +34,9 @@ export const bridgeFor = (steps: readonly SolidStep[]): number =>
     ? 2
     : 1;
 
+/** What the self-test's drawing is called among its results. */
+export const SELF_TEST_DRAWING = 'drawing';
+
 /** Where a part in no project is kept on the designer's computer, in place of a project's code. */
 export const TEST_PARTS_FOLDER = 'Test parts';
 
@@ -44,6 +51,15 @@ export const BRIDGE_ANSWERS = {
   build: z.object({ facts: BuiltFacts, notes: Notes }),
   change: z.object({ steps: z.number().int() }),
   undo: z.object({ steps: z.number().int() }),
+  /** `threads`: some are marked on the part, which its shape doesn't show. */
+  shape: z.object({
+    key: z.string(),
+    name: z.string(),
+    size: z.number().int(),
+    threads: z.boolean(),
+  }),
+  /** `sizes`: how many of them SolidWorks took. */
+  draw: z.object({ sizes: z.number().int(), notes: Notes }),
   collect: z.object({
     files: z
       .array(
@@ -93,7 +109,17 @@ export interface BridgeQuestions {
   change: { steps: SolidStep[]; dimensions: { dimension: string; to: number }[] };
   /** Takes the last change back at once. */
   undo: object;
-  /** Saves the open part, and makes its STEP and a picture: what `upload` then sends. */
+  /** The open part as a STEP file, which `upload` then sends: COAL works its drawing out from it. */
+  shape: object;
+  /**
+   * Makes the drawing of the open part, in a new window. A part that has no file yet is saved first:
+   * SolidWorks draws only what has one.
+   */
+  draw: { project: string; design: string; plan: DrawingPlan };
+  /**
+   * Saves the open part, and makes its STEP and a picture, and the PDF of its drawing if it has one:
+   * what `upload` then sends.
+   */
   collect: { project: string; design: string };
   /** Sends one collected file to a one-time link the page was given. */
   upload: { key: string; url: string; headers: Record<string, string> };
@@ -104,7 +130,13 @@ export interface BridgeQuestions {
     version: number;
     files: { name: string; url: string }[];
   };
-  /** Builds the sample parts, measures each and closes it without saving. */
-  selfTest: { parts: ({ key: string; name: string } & PartToBuild)[] };
+  /**
+   * Builds the sample parts, measures each and closes it without saving. `drawing`: what to draw of
+   * one of them. It is answered as one more part, `SELF_TEST_DRAWING`.
+   */
+  selfTest: {
+    parts: ({ key: string; name: string } & PartToBuild)[];
+    drawing?: { of: string; plan: DrawingPlan };
+  };
   log: object;
 }

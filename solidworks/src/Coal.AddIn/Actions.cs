@@ -17,6 +17,8 @@ namespace Coal.AddIn
         private readonly ISldWorks app;
         /// <summary>The last change to an open part, to take back at once.</summary>
         private (IModelDoc2 Model, SolidWorksCad Cad, IReadOnlyList<object> Made, IReadOnlyList<Number> Sizes)? last;
+        /// <summary>The part COAL was last given to read, as SolidWorks measured it then.</summary>
+        private Material? looked;
         /// <summary>What `Collect` prepared: `Upload` sends these files and no others.</summary>
         private readonly Dictionary<string, string> collected = new Dictionary<string, string>();
 
@@ -36,45 +38,42 @@ namespace Coal.AddIn
         private IModelDoc2 OpenPartOrRefuse()
         {
             var model = Active() ?? throw new DesignException("No part is open.");
-            if (model.GetType() != (int)swDocumentTypes_e.swDocPART) throw new DesignException("Open the part itself: this works on parts, not on assemblies or drawings yet.");
+            if (!Drawings.Is(model, swDocumentTypes_e.swDocPART)) throw new DesignException("Open the part itself: this works on parts, not on assemblies or drawings.");
             return model;
+        }
+
+        /// <summary>The part the designer is at: the one in front, or the one the drawing in front shows.</summary>
+        private IModelDoc2? PartInFront()
+        {
+            var model = Active();
+            if (model == null || Drawings.Is(model, swDocumentTypes_e.swDocPART)) return model;
+            return Drawings.Is(model, swDocumentTypes_e.swDocDRAWING) ? Drawings.PartOf(model) : null;
+        }
+
+        private IModelDoc2 PartInFrontOrRefuse() => PartInFront() ?? throw new DesignException("Open the part first: this works on parts, not on assemblies.");
+
+        /// <summary>SolidWorks exports only what is in front. What was there before comes back.</summary>
+        private void InFront(IModelDoc2 model, Action work)
+        {
+            var before = Active();
+            bool there = Windows.IsInFront(app, model);
+            if (!there && !Windows.BringForward(app, model)) throw new DesignException($"“{model.GetTitle()}” could not be brought to the front. Click on its window, and try again.");
+            try { work(); }
+            finally { if (!there && before != null) Windows.BringForward(app, before); }
         }
 
         public object OpenPart()
         {
-            var model = Active();
-            return new { part = model != null && model.GetType() == (int)swDocumentTypes_e.swDocPART ? PartReader.Read(app, model) : null };
+            var part = PartInFront();
+            return new { part = part != null ? PartReader.Read(app, part) : null };
         }
 
         // Building
 
-        /// <summary>
-        /// A blank part to start from. This computer may have no default chosen (the trial's first
-        /// failure), so the folders SolidWorks keeps templates in are looked through too.
-        /// </summary>
-        private IModelDoc2 NewPart()
-        {
-            string chosen = app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swDefaultTemplatePart);
-            var folders = (app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsDocumentTemplates) ?? "")
-                .Split(';').Concat(Directory.Exists(@"C:\ProgramData\SolidWorks")
-                    ? Directory.GetDirectories(@"C:\ProgramData\SolidWorks", "templates", SearchOption.AllDirectories)
-                    : Array.Empty<string>());
-            var templates = new[] { chosen }.Concat(folders.Where(Directory.Exists).SelectMany(f => Directory.GetFiles(f, "*.prtdot")));
-            foreach (var template in templates.Where(t => !string.IsNullOrEmpty(t) && File.Exists(t)).Distinct())
-            {
-                if (app.NewDocument(template, 0, 0, 0) is IModelDoc2 model)
-                {
-                    Log($"New part from {template}");
-                    return model;
-                }
-            }
-            throw new DesignException("no blank part to start from was found. In SolidWorks: Tools, Options, Default Templates, choose one for parts.");
-        }
-
         /// <summary>Builds steps in a new part. A part that comes out wrong is closed and never saved.</summary>
         private (IModelDoc2 Model, SolidWorksCad Cad) NewFrom(PartToBuild part)
         {
-            var model = NewPart();
+            var model = Blank.Part(app, Log);
             try
             {
                 var cad = new SolidWorksCad(app, model, Log, part.Sizes);
@@ -200,26 +199,100 @@ namespace Coal.AddIn
             return new { steps = made.Count + sizes.Count };
         }
 
-        public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts)
+        public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, (string Of, DrawingPlan Plan)? drawing)
         {
             Log($"=== Self-test of {parts.Count} parts on SolidWorks {app.RevisionNumber()}");
             var results = new List<object>();
+            // Only a part with a file can be drawn: that one is saved here, and thrown away after.
+            var folder = Outbox();
             foreach (var part in parts)
             {
                 try
                 {
                     var (model, cad) = NewFrom(part.Part);
                     results.Add(new { key = part.Key, facts = (object?)Facts(cad), error = (string?)null, notes = cad.Notes() });
+                    if (drawing?.Of == part.Key) results.Add(TestDrawing(model, drawing.Value.Plan, folder));
                     app.CloseDoc(model.GetTitle());
                     Log($"“{part.Name}” is built");
                 }
                 catch (Exception e)
                 {
                     Log($"“{part.Name}” failed: {e}");
-                    results.Add(new { key = part.Key, facts = (object?)null, error = (string?)(e is DesignException ? e.Message : e.GetType().Name + ": " + e.Message), notes = (IReadOnlyList<string>)Array.Empty<string>() });
+                    results.Add(Failed(part.Key, e));
                 }
             }
+            try { Directory.Delete(folder, true); }
+            catch (IOException e) { Log($"  ({folder} is still there: {e.Message})"); }
             return new { results };
+        }
+
+        private static object Failed(string key, Exception e) => new
+        {
+            key,
+            facts = (object?)null,
+            error = (string?)(e is DesignException ? e.Message : e.GetType().Name + ": " + e.Message),
+            notes = (IReadOnlyList<string>)Array.Empty<string>(),
+        };
+
+        /// <summary>The drawing of one of the self-test's parts, with every way of each size tried: the log then says what this SolidWorks takes.</summary>
+        private object TestDrawing(IModelDoc2 part, DrawingPlan plan, string folder)
+        {
+            const string Key = "drawing";
+            try
+            {
+                Save(part, Path.Combine(folder, "COAL self-test.SLDPRT"), false);
+                var (drawing, sizes, notes) = new Drafter(app, part, plan, Log, everyWay: true).Make();
+                app.CloseDoc(drawing.GetTitle());
+                return new { key = Key, facts = (object?)null, error = (string?)null, notes };
+            }
+            catch (Exception e)
+            {
+                Log($"The drawing failed: {e}");
+                return Failed(Key, e);
+            }
+        }
+
+        // Drawings
+
+        /// <summary>The open part as a STEP file, for `Upload`. Nothing of the designer's is saved or changed.</summary>
+        public object Shape()
+        {
+            var part = PartInFrontOrRefuse();
+            var step = Path.Combine(Outbox(), SafeNames.Folder(Path.GetFileNameWithoutExtension(part.GetTitle())) + ".STEP");
+            InFront(part, () => Save(part, step, true));
+            looked = new SolidWorksCad(app, part, Log).Material();
+            bool threads = SolidWorksCad.FeaturesOf(part).Any(f => f.GetTypeName2() == "CosmeticThread" || HasThread(f));
+            var key = Keep(step);
+            return new { key, name = Path.GetFileName(step), size = new FileInfo(step).Length, threads };
+        }
+
+        /// <summary>A thread mark hangs under the hole or the shaft it is on.</summary>
+        private static bool HasThread(IFeature feature)
+        {
+            for (var f = feature.GetFirstSubFeature() as IFeature; f != null; f = f.GetNextSubFeature() as IFeature)
+                if (f.GetTypeName2() == "CosmeticThread") return true;
+            return false;
+        }
+
+        public object Draw(string project, string design, DrawingPlan plan)
+        {
+            var part = PartInFrontOrRefuse();
+            if (!IsAsLookedAt(part)) throw new DesignException("The part has changed since COAL looked at it. Press Make drawing again.");
+            // SolidWorks draws only what has a file.
+            if (string.IsNullOrEmpty(part.GetPathName())) SaveNew(part, project, design);
+            var (_, sizes, notes) = new Drafter(app, part, plan, Log).Make();
+            return new { sizes, notes };
+        }
+
+        /// <summary>
+        /// SolidWorks is held to its own measure here, and not to COAL's: where rounded edges meet, two
+        /// programs can differ on a part that nobody touched.
+        /// </summary>
+        private bool IsAsLookedAt(IModelDoc2 part)
+        {
+            if (!(looked is Material was)) return false;
+            var now = new SolidWorksCad(app, part, Log).Material();
+            return Math.Abs(now.Volume - was.Volume) <= Math.Max(0.01, was.Volume * 2e-5) && now.Middle.DistanceTo(was.Middle) <= 0.01;
         }
 
         // Files
@@ -233,50 +306,109 @@ namespace Coal.AddIn
             if (!saved || !File.Exists(path)) throw new DesignException($"the file {Path.GetFileName(path)} was not saved (error {errors}).");
         }
 
+        /// <summary>A part that has no file yet gets one, in COAL's folder on this computer.</summary>
+        private string SaveNew(IModelDoc2 part, string project, string design)
+        {
+            var path = Files.Free(Path.Combine(Files.DesignFolder(project, design), SafeNames.Folder(design) + ".SLDPRT"));
+            Save(part, path, false);
+            return path;
+        }
+
+        /// <summary>A folder of its own for files on their way to COAL.</summary>
+        private static string Outbox()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "COAL", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        /// <summary>Remembers a file for `Upload`, which sends no other.</summary>
+        private string Keep(string path)
+        {
+            var key = Guid.NewGuid().ToString("N");
+            collected[key] = path;
+            return key;
+        }
+
+        private static void SaveAgain(IModelDoc2 model, string what)
+        {
+            int errors = 0, warnings = 0;
+            if (!model.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref errors, ref warnings))
+                throw new DesignException($"the {what} could not be saved (error {errors}). Is it read-only?");
+        }
+
         public object Collect(string project, string design)
         {
-            var model = OpenPartOrRefuse();
-            var folder = Files.DesignFolder(project, design);
-            string path = model.GetPathName();
-            if (string.IsNullOrEmpty(path)) Save(model, path = Files.Free(Path.Combine(folder, SafeNames.Folder(design) + ".SLDPRT")), false);
-            else
-            {
-                int errors = 0, warnings = 0;
-                if (!model.Save3((int)swSaveAsOptions_e.swSaveAsOptions_Silent, ref errors, ref warnings))
-                    throw new DesignException($"the part could not be saved (error {errors}). Is it read-only?");
-            }
+            var part = PartInFrontOrRefuse();
+            string path = part.GetPathName();
+            if (string.IsNullOrEmpty(path)) path = SaveNew(part, project, design);
+            else SaveAgain(part, "part");
 
             // Copies are sent, made beside each other in a folder of their own: SolidWorks holds the part itself open.
-            var outbox = Path.Combine(Path.GetTempPath(), "COAL", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(outbox);
+            var outbox = Outbox();
             var name = Path.GetFileNameWithoutExtension(path);
             var native = Path.Combine(outbox, name + ".SLDPRT");
             File.Copy(path, native);
             var step = Path.Combine(outbox, name + ".STEP");
-            Save(model, step, true);
             var files = new List<(string Role, string Path)> { ("native", native), ("step", step) };
-            try
+            InFront(part, () =>
             {
-                var picture = Path.Combine(outbox, name + ".png");
-                Save(model, picture, true);
-                files.Add(("picture", picture));
-            }
-            catch (DesignException e)
-            {
-                // A version without a picture is still the version.
-                Log($"No picture: {e.Message}");
-            }
+                Save(part, step, true);
+                try
+                {
+                    var picture = Path.Combine(outbox, name + ".png");
+                    Save(part, picture, true);
+                    files.Add(("picture", picture));
+                }
+                catch (DesignException e)
+                {
+                    // A version without a picture is still the version.
+                    Log($"No picture: {e.Message}");
+                }
+            });
+            files.AddRange(DrawingsOf(part, outbox));
             collected.Clear();
             Log($"=== Collected {files.Count} files of “{name}”");
             return new
             {
-                files = files.Select(f =>
-                {
-                    var key = Guid.NewGuid().ToString("N");
-                    collected[key] = f.Path;
-                    return new { key, role = f.Role, name = Path.GetFileName(f.Path), size = new FileInfo(f.Path).Length };
-                }).ToList(),
+                files = files.Select(f => new { key = Keep(f.Path), role = f.Role, name = Path.GetFileName(f.Path), size = new FileInfo(f.Path).Length }).ToList(),
             };
+        }
+
+        /// <summary>
+        /// The part's drawings, each as SolidWorks' own file and as a PDF: those that are open, or the one
+        /// that lies beside the part. A drawing that has no file yet gets one there.
+        /// </summary>
+        private IEnumerable<(string Role, string Path)> DrawingsOf(IModelDoc2 part, string outbox)
+        {
+            var open = Drawings.Of(app, part);
+            IModelDoc2? opened = null;
+            if (open.Count == 0 && Drawings.Beside(part) is string beside)
+            {
+                int errors = 0, warnings = 0;
+                opened = app.OpenDoc6(beside, (int)swDocumentTypes_e.swDocDRAWING, (int)(swOpenDocOptions_e.swOpenDocOptions_Silent | swOpenDocOptions_e.swOpenDocOptions_ReadOnly), "", ref errors, ref warnings);
+                if (opened == null) throw new DesignException($"the drawing {Path.GetFileName(beside)} could not be opened (error {errors}). Open it yourself, and save again.");
+                open = new[] { opened };
+            }
+            var files = new List<(string, string)>();
+            foreach (var drawing in open)
+            {
+                string path = drawing.GetPathName();
+                if (string.IsNullOrEmpty(path)) Save(drawing, path = Files.Free(Path.ChangeExtension(part.GetPathName(), ".SLDDRW")), false);
+                else if (drawing != opened) SaveAgain(drawing, "drawing");
+                var native = Files.Free(Path.Combine(outbox, Path.GetFileName(path)));
+                File.Copy(path, native);
+                var pdf = Files.Free(Path.Combine(outbox, Path.GetFileNameWithoutExtension(path) + ".pdf"));
+                InFront(drawing, () => Save(drawing, pdf, true));
+                files.Add(("native", native));
+                files.Add(("drawing", pdf));
+            }
+            if (opened != null)
+            {
+                app.CloseDoc(opened.GetTitle());
+                Windows.BringForward(app, part);
+            }
+            return files;
         }
 
         public async Task<object> Upload(string key, Uri url, IReadOnlyDictionary<string, string> headers)
@@ -302,23 +434,47 @@ namespace Coal.AddIn
 
         public async Task<object> Open(string project, string design, int version, IReadOnlyList<(string Name, Uri Url)> files)
         {
-            if (files.Count == 0) throw new DesignException("this version holds no SolidWorks file.");
-            var folder = Path.Combine(Files.DesignFolder(project, design), $"version {version}");
-            Directory.CreateDirectory(folder);
-            string? main = null;
+            // A folder of its own each time: what the designer has in another may hold work, and a
+            // drawing looks for its part by name, beside itself.
+            var folder = Files.FreeFolder(Path.Combine(Files.DesignFolder(project, design), $"version {version}"));
+            string? part = null;
+            var drawings = new List<string>();
             foreach (var (name, url) in files)
             {
-                // A copy of its own each time: what the designer has there may hold work.
-                var path = Files.Free(Path.Combine(folder, SafeNames.PartFile(name)));
+                var path = Path.Combine(folder, SafeNames.PartFile(name));
                 using (var from = await Web.GetStreamAsync(url))
                 using (var to = File.Create(path)) await from.CopyToAsync(to);
-                main ??= path;
+                if (path.EndsWith(".slddrw", StringComparison.OrdinalIgnoreCase)) drawings.Add(path);
+                else part ??= path;
             }
-            int errors = 0, warnings = 0;
-            if (app.OpenDoc6(main, (int)swDocumentTypes_e.swDocPART, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings) == null)
-                throw new DesignException($"the file could not be opened (error {errors}). It is in {folder}.");
+            if (part == null) throw new DesignException("this version holds no SolidWorks file.");
+            var model = OpenFile(part, swDocumentTypes_e.swDocPART, folder);
+            foreach (var drawing in drawings)
+            {
+                PointAt(drawing, part);
+                OpenFile(drawing, swDocumentTypes_e.swDocDRAWING, folder);
+            }
+            // The part in front: it is what the panel talks about.
+            if (drawings.Count > 0) Windows.BringForward(app, model);
             Log($"=== Opened version {version} from {folder}");
             return new { folder };
+        }
+
+        private IModelDoc2 OpenFile(string path, swDocumentTypes_e kind, string folder)
+        {
+            int errors = 0, warnings = 0;
+            if (app.OpenDoc6(path, (int)kind, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings) is IModelDoc2 model) return model;
+            throw new DesignException((errors & (int)swFileLoadError_e.swFileWithSameTitleAlreadyOpen) != 0
+                ? $"{Path.GetFileName(path)} is already open from another folder. Close it, and open this version again."
+                : $"the file could not be opened (error {errors}). It is in {folder}.");
+        }
+
+        /// <summary>A drawing remembers where its part was when it was saved. Here it is told where that part is now.</summary>
+        private void PointAt(string drawing, string part)
+        {
+            var known = (app.GetDocumentDependencies2(drawing, false, false, false) as object[] ?? Array.Empty<object>()).OfType<string>();
+            foreach (var was in known.Where(k => k.EndsWith(".sldprt", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(k)).Distinct().ToList())
+                if (!app.ReplaceReferencedDocument(drawing, was, part)) Log($"  ({Path.GetFileName(drawing)} still points at {was})");
         }
 
         public object LogText() => new { text = Files.LogEnd() };

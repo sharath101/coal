@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
 import { BuiltFacts, DesignFacts } from '../design/compare';
+import { DrawingLines, DrawingPlan } from '../design/drawing';
 import { DesignLook } from '../design/look';
 import { DesignSizes, DesignStep, DesignSteps, type SolidStep } from '../design/steps';
 import { Id, IdParams, Timestamp } from './common';
@@ -356,6 +357,28 @@ export const reportDesignRefusal = defineEndpoint({
   params: Numbered,
   body: z.object({ what: z.string().trim().min(1).max(600) }),
   response: DesignProposal,
+});
+
+export const planDrawing = defineEndpoint({
+  id: 'designs.drawing',
+  method: 'POST',
+  path: '/designs/{id}/drawing',
+  summary:
+    'Work out the 2D drawing of a part: its views, its sizes and where each goes, with the lines to show it by. Nothing is kept',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'none',
+  params: IdParams,
+  body: z.union([
+    /** Of a part COAL built. */
+    z.object({ proposal: z.number().int() }),
+    /**
+     * Of the part open in SolidWorks: its STEP file, uploaded but not completed. It is read once and
+     * thrown away. `threads`: some are marked on the part, which a STEP file doesn't tell.
+     */
+    z.object({ fileId: Id, threads: z.boolean() }),
+  ]),
+  response: z.object({ plan: DrawingPlan, lines: DrawingLines }),
 });
 
 export const SaveDesignVersionBody = z.object({

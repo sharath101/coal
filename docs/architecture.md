@@ -123,7 +123,8 @@ coal/
                       chats), research (the paper databases, and the stages from a question
                       to a report), whatsapp (linked phones, messages both
                       ways, alerts and summaries, the made-up phone), designs (a project's
-                      designs, COAL's own build of a part, the designers' saved files)
+                      designs, COAL's own build of a part, its 2D drawing, the designers'
+                      saved files)
                       Department modules: rnd (product lines, projects, teams, task routing,
                       and the actions that turn the engine's effects into tasks); others later
                       Each module has tables.ts, service.ts and routes.ts
@@ -149,7 +150,7 @@ coal/
       rules/          Small rules both clients and the backend use: names, upload limits, templates and
                       documents, drafting checks, what a search may hold and how papers are ranked, the working calendar,
                       schedule and health, and the measures
-      design/         A part as sizes and steps, every check on it, and the bridge to SolidWorks
+      design/         A part as sizes and steps, every check on it, the rules of its 2D drawing, and the bridge to SolidWorks
   solidworks/         The SolidWorks add-in, its tests and its installer (its README says more)
   docs/               This plan
   private/            Jayon's files on this computer, such as templates. Git-ignored: never committed

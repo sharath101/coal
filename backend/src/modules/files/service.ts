@@ -341,6 +341,37 @@ export async function completeUpload(deps: AppDeps, ctx: RequestContext, actor: 
 }
 
 /**
+ * The bytes of an upload that is only to be read: by the person who sent it, once, and nothing of it
+ * is kept. It is never completed, so nobody else can be given it, and it isn't scanned for viruses.
+ */
+export async function takeUpload(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+): Promise<{ row: FileRow; bytes: Buffer }> {
+  const row = await loadFile(deps, ctx, id);
+  assertCanAccess('files.upload', actor, { uploadedBy: row.uploadedBy });
+  const staged =
+    row.status === 'pending' ? await deps.storage.inspect(stagingKey(row), row.size) : 'missing';
+  if (staged === 'missing' || staged === 'too_large') {
+    throw new AppError(409, 'UPLOAD_INCOMPLETE', 'The file has not been uploaded yet.');
+  }
+  const bytes = await deps.storage.read(stagingKey(row));
+  await change(deps.db, ctx, async (tx, log) => {
+    await tx.delete(files).where(and(eq(files.orgId, ctx.orgId), eq(files.id, id)));
+    log.audit({
+      action: 'file.read_and_dropped',
+      recordType: 'file',
+      recordId: id,
+      before: snapshot(row),
+    });
+  });
+  await deps.storage.dropStaged(stagingKey(row));
+  return { row, bytes };
+}
+
+/**
  * A short-lived link to a file. The uploader may always open it; anyone else needs a record they
  * may see to hold it, which `viaRecord` decides (docs/roles-and-access.md).
  */

@@ -26,7 +26,7 @@ namespace Coal.Design.Tests
         {
             var cad = new StandInCad();
             var anyEdge = new object();
-            foreach (var looks in new[] { "+X", "+Y", "-Y", "+Z", "-Z" })
+            foreach (var looks in new[] { "+X", "-X", "+Y", "-Y", "+Z", "-Z" })
                 cad.AllFaces.Add(new FaceInfo { Looks = looks, OutsideEdges = new[] { anyEdge }, AllEdges = new[] { anyEdge } });
             cad.AllEdges.Add(new EdgeInfo { Handle = anyEdge, IsLine = true, Start = new P3(0, 0, 0), End = new P3(0, 0, 5) });
             cad.AllEdges.Add(new EdgeInfo { Handle = anyEdge, Diameter = 4.5 });
@@ -337,10 +337,12 @@ namespace Coal.Design.Tests
             public object Build(string n, string d, int p, PartToBuild b) => Do($"build {n} {p} {b.Steps.Count} {b.Volumes.Count} {b.Centres.Count} {string.Join(",", b.Sizes.Select(s => $"{s.Name}={s.Value}{s.Unit}"))}");
             public object Change(IReadOnlyList<Step> s, IReadOnlyList<DimensionChange> d) => Do($"change {s.Count} {d[0].Dimension}={d[0].To}");
             public object Undo() => Do("undo");
+            public object Shape() => Do("shape");
+            public object Draw(string p, string d, DrawingPlan plan) => Do($"draw {d} {plan.Sheet.Width}x{plan.Sheet.Height} {plan.Scale[0]}:{plan.Scale[1]} {string.Join(",", plan.Views.Select(v => v.Key))} {plan.Sizes.Length}");
             public object Collect(string p, string d) => Do("collect");
             public System.Threading.Tasks.Task<object> Upload(string k, Uri u, IReadOnlyDictionary<string, string> h) => System.Threading.Tasks.Task.FromResult(Do($"upload {k} {u.Host} {h.Count}"));
             public System.Threading.Tasks.Task<object> Open(string p, string d, int v, IReadOnlyList<(string Name, Uri Url)> f) => System.Threading.Tasks.Task.FromResult(Do($"open {f.Count}"));
-            public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p) => Do($"selfTest {p.Count}");
+            public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p, (string Of, DrawingPlan Plan)? d) => Do($"selfTest {p.Count} {d?.Of ?? "no drawing"} {d?.Plan.Sizes.Length}");
             public object LogText() => Do("log");
             public void Log(string words) { }
         }
@@ -355,7 +357,7 @@ namespace Coal.Design.Tests
             var r = Ask(new Actions(), new { id = "q7", @do = "hello" });
             Assert.Equal("q7", (string?)r["id"]);
             Assert.True((bool)r["ok"]!);
-            Assert.Equal(2, (int)r["result"]!["bridge"]!);
+            Assert.Equal(3, (int)r["result"]!["bridge"]!);
         }
 
         [Fact]
@@ -381,6 +383,22 @@ namespace Coal.Design.Tests
             Ask(a, new { id = "2", @do = "build", name = "Old", designId = "d", proposal = 1, steps = new[] { step }, volumes = new[] { -1.5 } });
             Ask(a, new { id = "3", @do = "change", steps = new[] { step }, dimensions = new[] { new { dimension = "D1@S", to = 72 } } });
             Assert.Equal(new[] { "build Plate 3 1 1 1 Length=60mm,Holes=4count", "build Old 1 1 1 0 ", "change 1 D1@S=72" }, a.Asked);
+        }
+
+        [Fact]
+        public void Passes_a_drawing_on_as_COAL_worked_it_out()
+        {
+            var a = new Actions();
+            var plan = JArray.Parse(System.IO.File.ReadAllText("drawings.json"))[0]["plan"]!;
+            Ask(a, new { id = "1", @do = "draw", project = "P", design = "Grip", plan });
+            Ask(a, new { id = "2", @do = "selfTest", parts = Array.Empty<object>(), drawing = new { of = "grip", plan } });
+            // A page from before there were drawings tests the parts alone.
+            Ask(a, new { id = "3", @do = "selfTest", parts = Array.Empty<object>() });
+            Assert.Equal(new[] { "draw Grip 297x210 2:1 side,end,cut 11", "selfTest 0 grip 11", "selfTest 0 no drawing " }, a.Asked);
+            // Half a drawing is none.
+            Assert.False((bool)Ask(a, new { id = "4", @do = "draw", project = "P", design = "Grip" })["ok"]!);
+            Assert.False((bool)Ask(a, new { id = "5", @do = "draw", project = "P", design = "Grip", plan = new { scale = new[] { 1, 1 } } })["ok"]!);
+            Assert.Equal(3, a.Asked.Count);
         }
 
         [Fact]

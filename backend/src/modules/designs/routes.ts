@@ -9,6 +9,7 @@ import {
   listDesignProjects,
   listDesigns,
   listTestParts,
+  planDrawing,
   proposeDesign,
   reportDesignBuild,
   reportDesignRefusal,
@@ -53,6 +54,9 @@ export const designsRoutes = [
   ),
   implement(reportDesignRefusal, ({ deps, ctx, actor, params, body }) =>
     service.reportRefusal(deps, ctx, actor, params.id, params.n, body.what),
+  ),
+  implement(planDrawing, ({ deps, ctx, actor, params, body }) =>
+    service.planDrawing(deps, ctx, actor, params.id, body),
   ),
   implement(saveDesignVersion, ({ deps, ctx, actor, params, body }) =>
     service.saveVersion(deps, ctx, actor, params.id, body),

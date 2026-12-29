@@ -17,6 +17,7 @@ import {
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { DrawingButton } from '@/components/design/drawing-dialog';
 import { SizeTable } from '@/components/design/size-table';
 import { ModelFrame } from '@/components/model-frame';
 import { ProblemMessage } from '@/components/problem-message';
@@ -200,7 +201,15 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
     onSuccess: refresh,
   });
 
-  if (!proposal) return <p className="empty-note p-4">{t('none')}</p>;
+  if (!proposal) {
+    return (
+      <div className="grid gap-4 p-4">
+        <p className="empty-note">{t('none')}</p>
+        {/* A part drawn by hand has a drawing too. */}
+        <DrawingButton design={design} />
+      </div>
+    );
+  }
   const changed = proposal.sizes.some(
     (s) => typed[s.name] !== undefined && typed[s.name] !== String(s.value ?? ''),
   );
@@ -255,6 +264,7 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
           )}
         </div>
       )}
+      <DrawingButton design={design} />
       <section className="surface grid gap-3 p-4">
         <h3 className="section-title">{t('sizes')}</h3>
         <SizeTable

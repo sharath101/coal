@@ -1,4 +1,11 @@
-import type { SolidStep, ViewFrom } from '@coal/shared';
+import {
+  SAMPLE_SHAPE,
+  type PartShape,
+  type SolidStep,
+  type ViewFrom,
+  type ViewLines,
+  type ViewToDraw,
+} from '@coal/shared';
 import PizZip from 'pizzip';
 import { AppError } from '../src/core/http/errors';
 import {
@@ -42,6 +49,27 @@ export class FakeDesignBuilder implements DesignBuilder {
   readonly looks: (ViewFrom | undefined)[] = [];
   /** What the next build answers instead of a part. */
   next: Extract<BuildResult, { ok: false }> | null = null;
+  /** The parts it was given to read, as they came. */
+  readonly read: string[] = [];
+  /** Whether a part can be read. */
+  readable = true;
+
+  async shape(step: Buffer): Promise<PartShape | null> {
+    this.read.push(step.toString('utf8'));
+    return this.readable ? SAMPLE_SHAPE : null;
+  }
+
+  async lines(_step: Buffer, views: ViewToDraw[]): Promise<ViewLines[] | null> {
+    return views.map(({ cut }) => ({
+      lines: [
+        [
+          [0, 0],
+          [48, 0],
+        ],
+      ],
+      hatched: cut ? [[[[0, 0], [48, 0], [48, 12]]]] : [], // prettier-ignore
+    }));
+  }
 
   async build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
     this.asked.push(steps);

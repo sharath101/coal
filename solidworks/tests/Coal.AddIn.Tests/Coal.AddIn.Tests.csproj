@@ -24,6 +24,11 @@
     <Compile Include="../../src/Coal.AddIn/PartReader.cs" />
     <Compile Include="../../src/Coal.AddIn/Actions.cs" />
     <Compile Include="../../src/Coal.AddIn/Files.cs" />
+    <Compile Include="../../src/Coal.AddIn/Blank.cs" />
+    <Compile Include="../../src/Coal.AddIn/Unasked.cs" />
+    <Compile Include="../../src/Coal.AddIn/Drawings.cs" />
+    <Compile Include="../../src/Coal.AddIn/Drafter.cs" />
     <None Include="../samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../drawings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

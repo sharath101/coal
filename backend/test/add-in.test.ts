@@ -4,8 +4,12 @@ import {
   BRIDGE_ANSWERS,
   BRIDGE_VERSION,
   bridgeFor,
+  drawingOf,
   SAMPLE_DESIGNS,
+  SAMPLE_DRAWING,
+  SAMPLE_SHAPE,
   solveDesign,
+  type PartShape,
 } from '@coal/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { startKernel, volumesOf, type Made } from './planned-parts.mjs';
@@ -34,12 +38,50 @@ const samples = `${JSON.stringify(
   2,
 )}\n`;
 
+/** The plain plate, as COAL reads it once it is built: a part that is not round. */
+const PLATE: PartShape = {
+  min: [-30, -6, 0],
+  max: [30, 6, 3],
+  volumeMm3: 2044.54647,
+  pieces: 1,
+  rounds: [-18, -6, 6, 18].map((x) => ({
+    kind: 'cylinder',
+    outside: false,
+    on: [x, 0, 1.5],
+    along: [0, 0, 1],
+    ends: [
+      [0, 1.75],
+      [3, 1.75],
+    ],
+    middle: [1.5, 1.75],
+    turn: 360,
+  })),
+  flats: [],
+  others: 0,
+  corners: [-30, 30].flatMap((x) =>
+    [-6, 6].flatMap((y) => [0, 3].map((z): [number, number, number] => [x, y, z])),
+  ),
+};
+/** Two parts and their drawings, as the add-in's tests read them: a round one, and one that isn't. */
+const drawings = `${JSON.stringify(
+  [
+    { key: SAMPLE_DRAWING.of, shape: SAMPLE_SHAPE, plan: SAMPLE_DRAWING.plan },
+    { key: 'plate', shape: PLATE, plan: drawingOf(PLATE) },
+  ],
+  null,
+  1,
+)}\n`;
+
 beforeAll(startKernel);
 
 describe('the SolidWorks add-in', () => {
   it('is tested on the same samples as COAL', () => {
-    if (process.env.COAL_WRITE_SAMPLES === '1') writeFileSync(file('samples.json'), samples);
+    if (process.env.COAL_WRITE_SAMPLES === '1') {
+      writeFileSync(file('samples.json'), samples);
+      writeFileSync(file('drawings.json'), drawings);
+    }
     expect(readFileSync(file('samples.json'), 'utf8')).toBe(samples);
+    expect(readFileSync(file('drawings.json'), 'utf8')).toBe(drawings);
   });
 
   const planned = JSON.parse(readFileSync(file('planned.json'), 'utf8')) as {
@@ -101,6 +143,7 @@ describe('the bridge between the page and the add-in', () => {
       bracket: 1,
       'curved-cage': 2,
       stud: 2,
+      grip: 1,
     });
   });
 });

@@ -56,6 +56,15 @@ namespace Coal.AddIn
             return folder;
         }
 
+        /// <summary>A folder nothing is in yet, made at once.</summary>
+        public static string FreeFolder(string path)
+        {
+            var free = path;
+            for (int i = 2; Directory.Exists(free); i++) free = $"{path} ({i})";
+            Directory.CreateDirectory(free);
+            return free;
+        }
+
         /// <summary>A name no file has yet: nothing on the designer's computer is ever written over.</summary>
         public static string Free(string path)
         {

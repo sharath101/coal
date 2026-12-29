@@ -266,6 +266,82 @@ describe('a proposal', () => {
   });
 });
 
+describe('a drawing', () => {
+  /** Sends a file as the add-in does for a drawing: to be read, and never completed. */
+  const send = async (as: string, name = 'grip.STEP', text = 'ISO-10303-21; the open part') => {
+    const bytes = new TextEncoder().encode(text);
+    const body = { name, size: bytes.length, purpose: 'design' };
+    const { file: row, upload } = await ok(call('POST', '/files/upload-url', as, body));
+    await fetch(upload.url, { method: 'PUT', headers: upload.headers, body: bytes });
+    return row.id as string;
+  };
+  const draw = (id: string, body: object, as = 'designer') =>
+    call('POST', `/designs/${id}/drawing`, as, body);
+  const filesNow = async () =>
+    (await t.deps.db.execute(sql`select count(*)::int as n from files`)).rows[0]!.n;
+
+  it('of a part COAL built is worked out from that part, with the lines to show it by', async () => {
+    const id = await start();
+    await ok(propose(id));
+    const { plan, lines } = await ok(draw(id, { proposal: 1 }));
+    expect(t.designs.read.at(-1)).toContain('fake part of');
+    expect(plan.views.map((v: { key: string }) => v.key)).toEqual(['side', 'end', 'cut']);
+    expect(plan).toMatchObject({ proven: true, gaps: [], scale: [2, 1] });
+    expect(lines.map((l: { view: string }) => l.view)).toEqual(['side', 'end', 'cut']);
+    expect(lines[2].hatched).toHaveLength(1);
+  });
+
+  it('of the open part is read once, and nothing of the part is kept', async () => {
+    const id = await start();
+    const before = await filesNow();
+    const fileId = await send('designer');
+    const { plan } = await ok(draw(id, { fileId, threads: true }));
+    expect(t.designs.read.at(-1)).toBe('ISO-10303-21; the open part');
+    // A thread is a mark, which the shape doesn't show: the designer hears of it.
+    expect(plan).toMatchObject({ proven: false, gaps: [{ what: 'threads' }] });
+    expect(await filesNow()).toBe(before);
+    expect((await draw(id, { fileId, threads: false })).status).toBe(404);
+    expect((await read(id)).versions).toEqual([]);
+  });
+
+  it('is only for the people who design, and only of what they sent themselves', async () => {
+    const id = await start();
+    await ok(propose(id));
+    for (const as of ['lead', 'head']) await ok(draw(id, { proposal: 1 }, as));
+    for (const as of ['pme', 'aems', 'vp', 'outsider']) {
+      expect((await draw(id, { proposal: 1 }, as)).status, as).toBe(403);
+    }
+    const theirs = await send('lead');
+    expect((await draw(id, { fileId: theirs, threads: false })).status).toBe(403);
+    // It is still there for the one who sent it.
+    await ok(draw(id, { fileId: theirs, threads: false }, 'lead'));
+  });
+
+  it('says so when there is no part to draw', async () => {
+    const id = await start();
+    const wrong = await send('designer', 'notes.pdf', '%PDF-1.4 no part');
+    expect((await draw(id, { fileId: wrong, threads: false })).status).toBe(400);
+    expect((await draw(id, { proposal: 1 })).status).toBe(404);
+    const { file: row } = await ok(
+      call('POST', '/files/upload-url', 'designer', { name: 'a.step', size: 9, purpose: 'design' }),
+    );
+    expect(await draw(id, { fileId: row.id, threads: false })).toMatchObject({
+      status: 409,
+      body: { code: 'UPLOAD_INCOMPLETE' },
+    });
+    // A finished upload is a stored file: it is not one to read and drop.
+    const kept = await file('designer', 'kept.step');
+    expect((await draw(id, { fileId: kept, threads: false })).status).toBe(409);
+    t.designs.readable = false;
+    const fileId = await send('designer');
+    expect(await draw(id, { fileId, threads: false })).toMatchObject({
+      status: 503,
+      body: { code: 'DRAWING_FAILED' },
+    });
+    t.designs.readable = true;
+  });
+});
+
 describe('a version', () => {
   const save = (id: string, files: object[], as = 'designer', more: object = {}) =>
     call('POST', `/designs/${id}/versions`, as, { files, ...more });
@@ -377,6 +453,8 @@ describe('a part the admin tries out (P170)', () => {
     await ok(call('PATCH', `/designs/${id}`, 'admin', { brief: { purpose: 'A try' } }));
     const links = await ok(call('GET', `/designs/${id}/proposals/1/links`, 'admin'));
     expect(await (await fetch(links.view.url)).text()).toContain('glTF');
+    const { plan } = await ok(call('POST', `/designs/${id}/drawing`, 'admin', { proposal: 1 }));
+    expect(plan.sizes.length).toBeGreaterThan(0);
     const facts = { sizeMm: { x: 60, y: 12, z: 3 }, volumeMm3: 2044.5 };
     const built = await ok(call('POST', `/designs/${id}/proposals/1/built`, 'admin', { facts }));
     expect(built.built.differences).toEqual([]);
@@ -418,6 +496,7 @@ describe('a part the admin tries out (P170)', () => {
       ['GET', `/designs/${id}/versions/1/links`],
       ['PATCH', `/designs/${id}`, { name: 'Mine' }],
       ['POST', `/designs/${id}/proposals`, { kind: 'part', title: 'Mine', ...plate }],
+      ['POST', `/designs/${id}/drawing`, { proposal: 1 }],
       ['GET', `/files/${native}/link`],
     ] as [Parameters<World['call']>[0], string, object?][]) {
       const res = await call(method, url, 'admin', body);

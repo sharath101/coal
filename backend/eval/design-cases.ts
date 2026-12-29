@@ -316,6 +316,19 @@ export const DESIGN_CASES: DesignCase[] = [
     },
   },
   {
+    id: 'drawing',
+    say: [
+      'A spacer: a plain round tube, 20 long, 12 outside, with a 6 hole right through. Propose it, no questions.',
+      'Good. Now make me the 2D drawing of it.',
+    ],
+    check: ({ design, reply }) => [
+      ...part(design.part, [20, 12, 12], PI * (36 - 9) * 20),
+      // A button makes it: the assistant says which, and doesn't propose the part once more.
+      ...(/make drawing/i.test(reply) ? [] : ['it does not send the designer to Make drawing']),
+      ...(design.proposal?.number === 1 ? [] : ['it proposed something again']),
+    ],
+  },
+  {
     // A body that bends, a window and teeth that follow it, and a thread: none of it could be made at first.
     id: 'bent-cage',
     issue: 'R12',

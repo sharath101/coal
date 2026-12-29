@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Coal.Design;
@@ -38,15 +39,27 @@ namespace Coal.AddIn.Tests
         public Action<SketchNode, string>? WhenTied;
         public swLengthUnit_e Unit = swLengthUnit_e.swMM;
         public List<object> Faces = new(), SomeEdges = new();
+        /// <summary>The finished part, for its drawings.</summary>
+        public MadeUpShape? Shape;
+        /// <summary>What a size on a drawing reads, for what it should.</summary>
+        public Func<double, double> Misreads = v => v;
+        /// <summary>The part each drawing file says it is of. One that came from another computer remembers a place there.</summary>
+        public readonly Dictionary<string, string> PointsAt = new();
+        public string MadeElsewhereOf = "";
 
         // What was made
         public readonly List<Node> Tree = new();
         public readonly List<string> Said = new();
         public readonly List<string> Equations = new();
         public readonly Dictionary<string, string> Properties = new();
-        public readonly Dictionary<int, bool> Toggles = new() { [9] = true, [10] = true, [100] = true, [101] = false };
+        public readonly Dictionary<int, bool> Toggles = new() { [9] = true, [10] = true, [86] = true, [100] = true, [101] = false };
         public readonly List<(object What, int Mark)> Selected = new();
         public SketchNode? Open;
+        /// <summary>The windows, in the order they were opened, and the one in front.</summary>
+        public readonly List<object> Windows = new();
+        public object? Front;
+        public readonly List<MadeUpDrawing> Drawings = new();
+        public string PartPath = "";
         /// <summary>Which step the builder says it is at: what is made then belongs to it.</summary>
         public int Step = -1;
         private int ids;
@@ -59,6 +72,7 @@ namespace Coal.AddIn.Tests
         {
             App = MadeUp.Of<ISldWorks>(new Application(this));
             Part = MadeUp.Of<AnyPart>(new Model(this));
+            Show(Part);
             foreach (var name in new[] { "Front Plane", "Top Plane", "Right Plane" })
                 Tree.Add(new Node(this, name, "RefPlane") { Plane = name[0] == 'F' ? PlaneInfo.XY : name[0] == 'T' ? PlaneInfo.XZ : PlaneInfo.YZ });
             Tree.Add(new SketchNode(this, "Origin", "OriginProfileFeature", PlaneInfo.XY, 0));
@@ -82,11 +96,72 @@ namespace Coal.AddIn.Tests
             public object GetMathUtility() => MadeUp.Of<IMathUtility>(new Maths());
             public bool GetUserPreferenceToggle(int choice) => sw.Toggles[choice];
             public void SetUserPreferenceToggle(int choice, bool on) => sw.Toggles[choice] = on;
-            public object ActiveDoc => sw.Part;
+            public object? ActiveDoc => sw.Front;
             public string RevisionNumber() => "made up";
-            public string GetUserPreferenceStringValue(int which) => which == (int)swUserPreferenceStringValue_e.swDefaultTemplatePart ? typeof(MadeUpSolidWorks).Assembly.Location : "";
-            public object NewDocument(string template, int paper, double width, double height) => sw.Part;
-            public void CloseDoc(string title) => sw.Said.Add("closed");
+            public string GetUserPreferenceStringValue(int which) => which == (int)swUserPreferenceStringValue_e.swDefaultTemplatePart || which == (int)swUserPreferenceStringValue_e.swDefaultTemplateDrawing ? typeof(MadeUpSolidWorks).Assembly.Location : "";
+            public object? NewDocument(string template, int paper, double width, double height)
+            {
+                if (paper != (int)swDwgPaperSizes_e.swDwgPapersUserDefined) return sw.Show(sw.Part);
+                var drawing = new MadeUpDrawing(sw, width, height);
+                sw.Drawings.Add(drawing);
+                return sw.Show(drawing.Proxy);
+            }
+            public object? GetFirstDocument() => sw.Windows.FirstOrDefault();
+
+            /// <summary>By a window's own name. By a name with no ending it takes the first file called that, whichever kind it is.</summary>
+            public object? ActivateDoc3(string name, bool own, int option, ref int errors)
+            {
+                var found = sw.Windows.FirstOrDefault(w => PathOf(w) != "" && (PathOf(w) == name || Path.GetFileName(PathOf(w)) == name))
+                    ?? sw.Windows.FirstOrDefault(w => TitleOf(w) == name);
+                return found == null ? null : sw.Show(found);
+            }
+
+            public void CloseDoc(string title)
+            {
+                sw.Said.Add("closed");
+                sw.Windows.RemoveAll(w => TitleOf(w) == title);
+                sw.Front = sw.Windows.LastOrDefault();
+            }
+
+            public object? OpenDoc6(string path, int type, int options, string configuration, ref int errors, ref int warnings)
+            {
+                if (sw.Refuses.Contains("OpenDoc6")) { errors = (int)swFileLoadError_e.swFileWithSameTitleAlreadyOpen; return null; }
+                if (type == (int)swDocumentTypes_e.swDocPART) { sw.PartPath = path; return sw.Show(sw.Part); }
+                if (sw.PointsAt.TryGetValue(path, out var of) && of != sw.PartPath) throw Wrong($"{path} is opened while it points at {of}");
+                var drawing = new MadeUpDrawing(sw, 0.297, 0.21) { Path = path };
+                drawing.CreateDrawViewFromModelView3(sw.PartPath, "*Front", 0.1, 0.1, 0);
+                sw.Drawings.Add(drawing);
+                return sw.Show(drawing.Proxy);
+            }
+            public object GetDocumentDependencies2(string path, bool all, bool search, bool more)
+            {
+                if (!sw.PointsAt.TryGetValue(path, out var of)) sw.PointsAt[path] = of = sw.MadeElsewhereOf;
+                return of == "" ? Array.Empty<object>() : new object[] { Path.GetFileNameWithoutExtension(of), of };
+            }
+            public bool ReplaceReferencedDocument(string drawing, string was, string now) { sw.PointsAt[drawing] = sw.PointsAt[drawing] == was ? now : throw Wrong($"{drawing} is not of {was}"); return true; }
+        }
+
+        private static string PathOf(object window) => ((IModelDoc2)window).GetPathName();
+        /// <summary>Windows hides the endings of files it knows, so a part and its drawing can go by one name.</summary>
+        private static string TitleOf(object window) => ((IModelDoc2)window).GetTitle();
+        private object Show(object window)
+        {
+            if (!Windows.Contains(window)) Windows.Add(window);
+            return Front = window;
+        }
+        internal object? After(object window) => Windows.ElementAtOrDefault(Windows.IndexOf(window) + 1);
+        internal void MustBeInFront(object window, string path) { if (Front != window) throw Wrong($"{Path.GetFileName(path)} is exported from a window that is not in front"); }
+
+        /// <summary>The part as it is when it is finished: with this shape's own edges, and nothing left of the ones a test made up.</summary>
+        public void Finish(MadeUpShape shape)
+        {
+            Shape = shape;
+            SomeEdges.Clear();
+            foreach (var (at, r) in shape.Rings) SomeEdges.Add(new SomeEdge(this, $"{2 * r} wide at {at}", 2 * r, new P3(at, 0, 0)).Proxy);
+            // The straight edges of a box: between corners that differ in one direction only.
+            foreach (var a in shape.Corners)
+                foreach (var b in shape.Corners.Where(b => new[] { "X", "Y", "Z" }.Count(k => Math.Abs(a.On(k) - b.On(k)) > 1e-9) == 1 && a.X + a.Y + a.Z < b.X + b.Y + b.Z))
+                    SomeEdges.Add(new SomeEdge(this, $"from {a} to {b}", 0, a, b).Proxy);
         }
 
         public sealed class Maths
@@ -124,8 +199,10 @@ namespace Coal.AddIn.Tests
             public bool EditRebuild3() { sw.Solve(); return true; }
             public void BlankRefGeom() => ((Node)sw.Selected.Single().What).Hidden = true;
             public int Kind() => (int)swDocumentTypes_e.swDocPART;
-            public string GetTitle() => "Part1";
-            public string GetPathName() => "";
+            public string GetTitle() => sw.PartPath == "" ? "Part1" : Path.GetFileNameWithoutExtension(sw.PartPath);
+            public string GetPathName() => sw.PartPath;
+            public object? GetNext() => sw.After(sw.Part);
+            public bool Save3(int options, ref int errors, ref int warnings) { sw.Said.Add("saved the part"); return !sw.Refuses.Contains("Save3"); }
             public void ShowNamedView2(string name, int id) { }
             public void ViewZoomtofit2() { }
             public int GetUserPreferenceIntegerValue(int which) => which == (int)swUserPreferenceIntegerValue_e.swUnitsLinear ? (int)sw.Unit : (int)swAngleUnit_e.swDEGREES;
@@ -202,6 +279,14 @@ namespace Coal.AddIn.Tests
                 }
                 throw Wrong($"selecting {name}, a {type}");
             }
+            public bool SaveAs(string path, int version, int options, object? data, ref int errors, ref int warnings)
+            {
+                bool copy = (options & (int)swSaveAsOptions_e.swSaveAsOptions_Copy) != 0;
+                if (copy) sw.MustBeInFront(sw.Part, path);
+                File.WriteAllText(path, $"made-up {Path.GetExtension(path)} of the part");
+                if (!copy) sw.PartPath = path;
+                return true;
+            }
             public bool DeleteSelection2(int options) { new Model(sw).EditDelete(); return true; }
             public CustomPropertyManager get_CustomPropertyManager(string configuration) => MadeUp.Of<CustomPropertyManager>(new Facts(sw));
         }
@@ -273,6 +358,7 @@ namespace Coal.AddIn.Tests
             public string GetTypeName2() => type;
             public bool Select2(bool append, int mark) => sw.Select(this, append, mark);
             public object? GetNextFeature() => sw.Tree.ElementAtOrDefault(sw.Tree.IndexOf(this) + 1)?.Proxy;
+            public object? GetFirstSubFeature() => null;
             public object GetSpecificFeature2() => type == "RefPlane" ? MadeUp.Of<RefPlane>(new PlaneShape(this)) : Proxy;
             public object? GetFirstDisplayDimension() => Dimensions.Concat(Of.OfType<SketchNode>().SelectMany(s => s.Dimensions)).FirstOrDefault()?.Shown;
             public object? GetNextDisplayDimension(object shown)
@@ -716,6 +802,8 @@ namespace Coal.AddIn.Tests
             public readonly string Name;
             private readonly double diameter;
             private readonly P3 middle, end;
+            public double Diameter => diameter;
+            public P3 Middle => middle;
             public readonly object Proxy;
             /// <summary>A round edge, or with no diameter a straight one from `middle` to `end`.</summary>
             public SomeEdge(MadeUpSolidWorks sw, string name, double diameter, P3 middle, P3 end = default) { this.sw = sw; Name = name; this.diameter = diameter; this.middle = middle; this.end = diameter > 0 ? middle : end; Proxy = MadeUp.Of<AnyEdge>(this); }
@@ -726,7 +814,29 @@ namespace Coal.AddIn.Tests
             public object EndPoint => new[] { end.X / 1000, end.Y / 1000, end.Z / 1000 };
             public bool IsLine() => diameter == 0;
             public bool IsCircle() => diameter > 0;
+            // A whole round edge has no ends.
+            public object? GetStartVertex() => diameter > 0 ? null : new Corner(sw, middle).Proxy;
+            public object? GetEndVertex() => diameter > 0 ? null : new Corner(sw, end).Proxy;
+            public object GetTwoAdjacentFaces2() => new object[] { new FlatFace(new double[] { 1, 0, 0 }).Proxy, new RoundSurface().Proxy };
             public object CircleParams => new[] { middle.X / 1000, middle.Y / 1000, middle.Z / 1000, 1, 0, 0, diameter / 2000 };
+        }
+
+        public sealed class Corner
+        {
+            private readonly MadeUpSolidWorks sw;
+            public readonly P3 At;
+            public readonly object Proxy;
+            public Corner(MadeUpSolidWorks sw, P3 at) { this.sw = sw; At = at; Proxy = MadeUp.Of<AnyCorner>(this); }
+            public object GetPoint() => new[] { At.X / 1000, At.Y / 1000, At.Z / 1000 };
+            public bool Select4(bool append, object? data) => sw.Select(this, append, 0);
+        }
+
+        public sealed class RoundSurface
+        {
+            public readonly object Proxy;
+            public RoundSurface() => Proxy = MadeUp.Of<Face2>(this);
+            public object GetSurface() => MadeUp.Of<Surface>(this);
+            public bool IsCylinder() => true;
         }
 
         public sealed class FlatFace
@@ -737,6 +847,7 @@ namespace Coal.AddIn.Tests
             public FlatFace(double[] normal, params object[] edges) { this.normal = normal; this.edges = edges; Proxy = MadeUp.Of<Face2>(this); }
             public object GetSurface() => MadeUp.Of<Surface>(this);
             public bool IsPlane() => true;
+            public bool IsCylinder() => false;
             public object Normal => normal;
             public object GetLoops() => new object[] { MadeUp.Of<Loop2>(this) };
             public object GetEdges() => edges;

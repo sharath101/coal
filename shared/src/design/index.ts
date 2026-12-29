@@ -8,4 +8,8 @@ export * from './words';
 export * from './compare';
 export * from './samples';
 export * from './open-part';
+export * from './shape';
+export * from './drawing';
+export * from './drawing-rules';
+export { SAMPLE_DRAWING, SAMPLE_SHAPE } from './sample-shape';
 export * from './bridge';

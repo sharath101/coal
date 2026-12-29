@@ -41,6 +41,8 @@ export interface FileStorage {
   /** Reads a stored file, for COAL's own use: filling a template, scanning. */
   read(key: string): Promise<Buffer>;
   stream(key: string): Promise<Readable>;
+  /** Drops an upload that was never completed. A stored file is never removed. */
+  dropStaged(stagingKey: string): Promise<void>;
 }
 
 const statusOf = (error: unknown) =>
@@ -123,6 +125,10 @@ export class S3FileStorage implements FileStorage {
         ContentType: contentType,
       }),
     );
+    await this.dropStaged(stagingKey);
+  }
+
+  async dropStaged(stagingKey: string) {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: stagingKey }));
   }
 

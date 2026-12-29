@@ -23,6 +23,7 @@ class DryStorage implements FileStorage {
     return this.real.inspect(key, maxBytes);
   }
   async promote(): Promise<void> {}
+  async dropStaged(): Promise<void> {}
   downloadUrl(key: string, fileName: string, seconds: number) {
     return this.real.downloadUrl(key, fileName, seconds);
   }

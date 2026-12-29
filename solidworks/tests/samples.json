@@ -3984,5 +3984,527 @@
         "unit": "mm"
       }
     ]
+  },
+  {
+    "key": "grip",
+    "steps": [
+      {
+        "do": "spin",
+        "name": "Grip",
+        "plane": "XY",
+        "axis": "X",
+        "points": [
+          [
+            0,
+            0
+          ],
+          [
+            0,
+            14
+          ],
+          [
+            4,
+            14
+          ],
+          [
+            9,
+            9
+          ],
+          [
+            20,
+            9
+          ],
+          [
+            20,
+            12
+          ],
+          [
+            48,
+            12
+          ],
+          [
+            48,
+            0
+          ]
+        ],
+        "names": {
+          "points[2][0]": "Rim thickness",
+          "points[3][0]": "Neck start",
+          "points[4][0]": "Body start",
+          "points[5][0]": "Body start",
+          "points[6][0]": "Length",
+          "points[7][0]": "Length"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  48,
+                  0
+                ]
+              ],
+              "centre": true
+            },
+            {
+              "line": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  0,
+                  14
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  0,
+                  14
+                ],
+                [
+                  4,
+                  14
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  4,
+                  14
+                ],
+                [
+                  9,
+                  9
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  9,
+                  9
+                ],
+                [
+                  20,
+                  9
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  20,
+                  9
+                ],
+                [
+                  20,
+                  12
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  20,
+                  12
+                ],
+                [
+                  48,
+                  12
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  48,
+                  12
+                ],
+                [
+                  48,
+                  0
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  48,
+                  0
+                ],
+                [
+                  0,
+                  0
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                48,
+                0
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                0,
+                14
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                4,
+                14
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                9,
+                9
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                9
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                12
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                48,
+                12
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 4
+            },
+            {
+              "tie": "level",
+              "piece": 5
+            },
+            {
+              "tie": "level",
+              "piece": 6
+            },
+            {
+              "tie": "level",
+              "piece": 7
+            },
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                null
+              ],
+              "way": 0,
+              "value": 48,
+              "name": "Length",
+              "equation": "\"Length\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                3,
+                null
+              ],
+              "way": 0,
+              "value": 4,
+              "name": "Rim thickness",
+              "equation": "\"Rim thickness\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                4,
+                null
+              ],
+              "way": 0,
+              "value": 9,
+              "name": "Neck start",
+              "equation": "\"Neck start\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                5,
+                null
+              ],
+              "way": 0,
+              "value": 20,
+              "name": "Body start",
+              "equation": "\"Body start\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                null
+              ],
+              "way": 1,
+              "value": 14,
+              "equation": "\"Rim\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                4,
+                null
+              ],
+              "way": 1,
+              "value": 9,
+              "equation": "\"Neck\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                6,
+                null
+              ],
+              "way": 1,
+              "value": 12,
+              "equation": "\"Body\" / 2"
+            }
+          ]
+        },
+        "links": {}
+      },
+      {
+        "do": "hole",
+        "name": "Bore",
+        "plane": "YZ",
+        "at": [
+          [
+            0,
+            0
+          ]
+        ],
+        "from": 48,
+        "to": 33,
+        "diameter": 8,
+        "names": {
+          "from": "Length",
+          "diameter": "Bore"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 8
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 8,
+              "name": "Bore",
+              "equation": "\"Bore\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Bore depth",
+            "equation": "\"Bore depth\""
+          },
+          "level": {
+            "name": "Length",
+            "equation": "\"Length\""
+          }
+        }
+      },
+      {
+        "do": "round",
+        "name": "Rim edge",
+        "edges": [
+          {
+            "pick": "face",
+            "face": "-X",
+            "which": "outside"
+          }
+        ],
+        "radius": 1,
+        "names": {
+          "radius": "Rim edge"
+        },
+        "links": {
+          "radius": {
+            "name": "Rim edge",
+            "equation": "\"Rim edge\""
+          }
+        }
+      },
+      {
+        "do": "bevel",
+        "name": "Body end",
+        "edges": [
+          {
+            "pick": "face",
+            "face": "+X",
+            "which": "all"
+          }
+        ],
+        "size": 0.5,
+        "names": {
+          "size": "End bevel"
+        },
+        "links": {
+          "size": {
+            "name": "End bevel",
+            "equation": "\"End bevel\""
+          }
+        }
+      }
+    ],
+    "volumes": [
+      20039.172,
+      -753.982,
+      -18.576,
+      -12.566
+    ],
+    "centres": [
+      [
+        24.41,
+        0,
+        0
+      ],
+      [
+        40.5,
+        0,
+        0
+      ],
+      [
+        0.225,
+        0,
+        0
+      ],
+      [
+        47.833,
+        0,
+        0
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Length",
+        "value": 48,
+        "unit": "mm"
+      },
+      {
+        "name": "Rim",
+        "value": 28,
+        "unit": "mm"
+      },
+      {
+        "name": "Rim thickness",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Neck",
+        "value": 18,
+        "unit": "mm"
+      },
+      {
+        "name": "Neck start",
+        "value": 9,
+        "unit": "mm"
+      },
+      {
+        "name": "Body",
+        "value": 24,
+        "unit": "mm"
+      },
+      {
+        "name": "Body start",
+        "value": 20,
+        "unit": "mm"
+      },
+      {
+        "name": "Bore",
+        "value": 8,
+        "unit": "mm"
+      },
+      {
+        "name": "Bore depth",
+        "value": 15,
+        "unit": "mm"
+      },
+      {
+        "name": "Rim edge",
+        "value": 1,
+        "unit": "mm"
+      },
+      {
+        "name": "End bevel",
+        "value": 0.5,
+        "unit": "mm"
+      }
+    ]
   }
 ]

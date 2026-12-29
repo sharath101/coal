@@ -2,7 +2,16 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { DesignFacts, DesignProblem, SolidStep, UnnamedReach, ViewFrom } from '@coal/shared';
+import type {
+  DesignFacts,
+  DesignProblem,
+  PartShape,
+  SolidStep,
+  UnnamedReach,
+  ViewFrom,
+  ViewLines,
+  ViewToDraw,
+} from '@coal/shared';
 import type { AppConfig } from '../../core/config';
 import { runInProcess } from '../../core/worker-process';
 
@@ -22,8 +31,9 @@ export type BuildResult =
   | { ok: false; problem: null; detail: string };
 
 /**
- * Builds a part from its steps without SolidWorks (docs/solidworks.md#the-loop). The real one in
- * production and in its own test, a stand-in in the others.
+ * Builds a part from its steps without SolidWorks (docs/solidworks.md#the-loop), and reads a
+ * finished one for its drawing (docs/drawings.md). The real one in production and in its
+ * own tests, a stand-in in the others.
  */
 export interface DesignBuilder {
   /**
@@ -31,9 +41,14 @@ export interface DesignBuilder {
    * nobody named, which the build refuses where they shape the part (`solveDesign`).
    */
   build(steps: SolidStep[], look?: ViewFrom, reaches?: UnnamedReach[]): Promise<BuildResult>;
+  /** What the part in a STEP file is made of; null when the file can't be read as a part. */
+  shape(step: Buffer): Promise<PartShape | null>;
+  /** The exact lines of these views of it. */
+  lines(step: Buffer, views: ViewToDraw[]): Promise<ViewLines[] | null>;
 }
 
 const WORKER = fileURLToPath(new URL('./build-worker.mjs', import.meta.url));
+const SHAPE_WORKER = fileURLToPath(new URL('./shape-worker.mjs', import.meta.url));
 
 type WorkerAnswer =
   | { ok: true; facts: DesignFacts; drawn: boolean }
@@ -52,20 +67,44 @@ export class CadBuilder implements DesignBuilder {
 
   constructor(private readonly config: AppConfig['designs']) {}
 
-  async build(
-    steps: SolidStep[],
-    look?: ViewFrom,
-    reaches: UnnamedReach[] = [],
-  ): Promise<BuildResult> {
+  build(steps: SolidStep[], look?: ViewFrom, reaches: UnnamedReach[] = []): Promise<BuildResult> {
+    return this.inTurn(() => this.run({ steps, reaches }, look));
+  }
+
+  shape(step: Buffer): Promise<PartShape | null> {
+    return this.inTurn(() => this.read<PartShape>(step));
+  }
+
+  lines(step: Buffer, views: ViewToDraw[]): Promise<ViewLines[] | null> {
+    return this.inTurn(() => this.read<ViewLines[]>(step, JSON.stringify(views)));
+  }
+
+  private async inTurn<T>(work: () => Promise<T>): Promise<T> {
     if (this.running >= AT_ONCE) await new Promise<void>((go) => this.waiting.push(go));
     else this.running += 1;
     try {
-      return await this.run({ steps, reaches }, look);
+      return await work();
     } finally {
       const next = this.waiting.shift();
       // The next one takes this one's place, so the count stays as it is.
       if (next) next();
       else this.running -= 1;
+    }
+  }
+
+  private async read<T>(step: Buffer, ...views: string[]): Promise<T | null> {
+    const folder = await mkdtemp(join(tmpdir(), 'coal-drawing-'));
+    try {
+      const file = join(folder, 'part.step');
+      await writeFile(file, step);
+      const ran = await runInProcess<{ ok: true; read: T } | { ok: false }>(
+        SHAPE_WORKER,
+        [file, ...views],
+        this.config.buildTimeoutMs,
+      );
+      return ran.ok && ran.answer.ok ? ran.answer.read : null;
+    } finally {
+      await rm(folder, { recursive: true, force: true });
     }
   }
 

@@ -18,10 +18,12 @@ namespace Coal.Design
         object Build(string name, string designId, int proposal, PartToBuild part);
         object Change(IReadOnlyList<Step> steps, IReadOnlyList<DimensionChange> dimensions);
         object Undo();
+        object Shape();
+        object Draw(string project, string design, DrawingPlan plan);
         object Collect(string project, string design);
         Task<object> Upload(string key, Uri url, IReadOnlyDictionary<string, string> headers);
         Task<object> Open(string project, string design, int version, IReadOnlyList<(string Name, Uri Url)> files);
-        object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts);
+        object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, (string Of, DrawingPlan Plan)? drawing);
         object LogText();
         void Log(string words);
     }
@@ -44,7 +46,7 @@ namespace Coal.Design
     public sealed class Bridge
     {
         /// <summary>`BRIDGE_VERSION` in shared/src/design/bridge.ts.</summary>
-        public const int Version = 2;
+        public const int Version = 3;
         private readonly IBridgeActions actions;
         private bool busy;
         public Bridge(IBridgeActions actions) => this.actions = actions;
@@ -92,6 +94,8 @@ namespace Coal.Design
                 case "change":
                     return actions.Change(Steps(q["steps"]), q["dimensions"]!.ToObject<DimensionChange[]>()!);
                 case "undo": return actions.Undo();
+                case "shape": return actions.Shape();
+                case "draw": return actions.Draw(Text("project"), Text("design"), Plan(q["plan"]));
                 case "collect": return actions.Collect(Text("project"), Text("design"));
                 case "upload":
                     return await actions.Upload(Text("key"), Web(Text("url")), q["headers"]!.ToObject<Dictionary<string, string>>()!);
@@ -99,7 +103,8 @@ namespace Coal.Design
                     return await actions.Open(Text("project"), Text("design"), (int)q["version"]!,
                         q["files"]!.Select(f => ((string)f["name"]!, Web((string)f["url"]!))).ToList());
                 case "selfTest":
-                    return actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Part(p))).ToList());
+                    return actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Part(p))).ToList(),
+                        q["drawing"] is JObject d ? ((string)d["of"]!, Plan(d["plan"])) : ((string, DrawingPlan)?)null);
                 case "log": return actions.LogText();
                 default: throw new DesignException("This add-in doesn't know how to do that. It may need an update.");
             }
@@ -107,6 +112,7 @@ namespace Coal.Design
 
         public static IReadOnlyList<Step> Steps(JToken? steps) => steps?.ToObject<Step[]>() ?? Array.Empty<Step>();
         private static IReadOnlyList<double> Numbers(JToken? numbers) => numbers?.ToObject<double[]>() ?? Array.Empty<double>();
+        public static DrawingPlan Plan(JToken? plan) => plan?.ToObject<DrawingPlan>() ?? throw new DesignException("There is no drawing in the question.");
         private static PartToBuild Part(JToken q) => new PartToBuild(
             Steps(q["steps"]), Numbers(q["volumes"]),
             q["centres"]?.ToObject<double[]?[]>() ?? Array.Empty<double[]?>(),

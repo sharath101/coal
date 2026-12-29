@@ -94,6 +94,17 @@ describe('COAL builds a part from its steps', () => {
       PI * 9 * 30 + PI * 16 * 3 - 2 * PI * (3 - 0.5 / 3) * 0.125 - PI * 1.25 ** 2 * 8,
       0.01,
     ],
+    [
+      'grip',
+      { x: 48, y: 28, z: 28 },
+      // The rim, the taper, the neck and the body, less the hole.
+      PI * (14 ** 2 * 4 + (5 * (14 ** 2 + 14 * 9 + 9 ** 2)) / 3 + 9 ** 2 * 11 + 12 ** 2 * 28) -
+        PI * 4 ** 2 * 15 -
+        // The rounded edge: a quarter circle's waste, round the rim. The two bevels: a triangle each.
+        2 * PI * (14 - (10 - 3 * PI) / (12 - 3 * PI)) * (1 - PI / 4) -
+        2 * PI * 0.125 * (12 - 0.5 / 3 + 4 + 0.5 / 3),
+      0.01,
+    ],
   ] as const)('the made-up %s, to its size and volume', async (key, size, volume, within) => {
     const facts = await built(sample(key));
     expect(facts.sizeMm.x).toBeCloseTo(size.x, 2);

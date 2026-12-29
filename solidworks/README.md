@@ -2,14 +2,14 @@
 
 The thin part of COAL that runs inside SolidWorks: a panel that shows COAL's website, and the few actions that page may ask for. What it is for, and what is planned: [docs/solidworks.md](../docs/solidworks.md).
 
-**A designer has made plates and cages with it in SolidWorks** ([what has been tried](../docs/solidworks.md#what-has-been-tried)). ⚠ Version 0.2.0 has not run there yet: patterns, mirrors, thread marks, what ties a sketch down and the sizes in Equations compile against SolidWorks' own definitions, are tested against COAL's own build and against a made-up SolidWorks. The self-test in the panel is what proves them there.
+**A designer has made plates and cages with it in SolidWorks** ([what has been tried](../docs/solidworks.md#what-has-been-tried)). ⚠ Neither 0.2.0 nor 0.3.0 has run there yet. What 0.2.0 brought (patterns, mirrors, thread marks, what ties a sketch down, the sizes in Equations) and what 0.3.0 adds ([2D drawings](../docs/drawings.md)) compile against SolidWorks' own definitions, and are tested against COAL's own build and a made-up SolidWorks. The self-test in the panel is what proves them there.
 
 | Folder | What it is |
 |---|---|
 | `src/Coal.Design` | Everything that needs no SolidWorks: the steps, the geometry, which edges a rounding means, building step by step with a check after each, the bridge to the page |
-| `src/Coal.AddIn` | The SolidWorks calls (`SolidWorksCad.cs`), drawing a sketch and tying it down (`Sketcher.cs`), the designer's sizes in the part's Equations (`SizeLinks.cs`), reading the open part, files, the panel's window. .NET Framework 4.8, on [xCAD.NET](https://github.com/xarial/xcad) |
+| `src/Coal.AddIn` | The SolidWorks calls (`SolidWorksCad.cs`), drawing a sketch and tying it down (`Sketcher.cs`), the designer's sizes in the part's Equations (`SizeLinks.cs`), making a drawing (`Drafter.cs`), which drawing shows which part (`Drawings.cs`), blank parts and sheets (`Blank.cs`), reading the open part, files, the panel's window. .NET Framework 4.8, on [xCAD.NET](https://github.com/xarial/xcad) |
 | `tests/Coal.Design.Tests` | `samples.json` is written by COAL and `planned.json` by these tests; `backend/test/add-in.test.ts` builds what is planned with COAL's own CAD kernel (`planned-parts.mjs`) |
-| `tests/Coal.AddIn.Tests` | The add-in's own SolidWorks calls, run against a made-up SolidWorks (`MadeUpSolidWorks.cs`). It is stricter than the real one: a relation must be true of the lines as drawn, a dimension measures what is really selected, an equation must give the number that is there. What SolidWorks makes of a right call only SolidWorks can tell |
+| `tests/Coal.AddIn.Tests` | The add-in's own SolidWorks calls, run against a made-up SolidWorks (`MadeUpSolidWorks.cs`, and `MadeUpDrawing.cs` for drawings, from the `drawings.json` that COAL writes). It is stricter than the real one: a relation must be true of the lines as drawn, a dimension measures what is really selected, an equation must give the number that is there. What SolidWorks makes of a right call only SolidWorks can tell |
 | `install` | The installer (administrator rights, once) and its opposite |
 
 ## Commands
@@ -35,7 +35,7 @@ With SolidWorks closed, on the PC (a newer one goes over the older, the same way
 
 1. Unzip `coal-solidworks.zip`, open PowerShell as administrator in it, and run `.\install.ps1 -Address https://<COAL's address>`. If Windows refuses scripts: `Set-ExecutionPolicy -Scope Process Bypass` first, for that window only.
 2. Start SolidWorks. COAL is a tab in the strip on the right, with a blue **C**. Sign in as the admin: the panel then makes [test parts](../docs/designs.md#test-parts), with no project to choose. (**Sign out** is at the foot of the panel, for a designer to sign in after.)
-3. Press **Test SolidWorks**, then **Run the test**. Each of the seven parts says right or what is wrong; **Copy the log** has the detail.
-4. Only when all seven are right: press **New part**, describe one, build it, add a hole to it and undo it, save a version, open it again.
+3. Press **Test SolidWorks**, then **Run the test**. Each of the eight parts, and the drawing of one of them, says right or what is wrong; **Copy the log** has the detail.
+4. Only when all nine are right: press **New part**, describe one, build it, add a hole to it and undo it, press **Make drawing** and make it, save a version, open it again.
 
 Made-up parts only ([docs/solidworks.md § Before any real file](../docs/solidworks.md#before-any-real-file)).

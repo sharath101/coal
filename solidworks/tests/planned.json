@@ -2309,5 +2309,323 @@
         "flipped": false
       }
     ]
+  },
+  {
+    "key": "grip",
+    "drawn": false,
+    "made": [
+      {
+        "what": "spin",
+        "name": "Grip",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 0.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": "X",
+        "outlines": [
+          [
+            {
+              "from": [
+                0.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                14.0
+              ]
+            },
+            {
+              "from": [
+                0.0,
+                14.0
+              ],
+              "to": [
+                4.0,
+                14.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                14.0
+              ],
+              "to": [
+                9.0,
+                9.0
+              ]
+            },
+            {
+              "from": [
+                9.0,
+                9.0
+              ],
+              "to": [
+                20.0,
+                9.0
+              ]
+            },
+            {
+              "from": [
+                20.0,
+                9.0
+              ],
+              "to": [
+                20.0,
+                12.0
+              ]
+            },
+            {
+              "from": [
+                20.0,
+                12.0
+              ],
+              "to": [
+                48.0,
+                12.0
+              ]
+            },
+            {
+              "from": [
+                48.0,
+                12.0
+              ],
+              "to": [
+                48.0,
+                0.0
+              ]
+            },
+            {
+              "from": [
+                48.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Bore",
+        "plane": "YZ",
+        "level": 48.0,
+        "depth": 15.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "round",
+        "name": "Rim edge",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 1.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "bevel",
+        "name": "Body end",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "grip",
+    "drawn": true,
+    "made": [
+      {
+        "what": "spin",
+        "name": "Grip",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 0.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": "X",
+        "outlines": [
+          [
+            {
+              "from": [
+                0.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                14.0
+              ]
+            },
+            {
+              "from": [
+                0.0,
+                14.0
+              ],
+              "to": [
+                4.0,
+                14.0
+              ]
+            },
+            {
+              "from": [
+                4.0,
+                14.0
+              ],
+              "to": [
+                9.0,
+                9.0
+              ]
+            },
+            {
+              "from": [
+                9.0,
+                9.0
+              ],
+              "to": [
+                20.0,
+                9.0
+              ]
+            },
+            {
+              "from": [
+                20.0,
+                9.0
+              ],
+              "to": [
+                20.0,
+                12.0
+              ]
+            },
+            {
+              "from": [
+                20.0,
+                12.0
+              ],
+              "to": [
+                48.0,
+                12.0
+              ]
+            },
+            {
+              "from": [
+                48.0,
+                12.0
+              ],
+              "to": [
+                48.0,
+                0.0
+              ]
+            },
+            {
+              "from": [
+                48.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Bore",
+        "plane": "YZ",
+        "level": 48.0,
+        "depth": 15.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "round",
+        "name": "Rim edge",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 1.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "bevel",
+        "name": "Body end",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
   }
 ]

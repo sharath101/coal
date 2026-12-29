@@ -2,6 +2,7 @@ import {
   buildDifferences,
   DESIGN_UPLOAD_TYPES,
   DesignBrief,
+  drawingOf,
   fileExtension,
   mm,
   NEW_DESIGN,
@@ -11,6 +12,7 @@ import {
   stepInWords,
   untrueSources,
   viewFrom,
+  viewToDraw,
   understood,
   type Design,
   type DesignFileRole,
@@ -19,7 +21,10 @@ import {
   type DesignSize,
   type DesignSummary,
   type DesignVersion,
+  type DrawingLines,
+  type DrawingPlan,
   type EndpointBody,
+  type planDrawing as planDrawingEndpoint,
   type proposeDesign,
   type ProposeResult,
   type saveDesignVersion,
@@ -36,7 +41,9 @@ import {
   assertUsableEvidence,
   findFiles,
   linkTo,
+  readFileBytes,
   storeGeneratedFile,
+  takeUpload,
   type FileRow,
 } from '../files/service';
 import { assertCanAccess, canAccess } from '../permissions';
@@ -764,6 +771,49 @@ export async function reportRefusal(
     });
     return presentProposal(updated!, await proposalNames(tx, ctx.orgId, updated!));
   });
+}
+
+/** A part whose drawing is asked for: one COAL built, or the open one, sent to be read and dropped. */
+async function partToDraw(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  body: EndpointBody<typeof planDrawingEndpoint>,
+): Promise<{ step: Buffer; threads: boolean }> {
+  if ('fileId' in body) {
+    const { row, bytes } = await takeUpload(deps, ctx, actor, body.fileId);
+    if (row.mimeType !== STEP_MIME) {
+      throw validationFailed(`${row.name} is not a STEP file.`, 'fileId');
+    }
+    return { step: bytes, threads: body.threads };
+  }
+  const row = await requireProposal(deps.db, id, body.proposal);
+  const [file] = row.stepFileId ? await findFiles(deps.db, ctx.orgId, [row.stepFileId]) : [];
+  if (!file) throw validationFailed('That proposal is not a whole part.', 'proposal');
+  return {
+    step: await readFileBytes(deps, file),
+    threads: row.solid.some((s) => s.do === 'thread' || (s.do === 'hole' && !!s.thread)),
+  };
+}
+
+/** The 2D drawing of a part (docs/drawings.md): worked out by rules, and kept nowhere. */
+export async function planDrawing(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  body: EndpointBody<typeof planDrawingEndpoint>,
+): Promise<{ plan: DrawingPlan; lines: DrawingLines }> {
+  await open(deps.db, ctx, actor, id, 'designs.write');
+  const { step, threads } = await partToDraw(deps, ctx, actor, id, body);
+  const shape = await deps.designs.shape(step);
+  const plan = shape && drawingOf(shape, threads);
+  const lines = plan && (await deps.designs.lines(step, plan.views.map(viewToDraw)));
+  if (!plan || !lines) {
+    throw new AppError(503, 'DRAWING_FAILED', 'COAL could not make a drawing of this part.');
+  }
+  return { plan, lines: plan.views.map((v, i) => ({ view: v.key, ...lines[i]! })) };
 }
 
 /** Whether a file is the kind its place in a version says. */

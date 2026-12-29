@@ -1,7 +1,7 @@
 # Designs and COAL's panel in SolidWorks
 
 **Read this when** you work on a project's designs, the assistant that designs, COAL's own build of a part, the panel page or the SolidWorks add-in.
-**Related:** [solidworks.md](./solidworks.md) for what is planned next and why, [documents-and-signing.md](./documents-and-signing.md) for documents and the 3D view, [ai-safety.md](./ai-safety.md) for the measures, [solidworks/README.md](../solidworks/README.md) for the add-in's code, packing and first visit.
+**Related:** [drawings.md](./drawings.md) for the 2D drawing of a part, [solidworks.md](./solidworks.md) for what is planned next and why, [documents-and-signing.md](./documents-and-signing.md) for documents and the 3D view, [ai-safety.md](./ai-safety.md) for the measures, [solidworks/README.md](../solidworks/README.md) for the add-in's code, packing and first visit.
 
 This is what is built: the beta ([P169](./decisions.md)). **A designer has made simple parts with it in SolidWorks** ([what has been tried](./solidworks.md#what-has-been-tried)). ⚠ Until the [self-test](#the-bridge-and-the-add-in) has passed there, what those parts didn't use is tested only up to SolidWorks: the assistant with the real model, COAL's own build against hand calculations and what SolidWorks measured at the trial, the panel in a browser with a stand-in, and the add-in's geometry against COAL's build. Made-up parts only ([why](./solidworks.md#before-any-real-file)).
 
@@ -125,7 +125,7 @@ Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./wo
 
 ### The design exam
 
-`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. One part is only in a picture, a made-up block that COAL draws itself: what is graded is the part, whichever way it lies. Another is a bent cage told in words, with a window and grooves that follow the bend and a thread ([R12](./ai-issues.md)). `backend/test/design-exam.test.ts` checks the grading of both without a model. Every reply is also checked for numbers nobody can vouch for. About US$1.20 and a minute and a half, so by hand: when the design instructions, tools, steps or model change.
+`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. One part is only in a picture, a made-up block that COAL draws itself: what is graded is the part, whichever way it lies. Another is a bent cage told in words, with a window and grooves that follow the bend and a thread ([R12](./ai-issues.md)). The newest asks for a part and then for its 2D drawing: the assistant must name the [button](./drawings.md) and propose nothing (right on 28 December 2026). `backend/test/design-exam.test.ts` checks the grading of both without a model. Every reply is also checked for numbers nobody can vouch for. About US$1.20 and a minute and a half, so by hand: when the design instructions, tools, steps or model change.
 
 On 28 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture): **15 of 15** in a minute and a half, about US$0.95; the bent cage was right at the first try, in 46 seconds for US$0.09. Asked again after a small change to the words, two failed: a reply told a wall's thickness that it had worked out, and grooves were put on top of a block in place of being cut into it. Both are said more plainly now, and both questions were then right twice out of twice. **One run is one throw of the dice**, so after a change ask the questions near it two or three times (`EVAL_REPEAT=2`). On 24 December, before there was a bend: 14 of 14. A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
 
@@ -134,7 +134,7 @@ On 28 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture)
 `/panel` on the website, made to be narrow. It asks for a project (only the ones the person works on), lists its designs, and opens one with three tabs. **New design** opens one at once, with *What do you want to make?* in the message box: the first part made gives it its name. (Designers used to type the whole request into the box that asked for a name.)
 
 - **Assistant.** The chat, with the last proposal and its button above the message box.
-- **Part.** The last whole part in 3D, its sizes to change or confirm, **Build in SolidWorks**, *How it is made*, and the STEP to download.
+- **Part.** The last whole part in 3D, its sizes to change or confirm, **Build in SolidWorks**, **Make drawing** ([drawings.md](./drawings.md)), *How it is made*, and the STEP to download.
 - **Versions.** Every saved version, and **Save to COAL**.
 
 **Brief** opens the brief. In a wide window the assistant stays on the left and the part or the versions are beside it. In an ordinary browser everything works but building, saving and opening.
@@ -153,20 +153,20 @@ The admin tries the design assistant on any part, with no project ([D26, P170](.
 
 ## The bridge and the add-in
 
-The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, collect files, upload one, open a version, self-test, give its log.
+The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, give the open part as a STEP file, draw it, collect files, upload one, open a version, self-test, give its log.
 
 - **It listens only to COAL's address,** written beside it by the installer. It holds no password and no key: a file goes to a one-time link the page was given.
 - **Each step is held to COAL's build,** both in how much it adds or takes away and in where. If it comes out wrong, the step is taken back and tried another way: turned round, or its copies drawn one by one in place of a pattern. If it is still wrong, everything is taken back and it says at which step.
 - **How far a step may be off** ([P174](./decisions.md)): 0.02 mm³, or 0.2 % of the step (1 % for a rounding or a bevel, which two CAD programs end in a corner a little differently), or two hundred-thousandths of the part, whichever is most. SolidWorks' own measure of a whole part is good to about one hundred-thousandth.
 - **What SolidWorks refuses goes back to COAL.** The panel keeps what it said with the proposal, and one press asks the assistant to make the part in another way ([R11](./ai-issues.md)).
 - **A change is all or nothing,** and **Undo** takes it back at once. A change that breaks a later step of the part is taken back.
-- **Nothing on the designer's computer is written over.** Files are in `Documents\COAL\project\design`; an opened version is a new copy.
-- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads. The page says that there is a newer one, and stops only a part that needs it (`bridgeFor`).
-- **The self-test** builds seven made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, and closes them.
+- **Nothing on the designer's computer is written over.** Files are in `Documents\COAL\project\design`; an opened version is a new copy, in a folder of its own.
+- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads; 3 makes 2D drawings. The page says that there is a newer one, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`).
+- **The self-test** builds eight made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, [draws one of them](./drawings.md#the-self-test), and closes them.
 
 ## Versions and files
 
-- A version holds the SolidWorks file, its STEP and a picture, with a note. It is never changed or removed (the database refuses it).
+- A version holds the SolidWorks file, its STEP and a picture, with a note, and the part's drawings with their PDFs when it has any. It is never changed or removed (the database refuses it).
 - SolidWorks' own files are accepted only here (`purpose: design`); a document is still its STEP file or its PDF ([S22](./open-questions.md)).
 - Its STEP gets a 3D view as a document's does.
 

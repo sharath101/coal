@@ -3,7 +3,10 @@
 import {
   bridgeFor,
   buildDifferences,
+  DRAWS_FROM,
   SAMPLE_DESIGNS,
+  SAMPLE_DRAWING,
+  SELF_TEST_DRAWING,
   sizesToBuild,
   solveDesign,
 } from '@coal/shared';
@@ -48,8 +51,9 @@ export function SelfTestDialog() {
           centres: s.facts.centres ?? [],
           sizes: sizesToBuild(s.recipe.sizes),
         })),
+        ...(bridge >= DRAWS_FROM && { drawing: SAMPLE_DRAWING }),
       });
-      return samples.map((s) => {
+      const parts = samples.map((s) => {
         const r = results.find((x) => x.key === s.key);
         return {
           name: s.name,
@@ -57,6 +61,11 @@ export function SelfTestDialog() {
           notes: r?.notes ?? [],
         };
       });
+      if (bridge < DRAWS_FROM) return parts;
+      // Every size of this drawing can be made, so whatever there is to say of it is a fault.
+      const drawing = results.find((x) => x.key === SELF_TEST_DRAWING);
+      const wrong = drawing?.error ? [drawing.error] : (drawing?.notes ?? [t('notRun')]);
+      return [...parts, { name: t('drawing'), problems: wrong, notes: [] }];
     },
   });
   const log = useMutation({
