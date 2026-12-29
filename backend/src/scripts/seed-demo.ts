@@ -22,6 +22,8 @@ import { createUser } from '../modules/users/service';
  *   pnpm --filter @coal/backend seed:demo
  *
  * The past is made by moving the clock back while the steps are walked through, then restoring it.
+ * A step is due a number of working days after it opens, so one meant to be in time is finished
+ * within that many calendar days: it is then in time whatever day of the week this runs on.
  */
 // The chart has more people than the sign-in limit allows in a minute.
 process.env.SIGN_IN_LIMIT_PER_MINUTE ??= '1000';
@@ -381,9 +383,10 @@ daysAhead = -155;
 await finish(anchor, '5', 'ART');
 daysAhead = -152;
 await finish(anchor, '6', 'ART');
-// Outsourcing is settled in time. The prototypes then wait for the material, which nobody has
-// recorded yet, so the project stands still without anyone's work being late.
-daysAhead = -141;
+// Outsourcing is settled in time, ten days after it opened. The prototypes then wait for the
+// material, which nobody has recorded yet, so the project stands still without anyone's work
+// being late.
+daysAhead = -145;
 await finish(anchor, '9', 'ART');
 
 // The design steps run late. Each designer's task gets its reason: one waited for someone else,
