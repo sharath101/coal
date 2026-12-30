@@ -550,15 +550,17 @@ namespace Coal.AddIn.Tests
             }
         }
 
+        /// <summary>Whether lines go exactly where they are drawn. Each drawing has its own: tests run side by side.</summary>
+        private bool exactly;
+
         public sealed class Drawer
         {
             private readonly MadeUpDrawing d;
-            private static bool exactly;
             public Drawer(MadeUpDrawing d) => this.d = d;
-            public bool AddToDB { get => exactly; set => exactly = value; }
+            public bool AddToDB { get => d.exactly; set => d.exactly = value; }
             public object CreateLine(double ax, double ay, double az, double bx, double by, double bz)
             {
-                if (!exactly) throw Wrong("a line drawn while SolidWorks snaps");
+                if (!d.exactly) throw Wrong("a line drawn while SolidWorks snaps");
                 var line = new CutLine(d, d.active ?? throw Wrong("a line in no view"), new P2(ax, ay), new P2(bx, by));
                 d.lines.Add(line);
                 return MadeUp.Of<AnyLine>(line);
