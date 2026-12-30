@@ -1,5 +1,6 @@
 import {
   PLANE_AXES,
+  stepInWords,
   walk,
   type Axis,
   type Design,
@@ -353,6 +354,28 @@ export const DESIGN_CASES: DesignCase[] = [
         ...(threads.length === 1 && threads[0]?.diameter === 4 && threads[0].pitch === 0.7
           ? []
           : [`its threads are ${JSON.stringify(threads)}`]),
+      ];
+    },
+  },
+  {
+    // Its head was made of six short cones at first: nearly as heavy, and no ball for whoever machines it.
+    id: 'ball-head',
+    issue: 'R13',
+    say: [
+      'A pin turned from one piece, 30 mm long in all. At one end a ball 8 mm across. From the ball a straight shaft 4.5 mm across, and the other end of the shaft is rounded off as half a ball. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      const [ball, shaft] = [4, 2.25];
+      const end = ball + Math.sqrt(ball ** 2 - shaft ** 2);
+      const head = PI * (ball ** 2 * end - ((end - ball) ** 3 + ball ** 3) / 3);
+      const nose = (2 / 3) * PI * shaft ** 3;
+      const said = (p?.solid ?? []).map(stepInWords).join(' ');
+      return [
+        ...part(p, [30, 8, 8], head + PI * shaft ** 2 * (30 - end - shaft) + nose, 0.002),
+        ...[8, 4.5].flatMap((wide) =>
+          said.includes(`a ball ${wide} wide`) ? [] : [`it has no true ball ${wide} wide`],
+        ),
       ];
     },
   },

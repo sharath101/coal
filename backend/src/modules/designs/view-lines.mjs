@@ -6,6 +6,7 @@
 // front of it. Plain JavaScript, like build-worker.mjs.
 import * as cad from 'replicad';
 import { beside, circleThrough, oneWay, placesOn } from './read-shape.mjs';
+import { surfaceOf } from './surface.mjs';
 
 const minus = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
 const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
@@ -85,7 +86,7 @@ function meshOf(part) {
   if (known.has(part)) return known.get(part);
   const [min, max] = part.boundingBox.bounds;
   const size = long(minus(max, min)) || 1;
-  const { vertices, normals, triangles } = part.mesh({
+  const { vertices, normals, triangles } = surfaceOf(part, {
     tolerance: size * ROUGH,
     angularTolerance: TURN,
   });

@@ -237,6 +237,24 @@ namespace Coal.AddIn.Tests
             Assert.Equal((true, 0), (again.HeldBySolidWorks, again.Dimensions.Count));
         }
 
+        [Fact]
+        public void Draws_the_arcs_of_a_turned_outline_that_nothing_ties_down()
+        {
+            // As COAL sends one that it could not tie down: its lines and arcs, the axis first, and nothing to hold them.
+            var sample = JArray.Parse(File.ReadAllText("samples.json")).Single(s => (string)s["key"]! == "ball-stud");
+            foreach (var step in sample["steps"]!) (step["sketch"]!["points"], step["sketch"]!["ties"]) = (new JArray(), new JArray());
+            var part = new PartToBuild(Bridge.Steps(sample["steps"]), Get("ball-stud").Volumes, Get("ball-stud").Centres, Get("ball-stud").Sizes);
+            var sw = SolidWorksFor(part);
+            Assert.Empty(Build(sw, part).Notes());
+            foreach (var step in part.Steps)
+            {
+                var sketch = sw.SketchOf(step.Name);
+                Assert.Equal(step.Sketch!.Pieces.Select(p => p.Arc != null), sketch.Segments.Select(s => s.IsArc));
+                Assert.True(sketch.Segments[0].Construction);
+                Assert.True(sketch.HeldBySolidWorks);
+            }
+        }
+
         [Theory]
         [InlineData(true, false, false)]
         [InlineData(false, true, false)]

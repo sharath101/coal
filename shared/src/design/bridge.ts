@@ -39,7 +39,9 @@ export const bridgeFor = (steps: readonly SolidStep[]): number =>
       s.do === 'repeat_curve' ||
       s.do === 'thread' ||
       (s.do === 'hole' && s.thread) ||
-      ((s.do === 'pull' || s.do === 'cut') && 'pieces' in s.outline),
+      ((s.do === 'pull' || s.do === 'cut') && 'pieces' in s.outline) ||
+      // One that ties sketches down draws a turned outline from its sketch, arcs and all.
+      ((s.do === 'spin' || s.do === 'groove') && s.pieces),
   )
     ? 2
     : 1;

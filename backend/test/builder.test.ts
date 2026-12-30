@@ -41,6 +41,21 @@ const sink = (wide: number, hole: number) => {
   return (PI * deep * (R * R + R * r + r * r)) / 3 - PI * r * r * deep;
 };
 
+/** What a ball holds from its tip to where it is as wide as its shaft. */
+const headOf = (ball: number, shaft: number) => {
+  const [R, off] = [ball / 2, Math.sqrt(ball * ball - shaft * shaft) / 2];
+  return PI * (R * R * (R + off) - (off ** 3 + R ** 3) / 3);
+};
+/** What is inside a hollow neck: its two halves `half` long, and so thin in its middle, by an arc of this radius. */
+const neckOf = (half: number, thin: number, radius: number) => {
+  const middle = thin / 2 + radius;
+  const arc = half * Math.sqrt(radius ** 2 - half ** 2) + radius ** 2 * Math.asin(half / radius);
+  return PI * ((middle ** 2 + radius ** 2) * 2 * half - 2 * middle * arc - (2 * half ** 3) / 3);
+};
+/** What rounding the edge of an end takes away: a quarter circle's waste, round the middle of itself. */
+const roundedEnd = (radius: number, by: number) =>
+  2 * PI * (radius - (by * (10 - 3 * PI)) / (12 - 3 * PI)) * (1 - PI / 4) * by * by;
+
 describe('COAL builds a part from its steps', () => {
   it.each([
     ['plate', { x: 60, y: 12, z: 3 }, 2044.55, 0.01],
@@ -95,13 +110,24 @@ describe('COAL builds a part from its steps', () => {
       0.01,
     ],
     [
+      'ball-stud',
+      { x: 40, y: 10, z: 10 },
+      // The ball, the neck, the shaft with its rounded end, less the groove: half a circle, turned.
+      headOf(10, 6) +
+        neckOf(2, 4, 2.5) +
+        PI * 9 * 27 -
+        roundedEnd(3, 1) -
+        2 * PI * (3 - 4 / (3 * PI)) * (PI / 2),
+      0.01,
+    ],
+    [
       'grip',
       { x: 48, y: 28, z: 28 },
       // The rim, the taper, the neck and the body, less the hole.
       PI * (14 ** 2 * 4 + (5 * (14 ** 2 + 14 * 9 + 9 ** 2)) / 3 + 9 ** 2 * 11 + 12 ** 2 * 28) -
         PI * 4 ** 2 * 15 -
         // The rounded edge: a quarter circle's waste, round the rim. The two bevels: a triangle each.
-        2 * PI * (14 - (10 - 3 * PI) / (12 - 3 * PI)) * (1 - PI / 4) -
+        roundedEnd(14, 1) -
         2 * PI * 0.125 * (12 - 0.5 / 3 + 4 + 0.5 / 3),
       0.01,
     ],
@@ -338,6 +364,103 @@ describe('outlines that turn smoothly', () => {
     const bulge = r * r * Math.asin(15 / r) - 15 * (r - 5);
     expect(facts.sizeMm.y).toBeCloseTo(15, 2);
     expect(facts.volumeMm3).toBeCloseTo((30 * 10 + bulge - 2 * (1 - PI / 4) * 4) * 8, 1);
+  });
+
+  it('a ball on a shaft is a true ball, whatever its sizes, and is measured truly after a bevel', async () => {
+    // None of these comes out even: a ball that is off by a ten-millionth is no ball to a CAD program.
+    for (const [ball, shaft] of [
+      [7.3, 3.1],
+      [11.7, 4.9],
+    ] as const) {
+      const own = [size('Ball', ball), size('Shaft', shaft), size('Length', 30), size('Edge', 0.5)];
+      const points = [
+        [0, 0],
+        { through: ['=Ball/2', '=Ball/2'] },
+        ['=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2', '=Shaft/2'],
+        ['=Length', '=Shaft/2'],
+        ['=Length', 0],
+      ];
+      const steps = stepsOf(
+        DesignRecipe.parse({
+          sizes: own,
+          steps: [
+            { do: 'spin', name: 'Pin', plane: 'XZ', axis: 'X', points },
+            { do: 'bevel', name: 'End', edges: [{ pick: 'face', face: '+X' }], size: '=Edge' },
+          ],
+        }),
+      );
+      const r = await builder.build(steps);
+      if (!r.ok) throw new Error('not built');
+      const surfaces = r.step.toString('latin1').match(/[A-Z]+_SURFACE(_OF_REVOLUTION)?/g) ?? [];
+      expect([...new Set(surfaces)].sort()).toEqual(['CONICAL_SURFACE', 'CYLINDRICAL_SURFACE', 'SPHERICAL_SURFACE']); // prettier-ignore
+      // From a bevel on COAL measures from the surface, and a ball comes to a point there on the axis.
+      const end = (ball + Math.sqrt(ball * ball - shaft * shaft)) / 2;
+      const whole = headOf(ball, shaft) + PI * (shaft / 2) ** 2 * (30 - end);
+      const bevel = 2 * PI * (shaft / 2 - 0.5 / 3) * 0.125;
+      expect(r.facts.volumes[1]).toBeCloseTo(-bevel, 2);
+      expect(Math.abs(r.facts.volumeMm3 - (whole - bevel))).toBeLessThan(0.01);
+    }
+  });
+
+  it('a shallow dome is measured truly after a bevel, and so is what is then cut into its tip', async () => {
+    // At the very tip of these the kernel takes the surface to look backwards. The part was then 0.45 mm³
+    // short, and the hole as much: the add-in allows 0.09, so it would have taken a good part away.
+    for (const [wide, high, long] of [
+      [24, 1, 10],
+      [30, 2, 12],
+    ] as const) {
+      const [r, around] = [wide / 2, (wide * wide + 4 * high * high) / (8 * high)];
+      const own = [size('Wide', wide), size('Dome radius', around), size('Length', long), size('Edge', 0.5), size('Hole', 3)]; // prettier-ignore
+      const out = (half: string) =>
+        `=Length - Dome radius + sqr(Dome radius*Dome radius - ${half}*${half})`;
+      const points = [[0, 0], [0, '=Wide/2'], [out('Wide/2'), '=Wide/2'], { through: [out('Wide/4'), '=Wide/4'] }, ['=Length', 0]]; // prettier-ignore
+      const facts = await built(
+        stepsOf(
+          DesignRecipe.parse({
+            sizes: own,
+            steps: [
+              { do: 'spin', name: 'Cap', plane: 'XY', axis: 'X', points },
+              { do: 'bevel', name: 'Rim', edges: [{ pick: 'face', face: '-X' }], size: '=Edge' },
+              { do: 'hole', name: 'Tip hole', plane: 'YZ', at: [[0, 0]], from: '=Length', to: 0, diameter: '=Hole' }, // prettier-ignore
+            ],
+          }),
+        ),
+      );
+      /** What lies under the dome as far as this from its middle: a round bar, and a cap of the dome on it. */
+      const under = (far: number) => {
+        const cap = around - Math.sqrt(around ** 2 - far ** 2);
+        return PI * far * far * (long - cap) + (PI * cap * (3 * far * far + cap * cap)) / 6;
+      };
+      const bevel = 2 * PI * (r - 0.5 / 3) * 0.125;
+      const should = [under(r), -bevel, -under(1.5)];
+      facts.volumes.forEach((v, i) => expect(Math.abs(v - should[i]!)).toBeLessThan(0.02));
+      expect(Math.abs(facts.volumeMm3 - should.reduce((sum, v) => sum + v))).toBeLessThan(0.02);
+    }
+  });
+
+  it('a seat that a ball fits in, and grooves with round bottoms, repeated and mirrored', async () => {
+    const own = [size('Head', 16), size('Length', 40), size('Ball', 10), size('Deep', 3), size('Groove', 1.2), size('Pitch', 4), size('Grooves', 4, 'count')]; // prettier-ignore
+    const facts = await built(
+      stepsOf(
+        DesignRecipe.parse({
+          sizes: own,
+          steps: [
+            { do: 'pull', name: 'Bar', plane: 'YZ', outline: { shape: 'circle', diameter: '=Head' }, from: '=-Length/2', to: '=Length/2' }, // prettier-ignore
+            // As deep as said: the rest of the ball stays outside.
+            { do: 'groove', name: 'Seat', plane: 'XY', axis: 'X', points: [['=-Length/2 - Ball/2 + Deep', '=Ball/2'], { through: ['=-Length/2 - Ball/2 + Deep + Ball/2*sqr(1/2)', '=Ball/2*sqr(1/2)'] }, ['=-Length/2 + Deep', 0], ['=-Length/2 - Ball/2 + Deep', 0]] }, // prettier-ignore
+            { do: 'groove', name: 'Ring', plane: 'XY', axis: 'X', points: [['=Groove', '=Head/2'], { through: ['=2*Groove', '=Head/2 - Groove'] }, ['=3*Groove', '=Head/2'], ['=3*Groove', '=Head'], ['=Groove', '=Head']] }, // prettier-ignore
+            { do: 'repeat_row', name: 'Rings', of: 'Ring', axis: 'X', spacing: '=Pitch', count: '=Grooves' }, // prettier-ignore
+            { do: 'mirror', name: 'Other half', of: ['Rings'], plane: 'YZ' },
+          ],
+        }),
+      ),
+    );
+    const cap = (PI * 3 * 3 * (3 * 5 - 3)) / 3;
+    const ring = 2 * PI * (8 - (4 * 1.2) / (3 * PI)) * (PI / 2) * 1.2 ** 2;
+    expect(facts.volumes[1]).toBeCloseTo(-cap, 2);
+    expect(facts.volumes[2]).toBeCloseTo(-ring, 2);
+    expect(facts.volumes[3]).toBeCloseTo(-3 * ring, 2);
+    expect(facts.volumes[4]).toBeCloseTo(-4 * ring, 2);
   });
 
   it('measures its rounded edges truly: a true curve has no corners to go wrong', async () => {

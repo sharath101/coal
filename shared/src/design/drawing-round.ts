@@ -16,8 +16,10 @@ import {
 } from './drawing';
 import { largest, moreAlong, onTheSheet, roomsFor, rows, textsAlong, type Room } from './drawing-place'; // prettier-ignore
 import {
+  endsOf,
   isLeft,
   isSamePart,
+  placeOn,
   ringsAt,
   saidOf,
   type Across,
@@ -25,7 +27,7 @@ import {
   type Curve,
 } from './drawing-sizes';
 import { cutsOf } from './round-cuts';
-import type { PartShape, ProfileSpot, RoundPart } from './shape';
+import { reachOf, type PartShape, type ProfileSpot, type RoundPart } from './shape';
 import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
@@ -49,9 +51,9 @@ function seenFrom({ bands, long }: RoundPart, a: Across, view: 'end' | 'start'):
   const beyond = bands.filter(
     (b) => b.outside === a.outside && (isRight ? b.to.at > a.to + SAME : b.from.at < a.from - SAME),
   );
-  if (a.outside) return beyond.every((b) => Math.max(b.from.r, b.to.r) < a.r + SAME);
+  if (a.outside) return beyond.every((b) => reachOf(b).most < a.r + SAME);
   const open = bands.some((b) => !b.outside && (isRight ? near(b.to.at, long) : near(b.from.at, 0))); // prettier-ignore
-  return open && beyond.every((b) => Math.min(b.from.r, b.to.r) > a.r - SAME);
+  return open && beyond.every((b) => reachOf(b).least > a.r - SAME);
 }
 
 /**
@@ -121,6 +123,12 @@ export function roundViews(
       : []),
   ];
 }
+
+/**
+ * Where along a curve it is pointed at or picked, as a share of the way from end to end: half-way by
+ * choice, and nearer to its ends where a flat took that away, as on a ball that a spanner goes on.
+ */
+const ALONG_A_CURVE = [0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95];
 
 /** A part longer than this, by how wide it is, has its diameters on its shafts and not beside its ends. */
 const SLENDER = 4;
@@ -193,14 +201,17 @@ export function roundDrawing(
     gaps.length === 0 &&
     said.again !== null &&
     (cuts.none ? isSamePart(said.again, shape.volumeMm3) : true);
-  /** The first of them that shows one of these places of the outline, and those it shows; else all in the first. */
-  const showing = <T>(all: readonly T[], spotOf: (one: T) => ProfileSpot, outside: boolean) => {
+  /** The first of them that shows one of these places of the outline, and those it shows; null when none does. */
+  const shown = (spots: readonly ProfileSpot[], outside: boolean) => {
     for (const [view, away] of outside ? outlines : outlines.slice(0, 1)) {
-      const seen = all.filter((one) => cuts.isClear(spotOf(one), away));
+      const seen = spots.filter((s) => cuts.isClear(s, away));
       if (seen.length > 0) return { view, away, seen };
     }
-    return { view: outlines[0]![0], away: outlines[0]![1], seen: all };
+    return null;
   };
+  /** The same; and all of them in the first view where none shows any. */
+  const showing = (spots: readonly ProfileSpot[], outside: boolean) =>
+    shown(spots, outside) ?? { view: outlines[0]![0], away: outlines[0]![1], seen: spots };
 
   const placeOf = ({ at, r }: ProfileSpot, way: Place3): Place3 =>
     plus(plus(start, times(right, at)), times(way, r));
@@ -209,10 +220,14 @@ export function roundDrawing(
     radius: r,
   });
   const line = (s: ProfileSpot, way: Place3): DrawingPick => ({ line: placeOf(s, way) });
+  /** A place on a curve that nothing was cut from, on the side that lies `way`: that is what it is picked by. */
+  const placeLeftOn = (c: Curve, way: Place3): ProfileSpot =>
+    ALONG_A_CURVE.map((share) => placeOn(c, share)).find((s) => cuts.isClear(s, way)) ??
+    c.band.middle;
   const curve = (c: Curve, way: Place3, to: 'middle' | 'near' | 'far'): DrawingPick => ({
     arc: placeOf(c.centre, way),
     radius: c.radius,
-    by: placeOf(c.band.middle, way),
+    by: placeOf(placeLeftOn(c, way), way),
     to,
   });
 
@@ -382,7 +397,7 @@ export function roundDrawing(
           what: 'length' as const,
           count: 1,
         };
-        const from = ringsAt(part, outline, a.from)[0] ?? ringsAt(part, outline, a.from, true)[0]!;
+        const from = ringsAt(part, outline, a.from)[0] ?? ringsAt(part, outline, a.from, true)[0];
         const to = a.of ? null : ringsAt(part, outline, a.to, inside)[0]!;
         // From its side a round edge is a line across the part. A place on its near half: 3, 4 and 5.
         const across = (s: ProfileSpot): DrawingPick => ({
@@ -396,7 +411,31 @@ export function roundDrawing(
         });
         const byPlace = seen.filter((p) => p !== null);
         const below = inside ? toViewer : times(up, -1);
-        const end = to ? cuts.edgeAt(to, below) : curve(a.of!, below, a.tip ? 'far' : 'middle');
+        // A part that is round at both ends has no edge to begin at: there it is the tip of that end.
+        const tip = from
+          ? undefined
+          : outline.curves.find((c) =>
+              endsOf(c.band).some((s) => s.r < SAME && near(s.at, a.from)),
+            );
+        // Nothing can be measured from one side of an arc to another side of the same.
+        if (!from && (!tip || tip === a.of)) {
+          homeless += 1;
+          continue;
+        }
+        /**
+         * The tip of a round end: the side of its circle that is far from what the size begins or ends
+         * at. The middle of a shallow one lies beyond that, and then its tip is the near side.
+         */
+        const tipOf = (c: Curve, at: number, other: number): DrawingPick => {
+          const middle = c.centre.at;
+          return curve(c, below, (at - middle) * (other - middle) > 0 ? 'near' : 'far');
+        };
+        const start = tip ? tipOf(tip, a.from, a.of?.centre.at ?? a.to) : cuts.edgeAt(from!, below);
+        const end = to
+          ? cuts.edgeAt(to, below)
+          : a.tip
+            ? tipOf(a.of!, a.to, tip?.centre.at ?? a.from)
+            : curve(a.of!, below, 'middle');
         const later = all.slice(i + 1).map((l) => x(l.to));
         const texts = textsAlong(room, x(a.from), x(a.to), size, later);
         const places = (all: number[]) =>
@@ -411,7 +450,7 @@ export function roundDrawing(
           (at) => ({
             ...size,
             ways: [
-              { view: room.view.key, as: 'across', on: [cuts.edgeAt(from, below), end], at },
+              { view: room.view.key, as: 'across', on: [start, end], at },
               ...(byPlace.length === 2
                 ? [{ view: room.view.key, as: 'across' as const, on: byPlace, at }]
                 : []),
@@ -462,24 +501,20 @@ export function roundDrawing(
           : { what: 'bevel' as const, angle: (Math.atan2(high, by) * 180) / Math.PI }),
       };
       const outside = edges.some((e) => e.outside);
-      const { view: drawnOn, away, seen } = showing(edges, (e) => e.middle, outside);
-      putNote(
-        rooms[drawnOn]!,
-        size,
-        seen.map((e) => e.middle),
-        (spot, at) => {
-          const { middle, onWall, corner } = edges.find((e) => e.middle === spot)!;
-          const wall = wallBeside(part, onWall, onWall.r < corner.r);
-          // A bevel is measured against the wall it leans on.
-          const measured = kind === 'round' ? [middle] : wall ? [middle, wall] : null;
-          return [
-            ...(measured
-              ? [{ view: drawnOn, as: size.what, on: measured.map((s) => line(s, away)), at }]
-              : []),
-            { view: drawnOn, as: 'note' as const, on: [ring(onWall)], at },
-          ];
-        },
-      );
+      const middles = edges.map((e) => e.middle);
+      const { view: drawnOn, away, seen } = showing(middles, outside);
+      putNote(rooms[drawnOn]!, size, seen, (spot, at) => {
+        const { middle, onWall, corner } = edges.find((e) => e.middle === spot)!;
+        const wall = wallBeside(part, onWall, onWall.r < corner.r);
+        // A bevel is measured against the wall it leans on.
+        const measured = kind === 'round' ? [middle] : wall ? [middle, wall] : null;
+        return [
+          ...(measured
+            ? [{ view: drawnOn, as: size.what, on: measured.map((s) => line(s, away)), at }]
+            : []),
+          { view: drawnOn, as: 'note' as const, on: [ring(onWall)], at },
+        ];
+      });
     }
     for (const [i, curves] of given.radii.entries()) {
       const size = {
@@ -488,17 +523,19 @@ export function roundDrawing(
         what: 'radius' as const,
         count: curves.length,
       };
-      // Pointed at where the curve is whole, and not where a flat took some of it away.
-      const { view: drawnOn, away, seen } = showing(curves, (c) => c.band.middle, curves[0].band.outside); // prettier-ignore
-      putNote(
-        rooms[drawnOn]!,
-        size,
-        seen.map((c) => c.band.middle),
-        (spot, at) => [
-          { view: drawnOn, as: 'radius', on: [line(spot, away)], at },
-          { view: drawnOn, as: 'note', on: [line(spot, away)], at },
-        ],
-      );
+      // Pointed at where the curve is whole: half-way along it, if any view shows one of them there.
+      const { outside } = curves[0].band;
+      const places = ALONG_A_CURVE.map((share) => curves.map((c) => placeOn(c, share)));
+      const {
+        view: drawnOn,
+        away,
+        seen,
+      } = places.map((spots) => shown(spots, outside)).find((s) => s !== null) ??
+      showing(places[0]!, outside);
+      putNote(rooms[drawnOn]!, size, seen, (spot, at) => [
+        { view: drawnOn, as: 'radius', on: [line(spot, away)], at },
+        { view: drawnOn, as: 'note', on: [line(spot, away)], at },
+      ]);
     }
     for (const [i, t] of cuts.threads.entries()) {
       const size = {

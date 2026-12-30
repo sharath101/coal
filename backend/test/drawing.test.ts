@@ -7,6 +7,7 @@ import {
   SAMPLE_SHAPES,
   scaleIn,
   solveDesign,
+  textOf,
   viewsToDraw,
   type DrawingPlan,
   type DrawingView,
@@ -19,8 +20,10 @@ import { startKernel } from './planned-parts.mjs';
 import { viewLines } from '../src/modules/designs/view-lines.mjs';
 import {
   areaOf,
+  ballHeads,
   cutCorner,
   diceOf,
+  domed,
   hidden,
   madeUpPart,
   throughFile,
@@ -108,6 +111,23 @@ describe('a finished part, read from its STEP file', () => {
     }
   });
 
+  it('knows the line a ball turns round, whichever way a program wrote its poles', () => {
+    for (const { name, whole, halves, crossed } of ballHeads()) {
+      for (const part of [whole, halves]) {
+        const shape = shapeOf(part);
+        const balls = shape.rounds.filter((f) => f.kind === 'ball');
+        // From its tip to where its shaft begins, as if it had been turned with the shaft.
+        const ends = [[-5, 0], [4, 3]]; // prettier-ignore
+        expect(balls, name).toMatchObject([{ along: [1, 0, 0], turn: 360, outside: true, ends }]);
+        const plan = drawingOf(shape);
+        expect(plan, name).toMatchObject({ proven: true, gaps: [] });
+        expect(plan.sizes.map(textOf).sort(), name).toEqual(['35.00', 'R5.00', 'Ø6.00']);
+      }
+      // A hole across it turns round a line through its middle as well: the shaft counts first.
+      expect(roundPartOf(shapeOf(crossed)), name).not.toBeNull();
+    }
+  });
+
   it.concurrent.each(['grip', 'knob', 'sunk-plate', 'bracket'])(
     'has its lines where the drawing says its views are: %s',
     async (key) => {
@@ -136,6 +156,21 @@ describe('a finished part, read from its STEP file', () => {
     const edges = 1 - Math.PI / 4 + 2 * 0.125;
     const area = lines.hatched.reduce((sum, face) => sum + areaOf(face), 0);
     expect(area).toBeCloseTo(2 * (outline - edges), 1);
+  });
+
+  it('shows nothing in the middle of a dome that is looked at from its tip: that would be a hole', () => {
+    for (const [r, high] of [
+      [2, 0.5],
+      [3, 0.2],
+      [4, 0.2],
+      [7, 1.6],
+      [7, 7],
+      [10, 2],
+    ] as const) {
+      const { lines } = viewLines(domed(r, high).part, { right: [0, 0, -1], up: [0, 1, 0] });
+      const nearest = Math.min(...lines.flat().map((p) => Math.hypot(...p)));
+      expect(nearest, `${r} wide by half, ${high} high`).toBeGreaterThan(0.98 * r);
+    }
   });
 
   it('shows the sides of a shaft, and nothing that is behind something else', () => {

@@ -34,6 +34,7 @@ const nose = [
 const depth = { from: '=-Height/2', to: '=Height/2' };
 const body = (outline: object, plane = 'XY') => ({ do: 'pull', name: 'Body', plane, outline, ...depth }); // prettier-ignore
 const bend = { shape: 'band', radius: '=Bend radius', bulges: '+Y' };
+const turned = (points: unknown[], axis = 'X') => ({ do: 'spin', name: 'Turned', plane: 'XY', axis, points }); // prettier-ignore
 const OUTLINES: Record<string, unknown> = {
   'a rectangle': body({ shape: 'rectangle', length: '=Length', width: '=Width' }),
   'a rectangle to one side': body({ shape: 'rectangle', at: ['=Length/2 + Wall', '=-Width'], length: '=Length', width: '=Width' }), // prettier-ignore
@@ -70,6 +71,60 @@ const OUTLINES: Record<string, unknown> = {
       ['=Width', '=Height'],
       ['=Nose tip width', '=Height + Wall'],
       [0, '=Height + Wall'],
+    ],
+  },
+  // A ball is held by its own size and the axis; where it meets its shaft follows from that.
+  'a shaft with a ball head': turned([
+    [0, 0],
+    { through: ['=Width/2', '=Width/2'] },
+    ['=Width/2 + sqr(Width*Width - Height*Height)/2', '=Height/2'],
+    ['=Length', '=Height/2'],
+    ['=Length', 0],
+  ]),
+  'a ball cut flat at its top, upright': turned(
+    [
+      [0, '=Wall'],
+      ['=Crown', '=Wall'],
+      { through: ['=Bend radius/2 - Wall', '=Length/2'] },
+      ['=Height/2', '=Length'],
+      [0, '=Length'],
+    ],
+    'Y',
+  ),
+  'a pin with a round nose': turned([
+    [0, 0],
+    [0, '=Width/2'],
+    { at: ['=Length', '=Width/2'], round: '=Width/2' },
+    ['=Length', 0],
+  ]),
+  'a handle that bulges, with a hollow and rounded ends': turned([
+    [0, 0],
+    { at: [0, '=Width'], round: '=Corner' },
+    ['=Nose length', '=Width'],
+    { through: ['=Nose length + Window length/2', '=Width - Wall'] },
+    ['=Nose length + Window length', '=Width'],
+    { through: ['=Nose length + Window length + Width/2', '=Width + Corner'] },
+    ['=Nose length + Window length + Width', '=Width'],
+    ['=Nose length + Window length + Width', 0],
+  ]),
+  // The last side runs on smoothly into the first: neither has the axis beside it.
+  'a ring that is round all over': turned([
+    ['=Length - Wall', '=Bend radius'],
+    { through: ['=Length', '=Bend radius - Wall'] },
+    ['=Length + Wall', '=Bend radius'],
+    { through: ['=Length', '=Bend radius + Wall'] },
+  ]),
+  'a groove with a round bottom, round a shaft along Z': {
+    do: 'groove',
+    name: 'Neck',
+    plane: 'YZ',
+    axis: 'Z',
+    points: [
+      ['=Width', '=Height - Wall'],
+      { through: ['=Width - Corner', '=Height'] },
+      ['=Width', '=Height + Wall'],
+      ['=Width + Wall', '=Height + Wall'],
+      ['=Width + Wall', '=Height - Wall'],
     ],
   },
   'a groove round a shaft': {
@@ -227,14 +282,19 @@ function settle(sketch: Sketch, valueFor: (tie: Tie & { value: number }) => numb
 
 const changed = (sizes: DesignSize[], by: (s: DesignSize, i: number) => number) =>
   sizes.map((s, i) => ({ ...s, value: s.value! * by(s, i) }));
-const placesOf = (s: Sketch) => s.points.map((p) => p.at.map((v) => Math.round(v * 1e4) / 1e4 + 0));
-const rounded = (places: Place[]) => places.map((p) => p.map((v) => Math.round(v * 1e4) / 1e4 + 0));
+/** How far the place that is furthest off is from where it should be. */
+const furthest = (places: Place[], { points }: Sketch): number => {
+  expect(places.length).toBe(points.length);
+  return Math.max(...places.flatMap((p, i) => p.map((v, k) => Math.abs(v - points[i]!.at[k]!))));
+};
+/** In millimetres: what is left of numbers that are worked out to a millionth. */
+const HAIR = 1e-5;
 
 describe('a sketch that is tied down', () => {
   it.each(all)('%s: stays exactly where it was drawn', (_name, step, sizes) => {
     const { sketch, top } = tiesOf(step, sizes);
     for (const s of [sketch!, ...(top ? [top] : [])]) {
-      expect(rounded(settle(s, (t) => t.value))).toEqual(placesOf(s));
+      expect(furthest(settle(s, (t) => t.value), s)).toBeLessThan(HAIR); // prettier-ignore
     }
   });
 
@@ -248,7 +308,7 @@ describe('a sketch that is tied down', () => {
       const after = changed(sizes, by);
       const [was, is] = [tiesOf(step, sizes).sketch!, tiesOf(step, after).sketch!];
       const settled = settle(was, (t) => valueOf((t as { equation: string }).equation, after));
-      expect(rounded(settled)).toEqual(placesOf(is));
+      expect(furthest(settled, is)).toBeLessThan(HAIR);
     }
   });
 
@@ -274,7 +334,7 @@ describe('a sketch that is tied down', () => {
   it('is still tied down where no formula tells the place, by plain numbers', () => {
     const { sizes, steps } = recipe(PILL);
     const { sketch } = tiesOf(steps[0]!, sizes);
-    expect(rounded(settle(sketch!, (t) => t.value))).toEqual(placesOf(sketch!));
+    expect(furthest(settle(sketch!, (t) => t.value), sketch!)).toBeLessThan(HAIR); // prettier-ignore
     expect(sketch!.ties.some((t) => 'value' in t && !t.equation)).toBe(true);
   });
 });

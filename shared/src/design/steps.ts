@@ -67,6 +67,23 @@ const Amount = z.union([z.number().finite(), z.string().max(160)]);
 const Point = z.array(Amount).length(2);
 const StepName = z.string().trim().min(1).max(40);
 
+/** A corner of an outline that may curve: sharp, or rounded by `round`. */
+const Corner = z.object({ at: Point, round: Amount.optional() });
+/** A place on a curved side: the outline goes from the corner before it to the one after it in one arc that passes there. */
+const Through = z.object({ through: Point });
+/**
+ * The outline of what is turned round an axis, place after place: corners, each by its two numbers,
+ * with straight sides between them. Where it curves, as for a ball, a rounded nose or a hollow neck,
+ * a place is told as in a `curve`.
+ */
+const TurnedOutline = z
+  .array(z.union([Point, Corner, Through]))
+  .min(3)
+  .max(80)
+  .describe(
+    'Corner after corner round the outline, on one side of the axis. Between two corners {"through"} makes the side one arc, as for a ball head, a dome or a hollow neck; {"at", "round"} is a rounded corner',
+  );
+
 const Outline = z.discriminatedUnion('shape', [
   z.object({
     shape: z.literal('rectangle'),
@@ -89,17 +106,11 @@ const Outline = z.discriminatedUnion('shape', [
     along: z.enum(AXES),
   }),
   z.object({ shape: z.literal('points'), points: z.array(Point).min(3).max(80) }),
-  /**
-   * A closed outline with straight and curved sides, place after place. `at` is a corner, sharp or
-   * rounded by `round`. `through` is a place on a curved side: the outline goes from the corner
-   * before it to the one after it in one arc that passes there.
-   */
+  /** A closed outline with straight and curved sides, place after place. */
   z.object({
     shape: z.literal('curve'),
     places: z
-      .array(
-        z.union([z.object({ at: Point, round: Amount.optional() }), z.object({ through: Point })]),
-      )
+      .array(z.union([Corner, Through]))
       .min(2)
       .max(80),
   }),
@@ -165,14 +176,14 @@ export const DesignStep = z.discriminatedUnion('do', [
     name: StepName,
     plane: z.enum(PLANES),
     axis: z.enum(AXES),
-    points: z.array(Point).min(3).max(80),
+    points: TurnedOutline,
   }),
   z.object({
     do: z.literal('groove'),
     name: StepName,
     plane: z.enum(PLANES),
     axis: z.enum(AXES),
-    points: z.array(Point).min(3).max(80),
+    points: TurnedOutline,
   }),
   z.object({
     do: z.literal('hole'),
@@ -304,7 +315,16 @@ export type SolidStep = {
       from: number;
       to: number;
     }
-  | { do: 'spin' | 'groove'; name: string; plane: Plane; axis: Axis; points: Point2[] }
+  | {
+      do: 'spin' | 'groove';
+      name: string;
+      plane: Plane;
+      axis: Axis;
+      /** Its corners, or where its pieces meet when it curves. */
+      points: Point2[];
+      /** Its lines and arcs, when it isn't straight all round. The add-in has them in its `sketch`. */
+      pieces?: OutlinePiece[];
+    }
   | {
       do: 'hole';
       name: string;

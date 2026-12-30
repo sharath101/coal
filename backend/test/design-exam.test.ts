@@ -5,7 +5,7 @@ import { CadBuilder } from '../src/modules/designs/builder';
 
 /**
  * The design exam grades the part, so its own checks are checked here, without a model: the right
- * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7 and R12).
+ * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7, R12 and R13).
  */
 const fromAPicture = DESIGN_CASES.find((c) => c.id === 'from-a-picture')!;
 const block = fromAPicture.picture!.recipe as DesignRecipe;
@@ -104,5 +104,43 @@ describe('the exam’s bent cage', () => {
     expect(row.join()).toContain('do not fan out');
     expect(oneFace.join()).toContain('volume');
     expect(plain.join()).toContain('its threads are []');
+  });
+});
+
+describe('the exam’s ball head', () => {
+  const pin = DESIGN_CASES.find((c) => c.id === 'ball-head')!;
+  const sizes = Object.entries({ Ball: 8, Shaft: 4.5, Length: 30, 'Ball end': 7.4 }).map(([name, value]) => ({ name, value, source: 'given' })); // prettier-ignore
+  const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+  const graded = async (head: unknown[], tail: unknown[]) => {
+    const points = [[0, 0], ...head, ...tail, ['=Length', 0]];
+    const steps = [{ do: 'spin', name: 'Pin', plane: 'XY', axis: 'X', points }];
+    const solved = solveDesign(DesignRecipe.parse({ sizes, steps }));
+    if (!solved.ok) throw new Error(JSON.stringify(solved.problems));
+    const built = await builder.build(solved.steps);
+    if (!built.ok) throw new Error(JSON.stringify(built));
+    const proposal = { kind: 'part', solid: solved.steps, facts: built.facts };
+    return pin.check({ design: { proposal } as unknown as Design, reply: '', outside: true });
+  };
+  const ball = [{ through: ['=Ball/2', '=Ball/2'] }, ['=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2', '=Shaft/2']]; // prettier-ignore
+  const nose = [{ at: ['=Length', '=Shaft/2'], round: '=Shaft/2' }];
+
+  it('is right with a ball at one end and half a ball at the other', async () => {
+    expect(await graded(ball, nose)).toEqual([]);
+  });
+
+  it('fails when the ball is made of straight pieces, is not quite one, or the end is square', async () => {
+    const pieces = [0.125, 0.25, 0.375, 0.5, 0.625].map((turn) => {
+      const [along, out] = [-Math.cos(turn * Math.PI), Math.sin(turn * Math.PI)];
+      const way = along < 0 ? '-' : '+';
+      return [`=Ball/2 ${way} Ball/2*${Math.abs(along).toFixed(5)}`, `=Ball/2*${out.toFixed(5)}`];
+    });
+    const [straight, nearly, square] = await Promise.all([
+      graded([...pieces, ball[1]], nose),
+      graded([ball[0], ['=Ball end', '=Shaft/2']], nose),
+      graded(ball, [['=Length', '=Shaft/2']]),
+    ]);
+    expect(straight.join()).toContain('no true ball 8 wide');
+    expect(nearly.join()).toContain('no true ball 8 wide');
+    expect(square.join()).toContain('no true ball 4.5 wide');
   });
 });

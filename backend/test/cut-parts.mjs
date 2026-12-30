@@ -23,6 +23,24 @@ const shafts = (sizes, bore = 0) => {
   });
   return spun([0, bore / 2], ...top, [at, bore / 2]);
 };
+/**
+ * Half the outline of a ball on a shaft, to where it is as wide as the shaft: from its tip, or with a
+ * flat `top` from there. And how far along that is.
+ */
+const head = (ball, shaft, top = 0) => {
+  const [r, up] = [ball / 2, Math.sqrt(ball ** 2 - top ** 2) / 2];
+  const end = up + Math.sqrt(ball ** 2 - shaft ** 2) / 2;
+  const start = top > 0 ? [[0, 0], [0, top / 2]] : [[0, 0]]; // prettier-ignore
+  return { end, corners: [...start, { to: [end, shaft / 2], by: [up, r] }] };
+};
+const ballOn = (ball, shaft, long, top = 0) =>
+  spun(...head(ball, shaft, top).corners, [long, shaft / 2], [long, 0]);
+/** A shaft with a ball for its head and a hollow neck between them. */
+const necked = ({ ball, shaft, neck, hollow, long }) => {
+  const { end, corners } = head(ball, shaft);
+  const [half, r] = [hollow / 2, shaft / 2];
+  return spun(...corners, { to: [end + hollow, r], by: [end + half, neck / 2] }, [long, r], [long, 0]); // prettier-ignore
+};
 /** Something cut in on a plane, from one height to another. */
 const punched = (drawing, plane, from, to) => drawing.sketchOnPlane(plane, from).extrude(to - from);
 const round = (wide, at) => cad.drawCircle(wide / 2).translate(...at);
@@ -298,6 +316,69 @@ export const ROUND_PARTS = {
         shafts([[n.long, n.wide], [n.neck, n.thin]]), // prettier-ignore
         ...each(4).map((i) => punched(round(n.hole, [(n.ring / 2) * Math.cos((i * Math.PI) / 2), (n.ring / 2) * Math.sin((i * Math.PI) / 2)]), 'YZ', -1, FAR)), // prettier-ignore
       ).fillet(n.edge, (e) => e.inPlane('YZ', 0).ofCurveType('CIRCLE').inBox([-1, -n.wide / 2 + 1, -n.wide / 2 + 1], [1, n.wide / 2 - 1, n.wide / 2 - 1])), // prettier-ignore
+  },
+  // Balls, domes and round noses, by themselves and with something cut into them.
+  'a shaft with a ball head and a rounded neck': {
+    numbers: { ball: 10, shaft: 6, neck: 4, hollow: 4, long: 40 },
+    make: necked,
+  },
+  'a long shaft with a ball head and a short neck': {
+    numbers: { ball: 8, shaft: 4.5, neck: 3.4, hollow: 1.2, long: 100 },
+    make: necked,
+  },
+  'a ball head with a hex socket in its flat top': {
+    numbers: { ball: 10, top: 6.4, shaft: 5, long: 34, hex: 4, deep: 3.5 },
+    make: (n) => less(ballOn(n.ball, n.shaft, n.long, n.top), punched(hex(n.hex), 'YZ', -1, n.deep)), // prettier-ignore
+  },
+  'a ball head with two flats': {
+    numbers: { ball: 14, shaft: 6, long: 40, flat: 11 },
+    make: (n) => less(ballOn(n.ball, n.shaft, n.long), ...sides(2, n.flat, -1, n.ball + 1)),
+  },
+  'a ball head with a hole across it': {
+    numbers: { ball: 12, shaft: 6, long: 40, hole: 3 },
+    make: (n) =>
+      less(
+        ballOn(n.ball, n.shaft, n.long),
+        punched(round(n.hole, [n.ball / 2, 0]), 'XY', -FAR, FAR),
+      ),
+  },
+  'a ball knob with a blind bore': {
+    numbers: { ball: 30, foot: 12, bore: 8, deep: 16 },
+    make: (n) => {
+      const { end, corners } = head(n.ball, n.foot);
+      return less(spun(...corners, [end, 0]), punched(round(n.bore, [0, 0]), 'YZ', end - n.deep, FAR)); // prettier-ignore
+    },
+  },
+  'a tube with a ball at its end': {
+    numbers: { ball: 12, wide: 7, long: 40, bore: 3 },
+    make: (n) =>
+      less(ballOn(n.ball, n.wide, n.long), punched(round(n.bore, [0, 0]), 'YZ', -FAR, FAR)),
+  },
+  'a bar with a seat for a ball in its end': {
+    numbers: { wide: 16, long: 20, ball: 10, deep: 3 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        spun([n.deep - n.ball, 0], { to: [n.deep, 0], by: [n.deep - n.ball / 2, n.ball / 2] }),
+      ),
+  },
+  // With no flat end to measure from.
+  'a pin that is round at both ends': {
+    numbers: { wide: 6, long: 25 },
+    make: (n) => {
+      const [r, by] = [n.wide / 2, (n.wide / 2) * (1 - Math.SQRT1_2)];
+      return spun([0, 0], { to: [r, r], by: [by, r * Math.SQRT1_2] }, [n.long - r, r], { to: [n.long, 0], by: [n.long - by, r * Math.SQRT1_2] }); // prettier-ignore
+    },
+  },
+  // The middle of its dome lies beyond its other end.
+  'a button, a shallow dome on a thin disc': {
+    numbers: { wide: 12, dome: 2, long: 5 },
+    make: (n) => {
+      const r = (n.wide ** 2 / 4 + n.dome ** 2) / (2 * n.dome);
+      const half = Math.asin(n.wide / 2 / r) / 2;
+      const by = [r - r * Math.cos(half), r * Math.sin(half)];
+      return spun([0, 0], { to: [n.dome, n.wide / 2], by }, [n.long, n.wide / 2], [n.long, 0]);
+    },
   },
 };
 

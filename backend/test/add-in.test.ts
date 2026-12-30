@@ -144,6 +144,13 @@ const CUT = [
   'a disc with a pin and a hole beside its middle',
   'a shaft with a flat piece at its end',
   'a shaft with a waist, and a pin on its side',
+  'a shaft with a ball head and a rounded neck',
+  'a ball head with a hex socket in its flat top',
+  'a ball head with two flats',
+  'a tube with a ball at its end',
+  'a bar with a seat for a ball in its end',
+  'a pin that is round at both ends',
+  'a button, a shallow dome on a thin disc',
 ];
 const cutDrawings = () => {
   const all = CUT.map((key) => {
@@ -243,6 +250,7 @@ describe('the bridge between the page and the add-in', () => {
       bracket: 1,
       'curved-cage': 2,
       stud: 2,
+      'ball-stud': 2,
       grip: 1,
     });
   });

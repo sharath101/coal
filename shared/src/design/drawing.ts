@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { SeenView, ViewLines } from './shape';
-import { cross, dot, type Place3 } from './vectors';
+import { cross, dot, near, type Place3 } from './vectors';
 
 /**
  * A part's 2D drawing as data (docs/drawings.md): the sheet, the views, the sizes and where
@@ -359,6 +359,19 @@ const spotOf = (plan: Scaled, view: DrawingView, pick: DrawingPick): SheetPoint 
           : pick.line,
   );
 
+/**
+ * Which way from the middle of an arc the side of it lies that a size goes to: towards the middle of
+ * what is at its other end, or away from there. Where the two are level, as on half a ball, it is the
+ * side the arc itself is on. All of them are places along one direction.
+ */
+export function sideOfArc(
+  to: 'near' | 'far',
+  { middle, by, other }: { middle: number; by: number; other: number },
+): number {
+  if (Math.abs(other - middle) < 1e-6) return Math.sign(by - middle) || 1;
+  return Math.sign(other - middle) * (to === 'near' ? 1 : -1);
+}
+
 /** Where the two thin lines of a distance start. `along`: 0 across the sheet, 1 up it. */
 function feetOf(
   plan: DrawingPlan,
@@ -383,14 +396,30 @@ function feetOf(
     const pick = way.on[i]!;
     const at: SheetPoint = [...spots[i]];
     if ('arc' in pick && pick.to !== 'middle') {
-      const towards = Math.sign(spots[i === 0 ? 1 : 0][along] - at[along]) || 1;
-      at[along] += towards * pick.radius * k * (pick.to === 'near' ? 1 : -1);
+      const by = onSheet(plan, view, pick.by)[along];
+      const other = spots[i === 0 ? 1 : 0][along];
+      at[along] += sideOfArc(pick.to, { middle: at[along], by, other }) * pick.radius * k;
     }
     // A round edge seen from its side is a line: the end of it that is nearer to the size.
     if ('ring' in pick) at[other] += Math.sign(way.at[other] - at[other]) * pick.radius * k;
     return at;
   };
   return [foot(0), foot(1)];
+}
+
+/**
+ * The sizes whose two ends don't stand as far apart on the sheet as they say. There may be none: the
+ * number would be right and the picture wrong, and it is the picture that shows what is meant.
+ */
+export function misdrawnSizes(plan: DrawingPlan): DrawingSize[] {
+  return plan.sizes.filter((size) => {
+    const [way] = size.ways;
+    if (way?.as !== 'across' && way?.as !== 'up') return false;
+    const along = way.as === 'across' ? 0 : 1;
+    const view = plan.views.find((v) => v.key === way.view)!;
+    const [a, b] = feetOf(plan, view, way, along);
+    return !near(Math.abs(a[along] - b[along]) / scaleIn(plan, view), size.value);
+  });
 }
 
 /** A size's text, in the middle of its foot. */

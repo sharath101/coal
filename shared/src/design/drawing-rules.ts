@@ -4,6 +4,7 @@ import { untoldFaces } from './drawing-check';
 import {
   crowdedMarks,
   isMarkOf,
+  misdrawnSizes,
   textWidth,
   type DrawingGap,
   type DrawingPlan,
@@ -94,6 +95,7 @@ export function drawingOf(finished: PartShape, choices: DrawingChoices = {}): Dr
   const own: DrawingPlan = {
     ...drawn,
     ...(missing.length > 0 && { proven: false, gaps: [...drawn.gaps, ...found] }),
+    ...(misdrawnSizes(drawn).length > 0 && { proven: false }),
     notes:
       isCritical && drawn.sizes.some((s) => s.critical)
         ? [{ text: CRITICAL, at: [(legend[0] + legend[2]) / 2, legend[1]] }]

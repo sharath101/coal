@@ -12,6 +12,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import initOpenCascade from 'replicad-opencascadejs';
 import * as cad from 'replicad';
 import { drawPart } from './draw.mjs';
+import { surfaceOf } from './surface.mjs';
 
 const [stepsPath, glbPath, stepPath, picturePath, look] = process.argv.slice(2);
 
@@ -90,7 +91,7 @@ function pulled(plane, drawing, from, to) {
 }
 
 function spun(step) {
-  return drawingOf(step.plane, { shape: 'points', points: step.points })
+  return drawingOf(step.plane, step.pieces ? step : { shape: 'points', points: step.points })
     .sketchOnPlane(planeAt(step.plane, 0))
     .revolve(DIRECTION[step.axis]);
 }
@@ -241,7 +242,7 @@ const summedUp = (shape) => {
  * how much it turns between that side's ends. One coarse pass is then good to a millionth.
  */
 function fromSurface(shape) {
-  const pieces = shape.mesh({ tolerance: 0.08, angularTolerance: 0.1 });
+  const pieces = surfaceOf(shape, { tolerance: 0.08, angularTolerance: 0.1 });
   const { vertices: at, normals: facing, triangles } = pieces;
   const vector = (of, i) => [of[i], of[i + 1], of[i + 2]];
   const minus = (p, q) => p.map((v, k) => v - q[k]);
@@ -490,7 +491,7 @@ async function writeView(part) {
       .setBaseColorFactor([...rgb, 1])
       .setMetallicFactor(0.2)
       .setRoughnessFactor(0.6);
-  const mesh = part.mesh({ tolerance: 0.02, angularTolerance: 0.2 });
+  const mesh = surfaceOf(part, { tolerance: 0.02, angularTolerance: 0.2 });
   const solid = doc
     .createPrimitive()
     .setAttribute('POSITION', accessor('VEC3', Float32Array.from(mesh.vertices)))

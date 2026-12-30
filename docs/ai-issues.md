@@ -187,3 +187,15 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Fixed by** | Outlines that curve, bodies and windows that bend, copies that fan out along a bend, and threads ([P175](./decisions.md)). The instructions say how a bent cage is made, and that everything they describe can be. The reader counts openings by the bridges between them |
 | **Guarded by** | `bent-cage`, `test/builder.test.ts`, `test/design-exam.test.ts` |
 | **Status** | fixed |
+
+### R13 · A ball head was made of short cones
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, on the first drawings a designer tried to make |
+| **Asked** | For a screw with a ball head |
+| **What went wrong** | The head was six short cones, one after the other. The part was nearly right, but the head was no ball for whoever machines it, and its drawing had twelve sizes nobody had given |
+| **Why** | The outline of a turned part could only have straight sides, so the assistant came as near as it could. The steps in words told only how many corners the outline had |
+| **Fixed by** | A turned outline may go through a place in one arc ([P186](./decisions.md)). The instructions say how a ball, a round nose and a hollow neck are told, and never to stand in for one with straight pieces. The steps in words say which arcs are true balls |
+| **Guarded by** | `ball-head`, `test/builder.test.ts`, `test/design-exam.test.ts`, `test/drawing-cuts.test.ts` |
+| **Status** | open |

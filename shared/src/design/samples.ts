@@ -517,6 +517,60 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
       ],
     },
   ),
+  // Every way a turned outline can curve: a ball, a hollow, a rounded corner, and a groove with a round bottom.
+  sample(
+    'ball-stud',
+    'Stud with a ball head',
+    [40, 10, 10],
+    [1336.165, -25.42],
+    [
+      [17.442, 0, 0],
+      [30, 0, 0],
+    ],
+    {
+      sizes: [
+        given('Ball', 10),
+        given('Shaft', 6),
+        given('Neck', 4),
+        given('Neck length', 4),
+        given('Length', 40),
+        given('End round', 1),
+        given('Groove place', 30),
+        given('Groove width', 2),
+      ],
+      steps: [
+        {
+          do: 'spin',
+          name: 'Stud',
+          plane: 'XY',
+          axis: 'X',
+          points: [
+            [0, 0],
+            { through: ['=Ball/2', '=Ball/2'] },
+            // Where the ball is as wide as the shaft.
+            ['=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2', '=Shaft/2'],
+            { through: ['=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2 + Neck length/2', '=Neck/2'] },
+            ['=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2 + Neck length', '=Shaft/2'],
+            { at: ['=Length', '=Shaft/2'], round: '=End round' },
+            ['=Length', 0],
+          ],
+        },
+        {
+          do: 'groove',
+          name: 'Ring groove',
+          plane: 'XY',
+          axis: 'X',
+          points: [
+            ['=Groove place - Groove width/2', '=Shaft/2'],
+            { through: ['=Groove place', '=Shaft/2 - Groove width/2'] },
+            ['=Groove place + Groove width/2', '=Shaft/2'],
+            ['=Groove place + Groove width/2', '=Shaft'],
+            ['=Groove place - Groove width/2', '=Shaft'],
+          ],
+        },
+      ],
+    },
+  ),
   // A round part with every kind of size a drawing can give one: its drawing is the self-test's too.
   sample(
     'grip',

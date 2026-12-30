@@ -91,10 +91,24 @@ namespace Coal.AddIn.Tests
                 if ((string?)seam["runs"] == "line") Lines.Add(new Straight(from, to));
                 else if ((string?)seam["runs"] == "ring")
                 {
-                    // It runs round the line of one of the round faces beside it.
-                    var ring = beside.Select(f => (Face: f, Middle: Plus(f!.Foot, Times(f.Along, Dot(from, f.Along)))))
+                    // It runs round the line of one of the round faces beside it: with a flat one beside it, the way that looks.
+                    var flat = seam["of"]!.SelectMany(id => s["flats"]!.Where(f => (int)f["id"]! == (int)id)).FirstOrDefault();
+                    var ring = beside.Where(f => flat == null || Math.Abs(Dot(Place(flat["looks"]!), f!.Along)) > 1 - 1e-6)
+                        .Select(f => (Face: f, Middle: Plus(f!.Foot, Times(f.Along, Dot(from, f.Along)))))
                         .FirstOrDefault(r => from.DistanceTo(r.Middle) > Near && Math.Abs(from.DistanceTo(r.Middle) - to.DistanceTo(r.Middle)) < Near && Math.Abs(Dot(Minus(to, from), r.Face!.Along)) < Near);
-                    if (ring.Face == null) continue;
+                    if (ring.Face == null)
+                    {
+                        // Where a flat is cut into a ball the edge goes round the flat's own line, and no round face beside it has that one.
+                        if (flat == null) continue;
+                        var own = flat["rings"]!.Select(r => (Along: Place(flat["looks"]!), Middle: Place(r["middle"]!), R: (double)r["radius"]!))
+                            .FirstOrDefault(r => Math.Abs(from.DistanceTo(r.Middle) - r.R) < Near && Math.Abs(to.DistanceTo(r.Middle) - r.R) < Near);
+                        if (own.R == 0) continue;
+                        // In two halves each goes the way it runs; anything shorter goes the short way.
+                        var middle = Minus(Times(Plus(from, to), 0.5), own.Middle);
+                        if (Length(middle) < Near) middle = Cross(own.Along, Minus(from, own.Middle));
+                        Rings.Add(new Ring(own.Middle, own.Along, own.R, from, Plus(own.Middle, Times(middle, own.R / Length(middle))), to));
+                        continue;
+                    }
                     double radius = from.DistanceTo(ring.Middle);
                     var half = Minus(Times(Plus(from, to), 0.5), ring.Middle);
                     // The end of a round face goes by that face's own middle, and as far round as the face. What was

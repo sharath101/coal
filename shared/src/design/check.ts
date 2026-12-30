@@ -1,6 +1,16 @@
 import { withSizes, workOut } from './formula';
-import { middleOfBend, OutlineFault, piecesOf, walk, waysOfBend } from './outline';
-import { tiesOf } from './ties';
+import {
+  isCurved,
+  middleOfBend,
+  OutlineFault,
+  piecesOf,
+  spanOf,
+  turnedOutline,
+  walk,
+  waysOfBend,
+  type ValueOf,
+} from './outline';
+import { looseSketch, tiesOf } from './ties';
 import {
   PLANE_AXES,
   type Axis,
@@ -63,6 +73,9 @@ const TURNABLE: readonly DesignStep['do'][] = ['pull', 'cut', 'hole'];
 type P2 = [number, number];
 type Outline = Extract<DesignStep, { do: 'pull' }>['outline'];
 
+const startOf = (p: OutlinePiece): P2 =>
+  'line' in p ? p.line[0] : 'arc' in p ? p.arc[0] : p.circle;
+
 /** Do two pieces of an outline cross or touch? Neighbours share a corner and are not asked. */
 function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
   /** On which side of p-q a place is; 0 when it is as good as on it, however short that piece is. */
@@ -85,7 +98,8 @@ function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
   );
 }
 
-function outlineFault(points: P2[]): string | null {
+/** Two places of an outline, one after the other, that are as good as one. */
+function samePlace(points: P2[]): string | null {
   const n = points.length;
   const at = (i: number) => points[i % n] as P2;
   for (let i = 0; i < n; i += 1) {
@@ -94,8 +108,11 @@ function outlineFault(points: P2[]): string | null {
       return `points ${i + 1} and ${((i + 1) % n) + 1} are in the same place`;
     }
   }
-  return crossesItself(points) ? 'the outline crosses itself' : null;
+  return null;
 }
+
+const outlineFault = (points: P2[]): string | null =>
+  samePlace(points) ?? (crossesItself(points) ? 'the outline crosses itself' : null);
 
 function crossesItself(points: P2[]): boolean {
   const n = points.length;
@@ -394,7 +411,7 @@ export function solveDesign(
               if (p.round) length(p.round, `outline.places[${i}].round`);
             }
           });
-          return { shape: 'curve', pieces: drawn(plane, o) };
+          return { shape: 'curve', pieces: drawn((value) => piecesOf(plane, o, value)) };
         }
         case 'band': {
           const [l, w, radius] = [
@@ -403,14 +420,15 @@ export function solveDesign(
             length(o.radius, 'outline.radius'),
           ];
           if (o.along !== undefined) num(o.along, 'outline.along');
-          return { shape: 'band', pieces: drawn(plane, o), length: l, width: w, radius };
+          const pieces = drawn((value) => piecesOf(plane, o, value));
+          return { shape: 'band', pieces, length: l, width: w, radius };
         }
       }
     };
     /** The lines and arcs of a smooth outline. None when a number or the shape is at fault, which is then told. */
-    const drawn = (plane: Plane, o: Outline): OutlinePiece[] => {
+    const drawn = (draw: (value: ValueOf) => OutlinePiece[]): OutlinePiece[] => {
       try {
-        const pieces = piecesOf(plane, o, (raw) => {
+        const pieces = draw((raw) => {
           if (typeof raw === 'number') return raw * share(raw);
           const r = workOut(raw, sizes, counts, share(raw));
           if (!r.ok) throw new Error(r.reason);
@@ -459,15 +477,21 @@ export function solveDesign(
       case 'spin':
       case 'groove': {
         inPlane(step.plane, step.axis);
-        const points = step.points.map((p, i) => point(p, `points[${i}]`));
-        if (!points.flat().some(Number.isNaN)) {
-          const bad = outlineFault(points);
-          if (bad) fault('outline', `The outline can't be used: ${bad}.`);
-          // How far each point is from the axis it spins round.
-          const away = points.map((p) =>
-            step.axis === PLANE_AXES[step.plane].first ? p[1] : p[0],
-          );
-          if (away.some((d) => d > NEAR) && away.some((d) => d < -NEAR)) {
+        const along = step.axis === PLANE_AXES[step.plane].first ? 0 : 1;
+        const places = step.points.map((p, i) => {
+          const where = `points[${i}]`;
+          if (Array.isArray(p)) return point(p, where);
+          if ('through' in p) return point(p.through, `${where}.through`);
+          if (p.round) length(p.round, `${where}.round`);
+          return point(p.at, `${where}.at`);
+        });
+        const bad = places.flat().some(Number.isNaN) ? null : samePlace(places);
+        if (bad) fault('outline', `The outline can't be used: ${bad}.`);
+        const pieces = bad ? [] : drawn((value) => turnedOutline(step.points, along, value).pieces);
+        if (pieces.length > 0) {
+          // How far the outline is from the axis it is turned round, on both sides of it.
+          const [least, most] = spanOf(pieces, along === 0 ? 1 : 0);
+          if (most > NEAR && least < -NEAR) {
             fault('across_axis', `The outline crosses the ${step.axis} axis. Keep it on one side.`);
           }
         }
@@ -476,7 +500,7 @@ export function solveDesign(
           name: step.name,
           plane: step.plane,
           axis: step.axis,
-          points,
+          ...(isCurved(step.points) ? { points: pieces.map(startOf), pieces } : { points: places }),
           names,
         };
       }
@@ -692,6 +716,7 @@ function tiedDown(step: DesignStep, sizes: readonly DesignSize[]): ReturnType<ty
   try {
     return tiesOf(step, sizes);
   } catch {
-    return { links: {} };
+    const turned = step.do === 'spin' || step.do === 'groove';
+    return { links: {}, ...(turned && { sketch: looseSketch(step, sizes) }) };
   }
 }

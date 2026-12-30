@@ -11,7 +11,15 @@ import {
 import { moreAlong, rows, textsAlong, type Room, type Rooms } from './drawing-place';
 import { openThreads, type Thread } from './cut-threads';
 import { depthOf, openingsOf, unit, WAYS, type Mouth, type Opening, type Way } from './openings';
-import type { FlatFace, PartShape, PartThread, ProfileSpot, RoundFace, RoundPart } from './shape';
+import {
+  radiusAt,
+  type FlatFace,
+  type PartShape,
+  type PartThread,
+  type ProfileSpot,
+  type RoundFace,
+  type RoundPart,
+} from './shape';
 import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
@@ -112,15 +120,12 @@ export function cutsOf(
   /** How far out the outside is, at a place along the part. */
   const outsideAt = (at: number) => {
     const b = bands.find((o) => o.outside && o.from.at < at + SAME && o.to.at > at - SAME);
-    if (!b) return part.widest;
-    if (b.kind !== 'taper') return b.kind === 'straight' ? b.from.r : b.middle.r;
-    return b.from.r + ((at - b.from.at) / (b.to.at - b.from.at || 1)) * (b.to.r - b.from.r);
+    return b ? radiusAt(b, at) : part.widest;
   };
   /** How far out the hollow goes there; nothing where the part is solid. */
   const insideAt = (at: number) => {
     const b = bands.find((o) => !o.outside && o.from.at < at + SAME && o.to.at > at - SAME);
-    if (!b) return 0;
-    return b.from.r + ((at - b.from.at) / (b.to.at - b.from.at || 1)) * (b.to.r - b.from.r);
+    return b ? radiusAt(b, at) : 0;
   };
   /** Whether what is so far from the middle line can be seen from an end: nothing of the part stands before it. */
   const isBare = (at: number, fromRight: boolean, inner: number, outer: number): boolean => {

@@ -1,3 +1,4 @@
+import { circleOf } from './outline';
 import { PLANE_AXES, type SolidEdgePick, type SolidOutline, type SolidStep } from './steps';
 
 /**
@@ -52,6 +53,33 @@ const edgeWords = (e: SolidEdgePick): string => {
   }
 };
 
+const listed = (all: readonly string[]): string =>
+  all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+
+/** How far beside the axis the middle of an arc may be, as a share of its radius, and still look like a ball. */
+const LIKE_A_BALL = 0.05;
+
+/**
+ * The curved sides of a turned outline as a machinist tells them. A ball has its middle on the axis:
+ * an arc that only looks like one is told as that, for nobody would see it.
+ */
+function curvesInWords(s: Extract<SolidStep, { do: 'spin' | 'groove' }>): string[] {
+  const off = s.axis === PLANE_AXES[s.plane].first ? 1 : 0;
+  const all = (s.pieces ?? []).flatMap((p) => {
+    if (!('arc' in p)) return [];
+    const { middle, radius } = circleOf(p.arc);
+    const beside = Math.abs(middle[off]);
+    if (beside < 1e-3) return [`ball ${mm(2 * radius)} wide`];
+    const nearly = beside < LIKE_A_BALL * radius;
+    return [`arc of radius ${mm(radius)}${nearly ? `, not quite a ball: its middle is ${mm(beside)} beside the axis,` : ''}`]; // prettier-ignore
+  });
+  return [...new Set(all)].map((words) => {
+    const count = all.filter((w) => w === words).length;
+    if (count > 1) return `${count} ${words.replace(/^\w+/, '$&s')}`;
+    return `${words.startsWith('a') ? 'an' : 'a'} ${words}`;
+  });
+}
+
 /** A metric thread by its name. */
 export const threadName = (t: { diameter: number; pitch: number }): string =>
   `M${mm(t.diameter)} × ${mm(t.pitch)}`;
@@ -63,10 +91,16 @@ export function stepInWords(s: SolidStep): string {
       return `Pull ${outlineWords(s.outline)} into ${mm(Math.abs(s.to - s.from))} mm of material`;
     case 'cut':
       return `Cut ${outlineWords(s.outline)}, ${mm(Math.abs(s.to - s.from))} mm deep`;
-    case 'spin':
-      return `Spin an outline of ${s.points.length} corners round the ${s.axis} axis`;
+    case 'spin': {
+      const lines = s.pieces?.filter((p) => 'line' in p).length ?? 0;
+      const straight = lines === 0 ? [] : [`${lines} ${lines === 1 ? 'line' : 'lines'}`];
+      const outline = s.pieces
+        ? listed([...straight, ...curvesInWords(s)])
+        : `${s.points.length} corners`;
+      return `Spin an outline of ${outline} round the ${s.axis} axis`;
+    }
     case 'groove':
-      return `Cut a groove all round the ${s.axis} axis`;
+      return `Cut a groove${s.pieces ? ` with ${listed(curvesInWords(s))}` : ''} all round the ${s.axis} axis`;
     case 'hole': {
       const top = s.countersink
         ? `, countersunk to ${mm(s.countersink.diameter)} at ${mm(s.countersink.angle)}°`

@@ -27,7 +27,7 @@ The thin part of COAL that runs inside SolidWorks: a panel that shows COAL's web
 - **It holds no password and no key,** and listens only to COAL's own address, which the installer writes beside it.
 - **It never needs a connection of its own.** The page sends and fetches every file, and hands it over in pieces (`piece`, `give`). `upload`, and a version's files by their links, are left only for a page that is older than the add-in.
 - **What a step means is written once,** in `shared/src/design/steps.ts`. A change there is a change in `backend/src/modules/designs/build-worker.mjs` and in `Shapes.cs` too, and the samples must use it.
-- **It draws and ties what COAL tells it.** The lines, arcs, relations, dimensions and formulas are worked out in COAL (`outline.ts`, `ties.ts`), so a new smooth shape needs no new add-in ([how](../docs/designs.md#tied-down)).
+- **It draws and ties what COAL tells it.** The lines, arcs, relations, dimensions and formulas are worked out in COAL (`outline.ts`, `ties.ts`), so a new smooth shape needs no new add-in ([how](../docs/designs.md#tied-down)). The arcs of a turned outline come in its sketch and nowhere else.
 - **It trusts nothing it asked for:** each step is held to how much COAL's own build adds or takes away, and where, tried another way, and taken back if it is still wrong.
 
 ## Installing it, or a newer one
@@ -36,7 +36,7 @@ With SolidWorks closed, on the PC (a newer one goes over the older, the same way
 
 1. Unzip `coal-solidworks.zip`, open PowerShell as administrator in it, and run `.\install.ps1 -Address https://<COAL's address>`. If Windows refuses scripts: `Set-ExecutionPolicy -Scope Process Bypass` first, for that window only.
 2. Start SolidWorks. COAL is a tab in the strip on the right, with a blue **C**. Sign in as the admin: the panel then makes [test parts](../docs/designs.md#test-parts), with no project to choose. (**Sign out** is at the foot of the panel, for a designer to sign in after.)
-3. Press **Test SolidWorks**, then **Run the test**. Each of the eight parts, the drawings of two of them, and a file sent there and back say right or what is wrong; **Copy the log** has the detail.
-4. Only when all eleven are right: press **New part**, describe one, build it, add a hole to it and undo it, press **Make drawing**, choose the company's sheet and make it, save a version, open it again.
+3. Press **Test SolidWorks**, then **Run the test**. Each of the nine parts, the drawings of two of them, and a file sent there and back say right or what is wrong; **Copy the log** has the detail.
+4. Only when all twelve are right: press **New part**, describe one, build it, add a hole to it and undo it, press **Make drawing**, choose the company's sheet and make it, save a version, open it again.
 
 Made-up parts only ([docs/solidworks.md § Before any real file](../docs/solidworks.md#before-any-real-file)).

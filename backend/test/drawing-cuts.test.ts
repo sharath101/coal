@@ -49,6 +49,31 @@ describe('what is said of an edge that is slanted or rounded', () => {
   });
 });
 
+describe('what is said of a ball, a dome and a round nose', () => {
+  const textsOf = (name: string) => {
+    const { make, numbers } = ROUND_PARTS[name]!;
+    const part = make(numbers);
+    const shape = shapeOf(part);
+    return drawingOf(shape, { seen: viewsOf(part, shape) })
+      .sizes.map(textOf)
+      .sort();
+  };
+
+  it.each([
+    // One radius for the ball: that its middle is on the middle line is plain to see. The neck by how
+    // thin it is. Made of short straight pieces it had some twelve sizes that nobody typed.
+    ['a shaft with a ball head and a rounded neck', ['40.00', 'R2.50', 'R5.00', 'Ø4.00', 'Ø6.00']],
+    ['a ball head with a hex socket in its flat top', ['34.00', 'HEX 4.00 X 3.50 DEEP', 'R5.00', 'Ø5.00', 'Ø6.40']], // prettier-ignore
+    ['a ball head with two flats', ['11.00', '40.00', 'R7.00', 'Ø6.00']],
+    // The edge where the hole comes out is one edge of the hole and of the ball.
+    ['a tube with a ball at its end', ['34.00', 'R6.00', 'Ø3.00', 'Ø7.00']],
+    ['a pin that is round at both ends', ['25.00', '2x R3.00', 'Ø6.00']],
+    ['a button, a shallow dome on a thin disc', ['5.00', 'R10.00', 'Ø12.00']],
+  ])('of %s', (name, said) => {
+    expect(textsOf(name)).toEqual(said);
+  });
+});
+
 describe('the thread that is marked on a stud', () => {
   const { make, numbers } = OTHER_PARTS['a shaft with a waist, and a pin on its side']!;
   const part = () => make(numbers);

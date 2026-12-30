@@ -3,9 +3,11 @@ import {
   crowdedMarks,
   DrawingPlan,
   marksOfSize,
+  misdrawnSizes,
   onSheet,
   scaleIn,
   sheetMarks,
+  sideOfArc,
   textOf,
   textBox,
   viewBox,
@@ -25,6 +27,8 @@ import { solveDesign } from './check';
 import { sightOf } from './seen';
 import {
   looksOf,
+  radiusAt,
+  reachOf,
   roundPartOf,
   type FlatFace,
   type PartShape,
@@ -282,6 +286,60 @@ describe('the drawing of a round part', () => {
     expect(said(on(ball, 'side')).sort()).toEqual(['20.00', '50.00', 'R20.00', 'Ø24.00', 'Ø40.00']);
     expect(ball).toMatchObject({ proven: true, gaps: [] });
     expect(drawingOf(tube({ rounds, flats, volumeMm3: v + 1 })).proven).toBe(false);
+  });
+});
+
+describe('a ball head', () => {
+  /** From its tip to where it is 6 wide, 4 past its middle; and a shaft as wide as that. */
+  const at = (turn: number): Spot => [5 - 5 * Math.cos(turn), 5 * Math.sin(turn)];
+  const end = Math.PI - Math.asin(3 / 5);
+  const ball = roundFace('ball', true, [0, 0], [9, 3], at(end / 2));
+  const PIN: PartShape = {
+    ...TUBE,
+    min: [0, -5, -5],
+    max: [40, 5, 5],
+    volumeMm3: Math.PI * (162 + 9 * 31),
+    rounds: [ball, roundFace('cylinder', true, [9, 3], [40, 3])],
+    flats: [wall(1, 40, 3)],
+  };
+
+  it('is as wide as its ball where that is level with its middle, and not half-way along it', () => {
+    const [from, to, middle] = [[0, 0], [9, 3], at(end / 2)].map(([a, r]) => ({ at: a!, r: r! }));
+    const side = { kind: 'arc', from: from!, to: to!, middle: middle! } as const;
+    expect(middle!.r).toBeLessThan(4.8);
+    expect(reachOf(side)).toEqual({ least: 0, most: expect.closeTo(5, 9) });
+    for (const [a, r] of [[1, 3], [5, 5], [8, 4]] as const) expect(radiusAt(side, a)).toBeCloseTo(r, 9); // prettier-ignore
+    expect(roundPartOf(PIN)?.widest).toBeCloseTo(5, 9);
+  });
+
+  it('gets one radius and no diameter: its middle is on the middle line, as anybody can see', () => {
+    const plan = drawingOf(PIN);
+    expect(plan).toMatchObject({ proven: true, gaps: [] });
+    expect(plan.sizes.map(textOf).sort()).toEqual(['40.00', 'R5.00', 'Ø6.00']);
+    expect(crowdedMarks(plan)).toEqual([]);
+  });
+});
+
+describe('the side of an arc that a size goes to', () => {
+  it('is the one towards the other end of the size, or away from there', () => {
+    expect(sideOfArc('near', { middle: 5, by: 0, other: 30 })).toBe(1);
+    expect(sideOfArc('far', { middle: 5, by: 0, other: 30 })).toBe(-1);
+    // Level with it, as on half a ball, it is the side that the arc itself is on.
+    for (const to of ['near', 'far'] as const) {
+      expect(sideOfArc(to, { middle: 5, by: 0, other: 5 })).toBe(-1);
+      expect(sideOfArc(to, { middle: 5, by: 9, other: 5 })).toBe(1);
+    }
+  });
+
+  it('is found out when it is the wrong one, though the number is right', () => {
+    const plan = structuredClone(drawingOf(SAMPLE_SHAPE));
+    expect(misdrawnSizes(plan)).toEqual([]);
+    const [size] = plan.sizes.filter((s) => s.ways[0]!.as === 'across');
+    const [{ on }] = size!.ways as [(typeof plan.sizes)[number]['ways'][number]];
+    // As if the size began at the far side of a round end 10 wide.
+    const [first] = on as [{ ring: Place3; radius: number }];
+    on[0] = { arc: first.ring, radius: 5, by: first.ring, to: 'far' };
+    expect(misdrawnSizes(plan)).toEqual([size]);
   });
 });
 

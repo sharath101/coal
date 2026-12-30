@@ -1,5 +1,13 @@
 import { asEquation, workOut } from './formula';
-import { circleOf, guidesOf, piecesOf, type Guide, type Place, type ValueOf } from './outline';
+import {
+  circleOf,
+  guidesOf,
+  piecesOf,
+  turnedOutline,
+  type Guide,
+  type Place,
+  type ValueOf,
+} from './outline';
 import { PLANE_AXES, type DesignSize, type DesignStep, type OutlinePiece } from './steps';
 
 /**
@@ -214,11 +222,14 @@ function tie(
     p === null ? [0, 0] : [x[2 * p]!, x[2 * p + 1]!];
   const directionOf = (pin: Pin): number[] => {
     const step = 1e-4;
+    const x = [...state];
     const way = state.map((v, i) => {
-      const [up, down] = [[...state], [...state]];
-      up[i] = v + step;
-      down[i] = v - step;
-      return (pin(up) - pin(down)) / (2 * step);
+      x[i] = v + step;
+      const up = pin(x);
+      x[i] = v - step;
+      const down = pin(x);
+      x[i] = v;
+      return (up - down) / (2 * step);
     });
     const size = Math.hypot(...way);
     return size < 1e-9 ? way.map(() => 0) : way.map((v) => v / size);
@@ -227,16 +238,19 @@ function tie(
   const hold = (...pins: Pin[]): boolean => {
     const fresh: number[][] = [];
     for (const pin of pins) {
-      let rest = directionOf(pin);
-      // Twice, so the last digits don't add up to a direction that isn't there.
+      const rest = directionOf(pin);
+      let left = 0;
+      // Twice, so the last digits don't add up to a direction that isn't there. Plain loops: a long
+      // outline has thousands of pins to try, and nearly all of its time goes here.
       for (let turn = 0; turn < 2; turn += 1) {
         for (const p of [...pinned, ...fresh]) {
-          const share = rest.reduce((s, v, i) => s + v * p[i]!, 0);
-          rest = rest.map((v, i) => v - share * p[i]!);
+          let share = 0;
+          for (let i = 0; i < free; i += 1) share += rest[i]! * p[i]!;
+          for (let i = 0; i < free; i += 1) rest[i]! -= share * p[i]!;
         }
+        left = Math.hypot(...rest);
+        if (left < 1e-5) return false;
       }
-      const left = Math.hypot(...rest);
-      if (left < 1e-5) return false;
       fresh.push(rest.map((v) => v / left));
     }
     pinned.push(...fresh);
@@ -285,9 +299,11 @@ function tie(
         if (hold((x) => spot(x, a)[0] - spot(x, b)[0], (x) => spot(x, a)[1] - spot(x, b)[1])) ties.push({ tie: 'concentric', pieces: [i, j] }); // prettier-ignore
       }
     });
+    // The line an outline is turned round comes first, and is no side of it.
+    const start = base.centre ? 1 : 0;
     base.pieces.forEach((p, i) => {
-      const j = (i + 1) % base.pieces.length;
-      if (base.centre && (i === 0 || j === 0)) return;
+      if (i < start) return;
+      const j = i + 1 < base.pieces.length ? i + 1 : start;
       const q = base.pieces[j]!;
       if (i === j || 'circle' in p || 'circle' in q || ('line' in p && 'line' in q)) return;
       const shared = hangs[i]!.ends.find((e) => hangs[j]!.ends.includes(e));
@@ -477,6 +493,38 @@ function ofBand(o: Outline): string[] {
   return [...own, ...ends].map((text) => `=${text}`);
 }
 
+type TurnedStep = Extract<DesignStep, { do: 'spin' | 'groove' }>;
+
+/** What a turned outline is drawn as: the line it is turned round first, as far as its places go, and then its sides. */
+function turnedDrawing({ points, plane, axis }: TurnedStep, value: ValueOf) {
+  const along = axis === PLANE_AXES[plane].first ? 0 : 1;
+  const { pieces, guides } = turnedOutline(points, along, value);
+  const run = points.map((p) =>
+    value((Array.isArray(p) ? p : 'through' in p ? p.through : p.at)[along]!),
+  );
+  const on = (v: number): Place => (along === 0 ? [v, 0] : [0, v]);
+  const centre: OutlinePiece = { line: [on(Math.min(...run)), on(Math.max(...run))] };
+  return {
+    pieces: [centre, ...pieces],
+    guides: guides.map((g) => ({ ...g, on: g.on.map((i) => i + 1) })),
+    centre: true,
+  };
+}
+
+/**
+ * A turned outline with nothing to hold it: for one that couldn't be tied down. The add-in takes its
+ * arcs from its sketch and from nowhere else, and SolidWorks can hold it by itself.
+ */
+export function looseSketch(step: TurnedStep, sizes: readonly DesignSize[]): Sketch {
+  const values = new Map(sizes.map((s) => [s.name, s.value]));
+  const { pieces } = turnedDrawing(step, valueIn(values));
+  return {
+    pieces: pieces.map((p, i) => (i === 0 ? { ...p, centre: true } : p)),
+    points: [],
+    ties: [],
+  };
+}
+
 export interface Tied {
   sketch?: Sketch;
   /** The wider mouth of a hole: a sketch of its own. */
@@ -511,20 +559,8 @@ export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
       reach(step);
       return { sketch: outline(step.outline, step.plane), links };
     case 'spin':
-    case 'groove': {
-      const along = step.axis === PLANE_AXES[step.plane].first ? 0 : 1;
-      const draw = (value: ValueOf) => {
-        const places = step.points.map((p): Place => [value(p[0]!), value(p[1]!)]);
-        const on = (v: number): Place => (along === 0 ? [v, 0] : [0, v]);
-        const run = places.map((p) => p[along]);
-        const pieces: OutlinePiece[] = [
-          { line: [on(Math.min(...run)), on(Math.max(...run))] },
-          ...places.map((p, i): OutlinePiece => ({ line: [p, places[(i + 1) % places.length]!] })),
-        ];
-        return { pieces, guides: [], centre: true };
-      };
-      return { sketch: tie(draw, sizes, told), links };
-    }
+    case 'groove':
+      return { sketch: tie((value) => turnedDrawing(step, value), sizes, told), links };
     case 'hole': {
       reach(step);
       const holes = (diameter: number | string) =>

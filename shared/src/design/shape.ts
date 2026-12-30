@@ -208,9 +208,39 @@ export function circleOfProfile(
 }
 
 const spotOf = ([at, r]: readonly [number, number]): ProfileSpot => ({ at, r });
+const kindOf = (f: RoundFace): RoundBand['kind'] =>
+  f.kind === 'cylinder' ? 'straight' : f.kind === 'cone' ? 'taper' : 'arc';
 /** The circle a round face's profile is a piece of; null when it is straight. */
 export const arcOf = ({ ends: [a, b], middle }: RoundFace) =>
   circleOfProfile(spotOf(a), spotOf(middle), spotOf(b));
+
+type Side = Pick<RoundBand, 'kind' | 'from' | 'to' | 'middle'>;
+const circleOfSide = (b: Side) =>
+  b.kind === 'arc' ? circleOfProfile(b.from, b.middle, b.to) : null;
+
+/**
+ * How near to the middle line a side of the outline gets, and how far from it. An arc is widest, or
+ * narrowest, where it is level with the middle of its own circle: a ball head is that well before or
+ * after its half-way.
+ */
+export function reachOf(b: Side): { least: number; most: number } {
+  const all = [b.from.r, b.to.r, b.middle.r];
+  const circle = circleOfSide(b);
+  if (circle && circle.at > b.from.at + SAME && circle.at < b.to.at - SAME) {
+    all.push(circle.r + (b.middle.r > circle.r ? circle.radius : -circle.radius));
+  }
+  return { least: Math.min(...all), most: Math.max(...all) };
+}
+
+/** How far from the middle line a side of the outline is, at a place along the part. */
+export function radiusAt(b: Side, at: number): number {
+  const circle = circleOfSide(b);
+  if (!circle) {
+    return b.from.r + ((at - b.from.at) / (b.to.at - b.from.at || 1)) * (b.to.r - b.from.r);
+  }
+  const off = Math.sqrt(Math.max(0, circle.radius ** 2 - (at - circle.at) ** 2));
+  return circle.r + (b.middle.r > circle.r ? off : -off);
+}
 
 /** The way a round face looks, at its own middle: away from its line or towards it, and along it when it is slanted. */
 export function looksOf(f: RoundFace): Place3 {
@@ -276,9 +306,13 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
     const toViewer = cross(right, up);
     const turnsAlong = shape.rounds.filter((f) => isInLine(dot(f.along, right)));
     // Its middle line is the one its widest outside face turns round.
+    const widthOf = (f: RoundFace) => {
+      const [from, to] = [spotOf(f.ends[0]), spotOf(f.ends[1])];
+      return reachOf({ kind: kindOf(f), from, to, middle: spotOf(f.middle) }).most;
+    };
     const [widestFace] = turnsAlong
       .filter((f) => f.outside)
-      .sort((a, b) => Math.max(b.middle[1], b.ends[0][1], b.ends[1][1]) - Math.max(a.middle[1], a.ends[0][1], a.ends[1][1])); // prettier-ignore
+      .sort((a, b) => widthOf(b) - widthOf(a));
     if (!widestFace) continue;
     const { on } = widestFace;
     /** How far a line is from the part's middle line. */
@@ -324,7 +358,7 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
         const [a, b] = [spot(f.ends[0]), spot(f.ends[1])];
         const [from, to] = a.at <= b.at ? [a, b] : [b, a];
         const middle = spot(f.middle);
-        const kind = f.kind === 'cylinder' ? 'straight' : f.kind === 'cone' ? 'taper' : 'arc';
+        const kind = kindOf(f);
         const radius = kind === 'arc' ? circleOfProfile(from, middle, to)?.radius : undefined;
         return { kind, outside: f.outside, from, to, middle, ...(radius && { radius }) };
       }),
@@ -338,7 +372,7 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
       );
     const walls = upright.filter(isOutline);
     const outside = bands.filter((b) => b.outside);
-    const widest = Math.max(0, ...outside.flatMap((b) => [b.from.r, b.to.r, b.middle.r]));
+    const widest = Math.max(0, ...outside.map((b) => reachOf(b).most));
     const sticksOut = [up, toViewer].some((way) =>
       [shape.min, shape.max].some((p) => Math.abs(dot(p, way) - dot(on, way)) > widest + SAME),
     );

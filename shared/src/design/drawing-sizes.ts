@@ -47,6 +47,23 @@ export const endsOf = (b: RoundBand) => [b.from, b.to];
 const isOnWall = (walls: RoundPart['walls'], s: ProfileSpot) =>
   walls.some((w) => near(w.at, s.at) && w.radii.some((r) => near(r, s.r)));
 
+/** Where an arc begins to go round the middle of its circle, and how far it goes, by way of a place half-way. */
+function sweepOf(centre: ProfileSpot, a: ProfileSpot, middle: ProfileSpot, b: ProfileSpot) {
+  const turnOf = (s: ProfileSpot) => Math.atan2(s.r - centre.r, s.at - centre.at);
+  const from = turnOf(a);
+  const round = (turn: number) => ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const [half, whole] = [round(turnOf(middle) - from), round(turnOf(b) - from)];
+  return { from, by: half < whole ? whole : whole - 2 * Math.PI };
+}
+
+/** A place on a curved side, at this share of the way from its one end to the other. */
+export function placeOn({ band, centre, radius }: Curve, share: number): ProfileSpot {
+  if (share === 0.5) return band.middle;
+  const { from, by } = sweepOf(centre, band.from, band.middle, band.to);
+  const turn = from + share * by;
+  return { at: centre.at + radius * Math.cos(turn), r: centre.r + radius * Math.sin(turn) };
+}
+
 /** ⚠ A taper this short beside its shaft is a bevel; a longer one is given as a taper. */
 const isBevel = (by: number, up: number, shaft: number) =>
   Math.max(by, up) <= Math.max(1, shaft / 4);
@@ -233,12 +250,7 @@ const notesOf = (edges: SmallEdge[]): EdgeNote[] =>
 function swept(a: ProfileSpot, b: ProfileSpot, middle?: ProfileSpot): number {
   const circle = middle && circleOfProfile(a, middle, b);
   if (!circle) return (Math.PI * (b.at - a.at) * (a.r * a.r + a.r * b.r + b.r * b.r)) / 3;
-  const turnOf = (s: ProfileSpot) => Math.atan2(s.r - circle.r, s.at - circle.at);
-  const from = turnOf(a);
-  const round = (turn: number) => ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-  const [half, whole] = [round(turnOf(middle) - from), round(turnOf(b) - from)];
-  // From end to end by way of the place half-way.
-  const by = half < whole ? whole : whole - 2 * Math.PI;
+  const { from, by } = sweepOf(circle, a, middle, b);
   const pieces = 64;
   let total = 0;
   for (let i = 0; i <= pieces; i += 1) {
@@ -288,6 +300,8 @@ class Numbers {
       this.start.set(`cx${i}`, c.centre.at);
       this.start.set(`cy${i}`, c.centre.r);
       this.start.set(`R${i}`, c.radius);
+      // The middle of a ball is on the middle line, and its view shows it there: nobody writes that down.
+      if (near(c.centre.r, 0)) this.seen.push(sum({ [`cy${i}`]: 1 }, c.centre.r));
     }
     for (const b of bands) {
       const [from, to] = [this.joint(b.outside, b.from), this.joint(b.outside, b.to)];
@@ -322,8 +336,11 @@ class Numbers {
     let known = this.joints.find((j) => j.outside === outside && sameSpot(j.spot, spot));
     if (!known) {
       known = { outside, spot, name: `y${this.joints.length}` };
+      // Where a hole runs out through a ball there is no wall between them: it is one edge of both.
+      const other = this.joints.find((j) => sameSpot(j.spot, spot));
       this.joints.push(known);
       this.start.set(known.name, spot.r);
+      if (other) this.seen.push(sum({ [known.name]: 1, [other.name]: -1 }, 0));
       // On the middle line itself: there is nothing to tell.
       if (spot.r < SAME) this.seen.push(sum({ [known.name]: 1 }, spot.r));
     }
@@ -481,7 +498,7 @@ function forCurves(
   const told = new Told();
   for (const e of numbers.all(given)) told.tell(e.terms(at));
   const isOpen = (c: Curve) => numbers.ofCurve(c).some((name) => !told.knows(name));
-  for (const c of outline.curves) {
+  const wishes = outline.curves.flatMap((c) => {
     const peak = peakOf(c);
     const to = (spot: number, of?: Curve): Along => ({
       from: given.base,
@@ -501,27 +518,29 @@ function forCurves(
     const wanted: (({ along: Along } | { across: Across }) & { by: number })[] = [
       // How long the part is, where it ends in a tip: nobody leaves that to be worked out.
       ...tips.map((s) => ({ along: { ...to(s.at, c), tip: true as const }, by: -9 })),
-      // By choice where its middle is, and how wide it is there; then where it begins and ends. The
-      // middle of a flat curve is far beside the part: nobody measures to that who can help it.
-      ...(c.centre.at > SAME && c.centre.at < long - SAME ? [{ along: to(c.centre.at, c), by: Math.abs(c.centre.r) > 1.5 * widest ? 6 : 0 }] : []), // prettier-ignore
+      // By choice how wide it is in its middle, which can be measured on the part, and where that is;
+      // then where it begins and ends. The middle of a flat curve is far beside the part: nobody
+      // measures to that who can help it.
       ...(peak ? [{ across: across(peak, c), by: 0 }] : []),
+      ...(c.centre.at > SAME && c.centre.at < long - SAME ? [{ along: to(c.centre.at, c), by: Math.abs(c.centre.r) > 1.5 * widest ? 6 : 0 }] : []), // prettier-ignore
       ...ends.filter((s) => !near(s.at, given.base)).map((s) => ({ along: to(s.at), by: 0.5 })),
       ...ends.map((s) => ({ across: across(s), by: 0.6 })),
     ];
-    const wishes = wanted
-      .map((w) => ({
-        ...w,
-        rank: w.by + plainness('along' in w ? w.along.to - w.along.from : 2 * w.across.r),
-      }))
-      .sort((a, b) => a.rank - b.rank);
-    for (const w of wishes) {
-      if (!isOpen(c)) break;
-      const says = 'along' in w ? [numbers.length(w.along)] : numbers.across(w.across);
-      if (!says.map((e) => told.tell(e.terms(at))).some(Boolean)) continue;
-      // What is inside is measured on the cut.
-      if ('along' in w) (c.band.outside ? more.lengths : more.depths).push(w.along);
-      else more.diameters.push(w.across);
-    }
+    return wanted.map((w) => ({
+      ...w,
+      curve: c,
+      rank: w.by + plainness('along' in w ? w.along.to - w.along.from : 2 * w.across.r),
+    }));
+  });
+  // The best of all of them first, and not one curve after the other: where a ball ends in its neck
+  // is no size anybody wants, once the neck has its own.
+  for (const w of wishes.sort((a, b) => a.rank - b.rank)) {
+    if (!isOpen(w.curve)) continue;
+    const says = 'along' in w ? [numbers.length(w.along)] : numbers.across(w.across);
+    if (!says.map((e) => told.tell(e.terms(at))).some(Boolean)) continue;
+    // What is inside is measured on the cut.
+    if ('along' in w) (w.curve.band.outside ? more.lengths : more.depths).push(w.along);
+    else more.diameters.push(w.across);
   }
   return more;
 }
@@ -530,12 +549,28 @@ function forCurves(
 const nudge = (i: number) => (((i + 1) * 0.6180339887) % 1) - 0.5;
 
 /**
- * The volume of the part as somebody would make it who has the drawing and nothing else: the shape
- * of its outline from the views, and every number from a size. It starts from an outline that is off
- * everywhere, and only the sizes put it right. Null when a number is missing, for then there is more
- * than one such part.
+ * How far off the outline is that the part is made again from, as a share of how large it is. Far off
+ * first. Beside a long part a short neck is small: from there its sizes can lead to the other place
+ * where it crosses its ball, which the view shows not to be the one. Then it is tried from nearer by.
  */
+const OFF = [0.02, 0.005, 0.001];
+
+/** The volume of the part made again from its sizes, from the furthest start that leads to the part itself; else from the first. */
 function madeAgain(outline: Outline, given: Given): number | null {
+  const itself = madeFrom(outline, given, 0);
+  if (itself === null) return null;
+  const tries = OFF.map((off) => () => madeFrom(outline, given, off));
+  for (const from of tries) if (isSamePart(from(), itself)) return itself;
+  return tries[0]!();
+}
+
+/**
+ * The volume of the part as somebody would make it who has the drawing and nothing else: the shape
+ * of its outline from the views, and every number from a size. It starts from an outline that is
+ * `off` everywhere, and only the sizes put it right. Null when a number is missing, for then there is
+ * more than one such part.
+ */
+function madeFrom(outline: Outline, given: Given, off: number): number | null {
   const numbers = new Numbers(outline);
   const equations = numbers.all(given);
   const told = new Told();
@@ -543,7 +578,7 @@ function madeAgain(outline: Outline, given: Given): number | null {
   if ([...numbers.start.keys()].some((name) => !told.knows(name))) return null;
   const large = Math.max(...outline.bands.flatMap(endsOf).map((s) => Math.max(s.at, s.r)));
   const roughly = new Map(
-    [...numbers.start].map(([name, v], i) => [name, v + nudge(i) * 0.02 * large]),
+    [...numbers.start].map(([name, v], i) => [name, v + nudge(i) * off * large]),
   );
   const at = solved(equations, roughly);
   if (!at) return null;

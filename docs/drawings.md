@@ -33,7 +33,7 @@ flowchart LR
 |---|---|---|
 | **Which parts** | Its outside turns round one line from end to end, whatever else is cut into it: a handle, a sleeve, a shaft, a knob, a screw's blank | Plates, cages, brackets, and a round part with something on its side |
 | **Views** | From the side, with the round end on its right. Then only where they show something more: a cut through the middle of a hollow part, the view from above, the other end | The one that shows most, and those that fold out of it where they show something more |
-| **Sizes** | Lengths, diameters, tapers, round ends, small edges; holes, slots, flats on one side or more, squares, hexes, keyways and grooves cut into it; at its ends bores, also with flat sides, holes round the middle, and a hex or a square for a driver | The overall size; holes with their depths and wider mouths; windows, slots, steps, bosses and pins, corners and small edges: how large, and where |
+| **Sizes** | Lengths, diameters, tapers, balls, domes, round ends and hollow necks, small edges; holes, slots, flats on one side or more, squares, hexes, keyways and grooves cut into it; at its ends bores, also with flat sides, holes round the middle, and a hex or a square for a driver | The overall size; holes with their depths and wider mouths; windows, slots, steps, bosses and pins, corners and small edges: how large, and where |
 | **[Threads](#threads)** | By name, on a line to the shaft or after the size of the hole | The same, in holes |
 | **Listed as missing** | What is cut in at an angle, two flats of unlike depth right across from each other, teeth, a groove in an end, and faces that run into each other without an edge | A hole at an angle, a boss that narrows, more than four slanted faces, such as teeth, and whatever is not square to the part |
 
@@ -50,6 +50,15 @@ What designers add by hand, as often as not.
 - **Round a hole it is said with the hole:** *2x Ø5.00, EDGE R0.50*. A pocket is as deep as its floor, also where the edge of that is rounded: *14.00 X 5.00 DEEP, FLOOR R1.00*.
 - **A single flat side is measured from the round right across from it,** as a caliper does: *12.50* on a shaft of Ø14.00. So is the floor of a keyway that is open at the end, in the view of that end, and the flat side of a bore, in the cut.
 - **Something round that stands on a part is told as a hole is:** how wide, and where. How high it is, is told from its side. A pin that comes out on both sides is one. On a disc everything is measured from its middle.
+
+### Balls, domes and round ends
+
+- **A ball gets one radius,** and its place where that doesn't follow ([P187](./decisions.md)). That its middle is on the middle line is plain to see, so no diameter stands beside it ⚠. An arc whose middle is anywhere else, as a barrel's is, gets both.
+- **A hollow neck** is given by its radius and by how thin it is, which can be measured. Where the middle of its arc lies comes only when it has to.
+- **Of all that would do, the best sizes are chosen for the whole outline at once:** round numbers first, and what can be measured before what can't. So where a ball ends in its neck is no size, once the neck has its own.
+- **The overall length goes to the tip.** A part that is round at both ends is measured from one tip to the other. A hole across such a part has nothing to be measured from, and is listed as missing. So is the overall length of a part that ends in a sharp point.
+- **A ball turns round every line through its middle,** and a program may write down any of them. COAL takes the one that the shaft or the hole beside it turns round.
+- **With flats on a ball,** its radius points at what is left of it.
 
 ### Threads
 
@@ -76,9 +85,11 @@ It checks twice, in two ways that know nothing of each other. Only when both agr
 1. **It makes the part again,** from the sizes on the drawing and nothing else. Of a turned part the volume must come out the same, to a millionth. Of what is cut into it, and of any other part, every face must follow from the sizes.
 2. **It reads its own finished sheet back** (`drawing-check.ts`), as somebody would who has nothing else: is it known where every flat face, hole, shaft and corner is, how wide, and how round or slanted its edges are?
 
+And whatever the two say, a drawing isn't called complete when a size doesn't stand as far apart on it as it says (`misdrawnSizes`). On thin parts with a shallow dome one did: the number was right, and its arrows stood beside the part.
+
 When something has no size the panel lists it. When nothing is listed and the two still don't agree, it says that it can't be sure.
 
-**How the checks are checked.** In the tests a number of a part is changed, and the drawing must change with it: one that can change without the drawing saying so has no size on it. That is done for every number of 51 made-up parts with holes, slots, windows, flats, bosses, sockets, steps, grooves, edges that go all round and cut threads (`drawing-cuts.test.ts`, `drawing-threads.test.ts`). Of a part that isn't round each size is also taken off again, and what is said after it, such as how deep a hole is: the second look has to miss it. Another 240 round parts with random sizes must each be proven, with nothing in anything's way.
+**How the checks are checked.** In the tests a number of a part is changed, and the drawing must change with it: one that can change without the drawing saying so has no size on it. That is done for every number of 63 made-up parts with holes, slots, windows, flats, bosses, sockets, steps, grooves, edges that go all round, balls, domes and cut threads (`drawing-cuts.test.ts`, `drawing-threads.test.ts`). Of a part that isn't round each size is also taken off again, and what is said after it, such as how deep a hole is: the second look has to miss it. Another 240 round parts with random sizes must each be proven, with nothing in anything's way.
 
 Two drawings that were called complete and weren't are why it is this strict: one didn't say how long a flat is, and one said nothing of the rounded edge of its holes, and gave a depth to a hole that goes right through.
 
@@ -115,7 +126,7 @@ Measured on 30 December 2026: COAL reads a part in about a second (one covered i
 ### What is read
 
 - **From the STEP file** (`read-shape.mjs`): each round face with the line it turns round and its profile beside it, each flat face, the edges and which faces meet in them, and the faces that wind like a thread. A program such as SolidWorks writes a round face as two halves, which are joined first.
-- **The lines of each view** (`view-lines.mjs`) are COAL's own quick picture. The part is made of small triangles once, and a cut goes through these: the CAD kernel's own way is exact, and takes many seconds over a thread.
+- **The lines of each view** (`view-lines.mjs`) are COAL's own quick picture. The part is made of small triangles once (`surface.mjs`, which also puts right [how the tip of a ball looks](./designs.md#coals-own-build)), and a cut goes through these: the CAD kernel's own way is exact, and takes many seconds over a thread.
 - **The open part is read once and not kept.** The page sends it, COAL reads it in a process of its own and drops it. The upload is never completed, so nobody can be given it, and the audit trail says `file.read_and_dropped`. It isn't scanned for viruses, because nothing of it is stored or opened by anyone.
 - **Threads that are only marked** are not in a STEP file. The add-in reads those of the open part; those of a part COAL built are found from its steps (`threads.ts`). One that nothing more is known of is listed as missing.
 
@@ -171,6 +182,6 @@ And around them:
 | The picture and the boxes | `drawing-sheet.tsx`, `drawing-dialog.tsx`, `drawing-size-dialog.tsx` and `drawing-title-dialog.tsx` in `web/src/components/design/` |
 | The add-in | `Drafter.cs` (makes it), `Sheets.cs` (the company's sheets), `Blank.cs` (a plain one), `Drawings.cs` (which drawing shows which part), `StatusBar.cs`, `DrawingPlan.cs` |
 
-**Tests:** `drawing.test.ts` and `cut-threads.test.ts` beside the rules, `backend/test/drawing.test.ts` (real STEP files, and the random parts of `round-parts.mjs`), `drawing-cuts.test.ts` and `drawing-threads.test.ts` (each number changed in turn, on the parts of `cut-parts.mjs`), `designs.test.ts` (who may, what is kept and that nothing else is), and `DrafterTests.cs` on the made-up drawing (`MadeUpDrawing.cs`, `MadeUpShape.cs`), where a size measures what is really selected and a cut needs its line: it draws 26 of those made-up parts. **Never loosen a check, the reading back or the made-up SolidWorks to make a drawing pass.**
+**Tests:** `drawing.test.ts` and `cut-threads.test.ts` beside the rules, `backend/test/drawing.test.ts` (real STEP files, and the random parts of `round-parts.mjs`), `drawing-cuts.test.ts` and `drawing-threads.test.ts` (each number changed in turn, on the parts of `cut-parts.mjs`), `designs.test.ts` (who may, what is kept and that nothing else is), and `DrafterTests.cs` on the made-up drawing (`MadeUpDrawing.cs`, `MadeUpShape.cs`), where a size measures what is really selected and a cut needs its line: it draws 33 of those made-up parts. **Never loosen a check, the reading back or the made-up SolidWorks to make a drawing pass.**
 
 **A new kind of size** goes in together with how the part follows from it (`drawing-sizes.ts`, `round-cuts.ts` or `drawing-block.ts`), with how it is read back (`drawing-check.ts`), and with a made-up part in `cut-parts.mjs` that has it: a size no check knows can't be missed. A new way of making it goes in `Drafter.cs` and `MadeUpDrawing.cs`.

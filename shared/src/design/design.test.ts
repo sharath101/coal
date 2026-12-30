@@ -8,9 +8,11 @@ import {
   type SolvedDesign,
   type UnnamedReach,
 } from './check';
+import { bridgeFor } from './bridge';
 import { asEquation, workOut } from './formula';
 import { viewFrom } from './look';
 import { untrueSources } from './open-part';
+import { circleOf, spanOf } from './outline';
 import { SAMPLE_DESIGNS } from './samples';
 import {
   DesignRecipe,
@@ -379,6 +381,132 @@ describe('solveDesign', () => {
       ['First hole', 'unknown_size'],
       ['Hole row', 'no_such_step'],
     ]);
+  });
+});
+
+describe('a turned outline that curves', () => {
+  const size = (name: string, value: number) => ({ name, value, unit: 'mm', source: 'given' });
+  const SIZES = [size('Ball', 7.3), size('Shaft', 3.1), size('Length', 30), size('Edge', 0.5)];
+  const ballEnd = '=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2';
+  const HEAD = [[0, 0], { through: ['=Ball/2', '=Ball/2'] }, [ballEnd, '=Shaft/2']];
+  const SHAFT = [['=Length', '=Shaft/2'], ['=Length', 0]]; // prettier-ignore
+  const solve = (points: unknown[], more: object = {}, sizes: object[] = SIZES) =>
+    solveDesign(
+      DesignRecipe.parse({
+        sizes,
+        steps: [{ do: 'spin', name: 'Pin', plane: 'XY', axis: 'X', points, ...more }],
+      }),
+    );
+  const pinOf = (r: SolvedDesign) => {
+    if (!r.ok) throw new Error(JSON.stringify(r.problems));
+    return r.steps[0] as Extract<SolidStep, { do: 'spin' | 'groove' }>;
+  };
+
+  it('is told as any other: a corner by its two numbers, a place an arc passes, a rounded corner', () => {
+    const nose = { at: ['=Length', '=Shaft/2'], round: '=Shaft/2' };
+    const pin = pinOf(solve([...HEAD, nose, ['=Length', 0]]));
+    const kinds = pin.pieces!.map((p) => Object.keys(p)[0]);
+    // The ball, the shaft, its round nose, and back along the axis: the end is round all over.
+    expect(kinds).toEqual(['arc', 'line', 'arc', 'line']);
+    expect(pin.points).toHaveLength(4);
+    expect(pin.names).toEqual({ 'points[3].at[0]': 'Length', 'points[4][0]': 'Length' });
+    // With straight sides only it is what it always was, however its corners are written.
+    const straight = [[0, 0], [0, '=Shaft/2'], ...SHAFT];
+    const told = [{ at: [0, 0] }, [0, '=Shaft/2'], ...SHAFT];
+    expect(pinOf(solve(straight)).pieces).toBeUndefined();
+    expect(pinOf(solve(told)).points).toEqual(pinOf(solve(straight)).points);
+  });
+
+  it('has a true ball for a ball, also where its places are told with rounded numbers', () => {
+    const middleOf = (r: SolvedDesign) => {
+      const [arc] = pinOf(r).pieces!.flatMap((p) => ('arc' in p ? [p.arc] : []));
+      return circleOf(arc!).middle;
+    };
+    const [x, y] = middleOf(solve([...HEAD, ...SHAFT]));
+    expect(x).toBeCloseTo(3.65, 6);
+    // So near to the axis that every CAD program knows it for a ball: these make one to a ten-millionth.
+    expect(Math.abs(y)).toBeLessThan(1e-8);
+    // Where the ball ends is 6.9544…: told as 6.95 it is a ball all the same. Told as 7 it is none.
+    const end = (at: number) =>
+      solve([[0, 0], HEAD[1], ['=Ball end', '=Shaft/2'], ...SHAFT], {}, [
+        ...SIZES,
+        size('Ball end', at),
+      ]);
+    expect(Math.abs(middleOf(end(6.95))[1])).toBeLessThan(1e-8);
+    expect(Math.abs(middleOf(end(7))[1])).toBeGreaterThan(0.01);
+    expect(stepInWords(pinOf(end(6.95)))).toContain('a ball 7.29');
+    expect(stepInWords(pinOf(end(7)))).toMatch(/an arc of radius 3\.\d+, not quite a ball: its middle is 0\.0\d+ beside the axis/); // prettier-ignore
+  });
+
+  it.each([
+    ['two arcs with no corner between them', [[0, 0], { through: ['=Ball/4', '=Ball/4'] }, { through: ['=Ball/2', '=Ball/2'] }, [ballEnd, '=Shaft/2'], ...SHAFT], 'outline'], // prettier-ignore
+    ['a rounded corner beside an arc', [[0, 0], HEAD[1], { at: [ballEnd, '=Shaft/2'], round: '=Edge' }, ...SHAFT], 'outline'], // prettier-ignore
+    ['an arc through a place on the straight line', [[0, 0], [0, '=Shaft/2'], { through: ['=Length/2', '=Shaft/2'] }, ...SHAFT], 'outline'], // prettier-ignore
+    ['two places that are as good as one', [[0, 0], [0, '=Shaft/2'], { through: ['=Edge/50', '=Shaft/2'] }, ...SHAFT], 'outline'], // prettier-ignore
+    ['a rounded corner with no room for it', [[0, 0], { at: [0, '=Shaft/2'], round: '=Ball' }, ...SHAFT], 'outline'], // prettier-ignore
+    // Both its ends are on one side of the axis: only the arc between them goes over it.
+    ['an arc that goes over the axis between its ends', [[0, '=Shaft'], { through: ['=Length/2', '=-Shaft'] }, ['=Length', '=Shaft'], ['=Length', '=Ball'], [0, '=Ball']], 'across_axis'], // prettier-ignore
+    ['an arc that crosses a side', [[0, 0], [0, '=Ball/2'], { through: ['=Length/2', '=Edge/5'] }, ['=Length', '=Ball/2'], ['=Length', '=Shaft/2'], ['=Length/2', '=Shaft/2'], ['=Length/2', 0]], 'outline'], // prettier-ignore
+    ['a number with no name', [[0, 0], { through: [3.65, '=Ball/2'] }, [ballEnd, '=Shaft/2'], ...SHAFT], 'unnamed_number'], // prettier-ignore
+    ['a rounding with no name', [[0, 0], [0, '=Shaft/2'], { at: SHAFT[0], round: 0.5 }, SHAFT[1]], 'unnamed_number'], // prettier-ignore
+    ['a size that is not there', [[0, 0], { through: ['=Head/2', '=Ball/2'] }, [ballEnd, '=Shaft/2'], ...SHAFT], 'unknown_size'], // prettier-ignore
+  ])('is refused for %s', (_what, points, code) => {
+    expect(codes(solve(points))).toEqual([code]);
+  });
+
+  it('reaches as far as its arcs do, and not only to their ends', () => {
+    const { pieces } = pinOf(solve([...HEAD, ...SHAFT]));
+    expect(spanOf(pieces!, 1)).toEqual([0, expect.closeTo(3.65, 6)]);
+    expect(spanOf(pieces!, 0)).toEqual([0, 30]);
+    // Half round, over the end of the line between its ends; the other half lies the other way.
+    expect(spanOf([{ arc: [[0, -2], [2, 0], [0, 2]] }], 0)).toEqual([0, 2]); // prettier-ignore
+    expect(spanOf([{ arc: [[0, -2], [-2, 0], [0, 2]] }], 0)).toEqual([-2, 0]); // prettier-ignore
+    expect(spanOf([{ circle: [1, 5], diameter: 4 }], 1)).toEqual([3, 7]);
+  });
+
+  it('may reach past the part in a groove by a number of its own, as a straight one may', () => {
+    const groove = [
+      ['=Length/2 - Edge', '=Shaft/2'],
+      { through: ['=Length/2', '=Shaft/2 - Edge'] },
+      ['=Length/2 + Edge', '=Shaft/2'],
+      ['=Length/2 + Edge', 20],
+      ['=Length/2 - Edge', 20],
+    ];
+    const shaft = [[0, 0], [0, '=Shaft/2'], ...SHAFT];
+    const r = solveDesign(
+      DesignRecipe.parse({
+        sizes: SIZES,
+        steps: [
+          { do: 'spin', name: 'Pin', plane: 'XY', axis: 'X', points: shaft },
+          { do: 'groove', name: 'Ring', plane: 'XY', axis: 'X', points: groove },
+        ],
+      }),
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.problems));
+    const piecesOf = (step: SolidStep) => ('pieces' in step && step.pieces) || [];
+    const [ring, smaller] = [r.steps[1]!, r.reaches[0]!.smaller].map(piecesOf);
+    // Only the 20 is made smaller: the arc, which shapes the part, stays as it is.
+    expect([spanOf(ring!, 1)[1], spanOf(smaller!, 1)[1]]).toEqual([20, 18]);
+    expect(smaller![0]).toEqual(ring![0]);
+  });
+
+  it('is told in words by its balls and its arcs, and a straight one by its corners', () => {
+    const [stud, ring] = solved('ball-stud').map(stepInWords);
+    expect(stud).toBe('Spin an outline of 3 lines, a ball 10 wide, an arc of radius 2.5 and an arc of radius 1 round the X axis'); // prettier-ignore
+    expect(ring).toBe('Cut a groove with an arc of radius 1 all round the X axis');
+    expect(solved('grip').map(stepInWords)[0]).toBe(
+      'Spin an outline of 8 corners round the X axis',
+    );
+    const both = [[0, 0], { at: [0, '=Shaft/2'], round: '=Edge' }, { at: SHAFT[0], round: '=Edge' }, SHAFT[1]]; // prettier-ignore
+    expect(stepInWords(pinOf(solve(both)))).toContain('4 lines and 2 arcs of radius 0.5');
+    // A ring that is round all over: beside the axis, so it is no ball.
+    const allRound = [['=Edge', '=Ball'], { through: ['=Edge*2', '=Ball + Edge'] }, ['=Edge*3', '=Ball'], { through: ['=Edge*2', '=Ball - Edge'] }]; // prettier-ignore
+    expect(stepInWords(pinOf(solve(allRound)))).toBe('Spin an outline of 2 arcs of radius 0.5 round the X axis'); // prettier-ignore
+  });
+
+  it('asks for an add-in that ties its sketches down, and a straight one for none', () => {
+    expect(bridgeFor([pinOf(solve([...HEAD, ...SHAFT]))])).toBe(2);
+    expect(bridgeFor([pinOf(solve([[0, 0], [0, '=Shaft/2'], ...SHAFT]))])).toBe(1);
   });
 });
 

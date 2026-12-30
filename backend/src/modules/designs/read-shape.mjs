@@ -93,6 +93,65 @@ function roundFace(face, edges) {
 
 const same = (a, b) => a.flat().every((v, i) => Math.abs(v - b.flat()[i]) < NEAR);
 
+/**
+ * A ball as something that turns round one of these lines. It turns round every line through its own
+ * middle, and a program may write down any of them: what is meant is the one that a shaft or a hole
+ * beside it turns round, with an edge that goes round it too. Null when it is written so already
+ * (`read`), or when there is none, as for a ball by itself.
+ */
+function ballRound(face, edges, lines, read) {
+  const ball = new (cad.getOC().BRepAdaptor_Surface)(face.wrapped).Sphere();
+  const centre = ball.Location();
+  const [middle, radius] = [[centre.X(), centre.Y(), centre.Z()], ball.Radius()];
+  // A shaft before a hole: one that goes across the ball turns round a line through its middle as well.
+  // Of several alike, as at the rounded corner of a box, the one that is written down.
+  const isWritten = (line) => same(line.along, read.along);
+  const through = lines
+    .filter((line) => beside(middle, line)[1] < NEAR)
+    .sort((a, b) => b.isShaft - a.isShaft || isWritten(b) - isWritten(a));
+  for (const line of through) {
+    if (isWritten(line)) return null;
+    const { along } = line;
+    const [at] = beside(middle, { on: middle, along });
+    /** The edges that go round the line, each by how far along it is. */
+    const rings = edges.flatMap((e) => {
+      const levels = e.places.map((p) => dot(p, along));
+      return levels.every((l) => Math.abs(l - levels[0]) < NEAR) ? [{ e, level: levels[0] }] : [];
+    });
+    if (rings.length === 0) continue;
+    const levels = edges.flatMap((e) => e.places.map((p) => dot(p, along)));
+    // It ends at an edge, or at its own tip on the line.
+    for (const tip of [at - radius, at + radius]) {
+      const place = plus(middle, times(along, tip - at));
+      if (cad.measureDistanceBetween(cad.makeVertex(place), face) < NEAR) levels.push(tip);
+    }
+    const [low, high] = [Math.min(...levels), Math.max(...levels)];
+    const awayAt = (level) => Math.sqrt(Math.max(0, radius ** 2 - (level - at) ** 2));
+    // Half-way round its own circle from one end to the other.
+    const [a, b] = [low, high].map((l) => Math.acos(Math.max(-1, Math.min(1, (l - at) / radius))));
+    const half = [at + radius * Math.cos((a + b) / 2), radius * Math.sin((a + b) / 2)];
+    /** How much of a turn its edges make at each level: in halves it goes half round. */
+    const roundAt = (level) =>
+      rings
+        .filter((r) => Math.abs(r.level - level) < NEAR)
+        .reduce((sum, r) => sum + r.e.length / (2 * Math.PI * awayAt(level) || 1), 0);
+    const [longest] = [...rings].sort((p, q) => q.e.length - p.e.length);
+    const out = minus(longest.e.places[4], plus(middle, times(along, longest.level - at)));
+    const place = face.pointOnSurface(0.5, 0.5).toTuple();
+    return {
+      kind: 'ball',
+      outside: dot(face.normalAt().toTuple(), minus(place, middle)) > 0,
+      on: middle.map(tidy),
+      along: along.map(tidy),
+      side: times(out, 1 / (long(out) || 1)).map(tidy),
+      ends: [low, high].map((l) => [tidy(l), tidy(awayAt(l))]),
+      middle: half.map(tidy),
+      turn: Math.round(Math.min(1, Math.max(...rings.map((r) => roundAt(r.level)))) * 3600) / 10,
+    };
+  }
+  return null;
+}
+
 const ACROSS = [0.1, 0.5, 0.9];
 /**
  * A face with no plain name that still turns round a line, as a barrel does: a program may write one
@@ -261,6 +320,8 @@ export function shapeOf(part) {
   const others = [];
   /** Faces with no plain name: what they are hangs on the round ones beside them. */
   const free = [];
+  /** And balls: which line one turns round does too. */
+  const balls = [];
   /** Every edge, by where it runs, with the faces on it. */
   const edges = new Map();
   for (const [id, face] of part.faces.entries()) {
@@ -271,7 +332,7 @@ export function shapeOf(part) {
         const at = placesOn(e);
         const ahead = minus(at(0.51), at(0.49));
         const along = times(ahead, e.orientation === 'forward' ? 1 : -1);
-        return { runs: e.geomType, at, places: ALONG_AN_EDGE.map(at), along };
+        return { runs: e.geomType, at, places: ALONG_AN_EDGE.map(at), along, length: e.length };
       });
     const reach = { id, ...reachOf(own) };
     if (face.geomType === 'PLANE') {
@@ -284,8 +345,11 @@ export function shapeOf(part) {
         rings: rings.map((r) => ({ middle: r.middle.map(tidy), radius: tidy(r.radius) })),
       });
     } else {
-      if (KINDS[face.geomType]) rounds.push({ ...reach, ...roundFace(face, own) });
-      else free.push({ ...reach, own, face });
+      if (KINDS[face.geomType]) {
+        const round = { ...reach, ...roundFace(face, own) };
+        rounds.push(round);
+        if (round.kind === 'ball') balls.push({ round, own, face });
+      } else free.push({ ...reach, own, face });
     }
     for (const e of own) {
       const [from, half, to] = [0, 4, 8].map((k) => e.places[k].map(tidy));
@@ -297,12 +361,13 @@ export function shapeOf(part) {
     }
   }
   /** Every line something straight turns round: a thread winds round one of them. */
-  const lines = rounds
-    .filter((f) => f.kind === 'cylinder' || f.kind === 'cone')
-    .filter(
-      (f, i, all) =>
-        i === all.findIndex((g) => same(g.along, f.along) && Math.abs(beside(f.on, g)[1]) < NEAR),
-    );
+  const isOneLine = (f, g) => same(g.along, f.along) && Math.abs(beside(f.on, g)[1]) < NEAR;
+  const straight = rounds.filter((f) => f.kind === 'cylinder' || f.kind === 'cone');
+  const lines = straight
+    .filter((f, i) => i === straight.findIndex((g) => isOneLine(f, g)))
+    .map((f) => ({ ...f, isShaft: straight.some((g) => g.outside && isOneLine(f, g)) }));
+  for (const { round, own, face } of balls)
+    Object.assign(round, ballRound(face, own, lines, round));
   for (const { own, face, ...reach } of free) {
     // Winding is asked first: a short piece of a thread looks almost as if it turned round a line.
     const winds = windsRound(own, lines);

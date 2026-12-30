@@ -7,6 +7,7 @@ import { PLANE_AXES, type DesignStep, type Face, type OutlinePiece, type Plane }
  */
 export type Place = [number, number];
 type Outline = Extract<DesignStep, { do: 'pull' }>['outline'];
+type Turned = Extract<DesignStep, { do: 'spin' }>['points'];
 type Amount = number | string;
 /** What a number or a formula of the step comes to. */
 export type ValueOf = (raw: Amount) => number;
@@ -156,16 +157,57 @@ function curved(told: Told[]): { pieces: OutlinePiece[]; guides: Guide[] } {
   return { pieces, guides };
 }
 
-const toldBy = (o: Extract<Outline, { shape: 'curve' }>, value: ValueOf): Told[] =>
-  o.places.map((p) =>
-    'through' in p
-      ? { through: [value(p.through[0]!), value(p.through[1]!)] }
-      : { at: [value(p.at[0]!), value(p.at[1]!)], ...(p.round && { round: value(p.round) }) },
-  );
+const toldBy = (places: Turned, value: ValueOf): Told[] => {
+  const place = (p: Amount[]): Place => [value(p[0]!), value(p[1]!)];
+  return places.map((p) => {
+    if (Array.isArray(p)) return { at: place(p) };
+    if ('through' in p) return { through: place(p.through) };
+    return { at: place(p.at), ...(p.round && { round: value(p.round) }) };
+  });
+};
 
 /** The places behind an outline that its sizes tell and its pieces don't show. */
 export function guidesOf(o: Outline, value: ValueOf): Guide[] {
-  return o.shape === 'curve' ? curved(toldBy(o, value)).guides : [];
+  return o.shape === 'curve' ? curved(toldBy(o.places, value)).guides : [];
+}
+
+/** Whether a turned outline has a curved side, or a rounded corner. */
+export const isCurved = (points: Turned): boolean =>
+  points.some((p) => !Array.isArray(p) && ('through' in p || !!p.round));
+
+/** How near an arc has to be to a ball, in millimetres, to be meant as one. */
+const A_BALL = 0.01;
+
+/**
+ * Where an arc that is turned round an axis passes when it is a piece of a ball, which has its middle
+ * on that axis; null when it is none. Told by rounded numbers it misses the axis by a hair, and a CAD
+ * program then makes some other round face of it, which is no ball for whoever machines it.
+ */
+function onBall([from, by, to]: [Place, Place, Place], along: 0 | 1): Place | null {
+  const run = to[along] - from[along];
+  if (Math.abs(run) < 1e-3) return null;
+  // The one place on the axis that is as far from both its ends.
+  const at = (to[0] ** 2 + to[1] ** 2 - from[0] ** 2 - from[1] ** 2) / (2 * run);
+  const middle: Place = along === 0 ? [at, 0] : [0, at];
+  const place = plus(middle, towards(middle, by), apart(middle, from));
+  return apart(place, by) < A_BALL ? place : null;
+}
+
+/** An outline that is turned round an axis, which runs `along` its plane's first direction (0) or its second (1). */
+export function turnedOutline(
+  points: Turned,
+  along: 0 | 1,
+  value: ValueOf,
+): { pieces: OutlinePiece[]; guides: Guide[] } {
+  const told = curved(toldBy(points, value));
+  const balls = told.pieces.map((p) => ('arc' in p ? onBall(p.arc, along) : null));
+  return {
+    pieces: told.pieces.map((p, i) => {
+      const by = balls[i];
+      return 'arc' in p && by ? { arc: [p.arc[0], by, p.arc[2]] } : p;
+    }),
+    guides: told.guides.map((g) => ({ ...g, at: balls[g.on[0]!] ?? g.at })),
+  };
 }
 
 /** How far a bend reaches to each side of its middle, in radians, for a bar of this length. */
@@ -246,7 +288,7 @@ export function piecesOf(plane: Plane, o: Outline, value: ValueOf): OutlinePiece
     case 'points':
       return closed(o.points.map(place));
     case 'curve':
-      return curved(toldBy(o, value)).pieces;
+      return curved(toldBy(o.places, value)).pieces;
     case 'band':
       return band(plane, o, value);
   }
@@ -259,6 +301,28 @@ export function circleOf([a, b, c]: [Place, Place, Place]): { middle: Place; rad
   const [bb, cc] = [bx * bx + by * by, cx * cx + cy * cy];
   const [x, y] = [(cy * bb - by * cc) / d, (bx * cc - cx * bb) / d];
   return { middle: [a[0] + x, a[1] + y], radius: Math.hypot(x, y) };
+}
+
+/** From where to where an outline goes along one direction of its plane: an arc may go further than its ends. */
+export function spanOf(pieces: readonly OutlinePiece[], way: 0 | 1): [number, number] {
+  const all = pieces.flatMap((piece) => {
+    if ('line' in piece) return piece.line.map((p) => p[way]);
+    if ('circle' in piece) {
+      return [-1, 1].map((side) => piece.circle[way] + (side * piece.diameter) / 2);
+    }
+    const [from, by, to] = piece.arc;
+    const { middle, radius } = circleOf(piece.arc);
+    /** On which side of the line from end to end a place is: the arc lies on the side it passes through. */
+    const side = (p: Place) =>
+      Math.sign((to[0] - from[0]) * (p[1] - from[1]) - (to[1] - from[1]) * (p[0] - from[0]));
+    const furthest = [-1, 1].map((sign): Place => {
+      const p: Place = [...middle];
+      p[way] += sign * radius;
+      return p;
+    });
+    return [from, to, ...furthest.filter((p) => side(p) === side(by))].map((p) => p[way]);
+  });
+  return [Math.min(...all), Math.max(...all)];
 }
 
 /** Places along an outline, close enough together to see whether it crosses itself. */

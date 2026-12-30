@@ -147,3 +147,42 @@ export const hidden = () => ({
   shaft: cad.makeCylinder(5, 30, [0, 0, 0], [1, 0, 0]),
   plate: cad.makeBox([0, 0, 0], [20, 12, 6]).cut(cad.makeCylinder(3, 4, [10, 6, -1], [0, 0, 1])),
 });
+
+/**
+ * A ball head on a shaft along X, its ball written down with its poles this way and that, as a program
+ * may: a ball turns round every line through its middle. And each in one piece and in two halves.
+ */
+export function ballHeads() {
+  const ways = {
+    'along the shaft': (ball) => ball.rotate(90, [0, 0, 0], [0, 1, 0]),
+    upright: (ball) => ball,
+    across: (ball) => ball.rotate(90, [0, 0, 0], [1, 0, 0]),
+    askew: (ball) => ball.rotate(33, [0, 0, 0], [1, 0.4, 0.7]),
+  };
+  const shaft = () => cad.makeCylinder(3, 30, [0, 0, 0], [1, 0, 0]);
+  return Object.entries(ways).flatMap(([name, turn]) => {
+    const whole = turn(cad.makeSphere(5)).fuse(shaft());
+    const half = (from, to) => whole.intersect(cad.makeBox([-9, -9, from], [40, 9, to]));
+    const halves = half(0, 9).fuse(half(-9, 0), { simplify: false });
+    // Something that goes across the ball turns round a line through its middle too.
+    const crossed = whole.cut(cad.makeCylinder(1, 40, [0, 0, -20], [0, 0, 1]));
+    return [{ name, whole, halves, crossed }];
+  });
+}
+
+/** A shaft with a dome at its right end, so high; and what it holds, by hand. */
+export function domed(r, high) {
+  const around = (r * r + high * high) / (2 * high);
+  const half = Math.asin(Math.min(1, r / around)) / 2;
+  const long = 8 + high;
+  const by = [long - around + around * Math.cos(half), around * Math.sin(half)];
+  const part = cad
+    .draw([0, 0])
+    .lineTo([0, r])
+    .lineTo([8, r])
+    .threePointsArcTo([long, 0], by)
+    .close()
+    .sketchOnPlane('XY')
+    .revolve([1, 0, 0]);
+  return { part, volume: Math.PI * (r * r * 8 + (high * (3 * r * r + high * high)) / 6) };
+}

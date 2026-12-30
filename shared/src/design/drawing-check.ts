@@ -1,5 +1,5 @@
 import { radiusByName } from './cut-threads';
-import type { DrawingPick, DrawingPlan } from './drawing';
+import { sideOfArc, type DrawingPick, type DrawingPlan } from './drawing';
 import { WAYS, type Way } from './openings';
 import { arcOf, roundPartOf, type FlatFace, type PartShape, type RoundFace } from './shape';
 import { dot, isInLine, near, type Place3 } from './vectors';
@@ -40,7 +40,7 @@ function levelOf(pick: DrawingPick, way: Way, to: number): number {
   if ('line' in pick) return pick.line[way];
   const middle = pick.arc[way];
   if (pick.to === 'middle') return middle;
-  return middle + (Math.sign(to - middle) || 1) * pick.radius * (pick.to === 'near' ? 1 : -1);
+  return middle + sideOfArc(pick.to, { middle, by: pick.by[way], other: to }) * pick.radius;
 }
 const middleOf = (pick: DrawingPick, way: Way) =>
   levelOf('arc' in pick ? { ...pick, to: 'middle' } : pick, way, 0);
@@ -57,8 +57,14 @@ export function untoldFaces(
 ): (FlatFace | RoundFace)[] {
   const round = roundPartOf(shape);
   const main = round ? wayOf(round.right)! : null;
+  /** An end of the part, along a direction. Of a round part it is the one that has a wall to measure from. */
+  const endOf = (way: Way): number => {
+    const isWall = (at: number) => shape.flats.some((f) => isAlong(f.looks, way) && near(f.min[way], at)); // prettier-ignore
+    const isAtFar = round && !isWall(shape.min[way]) && isWall(shape.max[way]);
+    return isAtFar ? shape.max[way] : shape.min[way];
+  };
   /** What everything is measured from in the end: the middle line of a round part, or one side of it. */
-  const base = WAYS.map((k) => (round && k !== main ? round.start[k] : shape.min[k])) as Place3;
+  const base = WAYS.map((k) => (round && k !== main ? round.start[k] : endOf(k))) as Place3;
   const levels = WAYS.map(() => new Levels()) as [Levels, Levels, Levels];
   const cylinders = shape.rounds.filter((f) => f.kind === 'cylinder' && wayOf(f.along) !== undefined); // prettier-ignore
 
