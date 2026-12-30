@@ -64,6 +64,55 @@ A part that COAL builds in SolidWorks is one a designer can change ([P176](./dec
 
 ⚠ All of this is tried against SolidWorks' own definitions and a made-up SolidWorks that is stricter than the real one (`solidworks/tests/Coal.AddIn.Tests`), and not yet on a real one.
 
+## What can't be made yet
+
+**How this list was made, 30 December 2026.** First from how implants and instruments are modelled: patents, papers and SolidWorks' own help ([sources](#where-the-list-comes-from)). Then by asking the real assistant for 35 typical ones, each in a sentence or two, and looking at every part. Five came out as asked. In 24 the main shape was right, with something missing or wrong. Six were of no use. The same few things were missing again and again.
+
+⚠ We chose the parts, so they don't say how often a designer needs each thing. That is asked in [S30](./open-questions.md#documents-and-signing), with these numbers. A new kind of step changes its row here.
+
+| | What | Where it is needed | Today | In SolidWorks |
+|---|---|---|---|---|
+| 1 | Holes, pins and cuts at an angle | Angled screws in neck and wrist plates, cross holes in nails, the barrel of a hip screw plate, drill guides, cups, three-sided tips | Everything is square to the part | A plane at an angle |
+| 2 | Several pieces that fit or move together | Sleeve, shaft and handle; screw, head and rod; forceps; ratchets | One piece at a time | Assembly, mates |
+| 3 | Rods, wires and tubes with several bends, or a long slight bow | Hooks, wires, shaped rods, nails | One even bend, by turning | Sweep |
+| 4 | Plates bent and twisted along their length | Clavicle, tibia and humerus plates | The outline, flat | Loft, flex |
+| 5 | An underside that follows the bone, from a scan | Plates shaped to the bone, implants for one patient | No scan can be read | Offset surface, thicken |
+| 6 | One shape that flows into another | Hip stems, rasps, soft handles, finger hollows | Straight or round sides | Loft, boundary |
+| 7 | Spirals | Drills, taps, reamers, springs | Left out | Helix, swept cut |
+| 8 | Letters and numbers | Size, lot number, a depth scale | The lines of a scale only | Text in a sketch, wrap |
+| 9 | Porous parts and rough surfaces | Printed cages, cups, trays | Rows of straight holes | 3D texture, or other software |
+| 10 | Soft blends where two shapes meet | T handles, hooks, necks | One radius along a whole edge, picked by its face, its direction or its circle, or by the designer | Face and variable fillet |
+| 11 | Moulded and folded parts | Silicone handles, trial parts, trays with a flat pattern | No draft, no shell, no flat pattern | Draft, shell, sheet metal |
+| 12 | Free curves | Plate outlines, oval stems | Straight lines and round arcs | Spline, ellipse |
+| 13 | Real threads | Bone screws, set screws, locking holes, joints | A mark. The pitch of an ordinary bone screw, such as 1.25 mm on 3.5 mm, is refused as too coarse ([S28](./open-questions.md#documents-and-signing)) | Thread, helix |
+| 14 | Combination holes | Locking and compression plates | The round and the long hole side by side, without the ramp | Cuts |
+| 15 | Faces curved both ways | Neck plates, domed cages | Even curves, by turning or by two cuts that leave a crease | Revolve, boundary |
+| 16 | Cutting flutes on screws | Self-tapping and cannulated screws | Straight ones | Swept cut |
+| 17 | The exact star of a driver | T15, T25 | A star with straight sides | A cut from the standard's outline |
+| 18 | All sizes in one go | Cages by height, plates by holes, screws by length | One at a time, by changing a number | Configurations, design table |
+| 19 | Diamond knurling | Handles, knobs | Straight lines and rings | Helix, swept cut, pattern |
+| 20 | Material and weight | Parts lists, drawings | The volume. A weight only when told the density | Material, mass properties |
+
+**Seven of the 35 were wrong in something and nobody was told:**
+
+- a neck plate, curved both ways: COAL's own build covered its screw holes and lost one of two windows. The library that builds and shows the part cuts the surface of a ring badly (a circle turned round an axis beside it). Made from sections instead, the same surface is cut and shown right;
+- a combination hole, made as two holes side by side;
+- a T handle, whose rounding went to the free end of the stem and not to where it meets the bar;
+- forceps, whose two halves were one piece;
+- a grip of lines and rings, called a diamond knurl;
+- a 12/14 taper, taken as 14 mm wide at the mouth and 12 at the bottom whatever its depth, which is too steep;
+- a tibial tray 72.7 mm wide instead of 72, because an arc of its outline bulges past the size.
+
+They have no entry in [ai-issues.md](./ai-issues.md) yet: each gets one, with its guard, when it is mended.
+
+### Where the list comes from
+
+- Plates and their holes: [a plate shaped to the bone](https://patents.google.com/patent/US7603192B2/en), [combination and conical locking holes](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11141204), [the plate types of the AO](https://surgeryreference.aofoundation.org/orthopedic-trauma/adult-trauma/basic-technique/basic-principles-of-plating), [a neck plate with angled screws](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9451995).
+- Screws and nails: [cutting flutes](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6969390), [the pitch of 3.5 and 4.0 mm screws](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/5968047), [two starts](https://patents.google.com/patent/US20110276095A1/en), [a nail's bow and slanted holes](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6783529).
+- Joints: [a hip stem from its sections, and the 12/14 taper](https://mdpi.com/1996-1944/15/2/442), [a cup](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/5782929), [porous cages](https://pmc.ncbi.nlm.nih.gov/articles/PMC8079052).
+- Instruments: [quick couplings](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12408931), [knurling](https://hawkridgesys.com/blog/knurling-solidworks), [a drill's flutes](https://blogs.solidworks.com/tech/2017/06/modelling-drill-bit-compound-swept-cut-solidworks.html), [ratchets and box joints](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/7625391), [marks on instruments that are used again](https://fda.gov/media/92100/download).
+- [What SolidWorks offers](https://help.solidworks.com/2023/English/SolidWorks/sldworks/r_Features_Toolbar_features.htm).
+
 ## The assistant
 
 A chat about a design (`context.designId`) gets four tools and its own instructions (`prompts/design.ts`); no other chat has them.

@@ -164,7 +164,7 @@ flowchart LR
 
 ### What it can't do, and says so
 
-- **Not in the beta:** holes at an angle, the spiral of a thread (it is marked, as on a drawing), plates curved to the bone, blends between shapes, and assemblies made of several parts. A designer does these by hand; each kind of step comes later, when a real part needs it. ⚠ Many plates on the market are curved to the bone. For those the beta drafts the flat plate with its holes, and the designer shapes it. If most of Jayon's predicates are like that, this moves up.
+- **Not in the beta:** holes at an angle, the spiral of a thread (it is marked, as on a drawing), plates curved to the bone, blends between shapes, and assemblies made of several parts. A designer does these by hand; each kind of step comes later, when a real part needs it. [The whole list](./designs.md#what-cant-be-made-yet), with where each is needed, comes from 35 typical parts tried on 30 December 2026. ⚠ Many plates on the market are curved to the bone. For those the beta drafts the flat plate with its holes, and the designer shapes it. If most of Jayon's predicates are like that, this moves up.
 - **It is a draft.** Published tests of AI models drafting CAD parts still show many failures on harder shapes. A designer checks every part, and nothing goes on because the assistant made it.
 - **It doesn't choose** a material grade, a tolerance or a critical dimension. It may propose one, marked as a proposal.
 
