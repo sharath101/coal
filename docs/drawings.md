@@ -3,7 +3,7 @@
 **Read this when** you work on the 2D drawing COAL makes of a part: its rules, the sheet and its title block, the picture in the panel, or how the add-in makes it in SolidWorks.
 **Related:** [designs.md](./designs.md) for designs, the panel and the bridge, [solidworks.md § Drawings](./solidworks.md#drawings) for what comes next and why, [solidworks/README.md](../solidworks/README.md) for the add-in's code.
 
-Two of three rounds are built ([P179 to P182](./decisions.md)). ⚠ **Nothing here is known to have run on a real SolidWorks yet.** COAL's part of it is proven here; the add-in's part is tried against SolidWorks' own definitions and a made-up SolidWorks that is stricter than the real one. The [self-test](#the-self-test) makes two drawings, and is what proves it there.
+Two of three rounds are built ([P179 to P182](./decisions.md)). ⚠ **No drawing is known to have been made on a real SolidWorks yet.** A designer's first tries, on 30 December 2026, ended before COAL had the part ([what happened](./solidworks.md#what-has-been-tried)); that is mended. COAL's part of it is proven here; the add-in's part is tried against SolidWorks' own definitions and a made-up SolidWorks that is stricter than the real one. The [self-test](#the-self-test) makes two drawings, and is what proves it there.
 
 ---
 
@@ -25,7 +25,7 @@ flowchart LR
 - **It works from the shape alone,** never from the steps, so a part drawn by hand is drawn as one that COAL built. Only threads that are marked and not cut, which a shape doesn't show, come from the steps or from SolidWorks.
 - **COAL never** makes up a tolerance, decides which sizes are critical, fills in who verified or approved a drawing, changes a drawing that is already there, or calls one finished.
 - **Outside SolidWorks** the button shows the drawing of the last part COAL built, to look at and try, on a plain sheet or a made-up company's.
-- **An older add-in goes on working** as far as it can. One from before 0.3.0 only shows the drawing. 0.3.0 makes it on a plain sheet, without tolerances, and the box names every size it can't draw (`forOlderAddIn`).
+- **An older add-in goes on working** as far as it can. One from before 0.3.0 only shows the drawing. 0.3.0 makes it on a plain sheet, without tolerances, and the box names every size it can't draw (`forOlderAddIn`). **Neither 0.3.0 nor 0.4.0 can send the open part** where SolidWorks' own connection is refused ([P183](./decisions.md)). When COAL built that part, the drawing is then worked out from COAL's own build, and the box says so. The sizes still go on the open part: one that fits it no longer is named and never drawn wrong, and what is new on it is the designer's to add. A part drawn by hand needs 0.4.1.
 
 ## What a drawing has
 
@@ -40,6 +40,7 @@ flowchart LR
 - **On a company's sheet there is a picture of the whole part too,** where there is room for one. A part that isn't round has it on a plain sheet as well.
 - **A size is only put on what its view shows.** COAL first works out what can be seen of the part from each side (`seen.ts`). A size on a hidden edge says nothing to who makes the part.
 - **What can't be sized is named,** never passed over: free forms, slanted faces, anything there was no room for.
+- **A face that leans is slanted, however little** (`isInLine`: straight is within a twelfth of a degree). A cage's faces lean by a degree or two. Taken for straight ones, they gave the first drawing of a curved cage nineteen sizes that mean nothing, and a hole that leans would have been drawn upright.
 
 ### Edges, flats and bosses
 

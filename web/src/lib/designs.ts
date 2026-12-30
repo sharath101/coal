@@ -1,20 +1,26 @@
 import {
+  allPieces,
   completeUpload,
   createUpload,
+  FILES_FROM,
   getDesign,
   getDesignVersionLinks,
+  givePieces,
   listChats,
   listDesignProjects,
   listDesigns,
   listTestParts,
   saveDesignVersion,
   TEST_PARTS_FOLDER,
+  type BridgeAnswer,
+  type BridgeQuestions,
   type Design,
 } from '@coal/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import { queryKeys } from './queries';
-import { askSolidWorks } from './solidworks';
+import { askSolidWorks, bridgeNow, SolidWorksError } from './solidworks';
+import { sendBytes, UploadTransferError } from './upload';
 
 export const designKeys = {
   /** Of a project, or, for null, the admin's test parts. */
@@ -76,13 +82,44 @@ export const folderOf = (design: Design) => ({
   design: design.name,
 });
 
-/** Sends one file the add-in prepared straight from the designer's computer, by a one-time link. */
+/**
+ * What an add-in from before `FILES_FROM` does over a connection of its own. In SolidWorks that is
+ * refused more often than not: then the designer is told what helps, and not what broke.
+ */
+const byItself = <A extends 'upload' | 'open'>(
+  action: A,
+  question: BridgeQuestions[A],
+): Promise<BridgeAnswer<A>> =>
+  askSolidWorks(action, question).catch((error: unknown) => {
+    const isRefused =
+      error instanceof SolidWorksError && /HttpRequest|TaskCanceled/.test(error.message);
+    throw isRefused ? new SolidWorksError(error.message, 'old') : error;
+  });
+
+/**
+ * Sends one file the add-in prepared to COAL's storage, by a one-time link. The page does it itself, in
+ * the way that it got here: that works whatever stands between SolidWorks and the internet.
+ */
 export async function sendFile(file: { key: string; name: string; size: number }): Promise<string> {
   const { file: started, upload } = await api(createUpload, {
     body: { name: file.name, size: file.size, purpose: 'design' },
   });
-  await askSolidWorks('upload', { key: file.key, url: upload.url, headers: upload.headers });
+  const { key } = file;
+  if (bridgeNow() < FILES_FROM) {
+    await byItself('upload', { key, url: upload.url, headers: upload.headers });
+    return started.id;
+  }
+  const pieces = await allPieces((from) => askSolidWorks('piece', { key, from }));
+  await sendBytes(upload, new Blob(pieces));
   return started.id;
+}
+
+/** Hands the add-in a file of COAL's, for it to open. The key it is known by then. */
+async function handOver(url: string): Promise<string> {
+  const got = await fetch(url).catch(() => null);
+  if (!got?.ok) throw new UploadTransferError();
+  const bytes = new Uint8Array(await got.arrayBuffer());
+  return givePieces(bytes, (key, data) => askSolidWorks('give', { key, data }));
 }
 
 /**
@@ -113,9 +150,12 @@ export async function saveOpenPart(
 /** Opens a saved version in SolidWorks, from copies in COAL's folder on the designer's computer. */
 export async function openVersion(design: Design, version: number) {
   const { files } = await api(getDesignVersionLinks, { params: { id: design.id, n: version } });
-  return askSolidWorks('open', {
-    ...folderOf(design),
-    version,
-    files: files.filter((f) => f.role === 'native').map((f) => ({ name: f.name, url: f.link.url })),
-  });
+  const all = files
+    .filter((f) => f.role === 'native')
+    .map(({ name, link }) => ({ name, url: link.url }));
+  const where = { ...folderOf(design), version };
+  if (bridgeNow() < FILES_FROM) return byItself('open', { ...where, files: all });
+  const given = [];
+  for (const { name, url } of all) given.push({ name, key: await handOver(url) });
+  return askSolidWorks('open', { ...where, files: given });
 }

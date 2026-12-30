@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
+import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * What a finished part is made of, as COAL reads it from its STEP file (`read-shape.mjs` in the
@@ -274,7 +274,7 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
   for (const { right, lies } of LIES) {
     const [{ up }] = lies;
     const toViewer = cross(right, up);
-    const turnsAlong = shape.rounds.filter((f) => near(Math.abs(dot(f.along, right)), 1));
+    const turnsAlong = shape.rounds.filter((f) => isInLine(dot(f.along, right)));
     // Its middle line is the one its widest outside face turns round.
     const [widestFace] = turnsAlong
       .filter((f) => f.outside)
@@ -302,7 +302,7 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
     const mine = all.filter(
       (f) => !inGroove.includes(f) && (f.outside || !inGroove.some((g) => isUnder(g, f))),
     );
-    const square = shape.flats.filter((f) => near(Math.abs(dot(f.looks, right)), 1));
+    const square = shape.flats.filter((f) => isInLine(dot(f.looks, right)));
     const round = square
       .map((f) => ({
         looks: f.looks,

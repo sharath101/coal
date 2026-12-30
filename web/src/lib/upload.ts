@@ -45,6 +45,17 @@ export class UploadTransferError extends Error {
   }
 }
 
+/** Sends the bytes of a file to storage by a one-time link, with exactly the headers COAL gave. */
+export async function sendBytes(
+  to: { url: string; method: string; headers: Record<string, string> },
+  body: Blob,
+): Promise<void> {
+  const sent = await fetch(to.url, { method: to.method, headers: to.headers, body }).catch(
+    () => null,
+  );
+  if (!sent?.ok) throw new UploadTransferError();
+}
+
 /**
  * The three steps of an upload, in one place: ask COAL for an upload link, send the bytes there
  * with exactly the headers COAL gave, then tell COAL it is finished (so it can check the file).
@@ -65,17 +76,7 @@ export async function uploadFile(
   const { file: started, upload } = await api(createUpload, {
     body: { name: file.name, size: file.size, origin },
   });
-  let response: Response;
-  try {
-    response = await fetch(upload.url, {
-      method: upload.method,
-      headers: upload.headers,
-      body: file,
-    });
-  } catch {
-    throw new UploadTransferError();
-  }
-  if (!response.ok) throw new UploadTransferError();
+  await sendBytes(upload, file);
   return api(completeUpload, { params: { id: started.id } });
 }
 

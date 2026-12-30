@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Coal.Design;
@@ -13,16 +14,43 @@ namespace Coal.AddIn
     /// <summary>What COAL's page may ask for, done in SolidWorks. Everything here follows a press of a button in the panel.</summary>
     public sealed class Actions : IBridgeActions
     {
-        private static readonly HttpClient Web = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        /// <summary>The add-in's own way to COAL's storage, for a page that doesn't fetch and send the files itself (`Piece`, `Give`).</summary>
+        private static readonly HttpClient Web = OwnWeb();
+        /// <summary>How much of a file goes in one message. In threes, as it is written: nothing is left over between two pieces.</summary>
+        private const int PieceBytes = 3 * 256 * 1024;
+        /// <summary>More than any part, and less than would fill a disk.</summary>
+        private const long MostBytes = 500L * 1024 * 1024;
         private readonly ISldWorks app;
         /// <summary>The last change to an open part, to take back at once.</summary>
         private (IModelDoc2 Model, SolidWorksCad Cad, IReadOnlyList<object> Made, IReadOnlyList<Number> Sizes)? last;
         /// <summary>The part COAL was last given to read, as SolidWorks measured it then.</summary>
         private Material? looked;
-        /// <summary>What `Collect` prepared: `Upload` sends these files and no others.</summary>
+        /// <summary>The files on their way to COAL, or from there: `Piece` and `Upload` give these and no others.</summary>
         private readonly Dictionary<string, string> collected = new Dictionary<string, string>();
 
         public Actions(ISldWorks app) => this.app = app;
+
+        private static HttpClient OwnWeb()
+        {
+            // SolidWorks is no .NET program, so .NET takes COAL for one of ten years ago, and offers only a kind
+            // of secure connection (TLS 1.0) that no storage takes today. The one that all take is added.
+#pragma warning disable SYSLIB0014 // It is how .NET Framework is told; the tests run on a newer .NET.
+            ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+#pragma warning restore SYSLIB0014
+            // A company's proxy wants to know who asks: it is told what the browser tells it.
+            return new HttpClient(new HttpClientHandler { DefaultProxyCredentials = CredentialCache.DefaultCredentials }) { Timeout = TimeSpan.FromMinutes(10) };
+        }
+
+        /// <summary>Where storage can't be reached the designer is told so in words, and the log has all of it.</summary>
+        private async Task<T> Reached<T>(Func<Task<T>> work)
+        {
+            try { return await work(); }
+            catch (Exception e) when (e is HttpRequestException || e is TaskCanceledException || e is IOException)
+            {
+                Log($"COAL's storage was not reached: {e}");
+                throw new DesignException($"SolidWorks could not reach COAL's file storage: {e.GetBaseException().Message.Trim()}");
+            }
+        }
 
         public void Log(string words) => Files.Log(words);
 
@@ -266,7 +294,7 @@ namespace Coal.AddIn
         private static string Stamp(IModelDoc2 part) => $"{part.GetPathName()}|{part.GetTitle()}|{part.GetFeatureCount()}|{part.GetUpdateStamp()}";
 
         /// <summary>
-        /// The open part as a STEP file, for `Upload`. Nothing of the designer's is saved or changed. `known`:
+        /// The open part as a STEP file, for the page to send. Nothing of the designer's is saved or changed. `known`:
         /// what it was when the page read it last; when it is still that, nothing is made again.
         /// </summary>
         public object Shape(string? known)
@@ -373,7 +401,7 @@ namespace Coal.AddIn
             return folder;
         }
 
-        /// <summary>Remembers a file for `Upload`, which sends no other.</summary>
+        /// <summary>Remembers a file by a key: the page can ask for no other.</summary>
         private string Keep(string path)
         {
             var key = Guid.NewGuid().ToString("N");
@@ -418,7 +446,6 @@ namespace Coal.AddIn
                 }
             });
             files.AddRange(DrawingsOf(part, outbox));
-            collected.Clear();
             Log($"=== Collected {files.Count} files of “{name}”");
             return new
             {
@@ -462,10 +489,51 @@ namespace Coal.AddIn
             return files;
         }
 
+        private string Prepared(string key) =>
+            collected.TryGetValue(key, out var path) ? path : throw new DesignException("that file is not ready any more. Press the button again.");
+
+        private void Forget(string key)
+        {
+            File.Delete(collected[key]);
+            collected.Remove(key);
+        }
+
+        /// <summary>
+        /// A piece of a prepared file, from this byte on. The page puts them together and sends the file to
+        /// COAL itself: it reaches COAL, or it wouldn't be here, whatever stands between this computer and the
+        /// internet. After the last piece the file is gone.
+        /// </summary>
+        public object Piece(string key, long from)
+        {
+            var bytes = new byte[PieceBytes];
+            int got = 0;
+            bool end;
+            using (var file = File.OpenRead(Prepared(key)))
+            {
+                file.Position = Math.Max(0, Math.Min(from, file.Length));
+                for (int n; got < bytes.Length && (n = file.Read(bytes, got, bytes.Length - got)) > 0;) got += n;
+                end = file.Position >= file.Length;
+            }
+            if (end) Forget(key);
+            return new { data = Convert.ToBase64String(bytes, 0, got), end };
+        }
+
+        /// <summary>The other way round: a file of a version that the page fetched, piece after piece. `Open` takes it by the key this gives.</summary>
+        public object Give(string? key, string data)
+        {
+            key ??= Keep(Path.Combine(Outbox(), "file"));
+            using (var file = new FileStream(Prepared(key), FileMode.Append, FileAccess.Write))
+            {
+                var bytes = Convert.FromBase64String(data);
+                if (file.Position + bytes.Length > MostBytes) throw new DesignException("that file is too large.");
+                file.Write(bytes, 0, bytes.Length);
+            }
+            return new { key };
+        }
+
         public async Task<object> Upload(string key, Uri url, IReadOnlyDictionary<string, string> headers)
         {
-            if (!collected.TryGetValue(key, out var path)) throw new DesignException("that file was not prepared. Press Save to COAL again.");
-            using (var file = File.OpenRead(path))
+            using (var file = File.OpenRead(Prepared(key)))
             using (var body = new StreamContent(file))
             using (var request = new HttpRequestMessage(HttpMethod.Put, url) { Content = body })
             {
@@ -475,26 +543,34 @@ namespace Coal.AddIn
                     if (h.Key.Equals("content-length", StringComparison.OrdinalIgnoreCase)) continue;
                     if (!request.Headers.TryAddWithoutValidation(h.Key, h.Value)) body.Headers.TryAddWithoutValidation(h.Key, h.Value);
                 }
-                using (var answer = await Web.SendAsync(request))
+                using (var answer = await Reached(() => Web.SendAsync(request)))
                     if (!answer.IsSuccessStatusCode) throw new DesignException($"the file could not be sent ({(int)answer.StatusCode}).");
             }
-            File.Delete(path);
-            collected.Remove(key);
+            Forget(key);
             return new { };
         }
 
-        public async Task<object> Open(string project, string design, int version, IReadOnlyList<(string Name, Uri Url)> files)
+        public async Task<object> Open(string project, string design, int version, IReadOnlyList<VersionFile> files)
         {
             // A folder of its own each time: what the designer has in another may hold work, and a
             // drawing looks for its part by name, beside itself.
             var folder = Files.FreeFolder(Path.Combine(Files.DesignFolder(project, design), $"version {version}"));
             string? part = null;
             var drawings = new List<string>();
-            foreach (var (name, url) in files)
+            foreach (var file in files)
             {
-                var path = Path.Combine(folder, SafeNames.PartFile(name));
-                using (var from = await Web.GetStreamAsync(url))
-                using (var to = File.Create(path)) await from.CopyToAsync(to);
+                var path = Path.Combine(folder, SafeNames.PartFile(file.Name));
+                if (file.Key != null)
+                {
+                    File.Move(Prepared(file.Key), path);
+                    collected.Remove(file.Key);
+                }
+                else await Reached(async () =>
+                {
+                    using (var from = await Web.GetStreamAsync(file.Url))
+                    using (var to = File.Create(path)) await from.CopyToAsync(to);
+                    return true;
+                });
                 if (path.EndsWith(".slddrw", StringComparison.OrdinalIgnoreCase)) drawings.Add(path);
                 else part ??= path;
             }

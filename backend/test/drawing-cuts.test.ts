@@ -79,6 +79,8 @@ describe('the thread that is marked on a stud', () => {
 describe('a shape that COAL has no size for', () => {
   it.each([
     ['a plate with a boss that narrows', { what: 'rounds', count: 1 }],
+    // Drawn as a straight one it would be made wrong.
+    ['a plate with a hole that leans by two degrees', { what: 'rounds', count: 1 }],
     ['a block with a hole that ends in a ball', { what: 'rounds', count: 1 }],
     ['a shaft with two flats of unlike depth, one across from the other', { what: 'cuts' }],
   ])('is named: %s', (name, gap) => {

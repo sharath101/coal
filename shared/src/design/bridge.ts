@@ -16,14 +16,19 @@ import type { DesignSize, SolidStep } from './steps';
 /**
  * Raised when an add-in can do more than the one before it: 2 ties sketches down, follows a bend
  * and marks threads; 3 makes 2D drawings; 4 makes them on the company's own sheet, with tolerances,
- * and says how far it is. The page goes on with an older one as far as that one reaches
- * (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`).
+ * and says how far it is; 5 hands its files to the page, which sends them. The page goes on with an
+ * older one as far as that one reaches (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`).
  */
-export const BRIDGE_VERSION = 4;
+export const BRIDGE_VERSION = 5;
 /** The first add-in that can make a drawing. */
 export const DRAWS_FROM = 3;
 /** The first that knows the company's own sheets, and everything a drawing on one can say. */
 export const SHEETS_FROM = 4;
+/**
+ * The first that hands files over in pieces (`pieces.ts`). One from before sends and fetches them by
+ * itself, and in SolidWorks it can't: what it offers as a secure connection is refused.
+ */
+export const FILES_FROM = 5;
 /** The oldest add-in the page still talks to. */
 export const OLDEST_BRIDGE = 1;
 
@@ -117,6 +122,9 @@ export const BRIDGE_ANSWERS = {
       )
       .max(60),
   }),
+  /** `end`: there is no more of it, and the add-in has thrown its copy away. */
+  piece: z.object({ data: z.string(), end: z.boolean() }),
+  give: z.object({ key: z.string() }),
   upload: z.object({}),
   open: z.object({ folder: z.string() }),
   selfTest: z.object({
@@ -168,7 +176,7 @@ export interface BridgeQuestions {
   change: { steps: SolidStep[]; dimensions: { dimension: string; to: number }[] };
   /** Takes the last change back at once. */
   undo: object;
-  /** The open part as a STEP file, which `upload` then sends: COAL works its drawing out from it. */
+  /** The open part as a STEP file, which `piece` then gives: COAL works its drawing out from it. */
   shape: { known?: string };
   sheets: object;
   /** What is printed on one of them, and what its title block follows. */
@@ -180,17 +188,22 @@ export interface BridgeQuestions {
   draw: { project: string; design: string; plan: DrawingPlan };
   /**
    * Saves the open part, and makes its STEP and a picture, and the PDF of its drawing if it has one:
-   * what `upload` then sends.
+   * what `piece` then gives.
    */
   collect: { project: string; design: string };
-  /** Sends one collected file to a one-time link the page was given. */
+  /** A piece of a file that was made ready, from this byte on, as text. */
+  piece: { key: string; from: number };
+  /** The other way: a piece of a file for `open`. Without a key it is the first of a new one. */
+  give: { key: string | null; data: string };
+  /** Sends one collected file to a one-time link the page was given: for an add-in from before `FILES_FROM`. */
   upload: { key: string; url: string; headers: Record<string, string> };
   /** Puts a version's files in COAL's folder on this computer and opens the part. */
   open: {
     project: string;
     design: string;
     version: number;
-    files: { name: string; url: string }[];
+    /** By the key each was given under, or for an older add-in by a link to fetch it from. */
+    files: ({ name: string; key: string } | { name: string; url: string })[];
   };
   /**
    * Builds the sample parts, measures each and closes it without saving. `drawings`: what to draw of

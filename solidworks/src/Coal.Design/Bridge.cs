@@ -29,8 +29,10 @@ namespace Coal.Design
         object Sheet(string name);
         Task<object> Draw(string project, string design, DrawingPlan plan, Tell tell);
         object Collect(string project, string design);
+        object Piece(string key, long from);
+        object Give(string? key, string data);
         Task<object> Upload(string key, Uri url, IReadOnlyDictionary<string, string> headers);
-        Task<object> Open(string project, string design, int version, IReadOnlyList<(string Name, Uri Url)> files);
+        Task<object> Open(string project, string design, int version, IReadOnlyList<VersionFile> files);
         Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> drawings);
         object LogText();
         void Log(string words);
@@ -51,10 +53,20 @@ namespace Coal.Design
         }
     }
 
+    /// <summary>One file of a version: the page handed it over before (`Give`), or it is fetched from a one-time link.</summary>
+    public sealed class VersionFile
+    {
+        public readonly string Name;
+        public readonly string? Key;
+        public readonly Uri? Url;
+
+        public VersionFile(string name, string? key, Uri? url) { Name = name; Key = key; Url = url; }
+    }
+
     public sealed class Bridge
     {
         /// <summary>`BRIDGE_VERSION` in shared/src/design/bridge.ts.</summary>
-        public const int Version = 4;
+        public const int Version = 5;
         private readonly IBridgeActions actions;
         private readonly Action<string> say;
         private bool busy;
@@ -74,6 +86,9 @@ namespace Coal.Design
             {
                 var q = JObject.Parse(question);
                 id = (string?)q["id"];
+                // A piece of a file is read or written at once, and touches nothing of SolidWorks: it goes on
+                // while a drawing is made, and keeps nothing else waiting.
+                if ((string?)q["do"] == "piece" || (string?)q["do"] == "give") return Reply(id, true, "result", JToken.FromObject(await Do(q, (_, __, ___) => Task.CompletedTask)));
                 if (busy) throw new DesignException("SolidWorks is still busy with the last thing you asked for.");
                 busy = true;
                 try
@@ -119,11 +134,13 @@ namespace Coal.Design
                 case "sheet": return actions.Sheet(Text("name"));
                 case "draw": return await actions.Draw(Text("project"), Text("design"), Plan(q["plan"]), tell);
                 case "collect": return actions.Collect(Text("project"), Text("design"));
+                case "piece": return actions.Piece(Text("key"), (long?)q["from"] ?? 0);
+                case "give": return actions.Give((string?)q["key"], Text("data"));
                 case "upload":
                     return await actions.Upload(Text("key"), Web(Text("url")), q["headers"]!.ToObject<Dictionary<string, string>>()!);
                 case "open":
                     return await actions.Open(Text("project"), Text("design"), (int)q["version"]!,
-                        q["files"]!.Select(f => ((string)f["name"]!, Web((string)f["url"]!))).ToList());
+                        q["files"]!.Select(f => new VersionFile((string)f["name"]!, (string?)f["key"], f["key"] == null ? Web((string)f["url"]!) : null)).ToList());
                 case "selfTest":
                     return await actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Part(p))).ToList(),
                         (q["drawings"] ?? new JArray()).Select(d => ($"drawing {(string)d["of"]!}", (string)d["of"]!, Plan(d["plan"]))).ToList());

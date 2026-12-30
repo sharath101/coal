@@ -1,10 +1,13 @@
 'use client';
 
 import {
+  allPieces,
   bridgeFor,
   buildDifferences,
   DRAWS_FROM,
+  FILES_FROM,
   forOlderAddIn,
+  givePieces,
   SAMPLE_DESIGNS,
   sampleDrawings,
   SELF_TEST_DRAWING,
@@ -51,6 +54,16 @@ export function SelfTestDialog() {
       ? all.slice(0, 1).map((d) => ({ of: d.of, plan: forOlderAddIn(d.plan).plan, key: SELF_TEST_DRAWING })) // prettier-ignore
       : [];
   }, [open, bridge]);
+  /** Whether a file gets to the add-in and back as it was: that is how parts reach COAL, and come from there. */
+  const tryFiles = async () => {
+    const sent = Uint8Array.from({ length: 2_000_000 }, (_, i) => (i * 31 + (i >> 9)) & 255);
+    const problems = await givePieces(sent, (key, data) => askSolidWorks('give', { key, data }))
+      .then((key) => allPieces((from) => askSolidWorks('piece', { key, from })))
+      .then(async (pieces) => new Uint8Array(await new Blob(pieces).arrayBuffer()))
+      .then((back) => (back.length === sent.length && back.every((b, i) => b === sent[i]) ? [] : [t('filesWrong')])) // prettier-ignore
+      .catch((error: unknown) => [error instanceof Error && error.message ? error.message : t('notRun')]); // prettier-ignore
+    return { name: t('files'), problems, notes: [] };
+  };
   const run = useMutation({
     mutationFn: async () => {
       const [first] = drawings;
@@ -82,7 +95,7 @@ export function SelfTestDialog() {
         const problems = r?.error ? [r.error] : (r?.notes ?? [t('notRun')]);
         return { name: t('drawing', { name }), problems, notes: [] };
       });
-      return [...parts, ...drawn];
+      return [...parts, ...drawn, ...(bridge >= FILES_FROM ? [await tryFiles()] : [])];
     },
   });
   const log = useMutation({

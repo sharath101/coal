@@ -122,15 +122,20 @@ function useGapWords() {
   };
 }
 
-/** Whether every size is on it, or what the designer still has to add. `left`: what this add-in can't draw. */
+/**
+ * Whether every size is on it, or what the designer still has to add. `left`: what this add-in can't
+ * draw. `asBuilt`: it was worked out without the open part, so nothing is said of what is new on that.
+ */
 function Said({
   plan,
   notes,
   left,
+  asBuilt,
 }: {
   plan: DrawingPlan;
   notes: DrawingNotes;
   left: readonly DrawingSize[];
+  asBuilt: boolean;
 }) {
   const t = useTranslations('panel.drawing');
   const words = useGapWords();
@@ -138,7 +143,11 @@ function Said({
   return (
     <div className="grid gap-1 text-sm">
       {plan.proven ? (
-        left.length === 0 && <p className="text-good-foreground">{t('proven')}</p>
+        left.length === 0 && (
+          <p className={asBuilt ? 'font-semibold' : 'text-good-foreground'}>
+            {t(asBuilt ? 'provenAsBuilt' : 'proven')}
+          </p>
+        )
       ) : plan.gaps.length === 0 ? (
         <p className="font-semibold">{t('unsure')}</p>
       ) : (
@@ -313,13 +322,19 @@ export function DrawingButton({ design }: { design: Design }) {
                   {t('sheetMissing', { name: sheet.missing })}
                 </p>
               )}
+              {reading.asBuilt && <p className="well p-3 text-sm font-medium">{t('asBuilt')}</p>}
               <Sheet
                 plan={plan}
                 reading={reading}
                 form={sheet.form}
                 onSize={isOlder ? undefined : setSize}
               />
-              <Said plan={plan} notes={marks ? notes : { ...notes, marks: [] }} left={left} />
+              <Said
+                plan={plan}
+                notes={marks ? notes : { ...notes, marks: [] }}
+                left={left}
+                asBuilt={!!reading.asBuilt}
+              />
               {making && <Working text={making} at={at} />}
               {making && <p className="text-sm text-muted-foreground">{t('leaveIt')}</p>}
               {make.data && !making && (

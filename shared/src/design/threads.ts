@@ -1,6 +1,6 @@
 import type { PartShape, PartThread } from './shape';
 import { PLANE_AXES, type Axis, type Plane, type SolidStep } from './steps';
-import { near, type Place3 } from './vectors';
+import { isInLine, near, type Place3 } from './vectors';
 import { threadName } from './words';
 
 /**
@@ -86,7 +86,7 @@ export function threadsOf(steps: readonly SolidStep[], shape: PartShape): PartTh
         (f) =>
           f.kind === 'cylinder' &&
           f.outside &&
-          near(Math.abs(f.along[k]), 1) &&
+          isInLine(f.along[k]) &&
           near(f.middle[1], s.diameter / 2),
       )
       .sort((a, b) => (high ? b.max[k] - a.max[k] : a.min[k] - b.min[k]));

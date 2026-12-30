@@ -398,6 +398,17 @@ export const OTHER_PARTS = {
     numbers: { long: 26, high: 16, thick: 9, edge: 1 },
     make: (n) => plate(n).chamfer(n.edge, (e) => e.inDirection('Z')),
   },
+  // Faces that lean by a degree or two, as those of a cage do: they are not straight, and not told as if.
+  'a block whose upper side leans a little': {
+    numbers: { long: 40, high: 20, thick: 10, low: 9 },
+    make: (n) =>
+      cad.draw([0, 0]).lineTo([n.long, 0]).lineTo([n.long, n.low]).lineTo([0, n.thick]).close().sketchOnPlane('XZ').extrude(n.high), // prettier-ignore
+  },
+  'a block whose two faces lean towards each other': {
+    numbers: { long: 26, deep: 24, front: 10, back: 8.4 },
+    make: (n) =>
+      cad.draw([0, -n.front / 2]).lineTo([n.deep, -n.back / 2]).lineTo([n.deep, n.back / 2]).lineTo([0, n.front / 2]).close().sketchOnPlane('XZ').extrude(n.long), // prettier-ignore
+  },
   // Edges that go all the way round something, as they do when a whole face is taken.
   'a plate whose edge is slanted all round': {
     numbers: { long: 60, high: 24, thick: 6, edge: 0.5 },
@@ -570,6 +581,11 @@ export const NOT_ALL_SIZED = {
   'a plate with a boss that narrows': () =>
     plate({ long: 40, high: 24, thick: 6 }).fuse(
       cad.draw([0, 0]).lineTo([6, 0]).lineTo([4, 6]).lineTo([0, 6]).close().sketchOnPlane('XZ').revolve().translate(16, 12, 6), // prettier-ignore
+    ),
+  'a plate with a hole that leans by two degrees': () =>
+    less(
+      plate({ long: 40, high: 24, thick: 8 }),
+      cad.makeCylinder(2.5, 40, [16, 12, -16], [Math.sin(Math.PI / 90), 0, Math.cos(Math.PI / 90)]),
     ),
   'a block with a hole that ends in a ball': () =>
     less(

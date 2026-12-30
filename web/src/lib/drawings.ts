@@ -20,14 +20,17 @@ import { api } from './api';
 import { designKeys, folderOf, sendFile } from './designs';
 import { todayIst } from './format';
 import { useMe } from './queries';
-import { askSolidWorks, useSolidWorks } from './solidworks';
+import { askSolidWorks, SolidWorksError, useSolidWorks } from './solidworks';
 
 /**
  * A part's 2D drawing on the page (docs/drawings.md#from-the-button-to-the-sheet). COAL reads the part
  * once, in the background; the drawing itself is worked out here, by the shared rules, so that a
  * tolerance or another sheet shows at once.
  */
-export type PartReading = EndpointOutput<typeof readForDrawing>;
+export type PartReading = EndpointOutput<typeof readForDrawing> & {
+  /** It is the part as COAL built it: an older add-in couldn't send the open one. */
+  asBuilt?: true;
+};
 /** What is being done while a part is read: each of them can take a second or two. */
 export type ReadingStep = 'part' | 'sending' | 'reading';
 
@@ -45,6 +48,21 @@ interface Known {
   reading: PartReading;
 }
 
+/**
+ * An add-in from before `FILES_FROM` can't send the open part. When COAL built it for this design it
+ * has that part itself, and the drawing is worked out from there. The add-in puts every size on the open
+ * part all the same, and names what it doesn't find: what the designer changed since is never drawn wrong.
+ */
+async function asBuilt(design: Design): Promise<PartReading | null> {
+  const { part } = await askSolidWorks('openPart', {});
+  const from = part?.builtFrom;
+  if (from?.designId !== design.id) return null;
+  const body = { proposal: from.proposal };
+  // A proposal that only changed a part is none that COAL has as a whole.
+  const reading = await api(readForDrawing, { params: { id: design.id }, body }).catch(() => null);
+  return reading && { ...reading, asBuilt: true };
+}
+
 async function readOpenPart(queryClient: QueryClient, design: Design): Promise<PartReading> {
   const say = (step: ReadingStep | null) => queryClient.setQueryData(keys.step(design), step);
   const known = queryClient.getQueryData<Known>(keys.known(design));
@@ -53,7 +71,16 @@ async function readOpenPart(queryClient: QueryClient, design: Design): Promise<P
     const part = await askSolidWorks('shape', known ? { known: known.stamp } : {});
     if ('same' in part) return known!.reading;
     say('sending');
-    const fileId = await sendFile(part);
+    let fileId: string;
+    try {
+      fileId = await sendFile(part);
+    } catch (error) {
+      say('reading');
+      const isOld = error instanceof SolidWorksError && error.reason === 'old';
+      const reading = isOld ? await asBuilt(design) : null;
+      if (reading) return reading;
+      throw error;
+    }
     say('reading');
     const reading = await api(readForDrawing, {
       params: { id: design.id },
@@ -95,7 +122,8 @@ export function usePartReading(design: Design) {
   const open = useQuery({ ...openPart(queryClient, design), enabled: false });
   const built = useQuery({
     queryKey: keys.reading(design, number),
-    queryFn: () => api(readForDrawing, { params: { id: design.id }, body: { proposal: number } }),
+    queryFn: (): Promise<PartReading> =>
+      api(readForDrawing, { params: { id: design.id }, body: { proposal: number } }),
     enabled: !isOpenPart && number > 0 && design.can.write,
     staleTime: Infinity,
     retry: false,

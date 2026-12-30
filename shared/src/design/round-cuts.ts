@@ -12,7 +12,7 @@ import { moreAlong, rows, textsAlong, type Room, type Rooms } from './drawing-pl
 import { openThreads, type Thread } from './cut-threads';
 import { depthOf, openingsOf, unit, WAYS, type Mouth, type Opening, type Way } from './openings';
 import type { FlatFace, PartShape, PartThread, ProfileSpot, RoundFace, RoundPart } from './shape';
-import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
+import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * What is cut into a round part besides its own outline (docs/drawings.md#what-a-drawing-has):
@@ -142,9 +142,9 @@ export function cutsOf(
   const spare = <T extends { id: number }>(faces: readonly T[]) =>
     faces.filter((f) => !part.own.has(f.id) && !inOpening.has(f.id));
   const flats = spare(shape.flats).filter((f) => near(f.looks[main], 0));
-  const steps = spare(shape.flats).filter((f) => near(Math.abs(f.looks[main]), 1));
+  const steps = spare(shape.flats).filter((f) => isInLine(f.looks[main]));
   const lengthwise = spare(shape.rounds).filter(
-    (f) => f.kind === 'cylinder' && !f.outside && near(Math.abs(f.along[main]), 1),
+    (f) => f.kind === 'cylinder' && !f.outside && isInLine(f.along[main]),
   );
 
   /** How many of a flat's long sides lie on the outside of the part, and how many in its bore. */
@@ -170,8 +170,7 @@ export function cutsOf(
   const worth = (up: Place3) => {
     const toViewer = cross(right, up);
     const viewer = wayOf(toViewer);
-    const isLevel = (f: FlatFace) =>
-      near(Math.abs(dot(f.looks, inside.has(f.id) ? toViewer : up)), 1);
+    const isLevel = (f: FlatFace) => isInLine(dot(f.looks, inside.has(f.id) ? toViewer : up));
     return (
       openings.filter((o) => o.way === viewer).length * (hollow ? 0.2 : 1) +
       flats.filter(isLevel).reduce((sum, f) => sum + (inside.has(f.id) ? 1 : 0.5), 0)
@@ -197,7 +196,7 @@ export function cutsOf(
   const isOpenOver = (f: FlatFace): boolean => {
     if (dot(start, f.looks) < f.at) return true;
     const isAcross = (g: FlatFace) =>
-      dot(g.looks, f.looks) < -1 + SAME &&
+      dot(g.looks, f.looks) < -1 + 1e-6 &&
       stationOf(g.min) < stationOf(f.max) &&
       stationOf(g.max) > stationOf(f.min);
     return rimsOf(f, true) > 1 && !flats.some(isAcross);
@@ -252,7 +251,7 @@ export function cutsOf(
     if (cut) {
       // A thread leaves only pieces of the edge: to a corner of one that is in view, on the near side
       // of a shaft or on the far side of a hollow. Failing that, the wall is one line from its side.
-      const viewer = near(Math.abs(dot(way, up)), 1) ? toViewer : times(up, -1);
+      const viewer = isInLine(dot(way, up)) ? toViewer : times(up, -1);
       const isOutside = bands.some((b) => b.outside && near(b.from.r, spot.r) && b.from.at < spot.at + SAME && b.to.at > spot.at - SAME); // prettier-ignore
       const [corner] = cut.corners
         .filter((c) => near(stationOf(c), spot.at))
@@ -715,13 +714,13 @@ export function cutsOf(
       ...(isInside ? [] : [['side', up] as [ViewKey, Place3]]),
       hollow ? ['cut', toViewer] : ['over', times(toViewer, -1)],
     ];
-    const fromSide = views.find(([view, way]) => near(Math.abs(dot(looks, way)), 1) && isInView(it, view)); // prettier-ignore
+    const fromSide = views.find(([view, way]) => isInLine(dot(looks, way)) && isInView(it, view)); // prettier-ignore
     const fromEnd = fromSide ? null : onAnEnd(it);
     // What is told from the end lies face on to the viewer beside it: or, inside, in the cut.
     const [lengthView, way] = fromSide ?? (isInside ? (['cut', toViewer] as const) : (['side', up] as const)); // prettier-ignore
     const isFaceOn = fromSide || (isInside ? hollow : dot(looks, toViewer) > 0.5);
     const lengths = lengthsOf(it, lengthView, way)?.filter((l) => !lengthsTold.has(l.name));
-    const isLevel = [up, toViewer].some((way) => near(Math.abs(dot(looks, way)), 1));
+    const isLevel = [up, toViewer].some((way) => isInLine(dot(looks, way)));
     if (!isLevel || !lengths || (!fromSide && !fromEnd) || (lengths.length > 0 && !isFaceOn)) return false; // prettier-ignore
     for (const l of lengths) lengthsTold.add(l.name);
     if (lengthView === 'over') needs.over = true;
@@ -742,7 +741,7 @@ export function cutsOf(
         acrossThePart(rooms[view]!, k, size, spots.map(({ at, on }) => ({ at, on: upFirst(on).map((by) => line(at, by)) as [DrawingPick, DrawingPick] }))); // prettier-ignore
       } else if (fromEnd) {
         const room = rooms[fromEnd.view]!;
-        const axis = near(Math.abs(dot(looks, up)), 1) ? 1 : 0;
+        const axis = isInLine(dot(looks, up)) ? 1 : 0;
         const sign = dot(looks, axis === 0 ? room.view.right : up);
         acrossTheEnd(room, size, axis, [on[0] * sign * k, on[1] * sign * k], fromEnd.on);
       }
@@ -755,7 +754,7 @@ export function cutsOf(
     /** How far it is from the middle line, the way it looks: less than nothing for the side of a slot. */
     const off = one.at - dot(one.looks, start);
     const sides = grouped(group, (f) => alike(...f.looks));
-    const across = (f: FlatFace) => group.some((g) => dot(g.looks, f.looks) < -1 + SAME);
+    const across = (f: FlatFace) => group.some((g) => dot(g.looks, f.looks) < -1 + 1e-6);
     // A square or a hex is told by one pair of its sides; two pairs that are not are told by neither.
     const isSquare = sides.length === 4 && off > 0 && sides.every(([f]) => across(f) && sides.some(([g]) => near(dot(g.looks, f.looks), 0))); // prettier-ignore
     const isHex = sides.length === 6 && off > 0;
@@ -1023,7 +1022,7 @@ export function cutsOf(
     const own = next('socket corner');
     const side = (way: Place3, by: number): DrawingPick => ({ line: plus(onLine(opens), times(way, by)) }); // prettier-ignore
     // Two sides level or upright, right across from each other: that can be measured.
-    const axis = [across, endUp].findIndex((way) => sides.some((f) => near(Math.abs(dot(f.looks, way)), 1))); // prettier-ignore
+    const axis = [across, endUp].findIndex((way) => sides.some((f) => isInLine(dot(f.looks, way)))); // prettier-ignore
     placers.push((rooms, k) => {
       if (lengths.length > 0) alongThePart(rooms.cut!, k, lengths);
       const room = rooms[view]!;

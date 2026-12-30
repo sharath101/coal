@@ -153,16 +153,17 @@ The admin tries the design assistant on any part, with no project ([D26, P170](.
 
 ## The bridge and the add-in
 
-The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, give the open part as a STEP file, name the company's sheets and read one, draw, collect files, upload one, open a version, self-test, give its log. While it draws it also says how far it is.
+The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, give the open part as a STEP file, name the company's sheets and read one, draw, collect files, give the page a file and take one from it, open a version, self-test, give its log. While it draws it also says how far it is.
 
-- **It listens only to COAL's address,** written beside it by the installer. It holds no password and no key: a file goes to a one-time link the page was given.
+- **It listens only to COAL's address,** written beside it by the installer. It holds no password and no key.
+- **The page carries every file, never the add-in** ([P183](./decisions.md)). The add-in gives the page a file in pieces, and the page sends it to COAL's storage by a one-time link; a version that is opened goes the other way (`shared/src/design/pieces.ts`). An add-in's own connection isn't the browser's: inside SolidWorks, Windows gives it rules of long ago, which the storage refuses, and a company's network may stop it too. Where the page shows, it can send.
 - **Each step is held to COAL's build,** both in how much it adds or takes away and in where. If it comes out wrong, the step is taken back and tried another way: turned round, or its copies drawn one by one in place of a pattern. If it is still wrong, everything is taken back and it says at which step.
 - **How far a step may be off** ([P174](./decisions.md)): 0.02 mm³, or 0.2 % of the step (1 % for a rounding or a bevel, which two CAD programs end in a corner a little differently), or two hundred-thousandths of the part, whichever is most. SolidWorks' own measure of a whole part is good to about one hundred-thousandth.
 - **What SolidWorks refuses goes back to COAL.** The panel keeps what it said with the proposal, and one press asks the assistant to make the part in another way ([R11](./ai-issues.md)).
 - **A change is all or nothing,** and **Undo** takes it back at once. A change that breaks a later step of the part is taken back.
 - **Nothing on the designer's computer is written over.** Files are in `Documents\COAL\project\design`; an opened version is a new copy, in a folder of its own.
-- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads; 3 makes 2D drawings on a plain sheet; 4 makes them on a company's, with tolerances, and names the threads of the open part. The page says that there is a newer one, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`).
-- **The self-test** builds eight made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, [draws two of them](./drawings.md#the-self-test), and closes them.
+- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads; 3 makes 2D drawings on a plain sheet; 4 makes them on a company's, with tolerances, and names the threads of the open part; 5 gives the page its files. The page says that there is a newer one, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`). Before 5, saving to COAL and opening a version say that a newer add-in is needed when the connection is refused, and [a drawing](./drawings.md) is worked out from COAL's own build.
+- **The self-test** builds eight made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, [draws two of them](./drawings.md#the-self-test), and closes them. It also hands the add-in a file and takes it back, which must be the same to the last byte.
 
 ## Versions and files
 

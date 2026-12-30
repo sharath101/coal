@@ -1,5 +1,5 @@
 import { arcOf, type FlatFace, type PartShape, type RoundFace, type Seam } from './shape';
-import { dot, near, plus, times, type Place3 } from './vectors';
+import { dot, isInLine, near, plus, times, type Place3 } from './vectors';
 
 /**
  * What was cut into a part, told from its faces alone (docs/drawings.md): holes, slots, windows and
@@ -62,7 +62,7 @@ export function depthOf({ from, to, open, mouths }: Opening): number | null {
   return Math.max(...[from, to, ...mouths.map((m) => m.from)].map((at) => Math.abs(at - floor)));
 }
 
-const isAlong = (p: Place3, way: Way): boolean => near(Math.abs(p[way]), 1);
+const isAlong = (p: Place3, way: Way): boolean => isInLine(p[way]);
 const isAcross = (p: Place3, way: Way): boolean => near(p[way], 0);
 /** Where the line of a round face goes through the plane square to its way. */
 const footOf = (f: RoundFace, way: Way): Place3 => plus(f.on, times(unit(way), -f.on[way]));

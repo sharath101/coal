@@ -19,3 +19,4 @@ export * from './threads';
 export { SAMPLE_SHAPE, sampleDrawings } from './sample-shape';
 export { SAMPLE_SHAPES } from './sample-shapes';
 export * from './bridge';
+export * from './pieces';

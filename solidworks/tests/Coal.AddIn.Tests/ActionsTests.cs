@@ -302,7 +302,7 @@ namespace Coal.AddIn.Tests
                 }
             });
             // Whichever comes first in the version.
-            var files = new[] { "Grip.SLDDRW", "Grip.SLDPRT" }.Select(n => (n, new Uri($"http://localhost:{port}/{n}"))).ToList();
+            var files = new[] { "Grip.SLDDRW", "Grip.SLDPRT" }.Select(n => new VersionFile(n, null, new Uri($"http://localhost:{port}/{n}"))).ToList();
             string Folder(object answer) => (string)JObject.FromObject(answer)["folder"]!;
             var first = Folder(await actions.Open("MU-1", design, 3, files));
             Assert.EndsWith("version 3", first);
@@ -312,6 +312,81 @@ namespace Coal.AddIn.Tests
             // Opened again it is another copy: the first may hold work by now.
             Assert.EndsWith("version 3 (2)", Folder(await actions.Open("MU-1", design, 3, files)));
             await serving;
+        }
+
+        /// <summary>A file as the page hands it over, and the key it is known by then.</summary>
+        private static string Given(Actions actions, byte[] file, int piece = 786432)
+        {
+            string? key = null;
+            for (int at = 0; at == 0 || at < file.Length; at += piece)
+                key = (string)JObject.FromObject(actions.Give(key, Convert.ToBase64String(file, at, Math.Min(piece, file.Length - at))))["key"]!;
+            return key!;
+        }
+
+        [Theory]
+        [InlineData(3)]
+        // Exactly one piece, one byte more, and a part of two and a half.
+        [InlineData(786432)]
+        [InlineData(786433)]
+        [InlineData(1966080)]
+        public void Hands_a_file_over_in_pieces_and_then_forgets_it(int length)
+        {
+            var (_, actions, _) = Finished();
+            var file = new byte[length];
+            new Random(length).NextBytes(file);
+            string key = Given(actions, file, 500000);
+            var whole = new List<byte>();
+            // Put together again by nothing but where the last piece ended, as the page does.
+            for (bool end = false; !end;)
+            {
+                var piece = JObject.FromObject(actions.Piece(key, whole.Count));
+                whole.AddRange(Convert.FromBase64String((string)piece["data"]!));
+                end = (bool)piece["end"]!;
+            }
+            Assert.Equal(file, whole);
+            Assert.StartsWith("that file is not ready any more", Assert.Throws<DesignException>(() => actions.Piece(key, 0)).Message);
+        }
+
+        [Fact]
+        public void Gives_the_part_it_was_asked_for_and_no_other_file()
+        {
+            var (_, actions, _) = Finished();
+            var shape = JObject.FromObject(actions.Shape(null));
+            var piece = JObject.FromObject(actions.Piece((string)shape["key"]!, 0));
+            Assert.Equal((int)shape["size"]!, Convert.FromBase64String((string)piece["data"]!).Length);
+            Assert.True((bool)piece["end"]!);
+            foreach (var key in new[] { "", "../../secret", "C:\\secret.txt" }) Assert.Throws<DesignException>(() => actions.Piece(key, 0));
+        }
+
+        [Fact]
+        public async Task Opens_a_version_from_files_the_page_handed_over()
+        {
+            var (sw, actions, _) = Finished();
+            sw.MadeElsewhereOf = "/another/computer/Grip.SLDPRT";
+            var (part, drawing) = (new byte[] { 1, 2, 3 }, new byte[] { 4, 5 });
+            var files = new[] { new VersionFile("Grip.SLDDRW", Given(actions, drawing), null), new VersionFile("Grip.SLDPRT", Given(actions, part), null) };
+            var folder = (string)JObject.FromObject(await actions.Open("MU-1", NewDesign(), 4, files))["folder"]!;
+            Assert.Equal(part, File.ReadAllBytes(Path.Combine(folder, "Grip.sldprt")));
+            Assert.Equal(drawing, File.ReadAllBytes(Path.Combine(folder, "Grip.slddrw")));
+            Assert.Equal(Path.Combine(folder, "Grip.sldprt"), sw.PartPath);
+        }
+
+        [Fact]
+        public async Task Offers_a_secure_connection_that_storage_takes_and_says_so_when_there_is_none()
+        {
+            var (_, actions, _) = Finished();
+            // In SolidWorks .NET offers TLS 1.0 by itself, which COAL's storage refuses: no part could be sent.
+#pragma warning disable SYSLIB0014
+            Assert.True(ServicePointManager.SecurityProtocol.HasFlag(SecurityProtocolType.Tls12));
+#pragma warning restore SYSLIB0014
+            var nobody = new Uri("http://localhost:1/");
+            string key = Given(actions, new byte[] { 1 });
+            var refused = await Assert.ThrowsAsync<DesignException>(() => actions.Upload(key, nobody, new Dictionary<string, string>()));
+            Assert.StartsWith("SolidWorks could not reach COAL's file storage: ", refused.Message);
+            // It is still there, for the next try.
+            Assert.True((bool)JObject.FromObject(actions.Piece(key, 0))["end"]!);
+            refused = await Assert.ThrowsAsync<DesignException>(() => actions.Open("MU-1", NewDesign(), 1, new[] { new VersionFile("Grip.SLDPRT", null, nobody) }));
+            Assert.StartsWith("SolidWorks could not reach COAL's file storage: ", refused.Message);
         }
 
         /// <summary>The self-test of the grip and its drawing alone, on a SolidWorks that refuses this.</summary>

@@ -2,7 +2,7 @@ import { radiusByName } from './cut-threads';
 import type { DrawingPick, DrawingPlan } from './drawing';
 import { WAYS, type Way } from './openings';
 import { arcOf, roundPartOf, type FlatFace, type PartShape, type RoundFace } from './shape';
-import { dot, near, type Place3 } from './vectors';
+import { dot, isInLine, near, type Place3 } from './vectors';
 
 /**
  * COAL reads its own finished drawing back (docs/drawings.md#how-coal-knows-that-every-size-is-on-it):
@@ -45,7 +45,7 @@ function levelOf(pick: DrawingPick, way: Way, to: number): number {
 const middleOf = (pick: DrawingPick, way: Way) =>
   levelOf('arc' in pick ? { ...pick, to: 'middle' } : pick, way, 0);
 
-const isAlong = (p: Place3, way: Way) => near(Math.abs(p[way]), 1);
+const isAlong = (p: Place3, way: Way) => isInLine(p[way]);
 const wayOf = (p: Place3): Way | undefined => WAYS.find((k) => isAlong(p, k));
 const numbersIn = (text: string | undefined, what: RegExp): number[] =>
   [...(text ?? '').matchAll(what)].map((m) => Number(m[1]));

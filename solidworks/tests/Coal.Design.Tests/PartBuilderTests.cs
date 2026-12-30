@@ -347,8 +347,10 @@ namespace Coal.Design.Tests
                 return Do($"draw {d} {plan.Sheet.Width}x{plan.Sheet.Height} {plan.Scale[0]}:{plan.Scale[1]} {string.Join(",", plan.Views.Select(v => v.Key))} {plan.Sizes.Length}");
             }
             public object Collect(string p, string d) => Do("collect");
+            public object Piece(string k, long from) => Do($"piece {k} {from}");
+            public object Give(string? k, string data) => Do($"give {k ?? "new"} {data}");
             public System.Threading.Tasks.Task<object> Upload(string k, Uri u, IReadOnlyDictionary<string, string> h) => System.Threading.Tasks.Task.FromResult(Do($"upload {k} {u.Host} {h.Count}"));
-            public System.Threading.Tasks.Task<object> Open(string p, string d, int v, IReadOnlyList<(string Name, Uri Url)> f) => System.Threading.Tasks.Task.FromResult(Do($"open {f.Count}"));
+            public System.Threading.Tasks.Task<object> Open(string p, string d, int v, IReadOnlyList<VersionFile> f) => System.Threading.Tasks.Task.FromResult(Do($"open {string.Join(",", f.Select(x => $"{x.Name}={x.Key ?? x.Url!.Host}"))}"));
             public System.Threading.Tasks.Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> d) =>
                 System.Threading.Tasks.Task.FromResult(Do($"selfTest {p.Count} {string.Join(",", d.Select(x => $"{x.Key} of {x.Of} {x.Plan.Sizes.Length}"))}"));
             public object LogText() => Do("log");
@@ -365,7 +367,7 @@ namespace Coal.Design.Tests
             var r = Ask(new Actions(), new { id = "q7", @do = "hello" });
             Assert.Equal("q7", (string?)r["id"]);
             Assert.True((bool)r["ok"]!);
-            Assert.Equal(4, (int)r["result"]!["bridge"]!);
+            Assert.Equal(5, (int)r["result"]!["bridge"]!);
         }
 
         [Fact]
@@ -432,6 +434,55 @@ namespace Coal.Design.Tests
                 Assert.False((bool)Ask(a, new { id = "1", @do = "upload", key = "k", url, headers = new { } })["ok"]!);
             Assert.Empty(a.Asked);
             Assert.True((bool)Ask(a, new { id = "1", @do = "upload", key = "k", url = "https://files.example.org/a?b=c", headers = new { a = "b" } })["ok"]!);
+            object Version(object file) => new { id = "2", @do = "open", project = "P", design = "Grip", version = 3, files = new[] { file } };
+            Assert.False((bool)Ask(a, Version(new { name = "Grip.SLDPRT", url = "file:///C:/secret.txt" }))["ok"]!);
+            Ask(a, Version(new { name = "Grip.SLDPRT", url = "https://files.example.org/g" }));
+            // The page fetched it, and handed it over before.
+            Ask(a, Version(new { name = "Grip.SLDPRT", key = "k7" }));
+            Assert.Equal(new[] { "upload k files.example.org 1", "open Grip.SLDPRT=files.example.org", "open Grip.SLDPRT=k7" }, a.Asked);
+        }
+
+        /// <summary>A drawing that is not finished until it is told to be.</summary>
+        private sealed class Slow : IBridgeActions
+        {
+            private readonly Actions rest = new();
+            public readonly System.Threading.Tasks.TaskCompletionSource<object> Drawing = new();
+            public List<string> Asked => rest.Asked;
+            public System.Threading.Tasks.Task<object> Draw(string p, string d, DrawingPlan plan, Tell tell) => Drawing.Task;
+            public object Hello() => rest.Hello();
+            public object OpenPart() => rest.OpenPart();
+            public object Build(string n, string d, int p, PartToBuild b) => rest.Build(n, d, p, b);
+            public object Change(IReadOnlyList<Step> s, IReadOnlyList<DimensionChange> d) => rest.Change(s, d);
+            public object Undo() => rest.Undo();
+            public object Shape(string? known) => rest.Shape(known);
+            public object Sheets() => rest.Sheets();
+            public object Sheet(string name) => rest.Sheet(name);
+            public object Collect(string p, string d) => rest.Collect(p, d);
+            public object Piece(string k, long from) => rest.Piece(k, from);
+            public object Give(string? k, string data) => rest.Give(k, data);
+            public System.Threading.Tasks.Task<object> Upload(string k, Uri u, IReadOnlyDictionary<string, string> h) => rest.Upload(k, u, h);
+            public System.Threading.Tasks.Task<object> Open(string p, string d, int v, IReadOnlyList<VersionFile> f) => rest.Open(p, d, v, f);
+            public System.Threading.Tasks.Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> d) => rest.SelfTest(p, d);
+            public object LogText() => rest.LogText();
+            public void Log(string words) { }
+        }
+
+        [Fact]
+        public async System.Threading.Tasks.Task Hands_files_over_while_SolidWorks_is_busy_and_does_nothing_else_then()
+        {
+            var a = new Slow();
+            var bridge = new Bridge(a, _ => { });
+            async System.Threading.Tasks.Task<JObject> Say(object question) => JObject.Parse(await bridge.Answer(JsonConvert.SerializeObject(question)));
+            var plan = JArray.Parse(System.IO.File.ReadAllText("drawings.json"))[0]["plan"]!;
+            var drawing = Say(new { id = "1", @do = "draw", project = "P", design = "Grip", plan });
+            Assert.True((bool)(await Say(new { id = "2", @do = "piece", key = "k", from = 786432 }))["ok"]!);
+            Assert.True((bool)(await Say(new { id = "3", @do = "give", key = (string?)null, data = "AAAA" }))["ok"]!);
+            Assert.StartsWith("SolidWorks is still busy", (string?)(await Say(new { id = "4", @do = "undo" }))["error"]);
+            Assert.False(drawing.IsCompleted);
+            a.Drawing.SetResult(new { });
+            Assert.True((bool)(await drawing)["ok"]!);
+            Assert.True((bool)(await Say(new { id = "5", @do = "undo" }))["ok"]!);
+            Assert.Equal(new[] { "piece k 786432", "give new AAAA", "undo" }, a.Asked);
         }
 
         [Fact]

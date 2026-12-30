@@ -29,7 +29,7 @@ import {
   type SeenView,
   type ViewToDraw,
 } from './shape';
-import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
+import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * How a part that is not round becomes a drawing (docs/drawings.md#what-a-drawing-has): a plate, a
@@ -90,7 +90,7 @@ interface Spot {
 const MOST_SLANTED = 4;
 
 const key = (n: number) => n.toFixed(3);
-const isStraight = (p: Place3): boolean => p.some((v) => near(Math.abs(v), 1));
+const isStraight = (p: Place3): boolean => p.some((v) => isInLine(v));
 
 /** The drawing's names for its views, and what is worked out of a part before it has a sheet. */
 export function blockOf(
@@ -150,7 +150,7 @@ export function blockOf(
       .filter((p) => near(p[way], edge) && canSee(to, p));
   };
   const walls = shape.flats.filter((f) => isStraight(f.looks) && !inOpening.has(f.id));
-  const wayOf = (f: FlatFace): Way => WAYS.find((k) => near(Math.abs(f.looks[k]), 1))!;
+  const wayOf = (f: FlatFace): Way => WAYS.find((k) => isInLine(f.looks[k]))!;
   const levelOf = (f: FlatFace): number => f.min[wayOf(f)];
   /** A wall whose outline is round, as the top of a boss: from its side that round edge is a line. */
   const rimFrom = (wall: FlatFace, side: Side): Spot | null => {
@@ -180,7 +180,7 @@ export function blockOf(
       const place = plus(centre, times(unit(way), high ? radius : -radius));
       if (!canSee(side.to, place)) continue;
       // Seen face on it is an arc; from its side, a straight line.
-      return near(Math.abs(dot(f.along, side.to)), 1)
+      return isInLine(dot(f.along, side.to))
         ? { at: place, pick: { arc: centre, radius, by: place, to: 'far' } }
         : { at: place, pick: { line: place } };
     }
@@ -214,7 +214,7 @@ export function blockOf(
     wishes.push({
       view: look.key,
       size: { key: name, value, what: 'length', count: 1, ...more },
-      goes: { as: near(Math.abs(look.right[way]), 1) ? 'across' : 'up', a, b },
+      goes: { as: isInLine(look.right[way]) ? 'across' : 'up', a, b },
     });
   };
   /** A text with a line to one of the places it is about. */
@@ -665,7 +665,7 @@ export function blockOf(
   for (const f of spareRounds) {
     const joins = smoothSides(f);
     if (f.kind !== 'cylinder' || !isStraight(f.along) || joins.length === 0 || inLoop.has(f.id)) continue; // prettier-ignore
-    const along = WAYS.find((k) => near(Math.abs(f.along[k]), 1))!;
+    const along = WAYS.find((k) => isInLine(f.along[k]))!;
     if (joins.length === 1) {
       // It runs on into a wall at one end only: that says where it is one way, and a size says the other.
       const [wall] = joins;
@@ -736,7 +736,7 @@ export function blockOf(
 
   for (const group of corners.values()) {
     const [f] = group as [RoundFace];
-    const way = WAYS.find((k) => near(Math.abs(f.along[k]), 1))!;
+    const way = WAYS.find((k) => isInLine(f.along[k]))!;
     const radius = f.middle[1];
     /** The middle of each, where it is seen end on from a side. */
     const spotsFrom = (side: Side) =>

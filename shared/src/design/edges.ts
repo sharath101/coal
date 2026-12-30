@@ -1,6 +1,6 @@
 import { unit, WAYS, type Way } from './openings';
 import { arcOf, type FlatFace, type PartShape, type RoundFace, type Seam } from './shape';
-import { near, plus, times, type Place3 } from './vectors';
+import { isInLine, near, plus, times, type Place3 } from './vectors';
 
 /**
  * The small faces that take the sharpness off an edge (docs/drawings.md#what-a-drawing-has): a bevel
@@ -16,7 +16,7 @@ export interface Edge {
   along: Way;
 }
 
-const wayOf = (p: Place3): Way | undefined => WAYS.find((k) => near(Math.abs(p[k]), 1));
+const wayOf = (p: Place3): Way | undefined => WAYS.find((k) => isInLine(p[k]));
 const isQuarter = (turn: number) => Math.abs(turn - 90) < 1;
 
 /** What a face is as an edge; null when it is none. */

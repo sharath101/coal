@@ -29,7 +29,8 @@ const webView = (): WebView | null =>
 export class SolidWorksError extends Error {
   constructor(
     message: string,
-    readonly reason: 'failed' | 'silent' | 'none' = 'failed',
+    /** `old`: this add-in can't, and a newer one can. */
+    readonly reason: 'failed' | 'silent' | 'none' | 'old' = 'failed',
   ) {
     super(message);
     this.name = 'SolidWorksError';
@@ -41,6 +42,9 @@ const WAIT_MS: Partial<Record<BridgeAction, number>> = { hello: 3_000, openPart:
 const LONGEST_WAIT_MS = 180_000;
 
 let asked = 0;
+let answers = 0;
+/** Which add-in is there, by the number it goes by. 0 where there is none, or none has answered yet. */
+export const bridgeNow = (): number => answers;
 
 /**
  * Asks the add-in one thing and waits for its answer. `onProgress`: how far it is, for what takes long;
@@ -77,8 +81,10 @@ export function askSolidWorks<A extends BridgeAction>(
         return;
       }
       const read = BRIDGE_ANSWERS[action].safeParse(answer.result);
-      if (read.success) resolve(read.data as BridgeAnswer<A>);
-      else reject(new SolidWorksError(`${action}: ${read.error.issues[0]?.message ?? ''}`));
+      if (read.success) {
+        if ('bridge' in read.data) answers = read.data.bridge;
+        resolve(read.data as BridgeAnswer<A>);
+      } else reject(new SolidWorksError(`${action}: ${read.error.issues[0]?.message ?? ''}`));
     };
     const giveUp = () => {
       end();

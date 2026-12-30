@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Tests the add-in, compiles it and packs it with its installer into solidworks/dist/ (git-ignored).
 # Uses Docker, so it runs on any computer: ./solidworks/pack.sh
+# On the computer's own network: on some, Docker's can't reach NuGet, and the restore waits for ever.
 set -euo pipefail
 cd "$(dirname "$0")"
 rm -rf dist && mkdir -p dist
-docker run --rm -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
+docker run --rm --network host -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 \
   -v "$PWD":/from:ro -v "$PWD/dist":/dist -v coal-nuget:/root/.nuget/packages \
   mcr.microsoft.com/dotnet/sdk:8.0 bash -c "
     set -e

@@ -1155,7 +1155,8 @@
     "DRAWING_FAILED": "COAL could not make a drawing of this part. Make this one by hand, and tell us which part it was.",
     "solidworks_failed": "SolidWorks could not do it: {what}",
     "solidworks_silent": "SolidWorks did not answer. It may be busy, or a box may be open in it. Close it and try again.",
-    "solidworks_none": "This works only in COAL’s panel in SolidWorks."
+    "solidworks_none": "This works only in COAL’s panel in SolidWorks.",
+    "solidworks_old": "COAL’s add-in on this computer can’t send files to COAL or fetch them. Ask for the newest one: it can."
   },
   "confirm": {
     "cancel": "Cancel",
@@ -2624,7 +2625,7 @@
     "none": "No designs in this project yet.",
     "connected": "Connected to SolidWorks {solidworks} · add-in {addIn}",
     "outdated": "COAL’s add-in on this computer is an older one. Ask for the new one before you go on.",
-    "older": "COAL has a newer add-in for this computer. Ask for it: it makes 2D drawings on your own sheets, with tolerances.",
+    "older": "COAL has a newer add-in for this computer. Ask for it: with this one your own changes to a part may not reach COAL.",
     "notInSolidWorks": "You are looking at this outside SolidWorks. You can talk to the assistant and look at parts here; building and saving happen in SolidWorks.",
     "back": "All designs",
     "look": "Look at it",
@@ -2689,6 +2690,7 @@
       },
       "text": "COAL’s picture of it. In SolidWorks it becomes a normal drawing of your open part, for you to finish. A part that has no file yet is saved first, in COAL’s folder.",
       "textOlder": "COAL’s picture of the last part it built here.",
+      "asBuilt": "This is the part as COAL built it. If you changed it since, that is not on here: COAL’s add-in on this computer can’t send it. Ask for the newest one: it can.",
       "textElsewhere": "COAL’s picture of it. Making it happens in the panel in SolidWorks.",
       "picture": "The drawing, at a scale of {n} to {of}",
       "closer": "Look closer",
@@ -2750,6 +2752,7 @@
         "save": "Save"
       },
       "proven": "Every size is on it. COAL read its own drawing back, and nothing was missing.",
+      "provenAsBuilt": "Every size of the part as COAL built it is on it. What you changed since is yours to add.",
       "unsure": "COAL can’t say for sure that every size is on it. Check it against the part.",
       "toAdd": "Still to add by hand:",
       "gaps": {
@@ -2840,6 +2843,8 @@
       "wrong": "Wrong",
       "notRun": "It was not made.",
       "drawing": "A 2D drawing: {name}",
+      "files": "A file to SolidWorks and back",
+      "filesWrong": "It came back changed.",
       "copyLog": "Copy the log",
       "copied": "Copied"
     },

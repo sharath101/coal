@@ -15,6 +15,13 @@ export const plus = (p: Place3, q: Place3): Place3 => [p[0] + q[0], p[1] + q[1],
 export const SAME = 1e-3;
 export const near = (a: number, b: number): boolean => Math.abs(a - b) < SAME;
 
+/**
+ * Whether two ways run along one line, by the cosine between them. That hardly changes where they lean
+ * a little: held as loosely as a length, two degrees and a half would pass for straight. A cage's
+ * faces lean by less. This is a twelfth of a degree.
+ */
+export const isInLine = (cosine: number): boolean => Math.abs(cosine) > 1 - 1e-6;
+
 /** Which axis a way runs along: for one that is square to the part. */
 export const axisOf = (way: Place3): 'X' | 'Y' | 'Z' =>
   (['X', 'Y', 'Z'] as const)[way.findIndex((n) => Math.abs(n) > 0.5)]!;
