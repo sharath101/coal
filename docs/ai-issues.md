@@ -196,9 +196,9 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Asked** | For a screw with a ball head |
 | **What went wrong** | The head was six short cones, one after the other. The part was nearly right, but the head was no ball for whoever machines it, and its drawing had twelve sizes nobody had given |
 | **Why** | The outline of a turned part could only have straight sides, so the assistant came as near as it could. The steps in words told only how many corners the outline had |
-| **Fixed by** | A turned outline may go through a place in one arc ([P186](./decisions.md)). The instructions say how a ball, a round nose and a hollow neck are told, and never to stand in for one with straight pieces. The steps in words say which arcs are true balls |
+| **Fixed by** | A turned outline may go through a place in one arc ([P186](./decisions.md)). The instructions say how a ball, a round nose and a hollow neck are told, and never to stand in for one with straight pieces. The steps in words say which arcs are true balls. Asked of the real assistant on 30 December 2026: right at the first draft, both balls true |
 | **Guarded by** | `ball-head`, `test/builder.test.ts`, `test/design-exam.test.ts`, `test/drawing-cuts.test.ts` |
-| **Status** | open |
+| **Status** | fixed |
 
 ### R14 · Two sizes written in a picture were taken for one
 
