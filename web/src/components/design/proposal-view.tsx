@@ -187,6 +187,7 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
           title: titleWithoutSizes(p.title, design.name),
           sizes,
           steps: p.steps,
+          leftOut: p.leftOut,
         },
       });
     },
@@ -269,6 +270,16 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
         </div>
       )}
       <DrawingButton design={design} />
+      {proposal.leftOut.length > 0 && (
+        <div className="well grid gap-1 p-3 text-sm">
+          <p className="font-semibold">{t('leftOut')}</p>
+          <ul className="list-disc pl-5">
+            {proposal.leftOut.map((what) => (
+              <li key={what}>{what}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       <section className="surface grid gap-3 p-4">
         <h3 className="section-title">{t('sizes')}</h3>
         <SizeTable

@@ -13,6 +13,7 @@ import { callEndpoint } from '../../core/http/call';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { implementationOf } from '../../core/http/endpoint';
 import { AppError } from '../../core/http/errors';
+import type { WrittenSize } from './picture-sizes';
 import type { OurPicture, PictureReview } from './pictures';
 import type { AiTool, ModelImage, ToolAnswer } from './provider';
 import { markOutsideText, markUsedWeb, type ToolCallLog } from './service';
@@ -56,6 +57,10 @@ export interface ToolboxEnv {
   before?: ChatActivityItem[];
   /** A picture of a part came with this very message, and was read. */
   pictured?: boolean;
+  /** The sizes written in it. */
+  written?: readonly WrittenSize[];
+  /** The version of COAL in the designer's SolidWorks, 0 in an ordinary browser. */
+  bridge?: number | undefined;
   /** Compares COAL's drawing of a part with the picture the designer gave of it. */
   review?: ((ours: OurPicture) => Promise<PictureReview | null>) | undefined;
   /** The words of the documents in a design chat, and of the open part: what a stated size may rest on. */
@@ -163,6 +168,8 @@ export function buildToolbox(env: ToolboxEnv) {
       sent: calls.filter((c) => c.tool === def.name).length,
       left: env.until - started,
       pictured: !!env.pictured,
+      written: env.written ?? [],
+      bridge: env.bridge,
     };
     let label = parsed.success ? def.label(parsed.data as never, callEnv) : def.name;
     env.emit({ type: 'activity', id: callId, tool: def.name, label, state: 'start' });
@@ -188,8 +195,10 @@ export function buildToolbox(env: ToolboxEnv) {
     const notNow = parsed.success ? def.refuse?.(parsed.data as never, callEnv) : null;
     try {
       if (notNow) {
-        ok = false;
-        text = notNow;
+        // One with a label is a step of the work, not something that failed.
+        ok = typeof notNow !== 'string';
+        text = typeof notNow === 'string' ? notNow : notNow.text;
+        if (typeof notNow !== 'string') label = notNow.label;
       } else if (!parsed.success) {
         ok = false;
         text = `The input was not valid: ${parsed.error.issues

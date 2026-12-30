@@ -298,6 +298,8 @@ export function solveDesign(
         }
         return raw;
       }
+      // A number between quotes is that number, and needs a name as any other.
+      if (/^\s*-?\d+(\.\d+)?\s*$/.test(raw)) return num(Number(raw), where, free);
       if (!raw.trim().startsWith('=')) {
         fault('formula', `“${raw}” (${where}) is not a number. A formula starts with “=”.`);
         return NaN;

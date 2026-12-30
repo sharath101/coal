@@ -4,6 +4,7 @@ import {
   DesignBrief,
   fileExtension,
   mm,
+  needsConfirming,
   NEW_DESIGN,
   solveDesign,
   solveDimensions,
@@ -28,6 +29,7 @@ import {
   type ProposeResult,
   type readForDrawing as readForDrawingEndpoint,
   type saveDesignVersion,
+  type SolidStep,
   type updateDesign as updateDesignEndpoint,
 } from '@coal/shared';
 import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -36,6 +38,7 @@ import type { Executor } from '../../core/db/client';
 import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError, notFound, validationFailed } from '../../core/http/errors';
+import { canonicalJson } from '../audit/service';
 import { modelViewOf, snapshotsOf } from '../documents/design';
 import {
   assertUsableEvidence,
@@ -123,6 +126,7 @@ const presentProposal = (row: ProposalRow, names: Names): DesignProposal => ({
     ...row.solid.map(stepInWords),
     ...row.dimensions.map((d) => `Set ${d.dimension} to ${mm(d.to)}`),
   ],
+  leftOut: row.leftOut,
   facts: row.facts,
   built: row.built && {
     at: row.built.at,
@@ -201,6 +205,12 @@ const latestPart = async (ex: Executor, designId: string): Promise<ProposalRow |
     .limit(1);
   return row;
 };
+
+/** What the designer has before them now: the last part or change that was proposed. */
+export async function lastProposed(ex: Executor, designId: string) {
+  const [row] = await proposalsOf(ex, designId).limit(1);
+  return row ? { kind: row.kind, solid: row.solid, built: !!row.built } : null;
+}
 
 const versionsOf = (ex: Executor, designId: string) =>
   ex
@@ -524,6 +534,62 @@ export async function updateDesign(
   });
 }
 
+/** Steps as they shape the part, whatever each is called and in whatever order it was stored. */
+function shapeOf(steps: SolidStep[]): string {
+  const names = new Map(steps.map((s, i) => [s.name, `#${i}`]));
+  const unnamed: unknown = JSON.parse(JSON.stringify(steps), (_key, value: unknown) =>
+    typeof value === 'string' ? (names.get(value) ?? value) : value,
+  );
+  return canonicalJson(unnamed);
+}
+
+/**
+ * The assistant sent the part that stands already (docs/ai-issues.md, R15). It is no new proposal:
+ * the designer has it before them, and may have built it. What is new are only words about it. A size
+ * they have meanwhile written themselves is theirs from now on, and needs no more checking.
+ */
+async function sameAgain(
+  deps: AppDeps,
+  ctx: RequestContext,
+  id: string,
+  part: ProposalRow,
+  sent: { sizes: DesignSize[]; leftOut: string[] },
+): Promise<ProposeResult> {
+  const given = new Map(
+    sent.sizes
+      .filter((s) => s.source === 'given' || s.source === 'measured')
+      .map((s) => [`${s.name}|${s.value}`, s]),
+  );
+  const sizes = part.sizes.map((s) =>
+    needsConfirming(s) ? (given.get(`${s.name}|${s.value}`) ?? s) : s,
+  );
+  const leftOut = sent.leftOut.length > 0 ? sent.leftOut : part.leftOut;
+  const news = JSON.stringify([sizes, leftOut]) !== JSON.stringify([part.sizes, part.leftOut]);
+  const row = !news
+    ? part
+    : await change(deps.db, ctx, async (tx, log) => {
+        const [updated] = await tx
+          .update(designProposals)
+          .set({ sizes, leftOut })
+          .where(eq(designProposals.id, part.id))
+          .returning();
+        log.audit({
+          action: 'design.proposal_noted',
+          recordType: 'design',
+          recordId: id,
+          before: { number: part.number, sizes: part.sizes, leftOut: part.leftOut },
+          after: { number: part.number, sizes, leftOut },
+        });
+        return updated!;
+      });
+  return {
+    proposal: presentProposal(row, await proposalNames(deps.db, ctx.orgId, row)),
+    same: true,
+    problems: [],
+    picture: null,
+  };
+}
+
 const NO_SUCH_SIDE: DesignProblem = {
   step: null,
   code: 'no_such_side',
@@ -549,7 +615,12 @@ export async function propose(
   const checked = ctx.viaAi
     ? sizesFromAi(ctx, body.sizes, known)
     : { sizes: sizesFromPerson(body.sizes, part?.sizes ?? []), problems: [] };
-  const refuse = (problems: DesignProblem[]) => ({ proposal: null, problems, picture: null });
+  const refuse = (problems: DesignProblem[]) => ({
+    proposal: null,
+    same: false,
+    problems,
+    picture: null,
+  });
 
   const solved = solveDesign(
     { sizes: checked.sizes, steps: body.steps },
@@ -566,6 +637,10 @@ export async function propose(
   if (problems.length > 0 || !solved.ok) return refuse(problems);
   if (solved.steps.length + numbers.dimensions.length === 0) {
     return refuse([{ step: null, code: 'nothing', detail: 'It changes nothing.' }]);
+  }
+
+  if (ctx.viaAi && body.kind === 'part' && part && shapeOf(part.solid) === shapeOf(solved.steps)) {
+    return sameAgain(deps, ctx, id, part, { sizes: checked.sizes, leftOut: body.leftOut });
   }
 
   // Only SolidWorks can build onto a part it has open; a whole part COAL builds itself first.
@@ -604,6 +679,7 @@ export async function propose(
         steps: body.steps,
         solid: solved.steps,
         dimensions: numbers.dimensions,
+        leftOut: body.kind === 'part' ? body.leftOut : [],
         facts: build?.ok ? build.facts : null,
         viewFileId: view?.id ?? null,
         stepFileId: step?.id ?? null,
@@ -626,6 +702,7 @@ export async function propose(
     });
     return {
       proposal: presentProposal(made!, new Map([[actor.userId, actor.name]])),
+      same: false,
       problems: [],
       picture: build?.ok ? (build.picture?.toString('base64') ?? null) : null,
     };

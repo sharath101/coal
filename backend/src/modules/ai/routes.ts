@@ -142,6 +142,9 @@ export const aiRoutes = [
       if (body.openPart && !chat.context.designId) {
         throw validationFailed('Only a chat about a design takes the open part.', 'openPart');
       }
+      if (body.bridge !== undefined && !chat.context.designId) {
+        throw validationFailed('Only a chat about a design is written from SolidWorks.', 'bridge');
+      }
       const args = {
         deps,
         provider,
@@ -152,6 +155,7 @@ export const aiRoutes = [
         files,
         images,
         openPart: body.openPart,
+        bridge: body.bridge,
         controller,
       };
 

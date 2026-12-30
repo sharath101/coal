@@ -220,10 +220,12 @@ describe('a part made from a picture (P173)', () => {
     'base64',
   );
   const READING = 'OUTLINE: a flat plate.\nHOLES AND SEATS: four round holes along the middle.';
+  let corrected = 0;
   const drawn = (corrects?: string, more: object = {}) => ({
     tool: 'propose_design',
     input: {
-      ...asProposed(),
+      // A correction changes something: the part as it was would be no new one (R15).
+      ...asProposed(corrects ? { Width: { value: 12 + (corrected += 1) / 10 } } : {}),
       fromPicture: {
         ...(!corrects && { plan: [{ what: 'the holes', how: 'one hole, repeated along X' }] }),
         inView: ['+Z', '-Y'],

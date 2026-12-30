@@ -70,7 +70,8 @@ import type { EndpointCall } from '../../core/http/call';
 import { proposableImplementations } from '../../core/http/endpoint';
 import { roleNameOf } from '../documents/signing';
 import { reportWords } from '../research/text';
-import { MAX_CORRECTIONS, MAX_PARTS_SENT } from './prompts/design';
+import { MAX_CORRECTIONS, MAX_PARTS_SENT, nextForThem } from './prompts/design';
+import { unusedSizes, type WrittenSize } from './picture-sizes';
 import type { OurPicture, PictureReview } from './pictures';
 
 /** A record a tool returned, which an answer can cite (`Citation` in shared/). */
@@ -150,7 +151,7 @@ export interface AiToolDef {
    */
   notGround?: true;
   /** Why this call is not made now, in words for the model; null when it may go ahead. */
-  refuse?(input: never, env: ToolCallEnv): string | null;
+  refuse?(input: never, env: ToolCallEnv): NotNow | null;
   shape(output: never, input: never, env: ToolCallEnv): ToolShape;
 }
 
@@ -168,7 +169,14 @@ export interface ToolCallEnv {
   left: number;
   /** A picture of a part came with the designer's message, and was read: a part is held to it. */
   pictured: boolean;
+  /** The sizes that are written in that picture: a part has each of them, or says why not. */
+  written?: readonly WrittenSize[];
+  /** The version of COAL in the designer's SolidWorks, 0 in an ordinary browser; undefined when the page didn't say. */
+  bridge?: number | undefined;
 }
+
+/** Why a call is not made now: words for the model, and, where the person should see it as a step of the work, what to call it. */
+export type NotNow = string | { text: string; label: string };
 
 function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
   name: string;
@@ -181,7 +189,7 @@ function aiTool<E extends EndpointSpec, I extends z.ZodObject>(def: {
   maxChars?: number;
   outside?: true;
   notGround?: true;
-  refuse?: (input: z.infer<I>, env: ToolCallEnv) => string | null;
+  refuse?: (input: z.infer<I>, env: ToolCallEnv) => NotNow | null;
 }): AiToolDef {
   return def;
 }
@@ -1533,28 +1541,66 @@ const designSource = (d: { id: string; name: string; projectId: string | null })
   // A test part belongs to no project: it is on the admin's own page (P170).
   link: d.projectId ? `/projects/${d.projectId}` : `/setup/parts?design=${d.id}`,
 });
-const proposed = (out: EndpointOutput<typeof proposeDesign>): ToolShape => ({
-  data: out.proposal
-    ? {
-        saved: true,
-        proposal: out.proposal.number,
-        builtByCoal: out.proposal.facts && {
-          sizeMm: out.proposal.facts.sizeMm,
-          volumeMm3: out.proposal.facts.volumeMm3,
-        },
-        steps: out.proposal.words,
-        next: 'The designer sees it now and decides whether to build it. Nothing has happened in SolidWorks.',
-      }
-    : {
+/** They read it in a narrow panel, and see the part, its sizes and what it leaves out beside it (R17). */
+const SHORT =
+  'Then answer in at most three short sentences, 50 words in all, with no list: what it is, and what they can do now. Beside the part they see its sizes, which of them you proposed, and what you left out: say nothing of those.';
+
+/** What the assistant is told once a part or a change stands. */
+const nextFor = (
+  { kind, solid }: NonNullable<EndpointOutput<typeof proposeDesign>['proposal']>,
+  bridge: number | undefined,
+): string => `${nextForThem({ kind, solid }, bridge)} ${SHORT}`;
+
+function proposed(
+  { proposal, same, problems }: EndpointOutput<typeof proposeDesign>,
+  { bridge }: ToolCallEnv,
+  corrects = false,
+): ToolShape {
+  if (!proposal) {
+    return {
+      data: {
         saved: false,
-        problems: out.problems,
+        problems,
         next: 'Nothing was saved. Put these right and call the tool again with the whole proposal.',
       },
-  sources: [],
-  ...(out.proposal
-    ? { stands: true }
-    : { label: 'Found something that can’t be built, and put it right' }),
-});
+      sources: [],
+      label: 'Found something that can’t be built, and put it right',
+    };
+  }
+  const next = nextFor(proposal, bridge);
+  if (same) {
+    // SolidWorks refused it as it is: the same steps would be refused again.
+    const refused = proposal.refused && !proposal.built;
+    return {
+      data: {
+        saved: false,
+        sameAsProposal: proposal.number,
+        next: refused
+          ? `This is the part SolidWorks refused, step for step, so nothing was sent: ${proposal.refused!.what} Make the same shape in other steps.`
+          : corrects
+            ? 'Nothing in the part changed, so what is wrong in it still is. Change it, or answer the designer and say in one line what still differs from their picture.'
+            : `Nothing in the part changed, so nothing was sent: it is the one they have already. Do not send it again. ${next}`,
+      },
+      sources: [],
+      stands: true,
+      label: 'Nothing in the part changed',
+    };
+  }
+  return {
+    data: {
+      saved: true,
+      proposal: proposal.number,
+      builtByCoal: proposal.facts && {
+        sizeMm: proposal.facts.sizeMm,
+        volumeMm3: proposal.facts.volumeMm3,
+      },
+      steps: proposal.words,
+      next,
+    },
+    sources: [],
+    stands: true,
+  };
+}
 
 /** What working a part out again, building it and answering takes at least: with less, no new one is begun. */
 const LAST_DRAFT_MS = 100_000;
@@ -1595,6 +1641,92 @@ const FromPicture = z.object({
     ),
 });
 
+const LeftOut = z
+  .array(
+    z.object({
+      what: z
+        .string()
+        .min(2)
+        .max(160)
+        .describe('In a few words the designer reads, such as "the spiral of the thread" or "the 0.5 rounding at the neck"'), // prettier-ignore
+      sizes: z
+        .array(z.number())
+        .max(12)
+        .optional()
+        .describe('The sizes written in their picture that belong to it'),
+    }),
+  )
+  .max(12)
+  .default([])
+  .describe(
+    'What they asked for, or their picture shows, that these steps can’t make. The designer sees this list beside the part and adds it by hand, so it is not repeated in your answer. Nothing that can be made belongs here',
+  );
+
+/** How often in one reply a part may be held up for a size of the picture it doesn't use: the picture may have been misread. */
+const MAX_HELD_UP = 2;
+/** How many of them are told at once. */
+const MAX_SIZES_TOLD = 12;
+
+/**
+ * What the assistant has called impossible though the steps make it, and how. A star for a driver was
+ * once a star, once a plain hole “to be added by hand”, and once a hexagon (docs/ai-issues.md, R14).
+ */
+const CAN_BE_MADE: readonly [RegExp, string][] = [
+  [
+    /\b(star|torx|lobed?|lobes|hexalob\w*)\b/i,
+    'a star for a driver is a cut whose outline is twelve points by turns on two circles',
+  ],
+  [
+    /\b(hex|hexagon\w*|six-sided|square)\b/i,
+    'a six-sided or square socket is a cut with that outline',
+  ],
+  [
+    /\b(chamfer|bevel|countersink|counterbore)\w*/i,
+    'a bevel at the mouth of a hole is its countersink, a wide seat its counterbore, and one along an edge the step bevel',
+  ],
+  [/\b(window|opening|slot|pocket)s?\b/i, 'an opening, a slot or a pocket is a cut'],
+  [
+    /\b(ball|sphere|spherical|dome|barrel|arc|curve)\b/i,
+    'a curved side of a turned part is one arc in its outline, by a “through” place between two corners',
+  ],
+  [/\b(taper\w*|nose)\b/i, 'a face that slopes one way is a wedge cut off it'],
+];
+
+/**
+ * Why a part is not taken yet: a size that stands in the designer's picture and nowhere in the part,
+ * or something it leaves out that can be made. Null when it may go ahead.
+ */
+function notYet(
+  missing: readonly WrittenSize[],
+  leftOut: readonly { what: string }[],
+): NotNow | null {
+  const sizes = missing.slice(0, MAX_SIZES_TOLD).map((m) => `${m.value} (${m.what})`);
+  const more = missing.length - sizes.length;
+  const makeable = leftOut.flatMap(({ what }) => {
+    const how = CAN_BE_MADE.find(([names]) => names.test(what))?.[1];
+    return how ? [`“${what}”: ${how}`] : [];
+  });
+  if (sizes.length + makeable.length === 0) return null;
+  return {
+    label:
+      sizes.length > 0 ? 'Checked the sizes against your picture' : 'Checked what was left out',
+    text: [
+      'Not sent.',
+      ...(sizes.length > 0
+        ? [
+            `These sizes are written in the designer’s picture, and the part uses none of them: ${sizes.join('; ')}${more > 0 ? `; and ${more} more` : ''}. Each measures what it says, and no two of them contradict each other. Give the part each one, for exactly that. Only where it belongs to something these steps can’t make, or the designer gave another number for it, name that in “leftOut” with the size.`,
+          ]
+        : []),
+      ...(makeable.length > 0
+        ? [
+            `You left out what these steps can make: ${makeable.join('; ')}. Make it. Leave it out only if COAL has refused to build it.`,
+          ]
+        : []),
+      'Then send the whole part again.',
+    ].join(' '),
+  };
+}
+
 const shortened = (text: string, most: number): string =>
   text.length <= most ? text : `${text.slice(0, most).replace(/\s+\S*$/, '')}…`;
 
@@ -1603,11 +1735,11 @@ const lookOf = ({ inView, up }: z.infer<typeof FromPicture>): DesignLook => ({ f
 /**
  * What the assistant is told once COAL has compared its part with the designer's picture. Whether it
  * is corrected again is decided here and not by the model: only something wrong is, and only so often.
+ * `next`: what the designer can do with it, and how to answer, once nothing is left to correct.
  */
-function afterReview(review: PictureReview | null, left: number) {
+function afterReview(review: PictureReview | null, left: number, next: string) {
   const again = `You may correct it ${left === 1 ? 'once more' : `${left} more times`}.`;
-  const answer =
-    'Do not send it again. Answer the designer, and say in one line what still differs from their picture, and why.';
+  const answer = `Do not send it again. ${next} If something they would notice still differs from their picture and is not in “leftOut”, name it in one of the three sentences.`;
   if (!review) {
     return {
       next: `The picture that follows is your part, drawn by COAL from the side you named; X, Y and Z in its corner are the ways of your frame. Compare it with the designer’s picture yourself. ${left > 0 ? `If something these steps can make is missing or wrong, send the whole part again with “corrects”. ${again} Otherwise answer the designer.` : answer}`,
@@ -1700,6 +1832,7 @@ const DESIGN_TOOLS: AiToolDef[] = [
         brief: d.brief,
         sizesFound: d.found.filter((s) => s.value !== null).length,
         missing: d.found.filter((s) => s.value === null).map((s) => s.name),
+        next: 'They can open the brief and read all of this there: list none of it. If you answer now, do it in at most three short sentences, 50 words in all: name what is missing, and what you need from them.',
       },
       sources: [designSource(d)],
     }),
@@ -1717,16 +1850,18 @@ const DESIGN_TOOLS: AiToolDef[] = [
       ),
       sizes: DesignSizes,
       steps: DesignSteps,
+      leftOut: LeftOut,
     }),
-    call: ({ fromPicture, ...body }, env) => ({
+    call: ({ fromPicture, leftOut, ...body }, env) => ({
       params: theDesign(env),
       body: {
         kind: 'part',
         ...body,
+        leftOut: leftOut.map((x) => x.what),
         ...(fromPicture && { look: lookOf(fromPicture) }),
       },
     }),
-    refuse: ({ fromPicture }, { drawn, sent, left, pictured }) =>
+    refuse: ({ fromPicture, sizes, leftOut }, { drawn, sent, left, pictured, written = [] }) =>
       left < LAST_DRAFT_MS
         ? `${NO_TIME} what stands if one was built, what was refused and why, and that they can ask for the rest in their next message.`
         : drawn > MAX_CORRECTIONS
@@ -1735,7 +1870,13 @@ const DESIGN_TOOLS: AiToolDef[] = [
             ? `Not sent: you have sent this part ${MAX_PARTS_SENT} times in one reply. ${drawn > 0 ? 'The last one that could be built stands. Answer the designer now, and say what still differs from their picture.' : 'Tell the designer in plain words what cannot be made, and what you would change.'}`
             : pictured && !fromPicture
               ? 'Not sent: the designer gave a picture with this message, and COAL compares your part with it. Send the same part again with “fromPicture”.'
-              : null,
+              : sent < MAX_HELD_UP
+                ? notYet(
+                    written.length > 0 ? unusedSizes(written, sizes, leftOut) : [],
+                    // Asked once: after that COAL may have refused to build it.
+                    sent === 0 ? (leftOut ?? []) : [],
+                  )
+                : null,
     // Only once COAL compared one in this reply: a change the designer asks for is no correction.
     label: ({ title, fromPicture }, { drawn }) =>
       fromPicture?.corrects && drawn > 0
@@ -1743,9 +1884,10 @@ const DESIGN_TOOLS: AiToolDef[] = [
         : `Drew “${title}”`,
     maxChars: 20_000,
     notGround: true,
-    shape: (out, { fromPicture }, { drawn }) => ({
-      ...proposed(out),
+    shape: (out, { fromPicture }, env) => ({
+      ...proposed(out, env, !!fromPicture?.corrects),
       ...(out.picture &&
+        out.proposal &&
         fromPicture && {
           picture: {
             ours: {
@@ -1756,7 +1898,8 @@ const DESIGN_TOOLS: AiToolDef[] = [
               },
               look: lookOf(fromPicture),
             },
-            told: (review) => afterReview(review, MAX_CORRECTIONS - drawn),
+            told: (review) =>
+              afterReview(review, MAX_CORRECTIONS - env.drawn, nextFor(out.proposal!, env.bridge)),
           },
         }),
     }),
@@ -1784,7 +1927,7 @@ const DESIGN_TOOLS: AiToolDef[] = [
     label: ({ title }) => `Worked out “${title}”`,
     maxChars: 20_000,
     notGround: true,
-    shape: proposed,
+    shape: (out, _input, env) => proposed(out, env),
   }),
 ];
 

@@ -71,6 +71,8 @@ export const DesignProposal = z.object({
   dimensions: z.array(z.object({ dimension: z.string(), to: z.number() })),
   /** Each step in words. */
   words: z.array(z.string()),
+  /** What was asked for and COAL can't make yet, in a few words each: the designer adds it by hand. */
+  leftOut: z.array(z.string()),
   facts: DesignFacts.nullable(),
   /** What SolidWorks measured when it built it, and how it differs from COAL's build. */
   built: z
@@ -261,6 +263,7 @@ export const ProposeDesignBody = z.discriminatedUnion('kind', [
     title: z.string().trim().min(2).max(200),
     sizes: DesignSizes,
     steps: DesignSteps,
+    leftOut: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
     /** Asks for a picture of COAL's own build, from this side. */
     look: DesignLook.optional(),
   }),
@@ -276,6 +279,8 @@ export const ProposeDesignBody = z.discriminatedUnion('kind', [
 /** Either the proposal, saved, or what is wrong with it: nothing is saved then. */
 export const ProposeResult = z.object({
   proposal: DesignProposal.nullable(),
+  /** The assistant sent the part that stands already: nothing new was made, and this is that part. */
+  same: z.boolean(),
   problems: z.array(DesignProblemView),
   /** COAL's build of the part as a picture (a PNG, in base64), when `look` asked for one. */
   picture: z.string().nullable(),

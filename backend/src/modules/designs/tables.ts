@@ -70,6 +70,8 @@ export const designProposals = pgTable(
     /** The steps with every number worked out, as they were when it was proposed. */
     solid: jsonb('solid').$type<SolidStep[]>().notNull(),
     dimensions: jsonb('dimensions').$type<{ dimension: string; to: number }[]>().notNull(),
+    /** What was asked for and can't be made yet, in a few words each. */
+    leftOut: jsonb('left_out').$type<string[]>().notNull().default([]),
     facts: jsonb('facts').$type<DesignFacts>(),
     viewFileId: uuid('view_file_id').references(() => files.id),
     stepFileId: uuid('step_file_id').references(() => files.id),

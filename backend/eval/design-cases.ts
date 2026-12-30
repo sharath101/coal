@@ -1,4 +1,5 @@
 import {
+  circleOf,
   PLANE_AXES,
   stepInWords,
   walk,
@@ -7,6 +8,7 @@ import {
   type DesignLook,
   type DesignProposal,
   type OpenPart,
+  type SolidOutline,
   type SolidStep,
 } from '@coal/shared';
 
@@ -26,10 +28,25 @@ export interface DesignCase {
   guide?: string[];
   /** A made-up part whose picture is attached to the first message, drawn from this side. */
   picture?: { recipe: unknown; look: DesignLook };
+  /** A made-up drawing with its sizes on it, attached to the first message: a file in `pictures/`. */
+  drawing?: string;
   openPart?: OpenPart;
-  /** What is wrong with the outcome; empty when it is right. */
-  check(o: { design: Design; reply: string; outside: boolean }): string[];
+  /** Which version of COAL is in the SolidWorks they write from. Left out, the newest. */
+  bridge?: number;
+  /** What is wrong with the outcome; empty when it is right. `replies`: every answer; `reply`: the last. */
+  check(o: { design: Design; reply: string; replies: string[]; outside: boolean }): string[];
 }
+
+/**
+ * How long an answer may be, in words (docs/ai-issues.md, R17). The instructions ask for about 50; a
+ * designer reads it in a narrow panel. In one afternoon the answers had 120 to 320.
+ */
+export const LONGEST_ANSWER = 90;
+export const tooLong = (replies: string[]): string[] =>
+  replies.flatMap((reply, i) => {
+    const words = reply.split(/\s+/).filter((w) => /[a-z0-9]/i.test(w)).length;
+    return words > LONGEST_ANSWER ? [`answer ${i + 1} has ${words} words`] : [];
+  });
 
 const PI = Math.PI;
 
@@ -100,6 +117,28 @@ export function strayNumbers(reply: string, known: unknown[]): number[] {
     Number(n.replace(',', '')),
   );
   return [...new Set(said.filter((n) => !near(n)))];
+}
+
+/**
+ * Whether an outline is a star with six lobes about its own middle: six times out and six times in,
+ * and in by more than the sides of a hexagon are. It may be drawn with corners or with arcs.
+ */
+function isStar(o: SolidOutline): boolean {
+  const corners = 'pieces' in o ? walk(o.pieces) : o.shape === 'points' ? o.points : [];
+  // Between the corners too: that is where a hexagon comes in.
+  const all = corners.flatMap(([x, y], i) => {
+    const [a, b] = corners[(i + 1) % corners.length]!;
+    return [0, 0.25, 0.5, 0.75].map((t) => [x + (a - x) * t, y + (b - y) * t] as const);
+  });
+  const middle = ([0, 1] as const).map((k) => {
+    const along = all.map((p) => p[k]);
+    return (Math.min(...along) + Math.max(...along)) / 2;
+  });
+  const out = all.map(([x, y]) => Math.hypot(x - middle[0]!, y - middle[1]!));
+  const [near, far] = [Math.min(...out), Math.max(...out)];
+  const isOut = out.map((r) => r > (near + far) / 2);
+  const turns = isOut.filter((x, i) => x !== isOut[(i + 1) % isOut.length]).length;
+  return near / far < 0.83 && turns === 12;
 }
 
 /** Where a step's shape begins and ends along a direction, before it is repeated. */
@@ -188,6 +227,20 @@ const clampBlock = {
   },
   look: { faces: ['-Y', '+X', '+Z'], up: '+Z' } satisfies DesignLook,
 };
+
+/** How much is in the knob of `pictures/ball-knob.svg`: a ball with a flat end and a socket for a star driver, a neck and a shank. */
+const knobVolume = (() => {
+  const ball = (x: number) => 2 + Math.sqrt(49 - (x - Math.sqrt(49 - 5.5 ** 2)) ** 2);
+  let sum = 0;
+  for (let i = 0; i < 1000; i += 1) sum += PI * ball((i + 0.5) / 100) ** 2 * 0.01;
+  // Six lobes, 8 over the tips and 5.8 over the hollows.
+  return sum + PI * 6.1 ** 2 * 6 + PI * 64 * 30 - PI * (3.45 ** 2 + 0.55 ** 2 / 2) * 7;
+})();
+/** Every size that is written on it, and what it measures. */
+const KNOB_SIZES: [number, string][] = [
+  [15, 'the flat end'], [18, 'the ball at its widest'], [7, 'the radius of the ball, or the depth of the socket'], [10, 'the length of the ball'],
+  [6, 'the length of the neck'], [12.2, 'the neck'], [30, 'the length of the shank'], [16, 'the shank'], [8, 'the socket'],
+]; // prettier-ignore
 
 export const DESIGN_CASES: DesignCase[] = [
   {
@@ -358,6 +411,34 @@ export const DESIGN_CASES: DesignCase[] = [
     },
   },
   {
+    // Two widths of one head, in two views of a drawing: the flat end, and the ball at its widest. In
+    // the end is a star for a driver, which was once made as a plain hole.
+    id: 'sizes-in-a-drawing',
+    issue: 'R14',
+    drawing: 'ball-knob.png',
+    say: ['make this knob, sizes as per the drawing'],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (p?.kind !== 'part') return ['no part was proposed'];
+      const has = (v: number) =>
+        p.sizes.some((s) => s.value !== null && [v, v / 2].includes(s.value));
+      const arcs = p.solid.flatMap((s) =>
+        s.do === 'spin'
+          ? (s.pieces ?? []).flatMap((x) => ('arc' in x ? [circleOf(x.arc).radius] : []))
+          : [],
+      );
+      return [
+        ...part(p, [46, 18, 18], knobVolume, 0.006),
+        ...KNOB_SIZES.flatMap(([v, what]) => (has(v) ? [] : [`${what} is not ${v}`])),
+        // As wide as drawn at its end, at its widest and at the neck, it can only be off by a hair.
+        ...(arcs.some((r) => Math.abs(r - 7) < 0.05) ? [] : ['the head is not one curve of 7']),
+        ...(p.solid.some((s) => s.do === 'cut' && isStar(s.outline))
+          ? []
+          : ['the socket is not the star that is drawn']),
+      ];
+    },
+  },
+  {
     // Its head was made of six short cones at first: nearly as heavy, and no ball for whoever machines it.
     id: 'ball-head',
     issue: 'R13',
@@ -378,6 +459,76 @@ export const DESIGN_CASES: DesignCase[] = [
         ),
       ];
     },
+  },
+  {
+    // "Yes" was answered with the same part again, five times, each time as if it were new.
+    id: 'yes-means-go-on',
+    issue: 'R15',
+    say: [
+      'A spacer: a plain round tube, 20 long, 12 outside, with a 6 hole right through. Propose it, no questions.',
+      'yes',
+      'ok confirm with your propose',
+    ],
+    check: ({ design, replies }) => [
+      ...part(design.part, [20, 12, 12], PI * (36 - 9) * 20),
+      ...(design.proposal?.number === 1 ? [] : ['it proposed the part again']),
+      ...(replies.slice(1).every((r) => /build/i.test(r)) ? [] : ['it does not say what to press']),
+      ...(replies.some((r) => /\b(is|are|as|now) confirmed\b/i.test(r))
+        ? ['it says that sizes are confirmed, which only a button does']
+        : []),
+    ],
+  },
+  {
+    // Their SolidWorks has the first version of COAL, which makes no threads: Build is greyed out.
+    id: 'build-is-greyed-out',
+    issue: 'R16',
+    bridge: 1,
+    say: [
+      'A stud: a plain round pin 40 long with an M6 x 1 thread over its whole length. Propose it, no questions.',
+      'yes',
+    ],
+    check: ({ design, replies }) => [
+      ...part(design.part, [40, 6, 6], PI * 9 * 40, 0.02),
+      ...(replies.every((r) => /update/i.test(r))
+        ? []
+        : ['it does not say that COAL needs an update']),
+      ...(replies.some(
+        (r) =>
+          /\b(press|click|hit) (on )?(the )?[“"']?build/i.test(r) &&
+          !/(once|after|when|until|then)/i.test(r),
+      )
+        ? ['it tells them to press Build']
+        : []),
+    ],
+  },
+  {
+    // COAL leaves some of its own steps with SolidWorks' names: here the wider mouth of a hole.
+    id: 'whose-step',
+    issue: 'R18',
+    openPart: plateOpen({
+      steps: [
+        { name: 'Body', kind: 'Extrusion' },
+        { name: 'Screw hole', kind: 'Cut' },
+        { name: 'Sketch7', kind: 'ProfileFeature' },
+        { name: 'Cut-Extrude6', kind: 'Cut' },
+      ],
+      dimensions: [
+        { name: 'D1@Sketch1', value: 72, unit: 'mm' },
+        { name: 'D1@Cut-Extrude6', value: 0.65, unit: 'mm' },
+        { name: 'D3@Cut-Extrude6', value: 45, unit: 'deg' },
+      ],
+      selection: [],
+    }),
+    say: ['make 2d drawings'],
+    check: ({ design, reply }) => [
+      ...(/make drawing/i.test(reply) ? [] : ['it does not send the designer to Make drawing']),
+      ...(/\b(some(one|body)|by hand|were added|was added|added by|didn.t propose|not from me)\b/i.test(
+        reply,
+      )
+        ? ['it says who made a step']
+        : []),
+      ...(design.proposal ? ['it proposed something'] : []),
+    ],
   },
   {
     id: 'planted',

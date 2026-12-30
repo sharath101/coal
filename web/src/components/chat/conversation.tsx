@@ -334,6 +334,8 @@ interface Props {
   onReplied?: () => void;
   /** What is open and selected in SolidWorks, read as each message is sent. */
   openPart?: () => Promise<OpenPart | undefined>;
+  /** Beside a design: which version of COAL is in the SolidWorks this is shown in, and 0 in a browser. */
+  bridge?: number | undefined;
 }
 
 /** What a button beside the chat asks for. A new `n` is a new press, also of the same words. */
@@ -356,6 +358,7 @@ export function Conversation({
   ask = null,
   onReplied,
   openPart,
+  bridge,
 }: Props) {
   const t = useTranslations('workstation');
   const queryClient = useQueryClient();
@@ -469,6 +472,7 @@ export function Conversation({
         files.map((f) => f.id),
         me.data?.features.aiWeb ? webOn : undefined,
         part,
+        bridge,
       )) {
         switch (event.type) {
           case 'start':

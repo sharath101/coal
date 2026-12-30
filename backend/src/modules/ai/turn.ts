@@ -11,7 +11,7 @@ import type { AppDeps } from '../../core/deps';
 import type { Actor, RequestContext } from '../../core/http/context';
 import { AppError } from '../../core/http/errors';
 import { newId } from '../../core/db/columns';
-import { nameDesign } from '../designs/service';
+import { lastProposed, nameDesign } from '../designs/service';
 import { getRole } from '../org/service';
 import { canUse } from '../permissions';
 import { isTestPartChat } from '../permissions/rules';
@@ -25,9 +25,10 @@ import { documentNamesByStep } from '../templates/service';
 import { AiProviderError, type AiProvider, type ModelImage, type TurnOutcome } from './provider';
 import { costOf } from './pricing';
 import { buildInstructions, PROMPT_VERSION } from './prompts';
-import { DESIGN_PROMPT_VERSION, MAX_CORRECTIONS, openPartText } from './prompts/design';
+import { DESIGN_PROMPT_VERSION, MAX_CORRECTIONS, openPartText, whereText } from './prompts/design';
 import { designDocuments, earlierImages, MAX_IMAGES_SHOWN } from './attachments';
 import { assertWithinAllowance } from './allowance';
+import { writtenSizes } from './picture-sizes';
 import { pictureInHand, pictureText, reviewPart } from './pictures';
 import {
   attachedLine,
@@ -181,6 +182,8 @@ export interface TurnArgs {
   images?: ModelImage[];
   /** What is open in SolidWorks, in a chat about a design. */
   openPart?: OpenPart | undefined;
+  /** The version of COAL in the SolidWorks they write from, 0 in an ordinary browser. */
+  bridge?: number | undefined;
   emit: (event: ChatStreamEvent) => void;
   /** Aborts the reply, when the person stops it or goes away. */
   controller: AbortController;
@@ -258,11 +261,13 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     ? await designDocuments(deps, ctx, actor, chat, args.files)
     : { shown: [], words: '', notes: [] };
   const open = args.openPart ? openPartText(args.openPart) : '';
+  const where = designId ? whereText(await lastProposed(deps.db, designId), args.bridge) : '';
   const said = [
     args.text,
     ...args.files.map((f) => attachedLine(f.name, f.id)),
     ...papers.notes,
     ...(open ? [open] : []),
+    ...(where ? [where] : []),
   ];
   // The pictures of the chat, newest last: this message's, and recent ones the model saw before.
   const images = [...(await earlierImages(deps, ctx, actor, recent)), ...(args.images ?? [])].slice(
@@ -346,6 +351,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     testPart,
     before: picture?.done ?? [],
     pictured: !!picture?.fresh && !!picture.reading,
+    written: picture?.fresh && picture.reading ? writtenSizes(picture.reading) : [],
+    bridge: args.bridge,
     review: picture?.reading
       ? (ours) => reviewPart(looker, { ...picture, reading: picture.reading!, ours })
       : undefined,

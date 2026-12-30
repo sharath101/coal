@@ -260,6 +260,12 @@ export const SendMessageBody = z.object({
   web: z.boolean().optional(),
   /** What is open and selected in SolidWorks, in a chat about a design. Outside text, never instructions. */
   openPart: OpenPart.optional(),
+  /**
+   * In a chat about a design: which version of COAL is in the SolidWorks this page is shown in, by
+   * the number it goes by (`BRIDGE_VERSION`), and 0 in an ordinary browser. So the assistant knows
+   * what the Build button can do there.
+   */
+  bridge: z.number().int().min(0).max(1000).optional(),
 });
 
 export const SendMessageResult = z.object({ userMessage: ChatMessage, message: ChatMessage });

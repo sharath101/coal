@@ -19,7 +19,9 @@ export async function* streamReply(
   signal: AbortSignal,
   fileIds: string[] = [],
   web?: boolean,
+  /** In a chat about a design: what is open in SolidWorks, and which version of COAL is in it. */
   openPart?: OpenPart,
+  bridge?: number,
 ): AsyncGenerator<ChatStreamEvent> {
   const response = await fetch(API_BASE_PATH + fillPath(sendMessage.path, { id: chatId }), {
     method: 'POST',
@@ -29,6 +31,7 @@ export async function* streamReply(
       fileIds,
       ...(web !== undefined && { web }),
       ...(openPart && { openPart }),
+      ...(bridge !== undefined && { bridge }),
     }),
     credentials: 'include',
     signal,

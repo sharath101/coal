@@ -107,11 +107,32 @@ export function workOut(
     i += 1;
     return t.text;
   };
+  /** The sizes named between two places, `sqr` not being one. */
+  const namesIn = (from: number, to: number): string[] =>
+    tokens.slice(from, to).flatMap((t, k) => (t.kind === 'name' && !isRoot(tokens, from + k) ? [t.text] : [])); // prettier-ignore
+  /** Where the bracket that was just opened is closed again. */
+  const closing = (): number => {
+    let deep = 1;
+    for (let k = i; k < tokens.length; k += 1) {
+      const t = tokens[k]!;
+      if (t.kind === 'sign') deep += t.text === '(' ? 1 : t.text === ')' ? -1 : 0;
+      if (deep === 0) return k;
+    }
+    return tokens.length;
+  };
+  /**
+   * Inside a bracket that names no size. It is one plain number, as in `Width/2*sqr(3)/2`: whether it
+   * scales a size or is a length nobody named is told by what stands around it.
+   */
+  let plain = 0;
   const one = (): number => {
     if (sign('-')) return -one();
     if (sign('+')) return one();
     if (sign('(')) {
+      const isPlain = namesIn(i, closing()).length === 0;
+      if (isPlain) plain += 1;
       const v = sum();
+      if (isPlain) plain -= 1;
       if (!sign(')')) throw new Unreadable();
       return v;
     }
@@ -134,7 +155,7 @@ export function workOut(
     const first = i;
     let v = one();
     for (let s = sign('*', '/'); s; s = sign('*', '/')) v = s === '*' ? v * one() : v / one();
-    const names = tokens.slice(first, i).flatMap((t) => (t.kind === 'name' ? [t.text] : []));
+    const names = namesIn(first, i);
     return {
       v,
       plain: names.length === 0,
@@ -151,7 +172,7 @@ export function workOut(
     const counting = parts.some((p) => p.count);
     let v = 0;
     for (const p of parts) {
-      const unnamed = p.plain && p.v !== 0 && !(counting && Number.isInteger(p.v));
+      const unnamed = plain === 0 && p.plain && p.v !== 0 && !(counting && Number.isInteger(p.v)); // prettier-ignore
       if (unnamed) bare.push(p.v);
       v += p.way * p.v * (unnamed ? share : 1);
     }

@@ -91,6 +91,13 @@ describe('workOut', () => {
     expect(bare('=5')).toEqual([5]);
     expect(bare('=Hole spacing * (Holes - 1) / 2')).toEqual([]);
     expect(bare('=Hole spacing * (Holes - 1) - 3')).toEqual([3]);
+    // The root of three scales a size, as the sine of 60 degrees does: it is no length.
+    expect(bare('=Length/2*sqr(3)/2')).toEqual([]);
+    expect(bare('=Length*(sqr(3)/2) - Length*(1/2)')).toEqual([]);
+    // One that stands for a length by itself still has no name, and so has one under a root.
+    expect(bare('=sqr(100)')).toEqual([10]);
+    expect(bare('=Length - (5 + 5)')).toEqual([10]);
+    expect(bare('=sqr(Length*Length - 9)')).toEqual([9]);
   });
 });
 
@@ -526,6 +533,13 @@ describe('a row and the step it repeats, mirrored together', () => {
 });
 
 describe('what COAL understands in place of refusing it', () => {
+  it('a number between quotes, which needs a name as any other', () => {
+    const hole = (at: unknown) => codes(solveDesign(plate((r) => Object.assign(r.steps[1] as object, { at: [at] })))); // prettier-ignore
+    expect(hole(['=-Length/4', '0'])).toEqual([]);
+    expect(hole(['=-Length/4', '-1.5'])).toEqual(['unnamed_number']);
+    expect(hole(['=-Length/4', 'Width'])).toEqual(['formula']);
+  });
+
   const plain = SAMPLE_DESIGNS.find((s) => s.key === 'plate')!.recipe;
   const cut = (more: object) =>
     ({ do: 'cut', name: 'N', plane: 'XY', outline: { shape: 'circle', diameter: '=Hole' }, from: -50, to: 50, ...more }) as unknown as DesignStep; // prettier-ignore

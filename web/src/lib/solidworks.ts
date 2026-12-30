@@ -116,5 +116,7 @@ export function useSolidWorks() {
     older: bridge !== null && bridge >= OLDEST_BRIDGE && bridge < BRIDGE_VERSION,
     ready: bridge !== null && bridge >= OLDEST_BRIDGE,
     bridge: bridge ?? 0,
+    /** What the assistant may be told of it: 0 in an ordinary browser, nothing while SolidWorks hasn't answered. */
+    told: webView() === null ? 0 : (bridge ?? undefined),
   };
 }

@@ -199,3 +199,63 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Fixed by** | A turned outline may go through a place in one arc ([P186](./decisions.md)). The instructions say how a ball, a round nose and a hollow neck are told, and never to stand in for one with straight pieces. The steps in words say which arcs are true balls |
 | **Guarded by** | `ball-head`, `test/builder.test.ts`, `test/design-exam.test.ts`, `test/drawing-cuts.test.ts` |
 | **Status** | open |
+
+### R14 · Two sizes written in a picture were taken for one
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | Twice, for a screw like the one in a drawing with its sizes on it |
+| **What went wrong** | The drawing gives two widths of the head: the flat end, and the ball at its widest. The first try used both. The second said that the two contradict each other, took the smaller for the ball, and asked which is right; it was built a tenth too narrow. The first try had asked whether a length the designer gave was meant for something else, and made the ball less than half as long. The socket was a star in one try and a plain hole in the other |
+| **Why** | The reader of a picture was told to write no numbers, because a photo has none. So the assistant read the sizes itself, alone, and nothing checked that each was used. The reviewer looked for shapes that are wrong by half, and took a socket of another shape for a small thing |
+| **Fixed by** | The reader gives each size that is written in a drawing a line with what it measures. COAL checks, with no model, that the part uses each one or names it as left out, and sends it back when it doesn’t ([P188](./decisions.md)). The instructions say that no two of them contradict each other, and that a size the designer gave stands. The reviewer calls a socket of another shape wrong. What a part leaves out though it can be made, such as a star for a driver, is asked for once more. Asked again with the drawing that was reported, both requests gave the ball as wide as it says, in one true curve, and the star |
+| **Guarded by** | `sizes-in-a-drawing`, `test/design-answers.test.ts`, `test/design-exam.test.ts` |
+| **Status** | fixed |
+
+### R15 · “Yes” got the same part again, five times
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | For a screw; then “yes”, “ok”, and the sizes once more |
+| **What went wrong** | The same part was sent five times in twenty minutes, each time as if it were new, and with a new claim that the sizes were confirmed now. The designer never built it |
+| **Why** | Nothing told the assistant that what it sent was what stood already. It asked the designer to confirm its sizes in the chat, and has no way to keep that they did: only a button does it |
+| **Fixed by** | COAL sees that the part it is sent is the one that stands, and says so to the assistant: nothing is saved, and there is no new number. A size the designer has meanwhile written becomes theirs. The instructions say what “yes” means, and that only the button under the sizes keeps that they were checked |
+| **Guarded by** | `yes-means-go-on`, `test/design-answers.test.ts` |
+| **Status** | fixed |
+
+### R16 · It kept saying “press Build” where Build could not work
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | For a screw and a cage with threads, in a SolidWorks with an old version of COAL |
+| **What went wrong** | Every answer ended with “press Build”. The button was greyed out, because that version could not make threads. The designer went on answering “yes” for forty minutes |
+| **Why** | The page knew what the button could do, and the assistant did not |
+| **Fixed by** | The page tells which version of COAL is in the SolidWorks it is shown in, and the assistant is told, with each message and with each part, whether Build works there, needs an update, or isn’t there at all |
+| **Guarded by** | `build-is-greyed-out`, `test/design-answers.test.ts` |
+| **Status** | fixed |
+
+### R17 · Its answers were far too long
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | Fourteen messages, most of them of one to eight words |
+| **What went wrong** | The answers had 120 to 320 words, with lists. What was left out of the part was told again in every one of them, and so was every size it proposed |
+| **Why** | The instructions asked for five short lines, and also for the sizes to confirm, what differs from the picture, what is left out and why. The page showed the sizes, and nowhere what is left out |
+| **Fixed by** | What a part leaves out is kept with it and stands beside it on the page, as its sizes do, so no answer has to list it. The assistant is reminded of three short sentences with every part. The exam fails an answer of more than 90 words |
+| **Guarded by** | `test/design-exam.test.ts`, `test/design-answers.test.ts` |
+| **Status** | fixed |
+
+### R18 · It said someone had changed the part, and nobody had
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | For a 2D drawing of a cage that COAL had just built |
+| **What went wrong** | It told the designer that two steps had been added by hand, and to check them. Both were COAL’s own: the wider mouth of a hole |
+| **Why** | SolidWorks lets no two steps have one name, so the second step of a hole keeps the name SolidWorks gives it. The instructions said that the names in the open part were typed by people |
+| **Fixed by** | The assistant is told with the open part that nothing in it says who made a step, and that COAL leaves some with SolidWorks’ names. ⚠ In the one run on the instructions as they were it did not make this mistake: it doesn’t come every time |
+| **Guarded by** | `whose-step`, `test/design-answers.test.ts` |
+| **Status** | fixed |

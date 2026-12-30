@@ -1,0 +1,1 @@
+ALTER TABLE "design_proposals" ADD COLUMN "left_out" jsonb DEFAULT '[]'::jsonb NOT NULL;

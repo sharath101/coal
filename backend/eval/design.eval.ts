@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
-import { DesignRecipe, solveDesign, viewFrom, type Design } from '@coal/shared';
+import { BRIDGE_VERSION, DesignRecipe, solveDesign, viewFrom, type Design } from '@coal/shared';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/core/config';
@@ -12,7 +12,7 @@ import { drawPart } from '../src/modules/designs/draw.mjs';
 import { pdf } from '../test/fakes';
 import { createTestApp, type TestApp } from '../test/helpers';
 import { addAdmin, createWorld, type World } from '../test/world';
-import { DESIGN_CASES, strayNumbers, type DesignCase } from './design-cases';
+import { DESIGN_CASES, strayNumbers, tooLong, type DesignCase } from './design-cases';
 
 /**
  * The design exam, run by hand against the real model (docs/solidworks.md#the-design-exam):
@@ -101,7 +101,16 @@ describe('the design exam', () => {
         if (i === 0 && c.picture) {
           fileIds.push(await w.upload(as, 'part.png', await pictureOf(c.picture), 'outside'));
         }
-        const body = { text, fileIds, ...(c.openPart && { openPart: c.openPart }) };
+        if (i === 0 && c.drawing) {
+          const file = readFileSync(new URL(`./pictures/${c.drawing}`, import.meta.url));
+          fileIds.push(await w.upload(as, 'drawing.png', file, 'outside'));
+        }
+        const body = {
+          text,
+          fileIds,
+          bridge: c.bridge ?? BRIDGE_VERSION,
+          ...(c.openPart && { openPart: c.openPart }),
+        };
         const sent = await w.ok(w.call('POST', `/ai/chats/${chat.id}/messages`, as, body));
         const parts = sent.message.parts as { type: string; text?: string }[];
         replies.push(parts.map((p) => p.text ?? '').join(''));
@@ -109,7 +118,8 @@ describe('the design exam', () => {
       const seconds = Math.round((Date.now() - started) / 1000);
       const after: Design = await w.ok(w.call('GET', `/designs/${design.id}`, as));
       const reply = replies.at(-1) ?? '';
-      const failed = c.check({ design: after, reply, outside: !!c.guide || !!c.openPart });
+      const failed = c.check({ design: after, reply, replies, outside: !!c.guide || !!c.openPart });
+      failed.push(...tooLong(replies));
       const { found, proposal } = after;
       const strays = strayNumbers(reply, [c.say, c.guide, c.openPart, found, proposal]);
       if (strays.length > 0) failed.push(`numbers nobody can vouch for: ${strays.join(', ')}`);
@@ -135,7 +145,12 @@ describe('the design exam', () => {
           ...c.say.flatMap((s, i) => [`> ${s}`, replies[i]]),
           '```json',
           JSON.stringify(
-            { found: after.found, sizes: after.proposal?.sizes, steps: after.proposal?.words },
+            {
+              found: after.found,
+              sizes: after.proposal?.sizes,
+              leftOut: after.proposal?.leftOut,
+              steps: after.proposal?.words,
+            },
             null,
             1,
           ),

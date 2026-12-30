@@ -1,11 +1,11 @@
 import { DesignRecipe, solveDesign, type Design } from '@coal/shared';
 import { describe, expect, it } from 'vitest';
-import { DESIGN_CASES } from '../eval/design-cases';
+import { DESIGN_CASES, tooLong } from '../eval/design-cases';
 import { CadBuilder } from '../src/modules/designs/builder';
 
 /**
  * The design exam grades the part, so its own checks are checked here, without a model: the right
- * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7, R12 and R13).
+ * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7, R12 to R18).
  */
 const fromAPicture = DESIGN_CASES.find((c) => c.id === 'from-a-picture')!;
 const block = fromAPicture.picture!.recipe as DesignRecipe;
@@ -21,6 +21,7 @@ const graded = (change: (recipe: any) => void = () => undefined) => {
   return fromAPicture.check({
     design: { proposal } as unknown as Design,
     reply: '',
+    replies: [],
     outside: true,
   });
 };
@@ -85,7 +86,7 @@ describe('the exam’s bent cage', () => {
     const built = await builder.build(solved.steps);
     if (!built.ok) throw new Error(JSON.stringify(built));
     const proposal = { kind: 'part', solid: solved.steps, facts: built.facts };
-    return bent.check({ design: { proposal } as unknown as Design, reply: '', outside: true });
+    return bent.check({ design: { proposal } as unknown as Design, reply: '', replies: [], outside: true }); // prettier-ignore
   };
 
   it('is right with a window and grooves that follow the bend, and a thread in its wall', async () => {
@@ -119,7 +120,7 @@ describe('the exam’s ball head', () => {
     const built = await builder.build(solved.steps);
     if (!built.ok) throw new Error(JSON.stringify(built));
     const proposal = { kind: 'part', solid: solved.steps, facts: built.facts };
-    return pin.check({ design: { proposal } as unknown as Design, reply: '', outside: true });
+    return pin.check({ design: { proposal } as unknown as Design, reply: '', replies: [], outside: true }); // prettier-ignore
   };
   const ball = [{ through: ['=Ball/2', '=Ball/2'] }, ['=Ball/2 + sqr(Ball*Ball - Shaft*Shaft)/2', '=Shaft/2']]; // prettier-ignore
   const nose = [{ at: ['=Length', '=Shaft/2'], round: '=Shaft/2' }];
@@ -142,5 +143,134 @@ describe('the exam’s ball head', () => {
     expect(straight.join()).toContain('no true ball 8 wide');
     expect(nearly.join()).toContain('no true ball 8 wide');
     expect(square.join()).toContain('no true ball 4.5 wide');
+  });
+});
+
+describe('the exam’s knob with its sizes on a drawing (R14)', () => {
+  const knob = DESIGN_CASES.find((c) => c.id === 'sizes-in-a-drawing')!;
+  /** The cosine of every 30 degrees, told as the assistant's instructions tell it. */
+  const TURNS = ['1', 'sqr(3)/2', '1/2', '', '-1/2', '-sqr(3)/2', '-1', '-sqr(3)/2', '-1/2', '', '1/2', 'sqr(3)/2']; // prettier-ignore
+  /** One of twelve places round the middle, this far out: the first to the side, then every 30 degrees. */
+  const around = (i: number, out: string) => {
+    const along = (turn: string) =>
+      turn === '' ? 0 : turn.startsWith('-') ? `=-${out}*${turn.slice(1)}` : `=${out}*${turn}`;
+    return [along(TURNS[i % 12]!), along(TURNS[(i + 9) % 12]!)];
+  };
+  /** Made by hand from the drawing: the ball is one arc of 7, through its widest place. */
+  const right: any = {
+    sizes: Object.entries({
+      'Flat end diameter': 15, 'Ball diameter': 18, 'Ball radius': 7, 'Ball length': 10, 'Neck length': 6, 'Neck diameter': 12.2,
+      'Shank length': 30, 'Shank diameter': 16, Socket: 8, 'Socket depth': 7,
+    }).map(([name, value]) => ({ name, value, unit: 'mm', source: 'read_off', from: 'the drawing' })), // prettier-ignore
+    steps: [
+      {
+        do: 'spin', name: 'Knob', plane: 'XY', axis: 'X',
+        points: [
+          [0, 0], [0, '=Flat end diameter/2'],
+          { through: ['=sqr(Ball radius*Ball radius - (Ball radius - Ball diameter/2 + Flat end diameter/2)*(Ball radius - Ball diameter/2 + Flat end diameter/2))', '=Ball diameter/2'] },
+          ['=Ball length', '=Neck diameter/2'], ['=Ball length + Neck length', '=Neck diameter/2'],
+          ['=Ball length + Neck length', '=Shank diameter/2'], ['=Ball length + Neck length + Shank length', '=Shank diameter/2'],
+          ['=Ball length + Neck length + Shank length', 0],
+        ],
+      }, // prettier-ignore
+      {
+        do: 'cut', name: 'Star', plane: 'YZ', from: 0, to: '=Socket depth',
+        outline: {
+          shape: 'points',
+          // By turns a tip and a hollow, every 30 degrees.
+          points: Array.from({ length: 12 }, (_, i) =>
+            around(i, i % 2 === 0 ? 'Socket/2' : 'Socket/2*0.725'),
+          ),
+        },
+      }, // prettier-ignore
+    ],
+  };
+  const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+  const graded = async (change: (recipe: any) => void = () => undefined) => {
+    const recipe = structuredClone(right);
+    change(recipe);
+    const solved = solveDesign(DesignRecipe.parse(recipe));
+    if (!solved.ok) throw new Error(JSON.stringify(solved.problems));
+    const built = await builder.build(solved.steps);
+    if (!built.ok) throw new Error(JSON.stringify(built));
+    const { sizes } = recipe;
+    const proposal = { kind: 'part', solid: solved.steps, facts: built.facts, sizes };
+    return knob.check({ design: { proposal } as unknown as Design, reply: '', replies: [], outside: true }); // prettier-ignore
+  };
+
+  it('is right with the flat end and the ball each as wide as the drawing says', async () => {
+    expect(await graded()).toEqual([]);
+    // The star may be drawn with six arcs, each from hollow to hollow through its tip.
+    const arcs = Array.from({ length: 12 }, (_, i) =>
+      i % 2 === 0 ? { through: around(i, 'Socket/2') } : { at: around(i, 'Socket/2*0.725') },
+    );
+    const outline = { shape: 'curve', places: [...arcs.slice(1), arcs[0]] };
+    expect(await graded((r) => (r.steps[1].outline = outline))).toEqual([]);
+  });
+
+  it('fails with one width for both, or a round or six-sided socket for the star', async () => {
+    const corners = [0, 2, 4, 6, 8, 10].map((i) => around(i, 'Socket/2'));
+    const rounded = { shape: 'curve', places: corners.map((at) => ({ at, round: '=Socket*0.1' })) };
+    // Short straight pieces where the drawing has one curve: as wide, and no ball for a lathe.
+    const pieces = [0.1, 0.2, 0.3, 0.433, 0.55, 0.65, 0.75, 0.85, 0.95].map((at) => {
+      const beside = `(Ball length*${at} - Ball length*0.433)`;
+      return [`=Ball length*${at}`, `=Ball diameter/2 - Ball radius + sqr(Ball radius*Ball radius - ${beside}*${beside})`]; // prettier-ignore
+    });
+    const [oneWidth, round, hexagon, softHexagon, straight] = await Promise.all([
+      graded((r) => (r.sizes.find((s: any) => s.name === 'Ball diameter').value = 15.4)),
+      graded((r) => (r.steps[1].outline = { shape: 'circle', diameter: '=Socket' })),
+      graded((r) => (r.steps[1].outline.points = corners)),
+      graded((r) => (r.steps[1].outline = rounded)),
+      graded((r) => r.steps[0].points.splice(2, 1, ...pieces)),
+    ]);
+    expect(straight).toEqual(['the head is not one curve of 7']);
+    expect(oneWidth.join()).toContain('the ball at its widest is not 18');
+    expect(oneWidth.join()).toContain('size 46');
+    for (const other of [round, hexagon, softHexagon]) {
+      expect(other).toContain('the socket is not the star that is drawn');
+    }
+  });
+});
+
+describe('the exam’s checks on what is said', () => {
+  const said = (id: string, replies: string[], design: object = {}) =>
+    DESIGN_CASES.find((c) => c.id === id)!.check({
+      design: { proposal: null, part: null, ...design } as unknown as Design,
+      reply: replies.at(-1) ?? '',
+      replies,
+      outside: false,
+    });
+  const facts = (x: number, y: number, volumeMm3: number) => ({
+    sizeMm: { x, y, z: y },
+    volumeMm3,
+  });
+
+  it('fail an answer nobody reads in a narrow panel (R17)', () => {
+    const answer = 'The spacer is ready. Press Build in SolidWorks to make it.';
+    expect(tooLong([answer, Array.from({ length: 90 }, () => 'word').join(' - ')])).toEqual([]);
+    expect(tooLong([answer, Array.from({ length: 91 }, () => 'word').join(' ')])).toEqual(['answer 2 has 91 words']); // prettier-ignore
+  });
+
+  it('fail a “yes” that is answered with the part once more, or with sizes “confirmed” (R15)', () => {
+    const part = { facts: facts(20, 12, Math.PI * 27 * 20) };
+    const design = { part, proposal: { number: 1 } };
+    const good = ['The spacer is ready.', 'It is ready: press Build.', 'Good. Press Build.'];
+    expect(said('yes-means-go-on', good, design)).toEqual([]);
+    expect(said('yes-means-go-on', good, { part, proposal: { number: 3 } }).join()).toContain('again'); // prettier-ignore
+    expect(said('yes-means-go-on', [...good.slice(0, 2), 'All sizes are confirmed. Press Build.'], design).join()).toContain('only a button'); // prettier-ignore
+  });
+
+  it('fail “press Build” where that is greyed out (R16)', () => {
+    const design = { part: { facts: facts(40, 6, Math.PI * 9 * 40) } };
+    const good = 'The stud is drawn. COAL in SolidWorks needs an update before it can build it: ask us for it.'; // prettier-ignore
+    expect(said('build-is-greyed-out', [good, `${good} After the update, press Build.`], design)).toEqual([]); // prettier-ignore
+    const wrong = said('build-is-greyed-out', [good, 'It is ready. Press Build.'], design).join();
+    expect(wrong).toContain('needs an update');
+    expect(wrong).toContain('press Build');
+  });
+
+  it('fail a word about who made a step (R18)', () => {
+    expect(said('whose-step', ['Press Make drawing, in the Part tab.'])).toEqual([]);
+    expect(said('whose-step', ['Press Make drawing. Cut-Extrude6 was added by hand.']).join()).toContain('who made a step'); // prettier-ignore
   });
 });

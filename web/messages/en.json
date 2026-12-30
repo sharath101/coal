@@ -2664,7 +2664,8 @@
       "confirm": "{count, plural, one {I checked this size} other {I checked these # sizes}}",
       "agrees": "Built. The part in SolidWorks is the same as COAL’s.",
       "differs": "The part in SolidWorks is not the same as COAL’s. Don’t use it until you know why.",
-      "downloadStep": "Download as STEP"
+      "downloadStep": "Download as STEP",
+      "leftOut": "COAL can’t make these yet. Add them yourself in SolidWorks:"
     },
     "build": {
       "build": "Build in SolidWorks",

@@ -75,6 +75,7 @@ function Assistant({
         ask={ask}
         above={<LastProposal design={design} onShow={onShow} onAsk={onAsk} />}
         onReplied={() => void refresh()}
+        bridge={solidworks.told}
         {...(solidworks.ready && {
           // What is open and selected goes with each message, so "a hole here" means something.
           openPart: async () => (await askSolidWorks('openPart', {})).part ?? undefined,
