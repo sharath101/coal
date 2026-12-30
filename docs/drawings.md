@@ -1,63 +1,109 @@
 # 2D drawings
 
-**Read this when** you work on the 2D drawing COAL makes of a part: its rules, the picture in the panel, or how the add-in makes it in SolidWorks.
+**Read this when** you work on the 2D drawing COAL makes of a part: its rules, the sheet and its title block, the picture in the panel, or how the add-in makes it in SolidWorks.
 **Related:** [designs.md](./designs.md) for designs, the panel and the bridge, [solidworks.md § Drawings](./solidworks.md#drawings) for what comes next and why, [solidworks/README.md](../solidworks/README.md) for the add-in's code.
 
-This is the first of three rounds ([P179](./decisions.md)). ⚠ **It has not run on a real SolidWorks yet.** COAL's part of it is proven here; the add-in's part is tried against SolidWorks' own definitions and a made-up SolidWorks that is stricter than the real one. The [self-test](#the-self-test) makes a drawing too, and is what proves it there.
+Two of three rounds are built ([P179, P180, P181](./decisions.md)). ⚠ **Nothing here is known to have run on a real SolidWorks yet.** COAL's part of it is proven here; the add-in's part is tried against SolidWorks' own definitions and a made-up SolidWorks that is stricter than the real one. The [self-test](#the-self-test) makes two drawings, and is what proves it there.
 
 ---
 
 ## In short
 
-With a part open, the designer presses **Make drawing** in the Part tab. COAL shows its picture of the sheet and lists what has no size on it. **Make it in SolidWorks** then makes a normal drawing of the open part, for the designer to finish. **Save to COAL** keeps the drawing and its PDF with the part.
+With a part open, the designer presses **Make drawing** in the Part tab. COAL shows its picture of the drawing on the company's own sheet, with the title block filled in as far as it knows, and lists what has no size on it. The designer types the tolerances and ticks the sizes that QC inspects. **Make it in SolidWorks** then makes a normal drawing of the open part, for them to finish. **Save to COAL** keeps the drawing and its PDF with the part.
 
 ```mermaid
 flowchart LR
-  P["The open part,<br/>as a STEP file"] --> R["COAL reads<br/>its faces"]
+  P["The open part,<br/>as a STEP file"] --> R["COAL reads its faces,<br/>in the background"]
   R --> W["Rules work out the views,<br/>the sizes and their places"]
-  W --> M["Proof: the part made again<br/>from those sizes alone"]
-  M --> S["The panel shows the sheet<br/>and what has no size"]
+  W --> M["Two checks: is every<br/>size on it?"]
+  M --> S["The panel shows it, and<br/>the designer adds tolerances"]
   S -->|"Make it in SolidWorks"| A["The add-in draws it and<br/>reads every number back"]
   A --> D["The designer<br/>finishes it"]
 ```
 
 - **There is no AI in it.** The same part gives the same drawing every time, and it costs nothing. Asked for a drawing, the assistant names the button and proposes nothing.
-- **It works from the shape alone,** never from the steps, so a part drawn by hand is drawn as one that COAL built.
-- **COAL never** makes up a tolerance, decides which sizes are critical, changes a drawing that is already there, or calls one finished.
-- **Outside SolidWorks,** and with an add-in older than 0.3.0, the button shows the drawing of the last part COAL built, to look at.
+- **It works from the shape alone,** never from the steps, so a part drawn by hand is drawn as one that COAL built. Only threads that are marked and not cut, which a shape doesn't show, come from the steps or from SolidWorks.
+- **COAL never** makes up a tolerance, decides which sizes are critical, fills in who verified or approved a drawing, changes a drawing that is already there, or calls one finished.
+- **Outside SolidWorks** the button shows the drawing of the last part COAL built, to look at and try, on a plain sheet or a made-up company's.
+- **An older add-in goes on working** as far as it can. One from before 0.3.0 only shows the drawing. 0.3.0 makes it on a plain sheet, without tolerances, and the box names every size it can't draw (`forOlderAddIn`).
 
 ## What a drawing has
 
 | | A round part | Any other part |
 |---|---|---|
-| **Which parts** | Its outside turns round one line from end to end, whatever else is cut into it: a handle, a sleeve, a spacer, a screw's blank | Plates, cages, brackets |
-| **Views** | From the side; the round end, on its right; and a cut through the middle below, when the part is hollow | Front, top and right, and one from the corner |
-| **Sizes** | All of them: lengths, diameters, tapers, the depths of holes along the middle, small edges | The overall size |
-| **Listed as missing** | Cross holes, grooves and flats, round ends and faces that run into each other, threads | Every hole, by how wide it is, and every size but the overall ones |
+| **Which parts** | Its outside turns round one line from end to end, whatever else is cut into it: a handle, a sleeve, a shaft, a knob, a screw's blank | Plates, cages, brackets |
+| **Views** | From the side, with the round end on its right. Then only where they show something more: a cut through the middle of a hollow part, the view from above, the other end | The one that shows most, and those that fold out of it where they show something more |
+| **Sizes** | Lengths, diameters, tapers, round ends, small edges; holes, slots, flats, squares, hexes and grooves cut into it; at its ends bores, holes round the middle, and a hex or a square for a driver | The overall size; holes with their depths and wider mouths; windows, slots, steps, corners and small edges: how large, and where |
+| **[Threads](#threads)** | By name, on a line to the shaft or after the size of the hole | The same, in holes |
+| **Listed as missing** | What is cut in at an angle, teeth, a groove in an end, and faces that run into each other without an edge | More than four slanted faces, such as teeth, and whatever is not square to the part |
 
-**How it is laid out**
+- **On a company's sheet there is a picture of the whole part too,** where there is room for one. A part that isn't round has it on a plain sheet as well.
+- **A size is only put on what its view shows.** COAL first works out what can be seen of the part from each side (`seen.ts`). A size on a hidden edge says nothing to who makes the part.
+- **What can't be sized is named,** never passed over: free forms, slanted faces, anything there was no room for.
 
-- **The sheet** is a plain A4 lying down, in the largest standard scale (10:1 to 1:20) that fits with all its sizes. The view from the right stands on the right, as the designers have it.
-- **Lengths** run from the left end, or from the right one where the left has no flat end. Depths run from the end the tool came in by. The shortest is nearest the part.
-- **Each diameter is given once,** on the cut, the smallest nearest the part. The same one again on the same side, or three times anywhere, becomes one with a count: *2 × Ø30.00*.
-- **Small edges share a note** for each size: *2 × 0.50 × 45°*. ⚠ A slanted edge counts as small up to 1 mm, or a quarter of the radius beside it; a longer one is a taper, given by its diameters.
-- **Every size looks for a free place,** so no text stands on another, on a line or on the part. Where a part leaves no room the panel says so.
-- ⚠ At most 12 lengths and 12 diameters go on it. The panel says how many were left out.
+### Threads
 
-⚠ That each size is given once and small edges get a note is assumed until Jayon answers ([S29](./open-questions.md)).
+A thread is either **marked** on a model, as COAL's own steps do, or **really cut**, as Jayon's designers do: a groove that winds, which leaves the shaft or the hole in dozens of small pieces.
+
+- **A cut thread is taken off first** (`cut-threads.ts`): the pieces are put together again, so that every other rule sees a plain shaft or hole, and what wound becomes a thread with a name.
+- **It is called M8 X 1.25 only when it is one.** Its width, its pitch and the slant of its sides are measured, and must fit the metric standard (⚠ the width to 2.5 %). Any other, as most bone screws have, is told by its own numbers: *Ø6.50 X 2.75 PITCH*, with *2 STARTS* or *LH* where that is so.
+- **It says how wide its shaft is,** so a shaft that is threaded all along gets no diameter beside the name.
+- **Where it stops on its shaft is measured** to the corner where its groove ends, as Jayon's designers do. When that corner is on the far side, or in a hole, the panel lists it as missing.
+
+## How it is laid out
+
+- **As large as it goes:** the largest scale that fits with all its sizes, clear of whatever is printed on the sheet. A plain sheet has the usual scales from 10:1 to 1:20; a company's has more between them, up to 20:1.
+- **The view from the right stands on the right** (the third angle), as Jayon's designers have it. A sheet that says it is for the first angle is refused: every view on it would be read wrong.
+- **Lengths of a round part** run from the left end, or from the right one where the left has no flat end. Depths run from the end the tool came in by. The shortest is nearest the part.
+- **Each size is given once.** Equal ones become one with a count: *4x R5.00*, *2x Ø4.00 X 5.00 DEEP*. A small edge is a note: *2x 0.50 X 45°*. ⚠ On a round part a slanted edge counts as small up to 1 mm, or a quarter of the radius beside it; a longer one is a taper, given by its diameters.
+- **Every size looks for a free place,** so that no text stands on another, on a line or on the part. Where there is none it goes where it is least in the way, and the panel says so.
+- ⚠ At most 12 lengths and 12 diameters go on a round part. The panel says how many were left out.
 
 ## How COAL knows that every size is on it
 
-It makes the part again, from the numbers on the drawing and nothing else, and compares how much material there is. Only when the two are the same, to a millionth, does the panel say that every size is on it. When something has no size the panel lists it, and when nothing is listed and the two still differ it says that it can't be sure.
+It checks twice, in two ways that know nothing of each other. Only when both agree does the panel say that every size is on it.
 
-240 made-up round parts with random sizes are drawn in the tests. Each must be read right, proven, and have nothing in anything's way. (2,400 were tried while it was made, and so were three parts that SolidWorks itself had written at the trial.)
+1. **It makes the part again,** from the sizes on the drawing and nothing else. Of a turned part the volume must come out the same, to a millionth. Of what is cut into it, and of any other part, every face must follow from the sizes.
+2. **It reads its own finished sheet back** (`drawing-check.ts`), as somebody would who has nothing else: is it known where every flat face, hole, shaft and corner is, and how wide?
 
-## Reading the part
+When something has no size the panel lists it. When nothing is listed and the two still don't agree, it says that it can't be sure.
 
-- **What is read** (`read-shape.mjs`): each round face with the line it turns round and its profile beside it, each flat face with its round edges, the corners, and the exact lines of each view for the picture. A program such as SolidWorks writes a round face as two halves, which are joined first.
-- **The open part is read once and not kept.** The add-in exports it, the page sends it, COAL reads it in a process of its own and drops it. The upload is never completed, so nobody can be given it, and the audit trail says `file.read_and_dropped`. It isn't scanned for viruses, because nothing of it is stored or opened by anyone.
-- **Threads are marks,** which a STEP file doesn't hold, so the add-in says whether there are any and the panel lists them as missing.
-- **How long it takes,** measured on 28 December 2026: about a second for a round part, five for a cage.
+**How the checks are checked.** In the tests a number of a part is changed, and the drawing must change with it: one that can change without the drawing saying so has no size on it. That is done for every number of 29 made-up parts with holes, slots, windows, flats, squares, sockets, steps, grooves and cut threads (`drawing-cuts.test.ts`, `drawing-threads.test.ts`). It is how an early version was caught, which called a drawing complete that didn't say how long a flat is. Another 240 round parts with random sizes must each be proven, with nothing in anything's way. By hand it was also tried on the 24 different parts of a real instrument, as SolidWorks wrote them ([what came of it](./solidworks.md#what-has-been-tried)).
+
+## The sheet
+
+- **COAL has no company's sheet and keeps none.** They are templates on the designer's computer. The add-in lists those in SolidWorks' template folders. When one is chosen it opens for a moment, its lines, texts and tables are read, and it is closed again (`Sheets.cs`). The page remembers what was read, on that computer only, until the file changes.
+- **COAL works out how the sheet is made** from those lines and texts (`sheet.ts`): the frame, what is printed inside it, and which cell of the title block is for what. So a new sheet needs no new code. A cell it doesn't recognise is left alone.
+- **What it fills in:** the product's name (the design's), the material (the brief's), who draws it, the date and the scale. The number, the revision, the generic name, the set, the specification and the finish are typed once, in **Title block**, and kept with the design.
+- **A value goes where the sheet wants it:** into the property that a text follows, over the text that stands there, or into the empty cell. What SolidWorks writes by itself is left to it. A sheet that shows the *part's* own properties has them written into the part, and the panel says which.
+- **The sheet chosen last** on a computer comes back by itself. When a design's sheet isn't on this computer, the box says so and shows a plain one.
+- **Outside SolidWorks** there is one to try, of no company (`SAMPLE_FORM`).
+
+## What the designer says
+
+A press on a size, in the picture or in the list under **Tolerances**, opens a small box: no tolerance, the same both ways (±0.20), or different up and down (+0.05 / 0.00), and a tick for **Critical: QC inspects it**. The picture shows it at once.
+
+- **A critical size** gets a filled dot before it, and one line over the title block says what the dot means, as Jayon's designers write it. ⚠ That the same marks become QC's inspection list is planned, not built.
+- **It is kept with the design** (`designs.drawing`), so the next drawing of the part has it.
+- **It is never put on another size.** A mark belongs to one size, by what it is and what it reads. When the part changes and that size is gone, the panel names it, for the designer to look at again.
+- **Only a person says these.** The assistant has no tool for it (tier `never`).
+
+## From the button to the sheet
+
+Nobody waits at a screen that says nothing.
+
+1. **The part is read in the background:** right after SolidWorks has built it, and whenever the button is pressed. The add-in exports it only when it has changed since the last time. The box says what is being done, and can be closed meanwhile; the button then says that the drawing is being made ready.
+2. **The page works the drawing out itself,** with the rules in `shared/`. So another sheet or a tolerance shows at once, and nothing is asked of the server.
+3. **While SolidWorks draws,** it does one view or size at a time and answers its own windows in between. The panel counts along, also on the button when the box is closed, and SolidWorks shows its own bar, where **Esc** stops it. An unfinished drawing is closed again.
+
+Measured on 30 December 2026: COAL reads a part in about a second (one covered in teeth or with cut threads: two to four), and at once the next time. The drawing itself takes about a tenth of a second.
+
+### What is read
+
+- **From the STEP file** (`read-shape.mjs`): each round face with the line it turns round and its profile beside it, each flat face, the edges and which faces meet in them, and the faces that wind like a thread. A program such as SolidWorks writes a round face as two halves, which are joined first.
+- **The lines of each view** (`view-lines.mjs`) are COAL's own quick picture. The part is made of small triangles once, and a cut goes through these: the CAD kernel's own way is exact, and takes many seconds over a thread.
+- **The open part is read once and not kept.** The page sends it, COAL reads it in a process of its own and drops it. The upload is never completed, so nobody can be given it, and the audit trail says `file.read_and_dropped`. It isn't scanned for viruses, because nothing of it is stored or opened by anyone.
+- **Threads that are only marked** are not in a STEP file. The add-in reads those of the open part; those of a part COAL built are found from its steps (`threads.ts`). One that nothing more is known of is listed as missing.
 
 ## Making it in SolidWorks
 
@@ -65,9 +111,8 @@ COAL says which views there are, what each size is put on and what it must read.
 
 - **The part is still the one COAL looked at.** SolidWorks' own measure of it, taken then and again now, must agree. (It isn't held to COAL's: where rounded edges meet, two programs can differ on a part nobody touched.)
 - **A part with no file yet is saved first,** in COAL's folder: SolidWorks draws only what has one.
-- **The sheet** is SolidWorks' own plain one where there is one. A company's sheets bring their frame with them.
 - **Each view is checked:** that the part lies in it the way COAL meant, and that its middle is where COAL has it.
-- **Each size is put on the part's own edge,** found by its exact place, and the number is read back. When SolidWorks refuses it or it reads something else, it is taken off and tried another way: by another edge, by an older call, or in another view. **A size that no way gives is named to the designer, and never left there wrong.**
+- **Each size is put on the part's own edge,** found by its exact place, and the number is read back. When SolidWorks refuses it or it reads something else, it is taken off and tried another way: by another edge, by an older call, or in another view. **A size that no way gives is named to the designer, and never left there wrong.** A tolerance is read back too, and stands there as text when SolidWorks takes none.
 - **A bevel or a rounding may end up as words** on a line, where SolidWorks measures no such thing. The panel then says that it won't follow the part.
 - **The drawing is left open and not saved.** It is the designer's from there on. Pressing the button again makes another, and leaves this one alone.
 
@@ -75,23 +120,42 @@ COAL says which views there are, what each size is put on and what it must read.
 
 ### The self-test
 
-**Test SolidWorks** draws one of its parts, the turned grip, and tries every way of every size, not only the first that works. So **Copy the log** tells which ways that SolidWorks takes. Anything it doesn't take fails the test.
+**Test SolidWorks** draws two of its parts, the turned grip and the plate with countersunk holes, and tries every way of every size, not only the first that works. So **Copy the log** tells which ways that SolidWorks takes. Anything it doesn't take fails the test. The log also says how each of the company's sheets is made, so that COAL can be tried on one that it reads wrongly without going back to that computer. (It stays on that computer until somebody copies it.)
 
-⚠ Only a real SolidWorks can tell whether a diameter goes on the cut the way it is asked for (if not, it goes on the side view), and how its own text sits.
+⚠ **Only a real SolidWorks can tell:**
+
+- whether it gives the lines and texts of a company's sheet the way its description says, and opens one at its own size;
+- whether a hole that goes into a round face takes a diameter, a size to the side of an arc goes where COAL asks, and the corner of a cut thread can be measured to;
+- how its own texts, tolerances and the dot sit, and how smoothly it goes on answering while it draws.
 
 ## Where it lives
 
+The rules are in `shared/src/design/`:
+
 | What | Where |
 |---|---|
-| The drawing as data, how a size looks on the sheet, what is in the way of what | `shared/src/design/drawing.ts` |
-| What needs a size, and the part made again from them | `shared/src/design/drawing-sizes.ts` |
-| Where everything goes | `shared/src/design/drawing-rules.ts` |
-| What a part is read into, and when it is round | `shared/src/design/shape.ts` |
-| Reading a STEP file | `backend/src/modules/designs/read-shape.mjs`, run by `shape-worker.mjs` through `builder.ts` |
-| The endpoint: `POST /designs/{id}/drawing` | `planDrawing` in `designs/service.ts`, `takeUpload` in `files/service.ts` |
-| The picture and the box | `web/src/components/design/drawing-sheet.tsx`, `drawing-dialog.tsx` |
-| The add-in | `Drafter.cs` (makes it), `Drawings.cs` (which drawing shows which part), `Blank.cs` (the sheet), `DrawingPlan.cs` |
+| The drawing as data, how a size looks on the sheet, what is in the way of what | `drawing.ts` |
+| The whole of it: which views are asked for, the drawing, the picture, what the dot means | `drawing-rules.ts` |
+| A round part: its sizes and the part made again from them, and how it is drawn | `drawing-sizes.ts` with `drawing-told.ts`, `drawing-round.ts` |
+| What is cut into a round part | `round-cuts.ts` |
+| Any other part | `drawing-block.ts` |
+| Holes, slots, windows and sockets, and their wider mouths | `openings.ts` |
+| Threads that are really cut: taken off, and named | `cut-threads.ts` |
+| Where everything goes | `drawing-place.ts` |
+| The finished sheet read back | `drawing-check.ts` |
+| A company's sheet and its title block | `sheet.ts` |
+| What a part is read into, and when it is round; what is seen of it; the threads its steps mark | `shape.ts`, `seen.ts`, `threads.ts` |
 
-Tests: `shared/src/design/drawing.test.ts` (the rules), `backend/test/drawing.test.ts` (real STEP files, and the random parts of `round-parts.mjs`), `designs.test.ts` (who may, and that nothing is kept), and `DrafterTests.cs` on the made-up drawing (`MadeUpDrawing.cs`), where a size measures what is really selected and a cut needs its line. **Never loosen the proof, or the made-up SolidWorks, to make a drawing pass.**
+And around them:
 
-**A new kind of size** goes in `drawing-sizes.ts` together with its part of the proof (`madeAgain`): a size that isn't in the proof can't be missed there. What it is put on goes in `drawing-rules.ts`, and a new way of making it in `Drafter.cs` and `MadeUpDrawing.cs`.
+| What | Where |
+|---|---|
+| Reading a STEP file | `backend/src/modules/designs/read-shape.mjs` and `view-lines.mjs`, run by `shape-worker.mjs` through `builder.ts` |
+| The endpoints: `POST` and `PUT /designs/{id}/drawing` | `readForDrawing` and `keepDrawingNotes` in `designs/service.ts`, `takeUpload` in `files/service.ts` |
+| The page: reading ahead, the sheet, what is said, making it | `web/src/lib/drawings.ts` |
+| The picture and the boxes | `drawing-sheet.tsx`, `drawing-dialog.tsx`, `drawing-size-dialog.tsx` and `drawing-title-dialog.tsx` in `web/src/components/design/` |
+| The add-in | `Drafter.cs` (makes it), `Sheets.cs` (the company's sheets), `Blank.cs` (a plain one), `Drawings.cs` (which drawing shows which part), `StatusBar.cs`, `DrawingPlan.cs` |
+
+**Tests:** `drawing.test.ts` and `cut-threads.test.ts` beside the rules, `backend/test/drawing.test.ts` (real STEP files, and the random parts of `round-parts.mjs`), `drawing-cuts.test.ts` and `drawing-threads.test.ts` (each number changed in turn, on the parts of `cut-parts.mjs`), `designs.test.ts` (who may, what is kept and that nothing else is), and `DrafterTests.cs` on the made-up drawing (`MadeUpDrawing.cs`, `MadeUpShape.cs`), where a size measures what is really selected and a cut needs its line: it draws thirteen of those made-up parts. **Never loosen a check, the reading back or the made-up SolidWorks to make a drawing pass.**
+
+**A new kind of size** goes in together with how the part follows from it (`drawing-sizes.ts`, `round-cuts.ts` or `drawing-block.ts`), with how it is read back (`drawing-check.ts`), and with a made-up part in `cut-parts.mjs` that has it: a size no check knows can't be missed. A new way of making it goes in `Drafter.cs` and `MadeUpDrawing.cs`.

@@ -1,4 +1,10 @@
-import { SAMPLE_DESIGNS, type DesignSize } from '@coal/shared';
+import {
+  drawingOf,
+  keepDrawingNotes,
+  readForDrawing,
+  SAMPLE_DESIGNS,
+  type DesignSize,
+} from '@coal/shared';
 import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { stepFilesOfDesigns } from '../src/modules/designs/service';
@@ -280,25 +286,63 @@ describe('a drawing', () => {
   const filesNow = async () =>
     (await t.deps.db.execute(sql`select count(*)::int as n from files`)).rows[0]!.n;
 
-  it('of a part COAL built is worked out from that part, with the lines to show it by', async () => {
+  it('of a part COAL built starts from that part, with the lines of every view it can have', async () => {
     const id = await start();
     await ok(propose(id));
-    const { plan, lines } = await ok(draw(id, { proposal: 1 }));
-    expect(t.designs.read.at(-1)).toContain('fake part of');
-    expect(plan.views.map((v: { key: string }) => v.key)).toEqual(['side', 'end', 'cut']);
-    expect(plan).toMatchObject({ proven: true, gaps: [], scale: [2, 1] });
-    expect(lines.map((l: { view: string }) => l.view)).toEqual(['side', 'end', 'cut']);
-    expect(lines[2].hatched).toHaveLength(1);
+    const read = await ok(draw(id, { proposal: 1 }));
+    expect(t.designs.given.at(-1)).toContain('fake part of');
+    // What the page works the drawing out from, by itself and again for each thing that is said.
+    const plan = drawingOf(read.shape, { threads: read.threads });
+    expect(plan.views.map((v) => v.key)).toEqual(['side', 'end', 'cut']);
+    expect(plan).toMatchObject({ proven: true, gaps: [] });
+    expect(read.threads).toEqual([]);
+    // From the side, from its end, cut through, and the whole of it.
+    expect(read.seen.map((v: { cut?: unknown }) => !!v.cut)).toEqual([false, false, true, false]);
+    expect(read.seen[2].hatched).toHaveLength(1);
+  });
+
+  it('of a part COAL built knows its threads, which the shape doesn’t show', async () => {
+    const id = await start();
+    const thread = { do: 'thread', name: 'Its thread', face: '+X' };
+    const shaft = {
+      do: 'pull',
+      name: 'Shaft',
+      plane: 'YZ',
+      outline: { shape: 'circle', diameter: '=Wide' },
+      from: 0,
+      to: '=Long',
+    };
+    const size = (name: string, value: number) => ({
+      name,
+      value,
+      source: 'proposed',
+      from: 'usual',
+    });
+    const proposed = await ok(
+      propose(id, {
+        sizes: [size('Wide', 24), size('Long', 48), size('Pitch', 2), size('Thread', 12)],
+        steps: [shaft, { ...thread, diameter: '=Wide', pitch: '=Pitch', length: '=Thread' }],
+      }),
+    );
+    expect(proposed.problems).toEqual([]);
+    const { threads, shape } = await ok(draw(id, { proposal: 1 }));
+    // On the stand-in's own part, which is as wide there with a small edge at its end.
+    expect(threads).toEqual([{ name: 'M24 × 2', middle: [47.5, 0, 0], radius: 12, long: 12 }]);
+    const said = drawingOf(shape, { threads }).sizes.map((s) => s.words);
+    expect(said).toContain('M24 X 2 THREAD X 12.00 LONG');
   });
 
   it('of the open part is read once, and nothing of the part is kept', async () => {
     const id = await start();
     const before = await filesNow();
     const fileId = await send('designer');
-    const { plan } = await ok(draw(id, { fileId, threads: true }));
-    expect(t.designs.read.at(-1)).toBe('ISO-10303-21; the open part');
+    const { shape, threads } = await ok(draw(id, { fileId, threads: true }));
+    expect(t.designs.given.at(-1)).toBe('ISO-10303-21; the open part');
     // A thread is a mark, which the shape doesn't show: the designer hears of it.
-    expect(plan).toMatchObject({ proven: false, gaps: [{ what: 'threads' }] });
+    expect(drawingOf(shape, { threads })).toMatchObject({
+      proven: false,
+      gaps: [{ what: 'threads' }],
+    });
     expect(await filesNow()).toBe(before);
     expect((await draw(id, { fileId, threads: false })).status).toBe(404);
     expect((await read(id)).versions).toEqual([]);
@@ -339,6 +383,40 @@ describe('a drawing', () => {
       body: { code: 'DRAWING_FAILED' },
     });
     t.designs.readable = true;
+  });
+
+  const NOTES = {
+    sheet: 'A made-up sheet',
+    title: { number: 'MU 1000/01', material: '' },
+    marks: [
+      { key: 'length 1', what: 'length', value: 4, tolerance: { upper: 0.2, lower: -0.2 } },
+      { key: 'diameter left 1', what: 'diameter', value: 9, critical: true },
+    ],
+  };
+  const keep = (id: string, body: object = NOTES, as = 'designer') =>
+    call('PUT', `/designs/${id}/drawing`, as, body);
+
+  it('keeps what the designer said for it, and says it again the next time', async () => {
+    const id = await start();
+    expect((await read(id)).drawing).toBeNull();
+    expect(await ok(keep(id))).toEqual(NOTES);
+    // An empty line was emptied on purpose, so it stays empty.
+    expect((await read(id)).drawing).toEqual(NOTES);
+    const later = { ...NOTES, sheet: null, marks: [] };
+    await ok(keep(id, later, 'lead'));
+    expect((await read(id)).drawing).toEqual(later);
+    expect((await keep(id, { ...NOTES, marks: [{ key: 'length 1' }] })).status).toBe(400);
+  });
+
+  it('lets only the people who design say it, and never the assistant', async () => {
+    const id = await start();
+    for (const as of ['pme', 'aems', 'vp', 'outsider']) {
+      expect((await keep(id, NOTES, as)).status, as).toBe(403);
+    }
+    expect((await read(id)).drawing).toBeNull();
+    // A tolerance, and which size is critical, are a person's to say (docs/drawings.md).
+    expect(keepDrawingNotes.aiTier).toBe('never');
+    expect(readForDrawing.aiTier).toBe('none');
   });
 });
 
@@ -453,8 +531,10 @@ describe('a part the admin tries out (P170)', () => {
     await ok(call('PATCH', `/designs/${id}`, 'admin', { brief: { purpose: 'A try' } }));
     const links = await ok(call('GET', `/designs/${id}/proposals/1/links`, 'admin'));
     expect(await (await fetch(links.view.url)).text()).toContain('glTF');
-    const { plan } = await ok(call('POST', `/designs/${id}/drawing`, 'admin', { proposal: 1 }));
-    expect(plan.sizes.length).toBeGreaterThan(0);
+    const { shape } = await ok(call('POST', `/designs/${id}/drawing`, 'admin', { proposal: 1 }));
+    expect(drawingOf(shape).sizes.length).toBeGreaterThan(0);
+    const notes = { sheet: null, title: { number: 'T 1' }, marks: [] };
+    await ok(call('PUT', `/designs/${id}/drawing`, 'admin', notes));
     const facts = { sizeMm: { x: 60, y: 12, z: 3 }, volumeMm3: 2044.5 };
     const built = await ok(call('POST', `/designs/${id}/proposals/1/built`, 'admin', { facts }));
     expect(built.built.differences).toEqual([]);
@@ -497,6 +577,7 @@ describe('a part the admin tries out (P170)', () => {
       ['PATCH', `/designs/${id}`, { name: 'Mine' }],
       ['POST', `/designs/${id}/proposals`, { kind: 'part', title: 'Mine', ...plate }],
       ['POST', `/designs/${id}/drawing`, { proposal: 1 }],
+      ['PUT', `/designs/${id}/drawing`, { sheet: null, title: {}, marks: [] }],
       ['GET', `/files/${native}/link`],
     ] as [Parameters<World['call']>[0], string, object?][]) {
       const res = await call(method, url, 'admin', body);

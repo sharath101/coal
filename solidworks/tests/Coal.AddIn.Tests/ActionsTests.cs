@@ -6,6 +6,7 @@ using System.Net;
 using System.Threading.Tasks;
 using Coal.Design;
 using Newtonsoft.Json.Linq;
+using SolidWorks.Interop.swconst;
 using Xunit;
 
 namespace Coal.AddIn.Tests
@@ -89,11 +90,13 @@ namespace Coal.AddIn.Tests
             var (sw, actions, _) = Built("grip");
             var (shape, plan) = DrafterTests.Get("grip");
             sw.Finish(shape);
-            actions.Shape();
+            actions.Shape(null);
             return (sw, actions, plan);
         }
 
         /// <summary>A name of its own for each test: they share one folder of documents.</summary>
+        private static readonly Tell Quietly = (_, _, _) => Task.CompletedTask;
+        private static JObject Drawn(Actions actions, string design, DrawingPlan plan) => JObject.FromObject(actions.Draw("MU-1", design, plan, Quietly).GetAwaiter().GetResult());
         private static string NewDesign() => "Grip " + Guid.NewGuid().ToString("N").Substring(0, 8);
         private static List<(string Role, string Name)> Files(object collected) =>
             JObject.FromObject(collected)["files"]!.Select(f => ((string)f["role"]!, (string)f["name"]!)).ToList();
@@ -102,14 +105,105 @@ namespace Coal.AddIn.Tests
         public void Gives_COAL_the_open_part_to_read_and_saves_nothing_of_the_designers()
         {
             var (sw, actions, _) = Finished();
-            var shape = JObject.FromObject(actions.Shape());
+            var shape = JObject.FromObject(actions.Shape(null));
             Assert.Equal("Part1.STEP", (string)shape["name"]!);
             Assert.True((long)shape["size"]! > 0);
-            Assert.False((bool)shape["threads"]!);
+            Assert.Empty(shape["threads"]!);
             Assert.Equal("", sw.PartPath);
             Assert.DoesNotContain("saved the part", sw.Said);
-            // A thread is a mark on the part. The file doesn't hold it, so it is told.
-            Assert.True((bool)JObject.FromObject(Built("stud").Actions.Shape())["threads"]!);
+        }
+
+        [Fact]
+        public void Tells_the_threads_of_a_part_which_its_file_does_not_hold()
+        {
+            var (sw, actions, _) = Built("stud");
+            var threads = JObject.FromObject(actions.Shape(null))["threads"]!;
+            Assert.NotEmpty(threads);
+            Assert.All(threads, t => Assert.StartsWith("M", (string)t["name"]!));
+            Assert.All(threads, t => Assert.True((double)t["radius"]! > 0 && (double)t["long"]! > 0 && t["middle"]!.Count() == 3));
+            // One that can't be read is told as one that nothing is known of.
+            sw.Refuses.Add("reading a thread");
+            Assert.True((bool)JObject.FromObject(actions.Shape(null))["threads"]!);
+        }
+
+        [Fact]
+        public void Makes_no_file_again_of_a_part_that_did_not_change()
+        {
+            var (sw, actions, _) = Finished();
+            string Stamp(JObject answer) => (string)answer["stamp"]!;
+            var first = JObject.FromObject(actions.Shape(null));
+            Assert.True((bool)JObject.FromObject(actions.Shape(Stamp(first)))["same"]!);
+            // A thread is marked on it, or anything else that needs a rebuild: it is read again.
+            sw.Changes++;
+            var second = JObject.FromObject(actions.Shape(Stamp(first)));
+            Assert.Null(second["same"]);
+            Assert.NotEqual(Stamp(first), Stamp(second));
+            // Nor is it the same when its material is not, whatever SolidWorks counted.
+            var effect = sw.Effect;
+            sw.Effect = n => effect(n) * 0.99;
+            Assert.Null(JObject.FromObject(actions.Shape(Stamp(second)))["same"]);
+        }
+
+        [Fact]
+        public void Lists_the_companys_own_sheets_and_reads_one()
+        {
+            var (sw, actions, _) = Finished();
+            DrafterTests.GiveSheets(sw, "MADE-UP A3");
+            var sheets = JObject.FromObject(actions.Sheets())["sheets"]!;
+            // SolidWorks' own blank one is not among them.
+            Assert.Equal(new[] { "MADE-UP A2", "MADE-UP A3" }, sheets.Select(s => (string)s["name"]!));
+            Assert.All(sheets, s => Assert.NotEmpty((string)s["changed"]!));
+
+            var form = JObject.FromObject(actions.Sheet("MADE-UP A2"))["form"]!;
+            var own = sw.Forms["MADE-UP A2"];
+            Assert.Equal(("MADE-UP A2", 594.0, 420.0, 5.0), ((string)form["name"]!, (double)form["width"]!, (double)form["height"]!, Math.Round((double)form["text"]!, 9)));
+            // Every line where it is printed, those of a block that was drawn elsewhere too.
+            string[] Places(JToken lines) => lines.Select(l => string.Join(" ", l.Select(v => (Math.Round((double)v, 3) + 0.0).ToString("0.###")))).OrderBy(t => t, StringComparer.Ordinal).ToArray();
+            Assert.Equal(Places(own["lines"]!), Places(form["lines"]!));
+            Assert.Equal(own["words"]!.Select(w => (string)w["linked"]!), form["words"]!.Select(w => (string)w["linked"]!));
+            Assert.Equal((double)own["words"]![0]!["box"]![2]!, (double)form["words"]![0]!["box"]![2]!, 6);
+            // It was only opened for a moment.
+            Assert.Same(sw.Part, Assert.Single(sw.Windows));
+            Assert.Same(sw.Part, sw.Front);
+            // Asked for, the log has all of it: enough to try COAL on that sheet without this computer.
+            var log = new List<string>();
+            Sheets.Read(sw.App, log.Add, "MADE-UP A2", inFull: true);
+            Assert.True(JToken.DeepEquals(form, JObject.Parse(log.Last())));
+            Assert.StartsWith("the sheet “Another” is not in", Assert.Throws<DesignException>(() => actions.Sheet("Another")).Message);
+        }
+
+        [Theory]
+        // By the corner it hangs from, that is where it lies: from the left, from below, to the right, up.
+        [InlineData(swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_TopLeft, 100, 176, 180, 200)]
+        [InlineData(swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_TopRight, 20, 176, 100, 200)]
+        [InlineData(swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_BottomLeft, 100, 200, 180, 224)]
+        [InlineData(swBOMConfigurationAnchorType_e.swBOMConfigurationAnchor_BottomRight, 20, 200, 100, 224)]
+        public void Sees_the_tables_that_lie_on_a_sheet(swBOMConfigurationAnchorType_e corner, double left, double low, double right, double top)
+        {
+            var (sw, actions, _) = Finished();
+            DrafterTests.GiveSheets(sw);
+            double[] LinesOf(int from) => JObject.FromObject(actions.Sheet("MADE-UP A2"))["form"]!["lines"]!.Skip(from).SelectMany(l => l.Select(v => (double)v)).ToArray();
+            int printed = LinesOf(0).Length / 4;
+            sw.Tables.Add(new MadeUpDrawing.Table(new[] { 0.1, 0.2 }, (int)corner, new[] { 0.01, 0.03, 0.04 }, new[] { 0.007, 0.009, 0.008 }));
+            var table = LinesOf(printed);
+            // Four lines between and round three rows, and its two sides.
+            Assert.Equal(6 * 4, table.Length);
+            Assert.Equal((left, low, right, top), (table.Where((_, i) => i % 2 == 0).Min(), table.Where((_, i) => i % 2 == 1).Min(), table.Where((_, i) => i % 2 == 0).Max(), table.Where((_, i) => i % 2 == 1).Max()));
+            // With a title there is room for one more row, away from that corner.
+            sw.Tables[0] = new MadeUpDrawing.Table(new[] { 0.1, 0.2 }, (int)corner, new[] { 0.08 }, new[] { 0.007, 0.009 }, titled: true);
+            var across = LinesOf(printed).Where((_, i) => i % 2 == 1).ToArray();
+            Assert.Equal(25, across.Max() - across.Min(), 6);
+            Assert.Equal(200, top > 200 ? across.Min() : across.Max(), 6);
+        }
+
+        [Fact]
+        public void Refuses_a_sheet_of_the_first_angle_when_it_is_chosen()
+        {
+            var (sw, actions, _) = Finished();
+            DrafterTests.GiveSheets(sw);
+            sw.Refuses.Add("the third angle");
+            Assert.StartsWith("“MADE-UP A2” is a sheet for first-angle drawings", Assert.Throws<DesignException>(() => actions.Sheet("MADE-UP A2")).Message);
+            Assert.Same(sw.Part, Assert.Single(sw.Windows));
         }
 
         [Fact]
@@ -117,7 +211,7 @@ namespace Coal.AddIn.Tests
         {
             var (sw, actions, plan) = Finished();
             var design = NewDesign();
-            var answer = JObject.FromObject(actions.Draw("MU-1", design, plan));
+            var answer = Drawn(actions, design, plan);
             Assert.Equal(plan.Sizes.Length, (int)answer["sizes"]!);
             Assert.Empty(answer["notes"]!);
             Assert.EndsWith(Path.Combine("COAL", "MU-1", design, design + ".SLDPRT"), sw.PartPath);
@@ -133,7 +227,7 @@ namespace Coal.AddIn.Tests
             var (effect, where) = (sw.Effect, sw.Where);
             void Refused(Actions by)
             {
-                var e = Assert.Throws<DesignException>(() => by.Draw("MU-1", NewDesign(), plan));
+                var e = Assert.Throws<DesignException>(() => Drawn(by, NewDesign(), plan));
                 Assert.StartsWith("The part has changed since COAL looked at it.", e.Message);
                 Assert.Empty(sw.Drawings);
             }
@@ -146,16 +240,16 @@ namespace Coal.AddIn.Tests
             sw.Where = where;
             // Nor when COAL has looked at none.
             Refused(new Actions(sw.App));
-            Assert.Equal(plan.Sizes.Length, (int)JObject.FromObject(actions.Draw("MU-1", NewDesign(), plan))["sizes"]!);
+            Assert.Equal(plan.Sizes.Length, (int)Drawn(actions, NewDesign(), plan)["sizes"]!);
         }
 
         [Fact]
         public void Knows_the_part_by_the_drawing_in_front_of_it()
         {
             var (sw, actions, plan) = Finished();
-            actions.Draw("MU-1", NewDesign(), plan);
+            Drawn(actions, NewDesign(), plan);
             Assert.NotEmpty(Read(actions)["steps"]!);
-            actions.Shape();
+            actions.Shape(null);
             // What the designer was looking at is in front again.
             Assert.Same(sw.Drawings.Single().Proxy, sw.Front);
             // A change is made to the part itself, so that one has to be in front.
@@ -167,7 +261,7 @@ namespace Coal.AddIn.Tests
         {
             var (sw, actions, plan) = Finished();
             var design = NewDesign();
-            actions.Draw("MU-1", design, plan);
+            Drawn(actions, design, plan);
             var expected = new[] { ("native", design + ".SLDPRT"), ("step", design + ".STEP"), ("picture", design + ".png"), ("native", design + ".SLDDRW"), ("drawing", design + ".pdf") };
             Assert.Equal(expected, Files(actions.Collect("MU-1", design)));
             // It lies beside its part now, under the part's name.
@@ -226,8 +320,9 @@ namespace Coal.AddIn.Tests
             var (sw, actions, part) = Ready("grip");
             var (shape, plan) = DrafterTests.Get("grip");
             sw.Finish(shape);
+            DrafterTests.GiveSheets(sw, "MADE-UP A3");
             sw.Refuses.UnionWith(refused);
-            return (sw, JObject.FromObject(actions.SelfTest(new[] { ("grip", "Turned grip", part) }, ("grip", plan))));
+            return (sw, JObject.FromObject(actions.SelfTest(new[] { ("grip", "Turned grip", part) }, new[] { ("drawing grip", "grip", plan) }).GetAwaiter().GetResult()));
         }
 
         [Fact]
@@ -235,9 +330,11 @@ namespace Coal.AddIn.Tests
         {
             var (sw, answer) = Tested();
             var results = answer["results"]!;
-            Assert.Equal(new[] { "grip", "drawing" }, results.Select(r => (string)r["key"]!));
+            Assert.Equal(new[] { "grip", "drawing grip" }, results.Select(r => (string)r["key"]!));
             Assert.All(results, r => Assert.Equal(JTokenType.Null, r["error"]!.Type));
             Assert.Empty(results[1]!["notes"]!);
+            // One drawing was made, and each of the company's sheets was looked at.
+            Assert.Equal(3, sw.Drawings.Count);
             Assert.Empty(sw.Windows);
             Assert.False(File.Exists(sw.PartPath));
         }
@@ -247,6 +344,37 @@ namespace Coal.AddIn.Tests
         {
             var (_, answer) = Tested("CreateDrawViewFromModelView3");
             Assert.StartsWith("SolidWorks placed no view of the part.", (string)answer["results"]![1]!["error"]!);
+        }
+
+        // The bridge
+
+        private static async Task<List<JObject>> Asked(Actions actions, object question)
+        {
+            var said = new List<JObject>();
+            var answer = await new Bridge(actions, m => said.Add(JObject.Parse(m))).Answer(JObject.FromObject(question).ToString());
+            return said.Append(JObject.Parse(answer)).ToList();
+        }
+
+        [Fact]
+        public async Task Says_how_far_it_is_before_it_answers()
+        {
+            var (_, actions, plan) = Finished();
+            var said = await Asked(actions, new { id = "q7", @do = "draw", project = "MU-1", design = NewDesign(), plan = JObject.FromObject(plan) });
+            Assert.All(said, m => Assert.Equal("q7", (string)m["id"]!));
+            // What is said on the way is no answer: it has no `ok`.
+            Assert.All(said.SkipLast(1), m => Assert.True(m["ok"] == null && m["doing"] != null));
+            Assert.Equal("views", (string)said[1]["doing"]!);
+            Assert.True((bool)said.Last()["ok"]!);
+            Assert.Equal(plan.Sizes.Length, (int)said.Last()["result"]!["sizes"]!);
+        }
+
+        [Fact]
+        public async Task Answers_what_went_wrong_in_words_a_designer_can_read()
+        {
+            var (_, actions, _) = Finished();
+            var answer = Assert.Single(await Asked(actions, new { id = "q8", @do = "sheet", name = "Another" }));
+            Assert.False((bool)answer["ok"]!);
+            Assert.StartsWith("the sheet “Another” is not in", (string)answer["error"]!);
         }
     }
 }

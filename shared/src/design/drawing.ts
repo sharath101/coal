@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import type { ViewToDraw } from './shape';
+import type { SeenView, ViewLines } from './shape';
 import { cross, dot, type Place3 } from './vectors';
 
 /**
@@ -10,9 +10,39 @@ import { cross, dot, type Place3 } from './vectors';
  */
 const OnSheet = z.tuple([z.number(), z.number()]);
 const InPart = z.tuple([z.number(), z.number(), z.number()]);
+/** A rectangle on the sheet: from its lower left to its upper right. */
+export const SheetBox = z.tuple([z.number(), z.number(), z.number(), z.number()]);
+export type SheetBox = z.infer<typeof SheetBox>;
 
-export const VIEW_KEYS = ['side', 'end', 'cut', 'front', 'top', 'right', 'whole'] as const;
+/**
+ * Of a round part: from the side, its ends, a cut through the middle, and from above. Of any other:
+ * the view that shows most, and what folds out of it to each side. Of either: the whole part, from
+ * one corner.
+ */
+export const VIEW_KEYS = [
+  'side',
+  'end',
+  'start',
+  'cut',
+  'over',
+  'main',
+  'right',
+  'left',
+  'above',
+  'below',
+  'whole',
+] as const;
 export type ViewKey = (typeof VIEW_KEYS)[number];
+
+export const NAMED_VIEWS = [
+  '*Front',
+  '*Back',
+  '*Right',
+  '*Left',
+  '*Top',
+  '*Bottom',
+  '*Isometric',
+] as const;
 
 export const DrawingView = z.object({
   key: z.enum(VIEW_KEYS),
@@ -20,7 +50,7 @@ export const DrawingView = z.object({
   make: z.discriminatedUnion('how', [
     z.object({
       how: z.literal('named'),
-      name: z.enum(['*Front', '*Right', '*Top', '*Isometric']),
+      name: z.enum(NAMED_VIEWS),
       /** Turned on the sheet, in degrees, the way a clock's hands don't go. */
       turned: z.number(),
     }),
@@ -42,6 +72,10 @@ export const DrawingView = z.object({
   at: OnSheet,
   /** How wide and how high the part is in it, on the sheet. */
   size: OnSheet,
+  /** Its own scale, where that is not the sheet's. */
+  scale: OnSheet.optional(),
+  /** Shaded, as a picture of the part. */
+  shaded: z.boolean().optional(),
 });
 export type DrawingView = z.infer<typeof DrawingView>;
 
@@ -51,6 +85,16 @@ export const DrawingPick = z.union([
   z.object({ ring: InPart, radius: z.number() }),
   /** The end of a straight edge. */
   z.object({ corner: InPart }),
+  /**
+   * An arc, by its middle, its radius and a place on it, and what of it is measured to: its middle,
+   * or its side that is nearest to what the size goes to, or furthest from it.
+   */
+  z.object({
+    arc: InPart,
+    radius: z.number(),
+    by: InPart,
+    to: z.enum(['middle', 'near', 'far']),
+  }),
   /** The line the view shows there: the edge of a cut, or the side of a round face. */
   z.object({ line: InPart }),
 ]);
@@ -69,25 +113,53 @@ export const DrawingWay = z.object({
 });
 export type DrawingWay = z.infer<typeof DrawingWay>;
 
+/** How far a size may be off, as the designer says: above and below. ±0.20 is 0.2 and -0.2. */
+export const Tolerance = z.object({ upper: z.number(), lower: z.number() });
+export type Tolerance = z.infer<typeof Tolerance>;
+
 export const DrawingSize = z.object({
   key: z.string(),
   /** What it must read, in millimetres. */
   value: z.number(),
-  what: z.enum(['length', 'diameter', 'radius', 'bevel']),
+  what: z.enum(['length', 'diameter', 'radius', 'bevel', 'square', 'hex', 'words']),
   /** Of a bevel: how steep it is, in degrees. */
   angle: z.number().optional(),
+  /** Of `words`, all there is to say: the name of a thread. */
+  words: z.string().max(80).optional(),
+  /** What comes after the number: how deep a hole goes. */
+  after: z.string().max(60).optional(),
   /** How many places on the part it is for. */
   count: z.number().int(),
+  tolerance: Tolerance.optional(),
+  /** For QC to inspect. */
+  critical: z.boolean().optional(),
   /** The first way is where it belongs. The others are for when SolidWorks refuses that. */
   ways: z.array(DrawingWay).min(1),
 });
 export type DrawingSize = z.infer<typeof DrawingSize>;
 
+/**
+ * What the designer said of a size: how far it may be off, and whether QC inspects it. It is told by
+ * what the size is too, so that it is never put on another one when the part changes.
+ */
+export const SizeMark = DrawingSize.pick({
+  key: true,
+  what: true,
+  value: true,
+  tolerance: true,
+  critical: true,
+});
+export type SizeMark = z.infer<typeof SizeMark>;
+export const isMarkOf = (m: SizeMark, s: Pick<DrawingSize, 'key' | 'what' | 'value'>): boolean =>
+  m.key === s.key && m.what === s.what && Math.abs(m.value - s.value) < 5e-4;
+
 /** What a drawing shows and gives no size: for the designer to add. */
 export const DrawingGap = z.discriminatedUnion('what', [
   z.object({ what: z.literal('hole'), diameter: z.number(), count: z.number().int() }),
-  /** Threads are marks: a part's shape doesn't show them. */
+  /** Threads the shape doesn't show, and nothing is known of. */
   z.object({ what: z.literal('threads') }),
+  /** A cut thread that ends somewhere on its shaft or in its hole: how far it goes. */
+  z.object({ what: z.literal('threadEnd'), name: z.string().max(80) }),
   /** A length that has no straight edge or flat face at one of its ends. */
   z.object({ what: z.literal('overall'), along: z.enum(['X', 'Y', 'Z']) }),
   /** Steps of the part that there was no room for. */
@@ -96,42 +168,75 @@ export const DrawingGap = z.discriminatedUnion('what', [
   z.object({ what: z.literal('blend'), count: z.number().int() }),
   /** Whatever else is cut into a round part. */
   z.object({ what: z.literal('cuts') }),
-  /** Every size but the overall ones. */
-  z.object({ what: z.literal('rest') }),
+  /** Flat faces that stand at a slant. */
+  z.object({ what: z.literal('slanted'), count: z.number().int() }),
+  /** Straight and square faces that no view shows where they are. */
+  z.object({ what: z.literal('walls'), count: z.number().int() }),
+  /** Round faces that are no hole, slot or corner. */
+  z.object({ what: z.literal('rounds'), count: z.number().int() }),
+  /** Free forms. */
+  z.object({ what: z.literal('free'), count: z.number().int() }),
 ]);
 export type DrawingGap = z.infer<typeof DrawingGap>;
 
+/** Something to write in the title block: into a property its text follows, over a note, or as a new note. */
+export const SheetFill = z.object({
+  text: z.string().max(200),
+  into: z.union([
+    z.object({ property: z.string().max(120), of: z.enum(['part', 'drawing']) }),
+    z.object({ note: z.string().max(120) }),
+    z.object({ at: OnSheet, high: z.number() }),
+  ]),
+});
+export type SheetFill = z.infer<typeof SheetFill>;
+
+export const DrawingSheet = z.object({
+  width: z.number(),
+  height: z.number(),
+  /** The company's own sheet it is drawn on, by the name of its file. None: a plain one. */
+  form: z.string().max(120).optional(),
+  /** How high the text of a size is on it. */
+  text: z.number(),
+  /** Where there is room for the drawing, and what in it is printed on the sheet already. */
+  room: SheetBox,
+  taken: z.array(SheetBox),
+  fill: z.array(SheetFill),
+  /** Where the drawing's scale is written, and what stands before it. It is known last. */
+  scale: SheetFill.optional(),
+});
+export type DrawingSheet = z.infer<typeof DrawingSheet>;
+
 export const DrawingPlan = z.object({
-  sheet: z.object({ width: z.number(), height: z.number() }),
+  sheet: DrawingSheet,
   /** 2 to 1 is twice as large as the part. */
   scale: OnSheet,
   /** The first is the one the others hang on. */
   views: z.array(DrawingView).min(1),
   sizes: z.array(DrawingSize),
   gaps: z.array(DrawingGap),
-  /** COAL made the part again from the sizes alone, and it is the same part. */
+  /** Every number of every face of the part is on it. */
   proven: z.boolean(),
+  /** What stands beside the drawing itself, such as what the critical marks mean. */
+  notes: z.array(z.object({ text: z.string().max(200), at: OnSheet })),
 });
 export type DrawingPlan = z.infer<typeof DrawingPlan>;
 
-/** What there is to draw of a view: its lines are asked for with this. */
-export const viewToDraw = ({ right, up, make }: DrawingView): ViewToDraw => ({
-  right,
-  up,
-  ...(make.how === 'cut' && { cut: make.from }),
-});
+/** The lines of a view, the way it lies on the sheet: a side is looked at once, however it is turned. */
+export function linesIn({ right, up, make }: DrawingView, seen: readonly SeenView[]): ViewLines {
+  const to = cross(right, up);
+  const own = seen.find((s) => !!s.cut === (make.how === 'cut') && dot(cross(s.right, s.up), to) > 1 - 1e-6); // prettier-ignore
+  if (!own) return { lines: [], hatched: [] };
+  const turned = ([a, b]: SheetPoint): SheetPoint => [
+    a * dot(own.right, right) + b * dot(own.up, right),
+    a * dot(own.right, up) + b * dot(own.up, up),
+  ];
+  return {
+    lines: own.lines.map((line) => line.map(turned)),
+    hatched: own.hatched.map((face) => face.map((loop) => loop.map(turned))),
+  };
+}
 
-/** What the page draws in each view: `ViewLines` in shape.ts, by view. */
-export const DrawingLines = z.array(
-  z.object({
-    view: z.enum(VIEW_KEYS),
-    lines: z.array(z.array(OnSheet)),
-    hatched: z.array(z.array(z.array(OnSheet))),
-  }),
-);
-export type DrawingLines = z.infer<typeof DrawingLines>;
-
-// How sizes look on the sheet, in millimetres: SolidWorks' own settings on a plain sheet.
+/** How sizes look on a plain sheet, in millimetres: SolidWorks' own settings. */
 export const SHEET_TEXT = 3.5;
 export const SHEET_ARROW = 3.5;
 /** How far the first size stands from the part, and each next one from the one before. */
@@ -141,17 +246,70 @@ export const NEXT_SIZE = 8;
 const PAST = 1.5;
 const OFF = 1;
 
-/** How wide a text is. Measured on a drawing made with SolidWorks' own font for sizes. */
-export const textWidth = (text: string): number =>
-  [...text].reduce((sum, c) => sum + (c === '.' || c === ' ' ? 1.3 : c === 'Ø' ? 3.3 : 2.6), 0);
+type OnThis = { sheet: Pick<DrawingSheet, 'text'> };
+/** Everything about a size grows with the height of its text. */
+export const grown = ({ sheet }: OnThis, mm: number): number => (mm * sheet.text) / SHEET_TEXT;
 
-export const textOf = (s: Pick<DrawingSize, 'what' | 'value' | 'count' | 'angle'>): string =>
-  [
-    s.count > 1 ? `${s.count} × ` : '',
-    s.what === 'diameter' ? 'Ø' : s.what === 'radius' ? 'R' : '',
-    s.value.toFixed(2),
-    s.what === 'bevel' ? ` × ${Math.round((s.angle ?? 45) * 100) / 100}°` : '',
-  ].join('');
+const WIDE: Record<string, number> = {
+  '.': 1.3,
+  ' ': 1.3,
+  Ø: 3.3,
+  '●': 3.3,
+  M: 3.3,
+  W: 3.6,
+  I: 1.2,
+};
+/** How wide a text is at 3.5 mm. Measured on a drawing made with SolidWorks' own font for sizes. */
+export const textWidth = (text: string): number =>
+  [...text].reduce((sum, c) => sum + (WIDE[c] ?? 2.6), 0);
+
+type Said = Pick<
+  DrawingSize,
+  'what' | 'value' | 'count' | 'angle' | 'words' | 'after' | 'tolerance' | 'critical'
+>;
+const degrees = (n: number) => String(Math.round(n * 100) / 100);
+const signed = (n: number) =>
+  Math.abs(n) < 5e-4 ? '0.00' : `${n > 0 ? '+' : '-'}${Math.abs(n).toFixed(2)}`;
+const isEven = ({ upper, lower }: Tolerance) => Math.abs(upper + lower) < 5e-4 && upper > 0;
+
+const SYMBOLS = { diameter: 'Ø', radius: 'R', square: '□', hex: 'HEX ' } as const;
+
+/**
+ * What a size says on the sheet: its text, a tolerance in two lines where it is not the same both
+ * ways, and what comes after it.
+ */
+export function partsOf(s: Said): { text: string; stack?: [string, string]; tail?: string } {
+  const own =
+    s.what === 'words'
+      ? (s.words ?? '')
+      : [
+          s.what in SYMBOLS ? SYMBOLS[s.what as keyof typeof SYMBOLS] : '',
+          s.value.toFixed(2),
+          s.what === 'bevel' ? ` X ${degrees(s.angle ?? 45)}°` : '',
+        ].join('');
+  const text = `${s.critical ? '● ' : ''}${s.count > 1 ? `${s.count}x ` : ''}${own}`;
+  const tail = s.after ?? '';
+  if (!s.tolerance) return { text: text + tail };
+  if (isEven(s.tolerance)) return { text: `${text} ±${s.tolerance.upper.toFixed(2)}${tail}` };
+  return {
+    text,
+    stack: [signed(s.tolerance.upper), signed(s.tolerance.lower)],
+    ...(tail && { tail }),
+  };
+}
+
+/** The same in one line, for a list or a message. */
+export function textOf(s: Said): string {
+  const { text, stack, tail } = partsOf(s);
+  return [text, stack && ` ${stack.join('/')}`, tail].filter(Boolean).join('');
+}
+
+/** How wide it is on the sheet, at 3.5 mm: the two lines of a tolerance stand over each other. */
+export function wideOf(s: Said): number {
+  const { text, stack, tail } = partsOf(s);
+  const beside = stack ? 1.3 + Math.max(...stack.map(textWidth)) : 0;
+  return textWidth(text) + beside + textWidth(tail ?? '');
+}
 
 export type SheetPoint = [number, number];
 
@@ -159,99 +317,167 @@ export type SheetPoint = [number, number];
 export type SheetMark =
   | { kind: 'line'; from: SheetPoint; to: SheetPoint; thick?: boolean; of: string }
   | { kind: 'middle'; from: SheetPoint; to: SheetPoint; of: string }
-  | { kind: 'arrow'; tip: SheetPoint; way: SheetPoint; of: string }
+  | { kind: 'arrow'; tip: SheetPoint; way: SheetPoint; long: number; of: string }
   /** `at` is the middle of the text's foot. `turned`: it reads upwards. */
-  | { kind: 'text'; at: SheetPoint; text: string; turned: boolean; of: string };
+  | {
+      kind: 'text';
+      at: SheetPoint;
+      text: string;
+      stack?: [string, string];
+      tail?: string;
+      turned: boolean;
+      high: number;
+      of: string;
+    };
+type TextMark = Extract<SheetMark, { kind: 'text' }>;
+
+type Scaled = Pick<DrawingPlan, 'scale'>;
+/** How large the part is in a view. */
+export const scaleIn = (plan: Scaled, view: Pick<DrawingView, 'scale'>): number => {
+  const [n, of] = view.scale ?? plan.scale;
+  return n / of;
+};
 
 /** Where a place in the part is on the sheet, in this view. */
-export function onSheet(
-  plan: Pick<DrawingPlan, 'scale'>,
-  view: DrawingView,
-  p: Place3,
-): SheetPoint {
-  const k = plan.scale[0] / plan.scale[1];
+export function onSheet(plan: Scaled, view: DrawingView, p: Place3): SheetPoint {
+  const k = scaleIn(plan, view);
   const from: Place3 = [p[0] - view.middle[0], p[1] - view.middle[1], p[2] - view.middle[2]];
   return [view.at[0] + dot(from, view.right) * k, view.at[1] + dot(from, view.up) * k];
 }
 
-/** Where a size's thin line starts: on a round edge seen from its side, the end nearer to the size. */
-function foot(
-  plan: Pick<DrawingPlan, 'scale'>,
+/** The place a pick is about, before it is known what is measured to it. */
+const spotOf = (plan: Scaled, view: DrawingView, pick: DrawingPick): SheetPoint =>
+  onSheet(
+    plan,
+    view,
+    'ring' in pick
+      ? pick.ring
+      : 'corner' in pick
+        ? pick.corner
+        : 'arc' in pick
+          ? pick.arc
+          : pick.line,
+  );
+
+/** Where the two thin lines of a distance start. `along`: 0 across the sheet, 1 up it. */
+function feetOf(
+  plan: DrawingPlan,
   view: DrawingView,
-  pick: DrawingPick,
+  way: DrawingWay,
   along: 0 | 1,
-  towards: SheetPoint,
-): SheetPoint {
-  if (!('ring' in pick)) return onSheet(plan, view, 'corner' in pick ? pick.corner : pick.line);
-  const p = onSheet(plan, view, pick.ring);
-  const r = (pick.radius * plan.scale[0]) / plan.scale[1];
+): [SheetPoint, SheetPoint] {
+  const k = scaleIn(plan, view);
   const other = along === 0 ? 1 : 0;
-  p[other] += Math.sign(towards[other] - p[other]) * r;
-  return p;
+  const [a, b] = way.on;
+  const p = spotOf(plan, view, a!);
+  if (!b) {
+    // One round edge, seen from its side: its two ends are its diameter.
+    const r = 'ring' in a! ? a.radius * k : 0;
+    const feet: [SheetPoint, SheetPoint] = [[...p], [...p]];
+    feet[0][along] -= r;
+    feet[1][along] += r;
+    return feet;
+  }
+  const spots = [p, spotOf(plan, view, b)] as const;
+  const foot = (i: 0 | 1): SheetPoint => {
+    const pick = way.on[i]!;
+    const at: SheetPoint = [...spots[i]];
+    if ('arc' in pick && pick.to !== 'middle') {
+      const towards = Math.sign(spots[i === 0 ? 1 : 0][along] - at[along]) || 1;
+      at[along] += towards * pick.radius * k * (pick.to === 'near' ? 1 : -1);
+    }
+    // A round edge seen from its side is a line: the end of it that is nearer to the size.
+    if ('ring' in pick) at[other] += Math.sign(way.at[other] - at[other]) * pick.radius * k;
+    return at;
+  };
+  return [foot(0), foot(1)];
 }
+
+/** A size's text, in the middle of its foot. */
+const textMark = (plan: OnThis, size: DrawingSize, at: SheetPoint, turned: boolean): TextMark => ({
+  kind: 'text',
+  at,
+  ...partsOf(size),
+  turned,
+  high: plan.sheet.text,
+  of: size.key,
+});
 
 function distance(plan: DrawingPlan, size: DrawingSize, way: DrawingWay): SheetMark[] {
   const view = plan.views.find((v) => v.key === way.view)!;
   const of = size.key;
   const along = way.as === 'across' ? 0 : 1;
   const other = along === 0 ? 1 : 0;
-  const k = plan.scale[0] / plan.scale[1];
-  let feet: [SheetPoint, SheetPoint];
-  const [a, b] = way.on;
-  if (b) feet = [foot(plan, view, a!, along, way.at), foot(plan, view, b, along, way.at)];
-  else {
-    // One round edge, seen from its side: its two ends are its diameter.
-    const p = onSheet(plan, view, 'ring' in a! ? a.ring : view.middle);
-    const r = 'ring' in a! ? a.radius * k : 0;
-    feet = [[...p], [...p]];
-    feet[0][along] -= r;
-    feet[1][along] += r;
-  }
-  feet.sort((p, q) => p[along] - q[along]);
+  const arrow = grown(plan, SHEET_ARROW);
+  const feet = feetOf(plan, view, way, along).sort((p, q) => p[along] - q[along]);
   const level = way.at[other];
   const [low, high] = [feet[0][along], feet[1][along]];
   const spot = (u: number, v: number): SheetPoint => (along === 0 ? [u, v] : [v, u]);
-  const text = textOf(size);
-  const half = textWidth(text) / 2;
+  const half = grown(plan, wideOf(size)) / 2;
   const at = way.at[along];
   const inside = at - half > low && at + half < high;
   // With no room for both, the arrows go outside and point in.
-  const pointsOut = inside && high - low >= 2 * half + 2 * SHEET_ARROW;
+  const pointsOut = inside && high - low >= 2 * half + 2 * arrow;
   const ends = [
-    Math.min(low - (pointsOut ? 0 : SHEET_ARROW * 2), at - half),
-    Math.max(high + (pointsOut ? 0 : SHEET_ARROW * 2), at + half),
+    Math.min(low - (pointsOut ? 0 : arrow * 2), at - half),
+    Math.max(high + (pointsOut ? 0 : arrow * 2), at + half),
   ] as const;
+  const [past, off] = [grown(plan, PAST), grown(plan, OFF)];
   return [
-    ...feet.map((f): SheetMark => {
-      const away = Math.sign(level - f[other]) || 1;
-      return {
-        kind: 'line',
-        from: spot(f[along], f[other] + away * OFF),
-        to: spot(f[along], level + away * PAST),
-        of,
-      };
+    ...feet.flatMap((f): SheetMark[] => {
+      // A size that stands on the part itself, across the very edges it is about.
+      if (Math.abs(level - f[other]) < 1e-6) return [];
+      const away = Math.sign(level - f[other]);
+      return [
+        {
+          kind: 'line',
+          from: spot(f[along], f[other] + away * off),
+          to: spot(f[along], level + away * past),
+          of,
+        },
+      ];
     }),
     { kind: 'line', from: spot(ends[0], level), to: spot(ends[1], level), of },
-    { kind: 'arrow', tip: spot(low, level), way: spot(pointsOut ? -1 : 1, 0), of },
-    { kind: 'arrow', tip: spot(high, level), way: spot(pointsOut ? 1 : -1, 0), of },
-    { kind: 'text', at: spot(at, level), text, turned: along === 1, of },
+    { kind: 'arrow', tip: spot(low, level), way: spot(pointsOut ? -1 : 1, 0), long: arrow, of },
+    { kind: 'arrow', tip: spot(high, level), way: spot(pointsOut ? 1 : -1, 0), long: arrow, of },
+    textMark(plan, size, spot(at, level), along === 1),
   ];
+}
+
+/** The place on an edge that a line from this text ends on. */
+function tipOf(plan: Scaled, view: DrawingView, pick: DrawingPick, from: SheetPoint): SheetPoint {
+  if ('arc' in pick) return onSheet(plan, view, pick.by);
+  const p = spotOf(plan, view, pick);
+  if (!('ring' in pick)) return p;
+  // Seen face on: the side of the circle that looks at the text. The same holds near enough from its side.
+  const far = Math.hypot(from[0] - p[0], from[1] - p[1]) || 1;
+  const r = pick.radius * scaleIn(plan, view);
+  return [p[0] + ((from[0] - p[0]) / far) * r, p[1] + ((from[1] - p[1]) / far) * r];
 }
 
 /** A text with a line from it to the edge it is about. */
 function leader(plan: DrawingPlan, size: DrawingSize, way: DrawingWay): SheetMark[] {
   const view = plan.views.find((v) => v.key === way.view)!;
   const of = size.key;
-  const text = textOf(size);
-  const half = textWidth(text) / 2;
-  const tip = foot(plan, view, way.on[0]!, 0, way.at);
-  const end: SheetPoint = [way.at[0] + (tip[0] < way.at[0] ? -half : half), way.at[1]];
+  const half = grown(plan, wideOf(size)) / 2;
+  const [pick] = way.on as [DrawingPick];
+  const side = spotOf(plan, view, pick)[0] < way.at[0] ? -half : half;
+  const end: SheetPoint = [way.at[0] + side, way.at[1]];
+  const seenFromItsSide = 'ring' in pick && way.as !== 'circle';
+  const tip: SheetPoint = seenFromItsSide
+    ? [
+        spotOf(plan, view, pick)[0],
+        spotOf(plan, view, pick)[1] +
+          Math.sign(way.at[1] - spotOf(plan, view, pick)[1]) * pick.radius * scaleIn(plan, view),
+      ]
+    : tipOf(plan, view, pick, end);
   const far = Math.hypot(tip[0] - end[0], tip[1] - end[1]) || 1;
+  const long = grown(plan, SHEET_ARROW);
   return [
     { kind: 'line', from: end, to: [2 * way.at[0] - end[0], end[1]], of },
     { kind: 'line', from: tip, to: end, of },
-    { kind: 'arrow', tip, way: [(tip[0] - end[0]) / far, (tip[1] - end[1]) / far], of },
-    { kind: 'text', at: way.at, text, turned: false, of },
+    { kind: 'arrow', tip, way: [(tip[0] - end[0]) / far, (tip[1] - end[1]) / far], long, of },
+    textMark(plan, size, way.at, false),
   ];
 }
 
@@ -264,8 +490,8 @@ export const marksOfSize = (plan: DrawingPlan, size: DrawingSize): SheetMark[] =
 
 /** How far the line of a cut goes past the part, where its arrow stands, and how long that is. */
 const CUT = { off: 5, long: 9, arrow: 7, shaft: 11 };
-/** How far below a cut its name stands. */
-const NAME_OFF = 9;
+/** How far below a cut its name stands: past the arrows of a diameter that stands on the part itself. */
+const NAME_OFF = 13;
 
 /** The line of a cut in the view it goes through, with its arrows and letters, and the cut's name. */
 function marksOfCut(plan: DrawingPlan, view: DrawingView): SheetMark[] {
@@ -276,28 +502,32 @@ function marksOfCut(plan: DrawingPlan, view: DrawingView): SheetMark[] {
   const looks = dot(cross(view.right, view.up), side.up) > 0 ? -1 : 1;
   const y = onSheet(plan, side, view.make.from)[1];
   const of = `cut ${letter}`;
+  const [high, long] = [plan.sheet.text, grown(plan, SHEET_ARROW)];
   return [
     ...[-1, 1].flatMap((way): SheetMark[] => {
-      const x = side.at[0] + way * (side.size[0] / 2 + CUT.off);
-      const arrow = x + way * CUT.arrow;
+      const x = side.at[0] + way * (side.size[0] / 2 + grown(plan, CUT.off));
+      const arrow = x + way * grown(plan, CUT.arrow);
+      const foot = y - looks * grown(plan, CUT.shaft);
       return [
-        { kind: 'line', from: [x, y], to: [x + way * CUT.long, y], thick: true, of },
-        { kind: 'line', from: [arrow, y - looks * CUT.shaft], to: [arrow, y], thick: true, of },
-        { kind: 'arrow', tip: [arrow, y], way: [0, looks], of },
+        { kind: 'line', from: [x, y], to: [x + way * grown(plan, CUT.long), y], thick: true, of },
+        { kind: 'line', from: [arrow, foot], to: [arrow, y], thick: true, of },
+        { kind: 'arrow', tip: [arrow, y], way: [0, looks], long, of },
         {
           kind: 'text',
-          at: [arrow + way * 4, y - looks * CUT.shaft],
+          at: [arrow + way * grown(plan, 4), foot],
           text: letter,
           turned: false,
+          high,
           of,
         },
       ];
     }),
     {
       kind: 'text',
-      at: [view.at[0], view.at[1] - view.size[1] / 2 - NAME_OFF],
+      at: [view.at[0], view.at[1] - view.size[1] / 2 - grown(plan, NAME_OFF)],
       text: `SECTION ${letter}-${letter}`,
       turned: false,
+      high,
       of: `name ${letter}`,
     },
   ];
@@ -305,17 +535,17 @@ function marksOfCut(plan: DrawingPlan, view: DrawingView): SheetMark[] {
 
 /** The thin lines through the middle of a round part. */
 function middleLines({ views }: DrawingPlan): SheetMark[] {
-  const cross = (v: DrawingView, along: 0 | 1): SheetMark => {
+  const middle = (v: DrawingView, along: 0 | 1): SheetMark => {
     const [from, to]: [SheetPoint, SheetPoint] = [[...v.at], [...v.at]];
     from[along] -= v.size[along] / 2 + 3;
     to[along] += v.size[along] / 2 + 3;
     return { kind: 'middle', from, to, of: `middle of ${v.key}` };
   };
   return views.flatMap((v) =>
-    v.key === 'side' || v.key === 'cut'
-      ? [cross(v, 0)]
-      : v.key === 'end'
-        ? [cross(v, 0), cross(v, 1)]
+    v.key === 'side' || v.key === 'cut' || v.key === 'over'
+      ? [middle(v, 0)]
+      : v.key === 'end' || v.key === 'start'
+        ? [middle(v, 0), middle(v, 1)]
         : [],
   );
 }
@@ -325,19 +555,24 @@ export const sheetMarks = (plan: DrawingPlan): SheetMark[] => [
   ...middleLines(plan),
   ...plan.views.flatMap((v) => marksOfCut(plan, v)),
   ...plan.sizes.flatMap((s) => marksOfSize(plan, s)),
+  ...plan.notes.map(({ text, at }, i): SheetMark => ({
+    kind: 'text',
+    at,
+    text,
+    turned: false,
+    high: plan.sheet.text,
+    of: `note ${i}`,
+  })),
 ];
 
-/** A rectangle on the sheet: from its lower left to its upper right. */
-export type SheetBox = [number, number, number, number];
-
 /** What a text covers: it stands on its line. */
-export function textBox(mark: Extract<SheetMark, { kind: 'text' }>): SheetBox {
-  const half = textWidth(mark.text) / 2;
-  const [x, y] = mark.at;
+export function textBox({ at: [x, y], text, stack, tail, turned, high }: TextMark): SheetBox {
+  const k = high / SHEET_TEXT;
+  const beside = stack ? 1.3 + Math.max(...stack.map(textWidth)) : 0;
+  const half = ((textWidth(text) + beside + textWidth(tail ?? '')) * k) / 2;
+  const [low, top] = [0.3 * k, (stack ? 2 * SHEET_TEXT + 1.6 : SHEET_TEXT + 1) * k];
   // Above its line, or to the left of it when it reads upwards.
-  return mark.turned
-    ? [x - SHEET_TEXT - 1, y - half, x - 0.3, y + half]
-    : [x - half, y + 0.3, x + half, y + SHEET_TEXT + 1];
+  return turned ? [x - top, y - half, x - low, y + half] : [x - half, y + low, x + half, y + top];
 }
 
 export const viewBox = (v: DrawingView): SheetBox => [
@@ -386,16 +621,19 @@ const nameOf = (m: SheetMark) => (m.kind === 'text' ? `“${m.text}”` : `a lin
 
 /** What can't be read on a drawing because something is in its way, and what leaves the sheet. */
 export function crowdedMarks(plan: DrawingPlan, border = 5): string[] {
-  const { width, height } = plan.sheet;
+  const { width, height, taken } = plan.sheet;
   const leaves = ([a, b, c, d]: SheetBox) =>
     a < border || b < border || c > width - border || d > height - border;
   const marks = sheetMarks(plan);
   const views = plan.views.map((v) => ({ name: `the ${v.key} view`, box: viewBox(v) }));
   const texts = marks.flatMap((m) =>
-    m.kind === 'text' ? [{ name: nameOf(m), box: textBox(m) }] : [],
+    m.kind === 'text' ? [{ name: nameOf(m), box: textBox(m), of: m.of }] : [],
   );
   return [
     ...[...views, ...texts].filter((x) => leaves(x.box)).map((x) => `${x.name} leaves the sheet`),
+    ...[...views, ...texts]
+      .filter((x) => taken.some((t) => boxesMeet(t, x.box)))
+      .map((x) => `${x.name} is on what is printed on the sheet`),
     ...views.flatMap((v, i) =>
       [...views.slice(i + 1), ...texts]
         .filter((x) => boxesMeet(v.box, x.box))

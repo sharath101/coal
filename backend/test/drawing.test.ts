@@ -1,21 +1,33 @@
 import {
   crowdedMarks,
   drawingOf,
+  linesIn,
   roundPartOf,
   SAMPLE_DESIGNS,
-  SAMPLE_SHAPE,
+  SAMPLE_SHAPES,
+  scaleIn,
   solveDesign,
-  viewToDraw,
+  viewsToDraw,
   type DrawingPlan,
   type DrawingView,
-  type PartShape,
   type ViewLines,
 } from '@coal/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CadBuilder } from '../src/modules/designs/builder';
 import { shapeOf } from '../src/modules/designs/read-shape.mjs';
 import { startKernel } from './planned-parts.mjs';
-import { areaOf, diceOf, madeUpPart, throughFile, turned } from './round-parts.mjs';
+import { viewLines } from '../src/modules/designs/view-lines.mjs';
+import {
+  areaOf,
+  cutCorner,
+  diceOf,
+  hidden,
+  madeUpPart,
+  throughFile,
+  turned,
+} from './round-parts.mjs';
+
+type Place = [number, number, number];
 
 /**
  * A finished part read for its 2D drawing (docs/drawings.md), for real: made-up parts are
@@ -32,6 +44,8 @@ const stepOf = async (key: string): Promise<Buffer> => {
   return built.step;
 };
 
+const readOf = async (key: string) => (await builder.read(await stepOf(key), viewsToDraw))!;
+
 /** How far the lines of a view reach, from the middle of the view, in the part's millimetres. */
 function reachOf({ lines }: ViewLines, v: DrawingView) {
   const along = (way: number[]) => v.middle.reduce((s, c, k) => s + c * way[k]!, 0);
@@ -44,28 +58,38 @@ function reachOf({ lines }: ViewLines, v: DrawingView) {
   };
 }
 
-/** Numbers as they are, whatever order the engine names the faces in. */
-const inOrder = (shape: PartShape) => ({
-  ...shape,
-  rounds: shape.rounds
-    .map((f) => ({ ...f, on: [f.middle[0], 0, 0] }))
-    .sort((a, b) => a.ends[0][0] - b.ends[0][0] || a.ends[0][1] - b.ends[0][1]),
-  flats: shape.flats
-    .map((f) => ({ ...f, rings: [...f.rings].sort((a, b) => a.radius - b.radius) }))
-    .sort((a, b) => Math.abs(a.at) - Math.abs(b.at)),
-});
-
 beforeAll(startKernel);
 
 describe('a finished part, read from its STEP file', () => {
-  it('is what the panel holds of the self-test’s part', async () => {
-    const step = await stepOf('grip');
-    expect(inOrder((await builder.shape(step))!)).toEqual(inOrder(SAMPLE_SHAPE));
+  it.concurrent.each(['grip', 'sunk-plate'] as const)(
+    'is what the panel holds of the self-test’s parts: %s',
+    async (key) => {
+      // Written again with COAL_WRITE_SAMPLES=1 (add-in.test.ts).
+      expect((await readOf(key)).shape).toEqual(SAMPLE_SHAPES[key]);
+    },
+  );
+
+  it('is no part when the file is none, and is tried again the next time', async () => {
+    const none = Buffer.from('made-up words, and no part');
+    expect(await builder.read(none, viewsToDraw)).toBeNull();
+    let asked = 0;
+    const step = await stepOf('plate');
+    const read = () => builder.read(step, (shape) => ((asked += 1), viewsToDraw(shape)));
+    const [first, second] = await Promise.all([read(), read()]);
+    // The same part asked for twice is read once, also while it is still being read.
+    expect(second).toBe(first);
+    expect(await read()).toBe(first);
+    expect(asked).toBe(1);
   });
 
-  it('is no part when the file is none', async () => {
-    expect(await builder.shape(Buffer.from('made-up words, and no part'))).toBeNull();
-    expect(await builder.lines(Buffer.from('made-up words'), [])).toBeNull();
+  it('knows an inner corner from an outer one, and where a face runs on', () => {
+    const step = cutCorner();
+    const { flats, seams } = shapeOf(step);
+    const looksOf = (id: number) => flats.find((f) => f.id === id)!.looks.join();
+    const inner = seams.filter((s) => s.inner).map((s) => s.of.map(looksOf).sort());
+    // Only where the floor of the step meets its wall.
+    expect(inner).toEqual([['1,0,0', '0,0,1'].sort()]);
+    expect(seams.some((s) => s.smooth)).toBe(false);
   });
 
   it('reads a part in halves, as SolidWorks writes one, like the same part in one piece', async () => {
@@ -87,14 +111,13 @@ describe('a finished part, read from its STEP file', () => {
   it.concurrent.each(['grip', 'knob', 'sunk-plate', 'bracket'])(
     'has its lines where the drawing says its views are: %s',
     async (key) => {
-      const step = await stepOf(key);
-      const plan = drawingOf((await builder.shape(step))!);
-      const k = plan.scale[0] / plan.scale[1];
-      const drawn = (await builder.lines(step, plan.views.map(viewToDraw)))!;
-      for (const [i, v] of plan.views.entries()) {
+      const { shape, seen } = await readOf(key);
+      const plan = drawingOf(shape, { seen });
+      for (const v of plan.views) {
         // Looked at from a corner, a part with rounded corners is a little smaller than its box.
         if (v.key === 'whole') continue;
-        const reach = reachOf(drawn[i]!, v);
+        const k = scaleIn(plan, v);
+        const reach = reachOf(linesIn(v, seen), v);
         const name = `${key}, ${v.key}`;
         expect(reach.right * k, name).toBeCloseTo(v.size[0] / 2, 1);
         expect(-reach.left * k, name).toBeCloseTo(v.size[0] / 2, 1);
@@ -105,15 +128,33 @@ describe('a finished part, read from its STEP file', () => {
   );
 
   it('hatches what the cut goes through, and nothing else', async () => {
-    const step = await stepOf('grip');
-    const plan = drawingOf((await builder.shape(step))!);
-    const cut = plan.views.find((v) => v.key === 'cut')!;
-    const [lines] = (await builder.lines(step, [viewToDraw(cut)]))!;
+    const { shape, seen } = await readOf('grip');
+    const cut = drawingOf(shape).views.find((v) => v.key === 'cut')!;
+    const lines = linesIn(cut, seen);
     // The grip's outline, both sides of its middle line, less its hole and its small edges.
     const outline = 14 * 4 + ((14 + 9) / 2) * 5 + 9 * 11 + 12 * 28 - 4 * 15;
     const edges = 1 - Math.PI / 4 + 2 * 0.125;
-    const area = lines!.hatched.reduce((sum, face) => sum + areaOf(face), 0);
+    const area = lines.hatched.reduce((sum, face) => sum + areaOf(face), 0);
     expect(area).toBeCloseTo(2 * (outline - edges), 1);
+  });
+
+  it('shows the sides of a shaft, and nothing that is behind something else', () => {
+    const { shaft, plate } = hidden();
+    const linesOf = (part: unknown, right: Place, up: Place) =>
+      viewLines(part, { right, up }).lines;
+    // A shaft is as wide at both its sides, though its face begins and ends at one of them.
+    const side = linesOf(shaft, [1, 0, 0], [0, 1, 0]);
+    for (const y of [5, -5]) {
+      expect(side.some((l) => l.every((p) => Math.abs(p[1] - y) < 0.01) && l.length > 1)).toBe(
+        true,
+      );
+    }
+    // A hole from below is seen from there, and not from above nor from the side.
+    const isRound = (lines: number[][][]) => lines.some((l) => l.length > 8);
+    expect(isRound(linesOf(plate, [1, 0, 0], [0, -1, 0]))).toBe(true);
+    expect(isRound(linesOf(plate, [1, 0, 0], [0, 1, 0]))).toBe(false);
+    const isOnOutline = ([x, z]: number[]) => [0, 20].includes(x!) || [0, 6].includes(z!);
+    expect(linesOf(plate, [1, 0, 0], [0, 0, 1]).flat().every(isOnOutline)).toBe(true);
   });
 });
 

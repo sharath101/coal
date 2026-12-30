@@ -1,6 +1,7 @@
 import {
   BRIDGE_ANSWERS,
   BRIDGE_VERSION,
+  BridgeProgress,
   OLDEST_BRIDGE,
   type BridgeAction,
   type BridgeAnswer,
@@ -41,10 +42,14 @@ const LONGEST_WAIT_MS = 180_000;
 
 let asked = 0;
 
-/** Asks the add-in one thing and waits for its answer. */
+/**
+ * Asks the add-in one thing and waits for its answer. `onProgress`: how far it is, for what takes long;
+ * an older add-in says nothing until it is done.
+ */
 export function askSolidWorks<A extends BridgeAction>(
   action: A,
   question: BridgeQuestions[A],
+  onProgress?: (at: BridgeProgress) => void,
 ): Promise<BridgeAnswer<A>> {
   const view = webView();
   if (!view) return Promise.reject(new SolidWorksError('', 'none'));
@@ -58,6 +63,14 @@ export function askSolidWorks<A extends BridgeAction>(
     const hear = ({ data }: { data: unknown }) => {
       const answer = data as { id?: unknown; ok?: unknown; result?: unknown; error?: unknown };
       if (answer?.id !== id) return;
+      const progress = BridgeProgress.safeParse(answer);
+      if (progress.success) {
+        // It is still there: the wait begins again.
+        clearTimeout(timer);
+        timer = setTimeout(giveUp, wait);
+        onProgress?.(progress.data);
+        return;
+      }
       end();
       if (answer.ok !== true) {
         reject(new SolidWorksError(typeof answer.error === 'string' ? answer.error : ''));
@@ -67,10 +80,12 @@ export function askSolidWorks<A extends BridgeAction>(
       if (read.success) resolve(read.data as BridgeAnswer<A>);
       else reject(new SolidWorksError(`${action}: ${read.error.issues[0]?.message ?? ''}`));
     };
-    const timer = setTimeout(() => {
+    const giveUp = () => {
       end();
       reject(new SolidWorksError('', 'silent'));
-    }, WAIT_MS[action] ?? LONGEST_WAIT_MS);
+    };
+    const wait = WAIT_MS[action] ?? LONGEST_WAIT_MS;
+    let timer = setTimeout(giveUp, wait);
     view.addEventListener('message', hear);
     view.postMessage({ id, do: action, ...question });
   });

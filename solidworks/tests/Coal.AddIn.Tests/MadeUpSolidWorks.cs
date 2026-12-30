@@ -60,6 +60,14 @@ namespace Coal.AddIn.Tests
         public object? Front;
         public readonly List<MadeUpDrawing> Drawings = new();
         public string PartPath = "";
+        public readonly ProgressBar Bar = new();
+        /// <summary>The folder with the company's own sheets, and what is printed on each.</summary>
+        public string TemplateFolder = "";
+        public readonly Dictionary<string, Newtonsoft.Json.Linq.JToken> Forms = new();
+        /// <summary>The tables that lie on every one of them.</summary>
+        public readonly List<MadeUpDrawing.Table> Tables = new();
+        /// <summary>How often something of the part changed that needs a rebuild.</summary>
+        public int Changes;
         /// <summary>Which step the builder says it is at: what is made then belongs to it.</summary>
         public int Step = -1;
         private int ids;
@@ -98,15 +106,23 @@ namespace Coal.AddIn.Tests
             public void SetUserPreferenceToggle(int choice, bool on) => sw.Toggles[choice] = on;
             public object? ActiveDoc => sw.Front;
             public string RevisionNumber() => "made up";
-            public string GetUserPreferenceStringValue(int which) => which == (int)swUserPreferenceStringValue_e.swDefaultTemplatePart || which == (int)swUserPreferenceStringValue_e.swDefaultTemplateDrawing ? typeof(MadeUpSolidWorks).Assembly.Location : "";
+            public string GetUserPreferenceStringValue(int which) => which == (int)swUserPreferenceStringValue_e.swFileLocationsDocumentTemplates ? sw.TemplateFolder : which == (int)swUserPreferenceStringValue_e.swDefaultTemplatePart || which == (int)swUserPreferenceStringValue_e.swDefaultTemplateDrawing ? typeof(MadeUpSolidWorks).Assembly.Location : "";
             public object? NewDocument(string template, int paper, double width, double height)
             {
+                // SolidWorks' own blank one has nothing printed on it.
+                if (Path.GetExtension(template) == ".drwdot" && Path.GetFileNameWithoutExtension(template) != "Drawing")
+                {
+                    var on = new MadeUpDrawing(sw, 0, 0, sw.Forms[Path.GetFileNameWithoutExtension(template)]);
+                    sw.Drawings.Add(on);
+                    return sw.Show(on.Proxy);
+                }
                 if (paper != (int)swDwgPaperSizes_e.swDwgPapersUserDefined) return sw.Show(sw.Part);
                 var drawing = new MadeUpDrawing(sw, width, height);
                 sw.Drawings.Add(drawing);
                 return sw.Show(drawing.Proxy);
             }
             public object? GetFirstDocument() => sw.Windows.FirstOrDefault();
+            public bool GetUserProgressBar(out UserProgressBar bar) { bar = MadeUp.Of<UserProgressBar>(sw.Bar); return true; }
 
             /// <summary>By a window's own name. By a name with no ending it takes the first file called that, whichever kind it is.</summary>
             public object? ActivateDoc3(string name, bool own, int option, ref int errors)
@@ -157,11 +173,24 @@ namespace Coal.AddIn.Tests
         {
             Shape = shape;
             SomeEdges.Clear();
-            foreach (var (at, r) in shape.Rings) SomeEdges.Add(new SomeEdge(this, $"{2 * r} wide at {at}", 2 * r, new P3(at, 0, 0)).Proxy);
-            // The straight edges of a box: between corners that differ in one direction only.
-            foreach (var a in shape.Corners)
-                foreach (var b in shape.Corners.Where(b => new[] { "X", "Y", "Z" }.Count(k => Math.Abs(a.On(k) - b.On(k)) > 1e-9) == 1 && a.X + a.Y + a.Z < b.X + b.Y + b.Z))
-                    SomeEdges.Add(new SomeEdge(this, $"from {a} to {b}", 0, a, b).Proxy);
+            foreach (var r in shape.Rings) SomeEdges.Add(new SomeEdge(this, $"{2 * r.R} wide at {r.Middle}", 2 * r.R, r.Middle) { Ring = r }.Proxy);
+            foreach (var l in shape.Lines) SomeEdges.Add(new SomeEdge(this, $"from {l.From} to {l.To}", 0, l.From, l.To).Proxy);
+            foreach (var l in shape.Free) SomeEdges.Add(new SomeEdge(this, $"winding from {l.From} to {l.To}", 0, l.From, l.To) { Free = true }.Proxy);
+        }
+
+        /// <summary>SolidWorks' own bar at the bottom of its window.</summary>
+        public sealed class ProgressBar
+        {
+            public int Steps, At, StopAt = int.MaxValue;
+            public bool Open;
+            public bool Start(int from, int to, string title) { (Steps, At, Open) = (to, 0, true); return true; }
+            public int UpdateProgress(int to)
+            {
+                if (!Open || to > Steps) throw Wrong($"step {to} of {Steps}");
+                At = to;
+                return (int)(to >= StopAt ? swUpdateProgressError_e.swUpdateProgressError_UserCancel : swUpdateProgressError_e.swUpdateProgressError_Success);
+            }
+            public bool End() { Open = false; return true; }
         }
 
         public sealed class Maths
@@ -202,6 +231,8 @@ namespace Coal.AddIn.Tests
             public string GetTitle() => sw.PartPath == "" ? "Part1" : Path.GetFileNameWithoutExtension(sw.PartPath);
             public string GetPathName() => sw.PartPath;
             public object? GetNext() => sw.After(sw.Part);
+            public int GetFeatureCount() => sw.Tree.Count;
+            public int GetUpdateStamp() => sw.Changes;
             public bool Save3(int options, ref int errors, ref int warnings) { sw.Said.Add("saved the part"); return !sw.Refuses.Contains("Save3"); }
             public void ShowNamedView2(string name, int id) { }
             public void ViewZoomtofit2() { }
@@ -288,17 +319,17 @@ namespace Coal.AddIn.Tests
                 return true;
             }
             public bool DeleteSelection2(int options) { new Model(sw).EditDelete(); return true; }
-            public CustomPropertyManager get_CustomPropertyManager(string configuration) => MadeUp.Of<CustomPropertyManager>(new Facts(sw));
+            public CustomPropertyManager get_CustomPropertyManager(string configuration) => MadeUp.Of<CustomPropertyManager>(new Facts(sw.Properties));
         }
 
         public sealed class Facts
         {
-            private readonly MadeUpSolidWorks sw;
-            public Facts(MadeUpSolidWorks sw) => this.sw = sw;
-            public int Add3(string name, int type, string value, int overwrite) { sw.Properties[name] = value; return 0; }
+            private readonly Dictionary<string, string> all;
+            public Facts(Dictionary<string, string> all) => this.all = all;
+            public int Add3(string name, int type, string value, int overwrite) { all[name] = value; return 0; }
             public int Get6(string name, bool cached, out string value, out string resolved, out bool was, out bool link)
             {
-                value = resolved = sw.Properties.TryGetValue(name, out var found) ? found : "";
+                value = resolved = all.TryGetValue(name, out var found) ? found : "";
                 was = link = false;
                 return 0;
             }
@@ -326,6 +357,7 @@ namespace Coal.AddIn.Tests
         public class Node
         {
             protected readonly MadeUpSolidWorks sw;
+            internal MadeUpSolidWorks Sw => sw;
             private readonly string type;
             private string name;
             public readonly int Step;
@@ -359,6 +391,7 @@ namespace Coal.AddIn.Tests
             public bool Select2(bool append, int mark) => sw.Select(this, append, mark);
             public object? GetNextFeature() => sw.Tree.ElementAtOrDefault(sw.Tree.IndexOf(this) + 1)?.Proxy;
             public object? GetFirstSubFeature() => null;
+            public object? GetDefinition() => type == "CosmeticThread" ? MadeUp.Of<CosmeticThreadFeatureData>(new ThreadFacts(this)) : null;
             public object GetSpecificFeature2() => type == "RefPlane" ? MadeUp.Of<RefPlane>(new PlaneShape(this)) : Proxy;
             public object? GetFirstDisplayDimension() => Dimensions.Concat(Of.OfType<SketchNode>().SelectMany(s => s.Dimensions)).FirstOrDefault()?.Shown;
             public object? GetNextDisplayDimension(object shown)
@@ -774,6 +807,22 @@ namespace Coal.AddIn.Tests
             }
         }
 
+        /// <summary>What a thread mark says of itself. What it is on is told only while it is opened for that.</summary>
+        public sealed class ThreadFacts
+        {
+            private readonly Node of;
+            private bool open;
+            public ThreadFacts(Node of) => this.of = of;
+            public bool AccessSelections(object model, object? component) => open = !of.Sw.Refuses.Contains("reading a thread");
+            public void ReleaseSelectionAccess() => open = false;
+            public string ThreadCallout => (string)of.With["note"];
+            public string Size => "";
+            public double Diameter => (double)of.With["diameter"] / 1000;
+            public double BlindDepth => (double)of.With["depth"] / 1000;
+            public int ApplyThread => (int)swCosmeticThreadType_e.swApplyCosmeticThread_Blind;
+            public Edge? Edge => open ? (Edge)((SomeEdge)of.With["edge"]).Proxy : throw Wrong("a thread's edge before it is opened");
+        }
+
         /// <summary>What a definition is told before its feature is made.</summary>
         public sealed class Told
         {
@@ -805,6 +854,11 @@ namespace Coal.AddIn.Tests
             public double Diameter => diameter;
             public P3 Middle => middle;
             public readonly object Proxy;
+            /// <summary>Of a finished part: the round edge itself, which may go only part of the way round.</summary>
+            public MadeUpShape.Ring? Ring;
+            /// <summary>Neither straight nor round.</summary>
+            public bool Free;
+            public object GetClosestPointOn(double x, double y, double z) { var p = Ring!.Nearest(new P3(x * 1000, y * 1000, z * 1000)); return new[] { p.X / 1000, p.Y / 1000, p.Z / 1000 }; }
             /// <summary>A round edge, or with no diameter a straight one from `middle` to `end`.</summary>
             public SomeEdge(MadeUpSolidWorks sw, string name, double diameter, P3 middle, P3 end = default) { this.sw = sw; Name = name; this.diameter = diameter; this.middle = middle; this.end = diameter > 0 ? middle : end; Proxy = MadeUp.Of<AnyEdge>(this); }
             public bool Select4(bool append, object? data) => sw.Select(this, append, data == null ? 0 : MadeUp.Behind<Mark1>(data).Mark);
@@ -812,11 +866,11 @@ namespace Coal.AddIn.Tests
             public CurveParamData GetCurveParams3() => MadeUp.Of<CurveParamData>(this);
             public object StartPoint => new[] { middle.X / 1000, middle.Y / 1000, middle.Z / 1000 };
             public object EndPoint => new[] { end.X / 1000, end.Y / 1000, end.Z / 1000 };
-            public bool IsLine() => diameter == 0;
+            public bool IsLine() => diameter == 0 && !Free;
             public bool IsCircle() => diameter > 0;
             // A whole round edge has no ends.
-            public object? GetStartVertex() => diameter > 0 ? null : new Corner(sw, middle).Proxy;
-            public object? GetEndVertex() => diameter > 0 ? null : new Corner(sw, end).Proxy;
+            public object? GetStartVertex() => Ring is { Whole: false } r ? new Corner(sw, r.From).Proxy : diameter > 0 ? null : new Corner(sw, middle).Proxy;
+            public object? GetEndVertex() => Ring is { Whole: false } r ? new Corner(sw, r.To).Proxy : diameter > 0 ? null : new Corner(sw, end).Proxy;
             public object GetTwoAdjacentFaces2() => new object[] { new FlatFace(new double[] { 1, 0, 0 }).Proxy, new RoundSurface().Proxy };
             public object CircleParams => new[] { middle.X / 1000, middle.Y / 1000, middle.Z / 1000, 1, 0, 0, diameter / 2000 };
         }

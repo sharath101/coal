@@ -52,7 +52,7 @@ const edgeWords = (e: SolidEdgePick): string => {
   }
 };
 
-/** A metric thread as it is written on a drawing. */
+/** A metric thread by its name. */
 export const threadName = (t: { diameter: number; pitch: number }): string =>
   `M${mm(t.diameter)} × ${mm(t.pitch)}`;
 

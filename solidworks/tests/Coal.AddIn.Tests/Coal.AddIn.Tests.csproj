@@ -28,7 +28,10 @@
     <Compile Include="../../src/Coal.AddIn/Unasked.cs" />
     <Compile Include="../../src/Coal.AddIn/Drawings.cs" />
     <Compile Include="../../src/Coal.AddIn/Drafter.cs" />
+    <Compile Include="../../src/Coal.AddIn/Sheets.cs" />
+    <Compile Include="../../src/Coal.AddIn/StatusBar.cs" />
     <None Include="../samples.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../drawings.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../cut-drawings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

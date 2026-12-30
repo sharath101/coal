@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
 import { useRefreshDesign } from '@/lib/designs';
+import { useReadAhead } from '@/lib/drawings';
 import { useOpenLink } from '@/lib/open-link';
 import { askSolidWorks, SolidWorksError, useSolidWorks } from '@/lib/solidworks';
 
@@ -46,6 +47,7 @@ export function BuildButton({
   const t = useTranslations('panel.build');
   const solidworks = useSolidWorks();
   const refresh = useRefreshDesign(design);
+  const readAhead = useReadAhead(design);
   const [undone, setUndone] = useState(false);
   const params = { id: design.id, n: proposal.number };
   const build = useMutation({
@@ -68,6 +70,8 @@ export function BuildButton({
       await refresh();
       return notes;
     },
+    // Its drawing is asked for next, as often as not: the part is read for it in the meantime.
+    onSuccess: () => (proposal.kind === 'part' ? readAhead() : undefined),
     onError: async (error) => {
       if (!(error instanceof SolidWorksError) || error.reason !== 'failed' || !error.message)
         return;

@@ -4,15 +4,94 @@ import {
   DrawingPlan,
   marksOfSize,
   onSheet,
+  scaleIn,
   sheetMarks,
   textOf,
+  textBox,
+  viewBox,
+  boxesMeet,
   type DrawingSize,
+  type SizeMark,
   type ViewKey,
 } from './drawing';
-import { drawingOf } from './drawing-rules';
-import { roundFace, SAMPLE_DRAWING, SAMPLE_SHAPE, wall } from './sample-shape';
-import { roundPartOf, type PartShape, type RoundFace } from './shape';
+import { forOlderAddIn } from './bridge';
+import { untoldFaces } from './drawing-check';
+import { drawingOf, lostMarks, viewsToDraw } from './drawing-rules';
+import { sum, solved, Told } from './drawing-told';
+import { SAMPLE_SHAPE, sampleDrawings } from './sample-shape';
+import { SAMPLE_SHAPES } from './sample-shapes';
+import { SAMPLE_DESIGNS } from './samples';
+import { solveDesign } from './check';
+import { sightOf } from './seen';
+import { roundPartOf, type FlatFace, type PartShape, type RoundFace, type Seam } from './shape';
+import {
+  fieldsMissing,
+  fieldsOn,
+  followsScale,
+  frameOf,
+  SAMPLE_FORM,
+  SheetForm,
+  sheetFrom,
+} from './sheet';
+import type { SolidStep } from './steps';
+import { threadsOf } from './threads';
 import { cross, dot, type Place3 } from './vectors';
+
+// ----- Made-up faces, as COAL reads them, of parts that are turned round X
+
+let faces = 0;
+type Spot = [at: number, r: number];
+function roundFace(
+  kind: RoundFace['kind'],
+  outside: boolean,
+  from: Spot,
+  to: Spot,
+  middle: Spot = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
+): RoundFace {
+  const wide = Math.max(from[1], to[1], middle[1]);
+  return {
+    id: (faces += 1),
+    min: [from[0], -wide, -wide],
+    max: [to[0], wide, wide],
+    kind,
+    outside,
+    on: [middle[0], 0, 0],
+    along: [1, 0, 0],
+    side: [0, 1, 0],
+    ends: [from, to],
+    middle,
+    turn: 360,
+  };
+}
+/** A flat face square to X, with its round edges. */
+function wall(looks: 1 | -1, at: number, ...radii: number[]): FlatFace {
+  const wide = Math.max(...radii);
+  return {
+    id: (faces += 1),
+    min: [at, -wide, -wide],
+    max: [at, wide, wide],
+    looks: [looks, 0, 0],
+    at: looks * at,
+    rings: radii.map((radius) => ({ middle: [at, 0, 0], radius })),
+  };
+}
+/** A hole across, along Z, from one height to another. */
+const across = (at: number, r: number, from = -20, to = 20): RoundFace => ({
+  id: (faces += 1),
+  min: [at - r, -r, from],
+  max: [at + r, r, to],
+  kind: 'cylinder',
+  outside: false,
+  on: [at, 0, 0],
+  along: [0, 0, 1],
+  side: [1, 0, 0],
+  ends: [
+    [from, r],
+    [to, r],
+  ],
+  middle: [(from + to) / 2, r],
+  turn: 360,
+});
 
 /** A made-up part as in a designer's own drawing: a rim, a taper, a neck, a body, a hole through. */
 const TUBE: PartShape = {
@@ -28,7 +107,8 @@ const TUBE: PartShape = {
     roundFace('cylinder', false, [0, 7.5], [50, 7.5]),
   ],
   flats: [wall(-1, 0, 7.5, 20), wall(-1, 22, 15, 20), wall(1, 50, 7.5, 20)],
-  others: 0,
+  others: [],
+  seams: [],
   corners: [],
 };
 const cone = (a: number, b: number, h: number) => (Math.PI * h * (a * a + a * b + b * b)) / 3;
@@ -43,12 +123,14 @@ const view = (plan: DrawingPlan, key: ViewKey) => plan.views.find((v) => v.key =
 const on = (plan: DrawingPlan, key: ViewKey, what?: DrawingSize['what']) =>
   plan.sizes.filter((s) => s.ways[0]!.view === key && (!what || s.what === what));
 const said = (sizes: DrawingSize[]) => sizes.map(textOf);
-/** How far apart a size's two thin lines are, in millimetres of the part. */
+/** How far apart a size's two arrows are, in millimetres of the part. */
 const between = (plan: DrawingPlan, size: DrawingSize) => {
-  const lines = marksOfSize(plan, size).filter((m) => m.kind === 'line');
-  const along = size.ways[0]!.as === 'across' ? 0 : 1;
-  return (Math.abs(lines[1]!.to[along] - lines[0]!.to[along]) * plan.scale[1]) / plan.scale[0];
+  const [a, b] = marksOfSize(plan, size).flatMap((m) => (m.kind === 'arrow' ? [m.tip] : []));
+  const [way] = size.ways;
+  const along = way!.as === 'across' ? 0 : 1;
+  return Math.abs(a![along] - b![along]) / scaleIn(plan, view(plan, way!.view));
 };
+const isDistance = (s: DrawingSize) => ['across', 'up'].includes(s.ways[0]!.as);
 
 describe('the drawing of a round part', () => {
   const plan = drawingOf(tube());
@@ -89,22 +171,10 @@ describe('the drawing of a round part', () => {
     expect(said(byNearness(right))).toEqual(['Ø40.00']);
   });
 
-  it('writes the true size everywhere', () => {
-    for (const p of [plan, SAMPLE_DRAWING.plan]) {
-      for (const s of p.sizes.filter((x) => ['across', 'up'].includes(x.ways[0]!.as))) {
-        expect(between(p, s), s.key).toBeCloseTo(s.value, 6);
-      }
-    }
-  });
-
   it('is proven when the part can be made again from its sizes, and only then', () => {
     expect(plan).toMatchObject({ proven: true, gaps: [] });
     // Another part than its outline says: something was not seen.
     expect(drawingOf(tube({ volumeMm3: volume - 0.5 })).proven).toBe(false);
-  });
-
-  it('is a drawing the bridge and the page can carry', () => {
-    expect(DrawingPlan.parse(JSON.parse(JSON.stringify(plan)))).toEqual(plan);
   });
 
   it('puts nothing in the way of a text', () => {
@@ -116,8 +186,8 @@ describe('the drawing of a round part', () => {
   });
 
   it('gives small edges in one note for each size, and says how many there are', () => {
-    const { plan: grip } = SAMPLE_DRAWING;
-    expect(said(on(grip, 'cut', 'bevel'))).toEqual(['2 × 0.50 × 45°']);
+    const grip = drawingOf(SAMPLE_SHAPE);
+    expect(said(on(grip, 'cut', 'bevel'))).toEqual(['2x 0.50 X 45°']);
     expect(said(on(grip, 'cut', 'radius'))).toEqual(['R1.00']);
     // The lengths run on to the corner the small edge took away: 48, not 47.5.
     expect(said(on(grip, 'side'))).toEqual(['4.00', '9.00', '20.00', '48.00']);
@@ -144,25 +214,35 @@ describe('the drawing of a round part', () => {
     ];
     const flats = [wall(-1, 0, 10), wall(-1, 30, 10, 20), wall(1, 36, 18, 20), wall(-1, 44, 18, 20), wall(1, 50, 20)]; // prettier-ignore
     const v = cone(10, 10, 30) + 2 * cone(20, 20, 6) + cone(18, 18, 8);
-    const plan = drawingOf(tube({ rounds, flats, volumeMm3: v }));
-    expect(said(on(plan, 'side', 'diameter')).sort()).toEqual(['2 × Ø40.00', 'Ø20.00', 'Ø36.00']);
-    expect(plan.proven).toBe(true);
+    const twice = drawingOf(tube({ rounds, flats, volumeMm3: v }));
+    expect(said(on(twice, 'side', 'diameter')).sort()).toEqual(['2x Ø40.00', 'Ø20.00', 'Ø36.00']);
+    expect(twice.proven).toBe(true);
   });
 
   it('is the same whichever way the part lies in SolidWorks', () => {
     const turned = (to: (p: Place3) => Place3): PartShape => {
-      const ends = [to(TUBE.min), to(TUBE.max)];
-      const face = (f: RoundFace): RoundFace => ({ ...f, on: to(f.on), along: to(f.along) });
-      return tube({
-        min: [0, 1, 2].map((k) => Math.min(ends[0]![k]!, ends[1]![k]!)) as Place3,
-        max: [0, 1, 2].map((k) => Math.max(ends[0]![k]!, ends[1]![k]!)) as Place3,
-        rounds: TUBE.rounds.map(face),
-        flats: TUBE.flats.map((f) => ({
+      const boxed = <T extends { min: Place3; max: Place3 }>(f: T): T => {
+        const ends = [to(f.min), to(f.max)] as const;
+        return {
           ...f,
-          looks: to(f.looks),
-          rings: f.rings.map((r) => ({ ...r, middle: to(r.middle) })),
-        })),
-      });
+          min: [0, 1, 2].map((k) => Math.min(ends[0][k]!, ends[1][k]!)) as Place3,
+          max: [0, 1, 2].map((k) => Math.max(ends[0][k]!, ends[1][k]!)) as Place3,
+        };
+      };
+      return boxed(
+        tube({
+          rounds: TUBE.rounds.map((f) =>
+            boxed({ ...f, on: to(f.on), along: to(f.along), side: to(f.side) }),
+          ),
+          flats: TUBE.flats.map((f) =>
+            boxed({
+              ...f,
+              looks: to(f.looks),
+              rings: f.rings.map((r) => ({ ...r, middle: to(r.middle) })),
+            }),
+          ),
+        }),
+      );
     };
     const alongY = drawingOf(turned(([x, y, z]) => [-y, x, z]));
     const alongZ = drawingOf(turned(([x, y, z]) => [z, y, -x]));
@@ -170,7 +250,7 @@ describe('the drawing of a round part', () => {
     expect(view(alongZ, 'side').make).toEqual({ how: 'named', name: '*Right', turned: 0 });
     for (const p of [alongY, alongZ]) {
       expect(p.proven).toBe(true);
-      expect(sheetMarks(p)).toEqual(plan.sizes.length > 0 ? sheetMarks(plan) : []);
+      expect(sheetMarks(p)).toEqual(sheetMarks(plan));
       for (const v of p.views) {
         expect(dot(v.right, v.up)).toBeCloseTo(0, 9);
         // The end is looked at from the right, and the cut from below.
@@ -182,116 +262,439 @@ describe('the drawing of a round part', () => {
     }
   });
 
-  it('measures from the other end when the left one has no wall', () => {
+  it('gives a round end its radius and its tip, and measures from the other end', () => {
+    const s = 20 * (1 - Math.SQRT1_2);
     const rounds = [
-      roundFace('ball', true, [0, 0], [20, 20], [5.857864, 14.142136]),
+      roundFace('ball', true, [0, 0], [20, 20], [s, 20 * Math.SQRT1_2]),
       roundFace('cylinder', true, [20, 20], [30, 20]),
       roundFace('cylinder', true, [30, 12], [50, 12]),
     ];
-    const plan = drawingOf(tube({ rounds, flats: [wall(1, 30, 12, 20), wall(1, 50, 12)] }));
-    expect(said(on(plan, 'side', 'length'))).toEqual(['20.00']);
-    expect(plan.gaps).toEqual([
-      { what: 'overall', along: 'X' },
-      { what: 'blend', count: 1 },
-    ]);
-    expect(plan.proven).toBe(false);
-  });
-
-  it('says what else is on the part and has no size', () => {
-    const across = (at: number, r: number, turn = 360): RoundFace => ({
-      kind: 'cylinder',
-      outside: false,
-      on: [at, 0, 0],
-      along: [0, 0, 1],
-      ends: [
-        [-20, r],
-        [20, r],
-      ],
-      middle: [0, r],
-      turn,
-    });
-    const gapsOf = (...more: RoundFace[]) =>
-      drawingOf(tube({ rounds: [...TUBE.rounds, ...more] })).gaps;
-    // A hole through both walls of the tube is one hole, in two halves each.
-    const halves = [0, 1].flatMap((): RoundFace[] => [
-      { ...across(35, 2, 180), ends: [[7, 2], [20, 2]], middle: [13.5, 2] }, // prettier-ignore
-      { ...across(35, 2, 180), ends: [[-20, 2], [-7, 2]], middle: [-13.5, 2] }, // prettier-ignore
-    ]);
-    expect(gapsOf(...halves, across(28, 3))).toEqual([
-      { what: 'hole', diameter: 4, count: 1 },
-      { what: 'hole', diameter: 6, count: 1 },
-    ]);
-    // Something round that doesn't go all the way round is a groove.
-    expect(gapsOf(across(35, 2, 140))).toEqual([{ what: 'cuts' }]);
-    expect(drawingOf(tube(), true)).toMatchObject({ proven: false, gaps: [{ what: 'threads' }] });
+    const flats = [wall(1, 30, 12, 20), wall(1, 50, 12)];
+    const v = (2 / 3) * Math.PI * 20 ** 3 + cone(20, 20, 10) + cone(12, 12, 20);
+    const ball = drawingOf(tube({ rounds, flats, volumeMm3: v }));
+    expect(said(on(ball, 'side')).sort()).toEqual(['20.00', '50.00', 'R20.00', 'Ø24.00', 'Ø40.00']);
+    expect(ball).toMatchObject({ proven: true, gaps: [] });
+    expect(drawingOf(tube({ rounds, flats, volumeMm3: v + 1 })).proven).toBe(false);
   });
 });
 
-describe('a part that is not round', () => {
-  const PLATE: PartShape = {
-    min: [-20, -5, 0],
-    max: [20, 5, 3],
-    volumeMm3: 1000,
-    pieces: 1,
-    rounds: [-10, 10].map((x) => ({
-      kind: 'cylinder',
-      outside: false,
-      on: [x, 0, 1.5],
-      along: [0, 0, 1],
-      ends: [
-        [0, 2],
-        [3, 2],
-      ],
-      middle: [1.5, 2],
-      turn: 360,
-    })),
-    flats: [],
-    others: 0,
-    corners: [-20, 20].flatMap((x) => [-5, 5].flatMap((y) => [0, 3].map((z): Place3 => [x, y, z]))),
+describe('a groove that a program wrote as two halves', () => {
+  it('is one groove, with one radius and one place', () => {
+    // A quarter of a circle of 3 to its deepest place, and a quarter back.
+    const half = 3 * Math.SQRT1_2;
+    const rounds = [
+      roundFace('cylinder', true, [0, 12], [10, 12]),
+      roundFace('ring', true, [10, 12], [13, 9], [13 - half, 12 - half]),
+      roundFace('ring', true, [13, 9], [16, 12], [13 + half, 12 - half]),
+      roundFace('cylinder', true, [16, 12], [50, 12]),
+    ];
+    const shape = tube({
+      min: [0, -12, -12],
+      max: [50, 12, 12],
+      rounds,
+      flats: [wall(-1, 0, 12), wall(1, 50, 12)],
+    });
+    const kinds = roundPartOf(shape)?.bands.map((b) => b.kind);
+    expect(kinds).toEqual(['straight', 'arc', 'straight']);
+    const plan = drawingOf(shape);
+    expect(said(on(plan, 'side', 'radius'))).toEqual(['R3.00']);
+  });
+});
+
+describe('what is cut into a round part', () => {
+  const gapsOf = (...more: RoundFace[]) => drawingOf(tube({ rounds: [...TUBE.rounds, ...more] })).gaps; // prettier-ignore
+
+  it('is sized where it is seen face on: how wide, where, and how many', () => {
+    const rounds = TUBE.rounds.filter((f) => f.outside);
+    const flats = [wall(-1, 0, 20), wall(-1, 22, 15, 20), wall(1, 50, 20)];
+    const holes = [across(30, 2), across(40, 2)];
+    const plan = drawingOf(tube({ rounds: [...rounds, ...holes], flats }));
+    expect(said(on(plan, 'side')).filter((t) => t.startsWith('2x'))).toEqual(['2x Ø4.00']);
+    // From the nearer end to the first, and on from it to the next.
+    expect(said(on(plan, 'side')).filter((t) => t === '10.00')).toHaveLength(2);
+    expect(plan).toMatchObject({ proven: true, gaps: [] });
+  });
+
+  it('is named as missing when COAL can’t size it', () => {
+    // A hole at a slant.
+    const slanted: RoundFace = { ...across(35, 2), along: [0.6, 0, 0.8] };
+    expect(gapsOf(slanted)).toEqual([{ what: 'cuts' }]);
+    // A groove across it, which doesn't go all the way round, and a free form.
+    expect(gapsOf({ ...across(35, 2), turn: 140 })).toEqual([{ what: 'cuts' }]);
+    const free = { id: 999, min: [0, 0, 0] as Place3, max: [1, 1, 1] as Place3 };
+    expect(drawingOf(tube({ others: [free] })).gaps).toEqual([{ what: 'cuts' }]);
+  });
+
+  it('knows a thread by its name, and says when there is one it doesn’t know', () => {
+    const known = drawingOf(tube(), {
+      threads: [{ name: 'M40 × 1.5', middle: [50, 0, 0], radius: 20, long: 12 }],
+    });
+    expect(said(on(known, 'side', 'words'))).toEqual(['M40 X 1.5 THREAD X 12.00 LONG']);
+    expect(known).toMatchObject({ proven: true, gaps: [] });
+    // The line from its name ends in the middle of the thread, and not at its very end.
+    expect(on(known, 'side', 'words')[0]!.ways[0]!.on).toEqual([{ line: [44, 20, 0] }]);
+    expect(drawingOf(tube(), { threads: true })).toMatchObject({
+      proven: false,
+      gaps: [{ what: 'threads' }],
+    });
+  });
+
+  /** A shaft with two flats from 20 to 32, as COAL reads it: each flat between two walls of its own. */
+  const flatShaft = (): PartShape => {
+    const shaft = roundFace('cylinder', true, [0, 10], [50, 10]);
+    const half = Math.sqrt(100 - 64);
+    const flats = [1, -1].flatMap((side): { face: FlatFace; seams: Seam[] }[] => {
+      const flat: FlatFace = {
+        id: (faces += 1),
+        min: [20, side * 8, -half],
+        max: [32, side * 8, half],
+        looks: [0, side, 0],
+        at: 8,
+        rings: [],
+      };
+      const ends = [20, 32].map((at): { face: FlatFace; seams: Seam[] } => {
+        const face: FlatFace = {
+          ...wall(at === 20 ? 1 : -1, at, 10),
+          min: [at, side > 0 ? 8 : -10, -half],
+          max: [at, side > 0 ? 10 : -8, half],
+        };
+        const seam: Seam = {
+          of: [flat.id, face.id],
+          runs: 'line',
+          from: [at, side * 8, -half],
+          to: [at, side * 8, half],
+          smooth: false,
+          inner: true,
+        };
+        return { face, seams: [seam] };
+      });
+      return [{ face: flat, seams: [] }, ...ends];
+    });
+    return {
+      ...TUBE,
+      min: [0, -10, -10],
+      max: [50, 10, 10],
+      volumeMm3: 1,
+      rounds: [shaft],
+      flats: [wall(-1, 0, 10), wall(1, 50, 10), ...flats.map((f) => f.face)],
+      seams: flats.flatMap((f) => f.seams),
+      corners: flats.flatMap((f) => f.seams.flatMap((s) => [s.from, s.to])),
+    };
   };
 
-  it('is none because it has a hole in it', () => {
-    expect(roundPartOf(PLATE)).toBeNull();
+  it('says where flats begin and end: their ends are no steps of the outline', () => {
+    const plan = drawingOf(flatShaft());
+    expect(said(on(plan, 'side')).sort()).toEqual(['12.00', '16.00', '18.00', '50.00', 'Ø20.00']);
+    expect(plan).toMatchObject({ proven: true, gaps: [] });
+    // The shaft is measured where it is whole, and not across the flats.
+    const [wide] = on(plan, 'side', 'diameter');
+    expect(between(plan, wide!)).toBeCloseTo(20, 6);
+    const at = onSheet(plan, view(plan, 'side'), [26, 0, 0])[0];
+    expect(Math.abs(wide!.ways[0]!.at[0] - at)).toBeGreaterThan(6);
+  });
+
+  it('is found out when a size is missing, whatever the rules thought', () => {
+    const shape = flatShaft();
+    const plan = drawingOf(shape);
+    expect(untoldFaces(shape, plan)).toEqual([]);
+    for (const s of plan.sizes) {
+      const without = { ...plan, sizes: plan.sizes.filter((o) => o !== s) };
+      expect(untoldFaces(shape, without), textOf(s)).not.toEqual([]);
+    }
+  });
+});
+
+describe('the drawing of a part that is not round', () => {
+  const plate = SAMPLE_SHAPES['sunk-plate'];
+  const plan = drawingOf(plate);
+
+  it('is none of a lathe because it has a hole in it', () => {
+    expect(roundPartOf(plate)).toBeNull();
     expect(roundPartOf(SAMPLE_SHAPE)).not.toBeNull();
     // Two bodies are no part a lathe makes.
     expect(roundPartOf({ ...SAMPLE_SHAPE, pieces: 2 })).toBeNull();
   });
 
-  it('gets its views, its overall size, and a list of what is still to be sized', () => {
-    const plan = drawingOf(PLATE);
-    expect(plan.views.map((v) => v.key)).toEqual(['front', 'top', 'right', 'whole']);
-    expect(plan.sizes.map((s) => [s.key, textOf(s), s.ways[0]!.view])).toEqual([
-      ['overall X', '40.00', 'front'],
-      ['overall Y', '10.00', 'front'],
-      ['overall Z', '3.00', 'right'],
-    ]);
-    expect(plan).toMatchObject({
-      proven: false,
-      gaps: [{ what: 'hole', diameter: 4, count: 2 }, { what: 'rest' }],
-    });
-    expect(crowdedMarks(plan)).toEqual([]);
-    for (const s of plan.sizes) expect(between(plan, s), s.key).toBeCloseTo(s.value, 6);
+  it('starts with the view that shows most, and adds only those that show more', () => {
+    expect(plan.views.map((v) => v.key)).toEqual(['main', 'above', 'right', 'whole']);
+    expect(view(plan, 'main').make).toEqual({ how: 'named', name: '*Front', turned: 0 });
+    expect(view(plan, 'above').at[0]).toBe(view(plan, 'main').at[0]);
+    expect(view(plan, 'right').at[1]).toBe(view(plan, 'main').at[1]);
+    // Every side is looked at first: which of them are drawn hangs on what is seen.
+    expect(viewsToDraw(plate)).toHaveLength(7);
   });
 
-  it('is measured across its round ends too, where they are seen as straight lines', () => {
-    const end = (x: number): RoundFace => ({
-      kind: 'cylinder',
-      outside: true,
-      on: [x, 0, 1.5],
-      along: [0, 1, 0],
-      ends: [
-        [-5, 5],
-        [5, 5],
-      ],
-      middle: [0, 5],
-      turn: 180,
-    });
-    const plan = drawingOf({ ...PLATE, corners: [], rounds: [end(-15), end(15)] });
-    expect(plan.sizes.map((s) => [s.key, textOf(s)])).toEqual([['overall X', '40.00']]);
-    expect(plan.gaps).toEqual([
-      { what: 'overall', along: 'Y' },
-      { what: 'overall', along: 'Z' },
-      { what: 'rest' },
+  it('gives its holes, slots, corners and edges their sizes, and where they are', () => {
+    expect(said(on(plan, 'main')).sort()).toEqual([
+      '12.00',
+      '14.00',
+      '19.00',
+      '2x Ø4.00, C’SINK Ø7.00 X 90°',
+      '34.00',
+      '4.00',
+      '4x R5.00',
+      '5.00',
+      '50.00',
+      '7.00',
+      '8.00',
     ]);
+    expect(said(on(plan, 'above')).sort()).toEqual(['2x R0.50', '4.00']);
+    expect(plan).toMatchObject({ proven: true, gaps: [] });
+    expect(crowdedMarks(plan)).toEqual([]);
+  });
+
+  it('is found out when a size is missing', () => {
+    const missed = plan.sizes.filter((s) => {
+      const without = { ...plan, sizes: plan.sizes.filter((o) => o !== s) };
+      return untoldFaces(plate, without).length > 0;
+    });
+    // The edge rounding is said twice, once for each view it is seen in.
+    expect(said(plan.sizes.filter((s) => !missed.includes(s)))).toEqual(['2x R0.50', '2x R0.50']);
+  });
+
+  it('puts a size only on what is seen in its view', () => {
+    // From above and below there is nothing to see: what those showed goes to another side, or is missing.
+    const seen = viewsToDraw(plate).map((v) => ({ ...v, lines: [], hatched: [] }));
+    const blind = drawingOf(plate, { seen });
+    expect(blind.sizes).toEqual([]);
+    expect(blind.proven).toBe(false);
+    expect(blind.gaps.map((g) => g.what)).toContain('overall');
+    const sight = sightOf([{ right: [1, 0, 0], up: [0, 1, 0], lines: [[[0, 0], [10, 0]]], hatched: [] }], 10); // prettier-ignore
+    expect(sight([0, 0, 1], [4, 0, 99])).toBe(true);
+    expect(sight([0, 0, 1], [4, 1, 0])).toBe(false);
+    expect(sight([0, 1, 0], [4, 0, 0])).toBe(false);
+  });
+});
+
+describe('any drawing', () => {
+  const plans = [drawingOf(tube()), ...sampleDrawings().map((s) => s.plan)];
+
+  it('writes the true size everywhere', () => {
+    for (const p of plans) {
+      for (const s of p.sizes.filter(isDistance)) {
+        expect(between(p, s), textOf(s)).toBeCloseTo(s.value, 6);
+      }
+    }
+  });
+
+  it('is one the bridge and the page can carry', () => {
+    for (const p of plans) expect(DrawingPlan.parse(JSON.parse(JSON.stringify(p)))).toEqual(p);
+  });
+});
+
+describe('a drawing for an add-in from before the company’s sheets', () => {
+  it('leaves out what that one would write wrong or only half, and names it', () => {
+    const [grip, plate] = sampleDrawings().map((s) => s.plan);
+    const { plan, left } = forOlderAddIn(plate!);
+    // How wide the countersink is, and what is measured over the round ends of the slot.
+    expect(said(left)).toEqual(['12.00', '19.00', '2x Ø4.00, C’SINK Ø7.00 X 90°']);
+    expect(plan.sizes.length + left.length).toBe(plate!.sizes.length);
+    // Its picture has a scale of its own, which that one doesn't know.
+    expect(plan.views.map((v) => v.key)).toEqual(['main', 'above', 'right']);
+    // A plain round part it draws whole.
+    expect(forOlderAddIn(grip!)).toEqual({ plan: grip, left: [] });
+  });
+});
+
+describe('what the designer says of a size', () => {
+  const plain = drawingOf(tube());
+  const size = plain.sizes.find((s) => textOf(s) === '22.00')!;
+  const mark = (more: Partial<SizeMark>): SizeMark => ({
+    key: size.key,
+    what: size.what,
+    value: size.value,
+    ...more,
+  });
+  const textWith = (...marks: SizeMark[]) =>
+    textOf(drawingOf(tube(), { marks }).sizes.find((s) => s.key === size.key)!);
+
+  it('stands behind its number, as it was typed', () => {
+    expect(textWith(mark({ tolerance: { upper: 0.2, lower: -0.2 } }))).toBe('22.00 ±0.20');
+    expect(textWith(mark({ tolerance: { upper: 0.05, lower: 0 } }))).toBe('22.00 +0.05/0.00');
+    expect(textWith(mark({ critical: true }))).toBe('● 22.00');
+    expect(textWith()).toBe('22.00');
+  });
+
+  it('gets the room it needs, and what the dot means stands on the sheet', () => {
+    const marks = plain.sizes.map((s): SizeMark => ({
+      key: s.key,
+      what: s.what,
+      value: s.value,
+      tolerance: { upper: 0.05, lower: -0.02 },
+      critical: true,
+    }));
+    const plan = drawingOf(tube(), { marks, sheet: sheetFrom(SAMPLE_FORM, {}) });
+    expect(plan.sizes.every((s) => s.critical)).toBe(true);
+    expect(crowdedMarks(plan)).toEqual([]);
+    expect(plan.notes.map((n) => n.text)).toEqual(['● CRITICAL DIMENSIONS FOR QC INSPECTION']);
+    expect(plain.notes).toEqual([]);
+  });
+
+  it('is never put on another size when the part changes', () => {
+    const marks = [mark({ value: 23, critical: true })];
+    const plan = drawingOf(tube(), { marks });
+    expect(plan.sizes.some((s) => s.critical)).toBe(false);
+    expect(lostMarks(plan, marks)).toEqual(marks);
+    expect(lostMarks(plan, [mark({ critical: true })])).toEqual([]);
+  });
+});
+
+describe('a company’s own sheet', () => {
+  it('is one the bridge can carry, with its frame and its title block found', () => {
+    expect(SheetForm.parse(JSON.parse(JSON.stringify(SAMPLE_FORM)))).toEqual(SAMPLE_FORM);
+    expect(frameOf(SAMPLE_FORM)).toEqual([12, 12, 582, 408]);
+    // It has no cell for a group of products.
+    expect(fieldsMissing(SAMPLE_FORM)).toEqual(['group']);
+    const { taken } = sheetFrom(SAMPLE_FORM, {});
+    expect(taken).toHaveLength(2);
+    expect(taken).toContainEqual([402, 12, 582, 72]);
+  });
+
+  it('gets its values where they belong: beside a name, under it, or in a property the text follows', () => {
+    const cells = Object.fromEntries(fieldsOn(SAMPLE_FORM).map((f) => [f.field, f.into]));
+    expect(cells.material).toMatchObject({ at: [expect.any(Number), expect.any(Number)] });
+    const follows: SheetForm = {
+      ...SAMPLE_FORM,
+      words: [
+        ...SAMPLE_FORM.words,
+        { id: 'Value 1', text: 'Steel', linked: '$PRPSHEET:"Material"', box: [404, 60, 420, 63] },
+        { id: 'Value 2', text: 'Plate', linked: '$PRP:"Drawing name"', box: [404, 44, 420, 47] },
+        { id: 'Value 3', text: 'Old', linked: 'Old', box: [502, 44, 520, 47] },
+        // A mark beside the name of a cell is none of its value.
+        { id: 'Mark', text: 'A', linked: 'A', box: [530, 51.5, 532, 54.5] },
+      ],
+    };
+    const { fill } = sheetFrom(follows, { material: 'Ti-6Al-4V', name: 'Cage', set: 'New' });
+    expect(fill).toEqual([
+      { text: 'Cage', into: { property: 'Drawing name', of: 'drawing' } },
+      { text: 'New', into: { note: 'Value 3' } },
+      { text: 'Ti-6Al-4V', into: { property: 'Material', of: 'part' } },
+    ]);
+  });
+
+  it('gets a value beside its name where the cell has only one line', () => {
+    const [name] = SAMPLE_FORM.words.filter((w) => w.text === 'SCALE');
+    const box: [number, number, number, number] = [403.5, 13, 410, 16];
+    const low: SheetForm = {
+      ...SAMPLE_FORM,
+      lines: [...SAMPLE_FORM.lines, [402, 17, 582, 17]],
+      words: SAMPLE_FORM.words.map((w) => (w === name ? { ...w, box } : w)),
+    };
+    const into = (form: SheetForm) => fieldsOn(form).find((f) => f.field === 'scale')!.into;
+    expect(into(low)).toEqual({ at: [411.5, 13], high: 2.25 });
+    // With room under it, there.
+    const { at } = into(SAMPLE_FORM) as { at: [number, number] };
+    expect(at[0]).toBeLessThan(name!.box[2]);
+    expect(at[1]).toBeLessThan(name!.box[1]);
+  });
+
+  it('is read whichever of the usual names its cells have', () => {
+    const call = (from: string, to: string): SheetForm => ({
+      ...SAMPLE_FORM,
+      words: SAMPLE_FORM.words.map((w) => (w.text === from ? { ...w, text: to, linked: to } : w)),
+    });
+    for (const [from, to, field] of [
+      ['SET NAME', 'Set name / Project name:', 'set'],
+      ['PRODUCT NAME', 'MODEL / PRODUCT NAME:', 'name'],
+      ['PRODUCT NAME', 'Title', 'name'],
+      ['DRAWING NO', 'DWG NO.', 'number'],
+      ['DATE:', 'DT:', 'drawnOn'],
+      ['SCALE', 'Sheet scale:', 'scale'],
+    ] as const) {
+      expect(
+        fieldsOn(call(from, to)).map((f) => f.field),
+        to,
+      ).toContain(field);
+      expect(
+        fieldsOn(call(from, 'CHECKED')).map((f) => f.field),
+        from,
+      ).not.toContain(field);
+    }
+  });
+
+  it('is left to fill in what SolidWorks fills in by itself', () => {
+    const follows: SheetForm = {
+      ...SAMPLE_FORM,
+      words: [
+        ...SAMPLE_FORM.words,
+        { id: 'S', text: '1:1', linked: '$PRP:"SW-Sheet Scale"', box: [404, 14, 420, 17] },
+        { id: 'D', text: '30-12-2026', linked: '$PRP:"SW-Short Date"', box: [556, 57.5, 575, 60] },
+      ],
+    };
+    expect(fieldsMissing(follows)).toEqual(['group', 'drawnOn', 'scale']);
+    const plan = drawingOf(tube(), { sheet: sheetFrom(follows, { drawnOn: '1-1-2027' }) });
+    expect(plan.sheet.fill).toEqual([]);
+    expect(follows.words.filter((w) => followsScale(w.linked)).map((w) => w.id)).toEqual(['S']);
+  });
+
+  it('is drawn on as large as it goes, clear of what is printed on it, with the scale filled in', () => {
+    const sheet = sheetFrom(SAMPLE_FORM, { number: 'MU 1000/00' });
+    const plan = drawingOf(tube(), { sheet });
+    expect(plan.scale[0]).toBeGreaterThan(plan.scale[1]);
+    expect(crowdedMarks(plan)).toEqual([]);
+    const texts = sheetMarks(plan).flatMap((m) => (m.kind === 'text' ? [textBox(m)] : []));
+    for (const box of [...plan.views.map(viewBox), ...texts]) {
+      for (const t of sheet.taken) expect(boxesMeet(box, t)).toBe(false);
+    }
+    // The whole part stands beside it, as designers do.
+    expect(plan.views.at(-1)).toMatchObject({ key: 'whole', shaded: true });
+    const scale = plan.sheet.fill.find((f) => f.text === `${plan.scale[0]} : ${plan.scale[1]}`);
+    expect(scale).toBeDefined();
+    expect(plan.sheet.fill.map((f) => f.text)).toContain('MU 1000/00');
+  });
+});
+
+describe('the threads of a part COAL built', () => {
+  it('are found from its steps, those of the copies of a hole too', () => {
+    const steps: SolidStep[] = [
+      {
+        do: 'hole',
+        name: 'Hole',
+        plane: 'XY',
+        at: [[-20, 4]],
+        from: 10,
+        to: 0,
+        diameter: 3.3,
+        thread: { diameter: 4, pitch: 0.7, depth: 6 },
+        names: {},
+      },
+      { do: 'repeat_row', name: 'Row', of: 'Hole', axis: 'X', spacing: 15, count: 2, names: {} },
+      { do: 'mirror', name: 'Other side', of: ['Row'], plane: 'XZ', names: {} },
+    ];
+    const threads = threadsOf(steps, SAMPLE_SHAPES['sunk-plate']);
+    expect(threads.map((t) => t.middle)).toEqual([
+      [-20, 4, 10],
+      [-5, 4, 10],
+      [-20, -4, 10],
+      [-5, -4, 10],
+    ]);
+    expect(threads[0]).toMatchObject({ name: 'M4 × 0.7', radius: 1.65, long: 6 });
+  });
+
+  it('are none where none is marked', () => {
+    for (const s of SAMPLE_DESIGNS.filter((d) => d.key !== 'stud')) {
+      const steps = solveDesign(s.recipe);
+      if (steps.ok) expect(threadsOf(steps.steps, SAMPLE_SHAPE), s.key).toEqual([]);
+    }
+  });
+});
+
+describe('what a drawing tells of a part’s numbers', () => {
+  it('is known once it follows from what was said, and not before', () => {
+    const told = new Told();
+    expect(told.tell({ a: 1 })).toBe(true);
+    expect(told.tell({ b: 1, a: -1 })).toBe(true);
+    expect(told.knows('b')).toBe(true);
+    expect(told.knows('c')).toBe(false);
+    // Said again another way, it is no news.
+    expect(told.isNews({ b: 2, a: 5 })).toBe(false);
+    expect(told.tell({ b: 1 })).toBe(false);
+  });
+
+  it('gives the numbers back from a start that is only roughly right', () => {
+    const at = solved([sum({ a: 1 }, 0), sum({ b: 1, a: -1 }, 12)], new Map([['a', 0.4], ['b', 9]])); // prettier-ignore
+    expect(at!.get('b')).toBeCloseTo(12, 9);
+    // Two things that can't both be true.
+    expect(solved([sum({ a: 1 }, 0), sum({ a: 1 }, 1)], new Map([['a', 0]]))).toBeNull();
   });
 });

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Coal.Design;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
@@ -27,9 +28,11 @@ namespace Coal.AddIn
         private readonly DrawingPlan plan;
         private readonly Action<string> log;
         private readonly bool everyWay;
+        private readonly Tell? tell;
         private readonly IMathUtility maths;
         private readonly List<IEdge> edges;
 
+        /// <summary>Null until there is one.</summary>
         private IModelDoc2 sheet = null!;
         private IDrawingDoc drawing = null!;
         private readonly Dictionary<string, IView> views = new Dictionary<string, IView>();
@@ -39,8 +42,9 @@ namespace Coal.AddIn
         private readonly HashSet<DrawnSize> refused = new HashSet<DrawnSize>(), written = new HashSet<DrawnSize>();
 
         /// <summary>`everyWay`: the self-test tries each way of every size, so that its log says what this SolidWorks takes.</summary>
-        public Drafter(ISldWorks app, IModelDoc2 part, DrawingPlan plan, Action<string> log, bool everyWay = false)
+        public Drafter(ISldWorks app, IModelDoc2 part, DrawingPlan plan, Action<string> log, bool everyWay = false, Tell? tell = null)
         {
+            this.tell = tell;
             this.app = app;
             this.part = part;
             this.plan = plan;
@@ -51,22 +55,45 @@ namespace Coal.AddIn
                 .OfType<IBody2>().SelectMany(b => (b.GetEdges() as object[] ?? Array.Empty<object>()).OfType<IEdge>()).ToList();
         }
 
-        /// <summary>The drawing, left open and not saved, and how many of its sizes SolidWorks took. One without a view is closed again.</summary>
-        public (IModelDoc2 Drawing, int Sizes, IReadOnlyList<string> Notes) Make()
+        /// <summary>
+        /// The drawing, left open and not saved, and how many of its sizes SolidWorks took. One without a
+        /// view is closed again. Between its steps SolidWorks answers its own windows, so it never looks stuck.
+        /// </summary>
+        public async Task<(IModelDoc2 Drawing, int Sizes, IReadOnlyList<string> Notes)> Make()
         {
-            log($"=== Drawing of “{part.GetTitle()}”: {plan.Views.Length} views, {plan.Sizes.Length} sizes");
+            log($"=== Drawing of “{part.GetTitle()}”{(plan.Sheet.Form == null ? "" : $" on “{plan.Sheet.Form}”")}: {plan.Views.Length} views, {plan.Sizes.Length} sizes");
             using (new Unasked(app, (swUserPreferenceToggle_e.swAutomaticScaling3ViewDrawings, false)))
+            using (var bar = new StatusBar(app, "COAL is making the drawing", plan.Views.Length + plan.Sizes.Length + 2, log))
             {
-                sheet = Blank.Drawing(app, log, plan.Sheet.Width / Metre, plan.Sheet.Height / Metre);
-                drawing = (IDrawingDoc)sheet;
+                async Task Next(string doing, int done, int of)
+                {
+                    if (!bar.Next()) throw new DesignException("you stopped it, so the unfinished drawing was closed again.");
+                    if (tell == null) return;
+                    await tell(doing, done, of);
+                    // The designer can click elsewhere meanwhile: what is picked next has to be in this drawing.
+                    if (sheet != null && !Windows.IsInFront(app, sheet) && !Windows.BringForward(app, sheet))
+                        throw new DesignException("the drawing was closed before it was finished. Press Make it in SolidWorks again.");
+                }
                 try
                 {
+                    await Next("sheet", 0, 1);
+                    sheet = plan.Sheet.Form == null ? Blank.Drawing(app, log, plan.Sheet.Width / Metre, plan.Sheet.Height / Metre) : Sheets.New(app, log, plan.Sheet.Form);
+                    drawing = (IDrawingDoc)sheet;
                     SetUp();
-                    foreach (var view in plan.Views) Place(view);
+                    for (int i = 0; i < plan.Views.Length; i++)
+                    {
+                        await Next("views", i, plan.Views.Length);
+                        Place(plan.Views[i]);
+                    }
                     sheet.EditRebuild3();
                     sheet.ViewZoomtofit2();
-                    foreach (var size in plan.Sizes)
-                        if (!Put(size)) refused.Add(size);
+                    for (int i = 0; i < plan.Sizes.Length; i++)
+                    {
+                        await Next("sizes", i, plan.Sizes.Length);
+                        if (!Put(plan.Sizes[i])) refused.Add(plan.Sizes[i]);
+                    }
+                    await Next("title", 0, 1);
+                    FillIn();
                     MiddleLines();
                     sheet.ClearSelection2(true);
                     sheet.EditRebuild3();
@@ -76,7 +103,7 @@ namespace Coal.AddIn
                 }
                 catch
                 {
-                    app.CloseDoc(sheet.GetTitle());
+                    if (sheet != null) app.CloseDoc(sheet.GetTitle());
                     throw;
                 }
             }
@@ -104,8 +131,15 @@ namespace Coal.AddIn
             x.SetUserPreferenceToggle((int)swUserPreferenceToggle_e.swDetailingAutoInsertDimsMarkedForDrawing, All, false);
             x.SetUserPreferenceInteger((int)swUserPreferenceIntegerValue_e.swUnitSystem, All, (int)swUnitSystem_e.swUnitSystem_MMGS);
             double width = plan.Sheet.Width / Metre, height = plan.Sheet.Height / Metre;
+            var page = (ISheet)drawing.GetCurrentSheet();
+            if (plan.Sheet.Form != null)
+            {
+                // The company's sheet stays as it is: only how large the part is on it is said.
+                Sheets.MustBeThirdAngle(sheet, plan.Sheet.Form);
+                page.SetScale(plan.Scale[0], plan.Scale[1], false, false);
+            }
             // A plain sheet, with no frame, on which the view to the right shows the part from the right.
-            drawing.SetupSheet5(((ISheet)drawing.GetCurrentSheet()).GetName(), (int)swDwgPaperSizes_e.swDwgPapersUserDefined, (int)swDwgTemplates_e.swDwgTemplateNone,
+            else drawing.SetupSheet5(page.GetName(), (int)swDwgPaperSizes_e.swDwgPapersUserDefined, (int)swDwgTemplates_e.swDwgTemplateNone,
                 plan.Scale[0], plan.Scale[1], false, "", width, height, "", true);
             var facts = (double[])((ISheet)drawing.GetCurrentSheet()).GetProperties2();
             log($"  sheet of {facts[5] * Metre:0.#} x {facts[6] * Metre:0.#} mm, scale {facts[2]}:{facts[3]}, first angle {facts[4]}");
@@ -131,8 +165,10 @@ namespace Coal.AddIn
             }
             views[v.Key] = made;
             if (v.Make.Turned != 0) made.Angle = v.Make.Turned * Math.PI / 180;
-            double scale = plan.Scale[0] / plan.Scale[1];
-            if (Math.Abs(made.ScaleDecimal - scale) > 1e-9) made.ScaleRatio = new[] { plan.Scale[0], plan.Scale[1] };
+            var scale = ScaleOf(v);
+            if (Math.Abs(made.ScaleDecimal - scale[0] / scale[1]) > 1e-9) made.ScaleRatio = new[] { scale[0], scale[1] };
+            // As on COAL's own picture of it: no hidden lines, and the part from its corner as a picture.
+            made.SetDisplayMode4(false, (int)(v.Shaded ? swDisplayMode_e.swSHADED : swDisplayMode_e.swHIDDEN), false, v.Shaded, true);
             sheet.EditRebuild3();
             if (!Lies(v, made))
             {
@@ -146,6 +182,8 @@ namespace Coal.AddIn
             log($"  {v.Key} view: {made.GetName2()}, {(lies ? "as planned" : "it lies another way than planned")}");
             if (!lies && v.Key != "whole") notes.Add("One of the views shows the part from another side than COAL meant. Look at them before you go on.");
         }
+
+        private double[] ScaleOf(DrawnView v) => v.Scale ?? plan.Scale;
 
         private IView? Named(string? name, double x, double y) => drawing.CreateDrawViewFromModelView3(part.GetPathName(), name, x, y, 0);
 
@@ -222,7 +260,7 @@ namespace Coal.AddIn
             var (x, y) = OnSheet(view, DrawnPick.Place(v.Middle));
             var (rx, ry) = OnSheet(view, From(v.Right));
             var (ux, uy) = OnSheet(view, From(v.Up));
-            double k = Far / Metre * plan.Scale[0] / plan.Scale[1];
+            double k = Far / Metre * ScaleOf(v)[0] / ScaleOf(v)[1];
             return new[] { rx - x - k, ry - y, ux - x, uy - y - k }.All(off => Math.Abs(off) < k * 1e-3);
         }
 
@@ -256,7 +294,11 @@ namespace Coal.AddIn
                         sheet.ClearSelection2(true);
                         wrong = Pick(view, way);
                         if (wrong == "" && (made = make()) == null) wrong = "SolidWorks made nothing";
-                        if (wrong == "" && made is IDisplayDimension shown) wrong = Reads(shown, size, way);
+                        if (wrong == "" && made is IDisplayDimension shown)
+                        {
+                            MeasureArcs(shown, size, way);
+                            wrong = Reads(shown, size, way);
+                        }
                     }
                     catch (Exception e)
                     {
@@ -271,7 +313,8 @@ namespace Coal.AddIn
                             Finish(kept, size, way);
                             placed.Add((size, kept));
                         }
-                        else written.Add(size);
+                        // The name of a thread is words to begin with.
+                        else if (size.What != "words") written.Add(size);
                     }
                     else if (made != null) Remove(made);
                 }
@@ -306,7 +349,9 @@ namespace Coal.AddIn
             for (int i = 0; i < way.On.Length; i++)
             {
                 var pick = way.On[i];
-                if (!(pick.Line != null ? ByPlace(view, pick.Line, i > 0) : Itself(view, pick, i > 0))) return $"{pick} can't be selected";
+                // Where a hole goes into a round face its edge is no circle of the part, and only looks like one here.
+                bool picked = pick.Line != null ? ByPlace(view, pick.Line, i > 0) : Itself(view, pick, i > 0) || (pick.By != null && ByPlace(view, pick.By, i > 0));
+                if (!picked) return $"{pick} can't be selected";
                 if (((ISelectionMgr)sheet.SelectionManager).GetSelectedObjectCount2(-1) != i + 1) return $"{pick} is what was selected before it";
             }
             return "";
@@ -315,7 +360,7 @@ namespace Coal.AddIn
         /// <summary>The part's own edge or corner, selected in the view.</summary>
         private bool Itself(IView view, DrawnPick pick, bool more)
         {
-            var own = pick.Ring != null ? RingAt(pick) : CornerAt(DrawnPick.Place(pick.Corner!));
+            var own = pick.Ring != null ? RingAt(pick.Ring, pick.Radius, null) : pick.Arc != null ? RingAt(pick.Arc, pick.Radius, pick.By) : CornerAt(DrawnPick.Place(pick.Corner!));
             return own != null && (view.SelectEntity(own, more)
                 || (view.GetCorrespondingEntity(own) is IEntity there && there.Select4(more, null)));
         }
@@ -329,10 +374,14 @@ namespace Coal.AddIn
                 || by.SelectByID2("", "SILHOUETTE", x, y, 0, more, 0, null, 0);
         }
 
-        private IEdge? RingAt(DrawnPick pick) => edges.FirstOrDefault(e =>
+        /// <summary>The round edge with this middle. Of several arcs round one middle, the one that goes through `by`.</summary>
+        private IEdge? RingAt(double[] middle, double radius, double[]? by) => edges.FirstOrDefault(e =>
         {
             var edge = SolidWorksCad.Edge(e);
-            return Math.Abs(edge.Diameter / 2 - pick.Radius) < Same && edge.Diameter > 0 && edge.Middle.DistanceTo(DrawnPick.Place(pick.Ring!)) < Same;
+            if (edge.Diameter <= 0 || Math.Abs(edge.Diameter / 2 - radius) >= Same || edge.Middle.DistanceTo(DrawnPick.Place(middle)) >= Same) return false;
+            if (by == null) return true;
+            var near = (double[])e.GetClosestPointOn(by[0] / Metre, by[1] / Metre, by[2] / Metre);
+            return new P3(near[0] * Metre, near[1] * Metre, near[2] * Metre).DistanceTo(DrawnPick.Place(by)) < 0.01;
         });
 
         private object? CornerAt(P3 place) => edges.SelectMany(e => new[] { e.GetStartVertex(), e.GetEndVertex() }).OfType<IVertex>().FirstOrDefault(v =>
@@ -341,34 +390,89 @@ namespace Coal.AddIn
             return new P3(p[0] * Metre, p[1] * Metre, p[2] * Metre).DistanceTo(place) < Same;
         });
 
+        /// <summary>
+        /// To an arc SolidWorks measures from its middle, or from the side of it that is nearer or further.
+        /// COAL says which is meant; when that reads something else, the others are tried.
+        /// </summary>
+        private static void MeasureArcs(IDisplayDimension shown, DrawnSize size, DrawnWay way)
+        {
+            if (way.As != "across" && way.As != "up") return;
+            var arcs = Enumerable.Range(0, way.On.Length).Where(i => way.On[i].Arc != null).ToList();
+            if (arcs.Count == 0) return;
+            var measured = (IDimension)shown.GetDimension2(0);
+            var wanted = arcs.Select(i => way.On[i].To == "near" ? swArcEndCondition_e.swArcEndConditionMin : way.On[i].To == "far" ? swArcEndCondition_e.swArcEndConditionMax : swArcEndCondition_e.swArcEndConditionCenter).ToList();
+            var all = new[] { swArcEndCondition_e.swArcEndConditionCenter, swArcEndCondition_e.swArcEndConditionMin, swArcEndCondition_e.swArcEndConditionMax };
+            var tries = new[] { wanted }.Concat(arcs.Count == 1
+                ? all.Select(a => new List<swArcEndCondition_e> { a })
+                : all.SelectMany(a => all.Select(b => new List<swArcEndCondition_e> { a, b })));
+            foreach (var one in tries)
+            {
+                for (int i = 0; i < arcs.Count; i++) measured.SetArcEndCondition(arcs[i] + 1, (int)one[i]);
+                if (Math.Abs(measured.SystemValue * Metre - size.Value) < Same) return;
+            }
+        }
+
         /// <summary>Holds a size to what COAL says it is. Empty when it reads that.</summary>
         private static string Reads(IDisplayDimension shown, DrawnSize size, DrawnWay way)
         {
             if (way.As == "radius" && shown.Diametric) shown.Diametric = false;
+            if (way.As == "circle" && !shown.Diametric) shown.Diametric = true;
             double reads = ((IDimension)shown.GetDimension2(0)).SystemValue * Metre;
+            // Of a circle SolidWorks tells how wide it is, or how wide half of it is.
+            if (way.As == "circle" && Math.Abs(2 * reads - size.Value) < Same) return "";
             return Math.Abs(reads - size.Value) < Same ? "" : $"it reads {reads:0.###}";
         }
 
-        private static void Finish(IDisplayDimension shown, DrawnSize size, DrawnWay way)
+        private void Finish(IDisplayDimension shown, DrawnSize size, DrawnWay way)
         {
-            const int Before = (int)swDimensionTextParts_e.swDimensionTextPrefix;
+            const int Before = (int)swDimensionTextParts_e.swDimensionTextPrefix, Behind = (int)swDimensionTextParts_e.swDimensionTextSuffix;
             string was = shown.GetText(Before) ?? "", text = was;
             // A round face seen from its side: SolidWorks may give it as a plain distance.
             if (size.What == "diameter" && text.IndexOf("DIAM", StringComparison.OrdinalIgnoreCase) < 0) text = "<MOD-DIAM>" + text;
-            if (size.Count > 1) text = $"{size.Count} × {text}";
+            text = size.Before + text;
             if (text != was) shown.SetText(Before, text);
+            // Two places behind the point, as on COAL's own picture.
+            shown.SetPrecision3(2, 2, 2, 2);
+            string behind = size.After ?? "";
+            if (size.Tolerance != null && !Tolerate((IDimension)shown.GetDimension2(0), size.Tolerance))
+            {
+                log($"  ({size.Text}: SolidWorks took no tolerance, so it stands there as text)");
+                behind = $" {size.Tolerance}{behind}";
+            }
+            if (behind != "") shown.SetText(Behind, behind);
             ((IAnnotation)shown.GetAnnotation()).SetPosition2(way.At[0] / Metre, way.At[1] / Metre, 0);
         }
 
-        /// <summary>The size as words on a line to its edge, for when SolidWorks measures no such thing.</summary>
+        /// <summary>Gives a size its tolerance, and reads it back: a wrong one is worse than none.</summary>
+        private static bool Tolerate(IDimension measured, SizeTolerance by)
+        {
+            var tolerance = (IDimensionTolerance)measured.Tolerance;
+            tolerance.Type = (int)(by.IsEven ? swTolType_e.swTolSYMMETRIC : swTolType_e.swTolBILAT);
+            tolerance.SetValues2(by.Lower / Metre, by.Upper / Metre, (int)swInConfigurationOpts_e.swThisConfiguration, null);
+            tolerance.GetMaxValue2(out double upper);
+            tolerance.GetMinValue2(out double lower);
+            // One that is the same both ways is told by its upper value alone.
+            bool right = Math.Abs(upper * Metre - by.Upper) < Same && (by.IsEven || Math.Abs(lower * Metre - by.Lower) < Same);
+            if (!right) tolerance.Type = (int)swTolType_e.swTolNONE;
+            return right;
+        }
+
+        /// <summary>The size as words on a line to its edge: a thread's name, or what SolidWorks measures no such thing of.</summary>
         private object? Note(DrawnSize size, double x, double y)
         {
             if (!(sheet.InsertNote(size.Text) is INote note)) return null;
             var on = (IAnnotation)note.GetAnnotation();
             on.SetLeader3((int)swLeaderStyle_e.swSTRAIGHT, (int)swLeaderSide_e.swLS_SMART, true, false, false, false);
-            // A note is placed by its upper left corner.
-            on.SetPosition2(x - size.Text.Length * 0.0012, y + 0.0045, 0);
+            PutText(note, x, y);
             return note;
+        }
+
+        /// <summary>A note is placed by its upper left corner, and COAL counts from the middle of its foot.</summary>
+        private void PutText(INote note, double x, double y)
+        {
+            double high = plan.Sheet.Text / Metre, wide = note.GetText().Length * high * 0.68;
+            if (note.GetExtent() is double[] box && Math.Abs(box[3] - box[0]) > 1e-4) (wide, high) = (Math.Abs(box[3] - box[0]), Math.Abs(box[4] - box[1]));
+            ((IAnnotation)note.GetAnnotation()).SetPosition2(x - wide / 2, y + high * 1.2, 0);
         }
 
         private void Remove(object made)
@@ -378,13 +482,80 @@ namespace Coal.AddIn
             if (on.Select3(false, null)) sheet.EditDelete();
         }
 
+        // The title block
+
+        /// <summary>Writes what COAL and the designer said into the sheet's own title block, and what stands beside the drawing.</summary>
+        private void FillIn()
+        {
+            var left = new List<string>();
+            var intoPart = new List<string>();
+            foreach (var fill in plan.Sheet.Fill)
+            {
+                bool done = false;
+                string how = fill.Into.Property != null ? $"the {fill.Into.Of}'s property {fill.Into.Property}" : fill.Into.Note != null ? $"over the note {fill.Into.Note}" : "as a new note";
+                try
+                {
+                    done = fill.Into.Property != null ? Into(fill, intoPart) : fill.Into.Note != null ? Over(fill.Into.Note, fill.Text) : Write(fill.Text, fill.Into.At!, fill.Into.High);
+                }
+                catch (Exception e)
+                {
+                    how += $": {e.Message}";
+                }
+                log($"  title block: “{fill.Text}” {how}{(done ? "" : ", not taken")}");
+                if (!done) left.Add($"“{fill.Text}”");
+            }
+            foreach (var note in plan.Notes)
+            {
+                if (drawing.CreateText2(note.Text, note.At[0] / Metre, (note.At[1] + plan.Sheet.Text) / Metre, 0, plan.Sheet.Text / Metre, 0) is INote made) PutText(made, note.At[0] / Metre, note.At[1] / Metre);
+                else left.Add($"“{note.Text}”");
+            }
+            if (intoPart.Count > 0) notes.Add($"This sheet shows the part's own properties, so these were written into the part: {string.Join(", ", intoPart)}.");
+            if (left.Count > 0) notes.Add($"Not written on the sheet: {string.Join(", ", left)}. Add it by hand.");
+        }
+
+        /// <summary>A property the title block follows. What the part has already is left alone.</summary>
+        private bool Into(SheetFill fill, List<string> intoPart)
+        {
+            string name = fill.Into.Property!;
+            bool ofPart = fill.Into.Of == "part";
+            var all = (ofPart ? part : sheet).Extension.CustomPropertyManager[""];
+            string Now()
+            {
+                string typed = "", shown = "";
+                bool resolved = false;
+                all.Get6(name, false, out typed, out shown, out resolved, out _);
+                return shown ?? "";
+            }
+            if (Now() == fill.Text) return true;
+            all.Add3(name, (int)swCustomInfoType_e.swCustomInfoText, fill.Text, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
+            if (Now() != fill.Text) return false;
+            if (ofPart) intoPart.Add(name);
+            return true;
+        }
+
+        /// <summary>A note of the sheet itself is changed as somebody would by hand: in the sheet's own layer, and out of it again.</summary>
+        private bool Over(string name, string text)
+        {
+            drawing.EditTemplate();
+            try
+            {
+                var note = Sheets.Notes(drawing).Select(n => n.Note).FirstOrDefault(n => n.GetName() == name);
+                return note != null && note.SetText(text) && note.GetText() == text;
+            }
+            finally { drawing.EditSheet(); }
+        }
+
+        /// <summary>`at`: the lower left corner. SolidWorks counts from the upper one.</summary>
+        private bool Write(string text, double[] at, double high) =>
+            drawing.CreateText2(text, at[0] / Metre, (at[1] + high) / Metre, 0, high / Metre, 0) is INote;
+
         // The thin lines through the middle
 
         /// <summary>SolidWorks may have drawn them by itself. A drawing without them is still right, so nothing is said when it won't.</summary>
         private void MiddleLines()
         {
             var ring = plan.Sizes.Where(s => s.What == "diameter").SelectMany(s => s.Ways).SelectMany(w => w.On).FirstOrDefault(p => p.Ring != null);
-            var face = ring == null ? null : (RingAt(ring)?.GetTwoAdjacentFaces2() as object[])?.OfType<IFace2>().FirstOrDefault(f => ((ISurface)f.GetSurface()).IsCylinder());
+            var face = ring == null ? null : (RingAt(ring.Ring!, ring.Radius, null)?.GetTwoAdjacentFaces2() as object[])?.OfType<IFace2>().FirstOrDefault(f => ((ISurface)f.GetSurface()).IsCylinder());
             void Attempt(string key, Func<IView, bool> has, Func<IView, bool> make)
             {
                 if (!views.TryGetValue(key, out var view)) return;
@@ -400,11 +571,12 @@ namespace Coal.AddIn
                     log($"  (no middle line in the {key} view: {e.Message})");
                 }
             }
-            foreach (var key in new[] { "side", "cut" })
+            foreach (var key in new[] { "side", "over", "cut" })
                 Attempt(key, v => v.GetFirstCenterLine() != null, v => face != null && v.SelectEntity(face, false) && drawing.InsertCenterLine2() != null);
-            Attempt("end", v => { int size = 0; return v.GetCenterMarkCount2(ref size) > 0; }, v => v.AutoInsertCenterMarks2(
-                (int)swAutoInsertCenterMarkTypes_e.swAutoInsertCenterMarkType_Hole, (int)swCenterMarkConnectionLine_e.swCenterMark_ShowNoConnectLines,
-                false, false, true, 0, 0, true, true, 0));
+            foreach (var key in new[] { "end", "start" })
+                Attempt(key, v => { int size = 0; return v.GetCenterMarkCount2(ref size) > 0; }, v => v.AutoInsertCenterMarks2(
+                    (int)swAutoInsertCenterMarkTypes_e.swAutoInsertCenterMarkType_Hole, (int)swCenterMarkConnectionLine_e.swCenterMark_ShowNoConnectLines,
+                    false, false, true, 0, 0, true, true, 0));
         }
     }
 }

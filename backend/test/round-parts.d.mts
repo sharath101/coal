@@ -21,3 +21,5 @@ export function madeUpPart(dice: Dice): MadeUpPart;
 export function turned(part: MadeUpPart, how?: { halves?: boolean }): unknown;
 export function throughFile(part: unknown): Promise<unknown>;
 export function areaOf(loops: [number, number][][]): number;
+export function cutCorner(): unknown;
+export function hidden(): { shaft: unknown; plate: unknown };

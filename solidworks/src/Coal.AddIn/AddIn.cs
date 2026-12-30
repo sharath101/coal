@@ -66,10 +66,10 @@ namespace Coal.AddIn
             try
             {
                 var address = Files.PanelAddress();
-                var bridge = new Bridge(actions);
                 var environment = await CoreWebView2Environment.CreateAsync(null, Files.BrowserFolder);
                 await view.EnsureCoreWebView2Async(environment);
                 var web = view.CoreWebView2;
+                var bridge = new Bridge(actions, web.PostWebMessageAsJson);
                 web.Settings.AreDevToolsEnabled = false;
                 web.Settings.IsPasswordAutosaveEnabled = false;
                 bool Ours(string uri) =>

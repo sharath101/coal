@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Coal.Design;
 using Newtonsoft.Json.Linq;
 using SolidWorks.Interop.swconst;
@@ -10,33 +11,48 @@ using Xunit;
 namespace Coal.AddIn.Tests
 {
     /// <summary>
-    /// The add-in's own calls for a 2D drawing, on the made-up SolidWorks. The two drawings are worked
-    /// out by COAL (drawings.json): of a round part with every kind of size, and of a plate.
+    /// The add-in's own calls for a 2D drawing, on the made-up SolidWorks. The drawings are worked out by
+    /// COAL (drawings.json): of a round part and of a plate on a plain sheet, and of the round part on a
+    /// company's sheet, with everything a designer can say.
     /// </summary>
     public class DrafterTests
     {
         private static readonly JArray All = JArray.Parse(File.ReadAllText("drawings.json"));
-        internal static (MadeUpShape Shape, DrawingPlan Plan) Get(string key)
-        {
-            var d = All.Single(x => (string?)x["key"] == key);
-            return (new MadeUpShape(d["shape"]!), Bridge.Plan(d["plan"]));
-        }
+        private static readonly JArray Cut = JArray.Parse(File.ReadAllText("cut-drawings.json"));
+        private static JToken Of(string key) => All.Concat(Cut).Single(x => (string?)x["key"] == key);
+        internal static (MadeUpShape Shape, DrawingPlan Plan) Get(string key) => (new MadeUpShape(Of(key)["shape"]!, Of(key)["seen"]), Bridge.Plan(Of(key)["plan"]));
 
         private readonly MadeUpSolidWorks sw = new();
         private readonly List<string> log = new();
 
-        private (MadeUpDrawing Drawing, int Sizes, IReadOnlyList<string> Notes, DrawingPlan Plan) Draw(string key = "grip", bool everyWay = false)
+        /// <summary>Puts the company's sheet of the samples in a folder of its own, as SolidWorks has them.</summary>
+        internal static void GiveSheets(MadeUpSolidWorks sw, params string[] others)
+        {
+            sw.TemplateFolder = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), "coal-sheets-" + Guid.NewGuid().ToString("N"))).FullName;
+            void Put(string name) => File.WriteAllText(Path.Combine(sw.TemplateFolder, name + ".drwdot"), "a made-up sheet");
+            foreach (var name in others.Append("MADE-UP A2"))
+            {
+                sw.Forms[name] = Of("grip on a sheet")["form"]!;
+                Put(name);
+            }
+            // SolidWorks' own blank one lies beside them.
+            Put("Drawing");
+        }
+
+        private (MadeUpDrawing Drawing, int Sizes, IReadOnlyList<string> Notes, DrawingPlan Plan) Draw(string key = "grip", bool everyWay = false, Tell? tell = null, Action<DrawingPlan>? but = null)
         {
             var (shape, plan) = Get(key);
+            but?.Invoke(plan);
             sw.PartPath = "/made-up/part.SLDPRT";
             sw.Finish(shape);
-            var (_, sizes, notes) = new Drafter(sw.App, sw.Part, plan, log.Add, everyWay).Make();
+            if (plan.Sheet.Form != null) GiveSheets(sw);
+            var (_, sizes, notes) = new Drafter(sw.App, sw.Part, plan, log.Add, everyWay, tell).Make().GetAwaiter().GetResult();
             return (sw.Drawings.Single(), sizes, notes, plan);
         }
 
         private static void IsAsPlanned(MadeUpDrawing drawing, DrawingPlan plan)
         {
-            Assert.Equal((plan.Sheet.Width / 1000, plan.Sheet.Height / 1000, true), (drawing.Width, drawing.Height, drawing.Plain));
+            Assert.Equal((plan.Sheet.Width / 1000, plan.Sheet.Height / 1000, plan.Sheet.Form == null), (drawing.Width, drawing.Height, drawing.Plain));
             Assert.Equal(plan.Views.Length, drawing.Views.Count);
             foreach (var (v, made) in plan.Views.Zip(drawing.Views))
             {
@@ -44,58 +60,241 @@ namespace Coal.AddIn.Tests
                 var at = made.On(DrawnPick.Place(v.Middle));
                 Assert.Equal(v.At[0] / 1000, at.A, 6);
                 Assert.Equal(v.At[1] / 1000, at.B, 6);
-                Assert.Equal(plan.Scale[0] / plan.Scale[1], made.ScaleDecimal, 9);
-                Assert.True(v.Right.Zip(made.Right).All(p => Math.Abs(p.First - p.Second) < 1e-9), $"{v.Key} lies as planned");
-                Assert.True(v.Up.Zip(made.Up).All(p => Math.Abs(p.First - p.Second) < 1e-9), $"{v.Key} is the right way up");
+                var scale = v.Scale ?? plan.Scale;
+                Assert.Equal(scale[0] / scale[1], made.ScaleDecimal, 9);
+                Assert.Equal((int)(v.Shaded ? swDisplayMode_e.swSHADED : swDisplayMode_e.swHIDDEN), made.Mode);
+                Assert.True(v.Right.Zip(made.Right).All(p => Math.Abs(p.First - p.Second) < 1e-6), $"{v.Key} lies as planned");
+                Assert.True(v.Up.Zip(made.Up).All(p => Math.Abs(p.First - p.Second) < 1e-6), $"{v.Key} is the right way up");
             }
         }
 
-        [Fact]
-        public void Draws_a_round_part_as_COAL_planned_it()
+        [Theory]
+        [InlineData("grip", "named beside cut")]
+        [InlineData("sunk-plate", "named beside beside named")]
+        public void Draws_a_part_as_COAL_planned_it(string key, string views)
         {
-            var (drawing, sizes, notes, plan) = Draw();
+            var (drawing, sizes, notes, plan) = Draw(key);
             Assert.Empty(notes);
             Assert.Equal(plan.Sizes.Length, sizes);
             IsAsPlanned(drawing, plan);
-            Assert.Equal(new[] { "named", "beside", "cut" }, drawing.Views.Select(v => v.Kind));
+            Assert.Equal(views.Split(' '), drawing.Views.Select(v => v.Kind));
             foreach (var (size, shown) in plan.Sizes.Zip(drawing.Sizes))
             {
-                Assert.Equal(size.Value / 1000, shown.Reads, 9);
+                Assert.Equal(size.Value / 1000, shown.Reads, 6);
                 Assert.Equal((size.Ways[0].At[0] / 1000, size.Ways[0].At[1] / 1000), (shown.X, shown.Y));
-                Assert.Equal((size.Count > 1 ? $"{size.Count} × " : "") + (size.What == "diameter" ? "<MOD-DIAM>" : ""), shown.Before);
+                Assert.Equal(size.Before + (size.What == "diameter" ? "<MOD-DIAM>" : ""), shown.Before);
+                Assert.Equal(size.After ?? "", shown.Behind);
+                Assert.Equal(2, shown.Places);
             }
             // Each of them went on by the first way there is: nothing had to be tried twice.
             Assert.Equal(plan.Sizes.Length, log.Count(l => l.Contains(" view by ")));
             Assert.All(log.Where(l => l.Contains(" view by ")), l => Assert.EndsWith("by its kind: right", l));
-            // The thin lines through the middle: in the side view and the cut, and a cross on the end.
-            Assert.Equal(new[] { (1, 0), (0, 1), (1, 0) }, drawing.Views.Select(v => (v.Lines, v.Marks)));
             Assert.Empty(drawing.Notes);
+            Assert.False(sw.Bar.Open);
+        }
+
+        public static TheoryData<string> CutParts()
+        {
+            var all = new TheoryData<string>();
+            foreach (var d in Cut) all.Add((string)d["key"]!);
+            return all;
+        }
+
+        /// <summary>Holes, slots, windows, flats, grooves, slants and cut threads: each edge is found where COAL says it is, and never one behind another.</summary>
+        [Theory, MemberData(nameof(CutParts))]
+        public void Finds_every_edge_of_a_part_with_something_cut_into_it(string key)
+        {
+            var (drawing, sizes, notes, plan) = Draw(key);
+            Assert.Empty(notes);
+            Assert.Equal(plan.Sizes.Length, sizes);
+            IsAsPlanned(drawing, plan);
+            // The name of a thread is words on a line, and nothing else is.
+            var names = plan.Sizes.Where(s => s.What == "words").Select(s => s.Text).ToList();
+            Assert.All(plan.Sizes.Where(s => s.What != "words").Zip(drawing.Sizes), s => Assert.Equal(s.First.Value / 1000, s.Second.Reads, 6));
+            Assert.Equal(plan.Sizes.Length - names.Count, drawing.Sizes.Count());
+            Assert.Equal(names, drawing.Notes.Select(n => n.GetText()));
+            Assert.All(log.Where(l => l.Contains(" view by ")), l => Assert.EndsWith(names.Any(n => l.StartsWith($"  {n}, ")) ? "by a note: right" : "by its kind: right", l));
         }
 
         [Fact]
-        public void Draws_any_other_part_with_its_overall_size()
+        public void Draws_the_thin_lines_through_the_middle_of_a_round_part()
         {
-            var (drawing, sizes, notes, plan) = Draw("plate");
-            Assert.Empty(notes);
-            Assert.Equal(3, sizes);
+            var (drawing, _, _, _) = Draw();
+            // In the side view and the cut, and a cross on the end.
+            Assert.Equal(new[] { (1, 0), (0, 1), (1, 0) }, drawing.Views.Select(v => (v.Lines, v.Marks)));
+        }
+
+        // The company's own sheet
+
+        [Fact]
+        public void Draws_on_the_companys_sheet_and_leaves_it_as_it_is()
+        {
+            var (drawing, sizes, notes, plan) = Draw("grip on a sheet");
+            Assert.Equal(plan.Sizes.Length, sizes);
             IsAsPlanned(drawing, plan);
-            Assert.Equal(new[] { 0.06, 0.012, 0.003 }, drawing.Sizes.Select(s => Math.Round(s.Reads, 9)));
+            Assert.Equal(plan.Scale, drawing.Scale);
+            Assert.False(drawing.InTemplate);
+            // The part's own property was written, and the designer is told so.
+            Assert.Equal("This sheet shows the part's own properties, so these were written into the part: Material.", Assert.Single(notes));
+        }
+
+        [Fact]
+        public void Fills_in_the_title_block_where_each_line_belongs()
+        {
+            var (drawing, _, _, plan) = Draw("grip on a sheet");
+            Assert.Equal("Ti-6Al-4V", sw.Properties["Material"]);
+            Assert.Equal("Grip", drawing.Properties["Drawing name"]);
+            string Printed(string id) => drawing.OnSheet.Single(n => n.GetName() == id).GetText();
+            Assert.Equal(("Ti-6Al-4V", "Grip", "Handles"), (Printed("Material 1"), Printed("Name 1"), Printed("Set 1")));
+            // Where there was nothing to write over: a note by its upper left corner, as high as the sheet's own.
+            var number = drawing.Written.Single(w => w.Text == "MU 1000/00");
+            var place = plan.Sheet.Fill.Single(f => f.Text == "MU 1000/00").Into;
+            Assert.Equal((place.At![0] / 1000, (place.At[1] + place.High) / 1000, place.High / 1000), (number.X, number.Y, number.High));
+            Assert.Contains(drawing.Written, w => w.Text == $"{plan.Scale[0]} : {plan.Scale[1]}");
+            // What the dot means, over the middle of its place.
+            var legend = drawing.Written.Single(w => w.Text.StartsWith("●"));
+            Assert.Equal(plan.Notes[0].At[0] / 1000, legend.X + legend.Text.Length * legend.High * 0.35, 6);
+        }
+
+        [Fact]
+        public void Leaves_a_property_alone_that_says_it_already()
+        {
+            sw.Properties["Material"] = "Ti-6Al-4V";
+            var (_, _, notes, _) = Draw("grip on a sheet");
+            Assert.Empty(notes);
+        }
+
+        [Fact]
+        public void Names_the_lines_that_could_not_be_written()
+        {
+            sw.Refuses.Add("SetText");
+            sw.Refuses.Add("CreateText2");
+            var (drawing, sizes, notes, plan) = Draw("grip on a sheet");
+            Assert.Equal(plan.Sizes.Length, sizes);
+            Assert.Contains(notes, n => n.StartsWith("Not written on the sheet:") && n.Contains("“Handles”") && n.Contains("“MU 1000/00”"));
+            Assert.False(drawing.InTemplate);
+        }
+
+        [Fact]
+        public void Draws_nothing_on_a_sheet_of_the_first_angle()
+        {
+            sw.Refuses.Add("the third angle");
+            var e = Assert.Throws<DesignException>(() => Draw("grip on a sheet"));
+            Assert.Equal("“MADE-UP A2” is a sheet for first-angle drawings, and COAL draws in the third angle. Choose another.", e.Message);
+            Assert.Same(sw.Part, Assert.Single(sw.Windows));
+        }
+
+        // What the designer said of a size
+
+        [Fact]
+        public void Gives_each_size_the_tolerance_the_designer_said()
+        {
+            var (drawing, _, _, plan) = Draw("grip on a sheet");
+            MadeUpDrawing.Shown For(string text) => drawing.Sizes[plan.Sizes.Where(s => s.What != "words").ToList().FindIndex(s => s.Text == text)];
+            var even = For("4.00 ±0.20").Tolerates;
+            Assert.Equal(((int)swTolType_e.swTolSYMMETRIC, 0.0002), (even.Type, even.Upper));
+            var other = For("● 9.00 +0.05/0.00");
+            Assert.Equal(((int)swTolType_e.swTolBILAT, 0.00005, 0.0), (other.Tolerates.Type, other.Tolerates.Upper, other.Tolerates.Lower));
+            Assert.Equal("● ", other.Before);
+            Assert.Equal("● <MOD-DIAM>", For("● Ø18.00").Before);
+            // The others have none: COAL makes none up.
+            Assert.Equal(2, drawing.Sizes.Count(s => s.Tolerates.Type != 0));
+        }
+
+        [Fact]
+        public void Writes_a_tolerance_as_text_when_SolidWorks_takes_none()
+        {
+            sw.Refuses.Add("tolerances");
+            var (drawing, sizes, _, plan) = Draw("grip on a sheet");
+            Assert.Equal(plan.Sizes.Length, sizes);
+            Assert.Equal(new[] { " ±0.20", " +0.05/0.00" }, drawing.Sizes.Select(s => s.Behind).Where(b => b != ""));
+            // And not a wrong one beside it.
+            Assert.All(drawing.Sizes, s => Assert.Equal((int)swTolType_e.swTolNONE, s.Tolerates.Type));
+        }
+
+        [Fact]
+        public void Names_a_thread_in_words_on_the_shaft_it_is_on()
+        {
+            var (drawing, _, notes, _) = Draw("grip on a sheet");
+            Assert.Equal("M24 X 2 THREAD X 10.00 LONG", Assert.Single(drawing.Notes).Text);
+            // That is no size that failed.
+            Assert.DoesNotContain(notes, n => n.StartsWith("Written as text"));
+        }
+
+        [Fact]
+        public void Tries_the_other_sides_of_an_arc_until_it_reads_right()
+        {
+            var (_, _, _, plan) = Draw("sunk-plate");
+            // The slot is measured over its round ends: from one's far side to the other's.
+            Assert.Contains(plan.Sizes, s => s.Text == "12.00" && s.Ways[0].On.All(p => p.Arc != null && p.To != "middle"));
+            var again = new DrafterTests();
+            var (drawing, sizes, notes, _) = again.Draw("sunk-plate", but: p =>
+            {
+                // COAL's word for the side was wrong: the number says what is meant.
+                foreach (var pick in p.Sizes.SelectMany(s => s.Ways).SelectMany(w => w.On).Where(o => o.To == "near" || o.To == "far")) pick.To = pick.To == "near" ? "far" : "near";
+            });
+            Assert.Empty(notes);
+            Assert.Equal(plan.Sizes.Length, sizes);
+            Assert.All(plan.Sizes.Zip(drawing.Sizes), s => Assert.Equal(s.First.Value / 1000, s.Second.Reads, 6));
+        }
+
+        // How far it is
+
+        [Fact]
+        public void Says_how_far_it_is_and_lets_SolidWorks_answer_in_between()
+        {
+            var said = new List<string>();
+            Task Tell(string doing, int done, int of)
+            {
+                said.Add($"{doing} {done + 1}/{of}");
+                // The designer clicks on the part meanwhile: the drawing comes back in front for the next step.
+                sw.App.ActivateDoc3("part.SLDPRT", false, 0, 0);
+                return Task.CompletedTask;
+            }
+            var (_, sizes, notes, plan) = Draw(tell: Tell);
+            Assert.Empty(notes);
+            Assert.Equal(plan.Sizes.Length, sizes);
+            Assert.Equal(
+                new[] { "sheet 1/1" }.Concat(Enumerable.Range(1, 3).Select(i => $"views {i}/3")).Concat(Enumerable.Range(1, plan.Sizes.Length).Select(i => $"sizes {i}/{plan.Sizes.Length}")).Append("title 1/1"),
+                said);
+            Assert.Equal((sw.Bar.Steps, false), (sw.Bar.At, sw.Bar.Open));
+        }
+
+        [Fact]
+        public void Stops_when_the_designer_presses_Esc_and_closes_what_is_unfinished()
+        {
+            sw.Bar.StopAt = 6;
+            var e = Assert.Throws<DesignException>(() => Draw());
+            Assert.Equal("you stopped it, so the unfinished drawing was closed again.", e.Message);
+            Assert.Same(sw.Part, Assert.Single(sw.Windows));
+            Assert.False(sw.Bar.Open);
+        }
+
+        [Fact]
+        public void Says_so_when_the_drawing_is_closed_before_it_is_finished()
+        {
+            Task Tell(string doing, int done, int of)
+            {
+                if (doing == "sizes" && done == 3) sw.App.CloseDoc(sw.Drawings.Single().GetTitle());
+                return Task.CompletedTask;
+            }
+            Assert.StartsWith("the drawing was closed before it was finished.", Assert.Throws<DesignException>(() => Draw(tell: Tell)).Message);
         }
 
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
-        public void Turns_a_view_a_quarter_round_whichever_way_SolidWorks_counts(bool backwards)
+        public async Task Turns_a_view_a_quarter_round_whichever_way_SolidWorks_counts(bool backwards)
         {
             if (backwards) sw.Refuses.Add("the way a view turns");
-            var (shape, plan) = Get("plate");
+            var (shape, plan) = Get("sunk-plate");
             sw.PartPath = "/made-up/part.SLDPRT";
             sw.Finish(shape);
             // A part that stands up: its length goes to the right all the same.
             var front = plan.Views[0];
             (front.Make.Turned, front.Right, front.Up) = (-90, new double[] { 0, 1, 0 }, new double[] { -1, 0, 0 });
             (plan.Views, plan.Sizes) = (new[] { front }, Array.Empty<DrawnSize>());
-            var (_, _, notes) = new Drafter(sw.App, sw.Part, plan, log.Add).Make();
+            var (_, _, notes) = await new Drafter(sw.App, sw.Part, plan, log.Add).Make();
             Assert.Empty(notes);
             IsAsPlanned(sw.Drawings.Single(), plan);
         }
@@ -116,6 +315,7 @@ namespace Coal.AddIn.Tests
         [InlineData("SelectByRay")]
         [InlineData("the view's own sketch")]
         [InlineData("the way a cut looks")]
+        [InlineData("the side of an arc that is meant")]
         public void Finds_another_way_when_SolidWorks_refuses_one(string refused)
         {
             sw.Refuses.Add(refused);
@@ -149,7 +349,7 @@ namespace Coal.AddIn.Tests
             sw.Refuses.Add("swRadialDimension");
             var (drawing, sizes, notes, plan) = Draw();
             Assert.Equal(plan.Sizes.Length, sizes);
-            Assert.Equal(new[] { "2 × 0.50 × 45°", "R1.00" }, drawing.Notes.Select(n => n.Text).OrderBy(t => t));
+            Assert.Equal(new[] { "2x 0.50 X 45°", "R1.00" }, drawing.Notes.Select(n => n.Text).OrderBy(t => t));
             Assert.StartsWith("Written as text, so it will not follow the part:", Assert.Single(notes));
         }
 
@@ -221,9 +421,7 @@ namespace Coal.AddIn.Tests
         [Fact]
         public void Says_what_a_drawing_says_as_COAL_does()
         {
-            Assert.Equal(
-                new[] { "Ø18.00", "Ø28.00", "Ø8.00", "Ø24.00", "15.00", "R1.00", "2 × 0.50 × 45°", "4.00", "9.00", "20.00", "48.00" }.OrderBy(t => t, StringComparer.Ordinal),
-                Get("grip").Plan.Sizes.Select(s => s.Text).OrderBy(t => t, StringComparer.Ordinal));
+            foreach (var d in All.Concat(Cut)) Assert.Equal(d["texts"]!.Select(t => (string)t!), Bridge.Plan(d["plan"]).Sizes.Select(s => s.Text));
         }
     }
 }

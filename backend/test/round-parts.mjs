@@ -137,3 +137,13 @@ export const areaOf = (loops) =>
         ) / 2,
     )
     .reduce((sum, a, i) => (i === 0 ? a : sum - a), 0);
+
+/** A block with one corner cut away, as a step. */
+export const cutCorner = () =>
+  cad.makeBox([0, 0, 0], [20, 10, 8]).cut(cad.makeBox([12, -1, 5], [30, 11, 20]));
+
+/** A plain shaft along X, and a plate with a blind hole from below. */
+export const hidden = () => ({
+  shaft: cad.makeCylinder(5, 30, [0, 0, 0], [1, 0, 0]),
+  plate: cad.makeBox([0, 0, 0], [20, 12, 6]).cut(cad.makeCylinder(3, 4, [10, 6, -1], [0, 0, 1])),
+});

@@ -199,7 +199,10 @@ namespace Coal.AddIn
             return new { steps = made.Count + sizes.Count };
         }
 
-        public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, (string Of, DrawingPlan Plan)? drawing)
+        /// <summary>Of a folder full of them the log of the self-test has only the first.</summary>
+        private const int MostSheets = 8;
+
+        public async Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> drawings)
         {
             Log($"=== Self-test of {parts.Count} parts on SolidWorks {app.RevisionNumber()}");
             var results = new List<object>();
@@ -211,7 +214,7 @@ namespace Coal.AddIn
                 {
                     var (model, cad) = NewFrom(part.Part);
                     results.Add(new { key = part.Key, facts = (object?)Facts(cad), error = (string?)null, notes = cad.Notes() });
-                    if (drawing?.Of == part.Key) results.Add(TestDrawing(model, drawing.Value.Plan, folder));
+                    foreach (var (key, _, plan) in drawings.Where(d => d.Of == part.Key)) results.Add(await TestDrawing(model, key, plan, folder));
                     app.CloseDoc(model.GetTitle());
                     Log($"“{part.Name}” is built");
                 }
@@ -223,6 +226,12 @@ namespace Coal.AddIn
             }
             try { Directory.Delete(folder, true); }
             catch (IOException e) { Log($"  ({folder} is still there: {e.Message})"); }
+            // How the company's own sheets are made is no part of the test, but the log says it.
+            foreach (var (name, _, _) in AddIn.Sheets.All(app).Take(MostSheets))
+            {
+                try { AddIn.Sheets.Read(app, Log, name, inFull: true); }
+                catch (Exception e) { Log($"The sheet “{name}” was not read: {e.Message}"); }
+            }
             return new { results };
         }
 
@@ -235,52 +244,94 @@ namespace Coal.AddIn
         };
 
         /// <summary>The drawing of one of the self-test's parts, with every way of each size tried: the log then says what this SolidWorks takes.</summary>
-        private object TestDrawing(IModelDoc2 part, DrawingPlan plan, string folder)
+        private async Task<object> TestDrawing(IModelDoc2 part, string key, DrawingPlan plan, string folder)
         {
-            const string Key = "drawing";
             try
             {
-                Save(part, Path.Combine(folder, "COAL self-test.SLDPRT"), false);
-                var (drawing, sizes, notes) = new Drafter(app, part, plan, Log, everyWay: true).Make();
+                Save(part, Path.Combine(folder, $"COAL self-test {SafeNames.Folder(key)}.SLDPRT"), false);
+                var (drawing, sizes, notes) = await new Drafter(app, part, plan, Log, everyWay: true).Make();
                 app.CloseDoc(drawing.GetTitle());
-                return new { key = Key, facts = (object?)null, error = (string?)null, notes };
+                return new { key, facts = (object?)null, error = (string?)null, notes };
             }
             catch (Exception e)
             {
                 Log($"The drawing failed: {e}");
-                return Failed(Key, e);
+                return Failed(key, e);
             }
         }
 
         // Drawings
 
-        /// <summary>The open part as a STEP file, for `Upload`. Nothing of the designer's is saved or changed.</summary>
-        public object Shape()
+        /// <summary>What tells a part from itself as it was before: SolidWorks counts every change that needs a rebuild.</summary>
+        private static string Stamp(IModelDoc2 part) => $"{part.GetPathName()}|{part.GetTitle()}|{part.GetFeatureCount()}|{part.GetUpdateStamp()}";
+
+        /// <summary>
+        /// The open part as a STEP file, for `Upload`. Nothing of the designer's is saved or changed. `known`:
+        /// what it was when the page read it last; when it is still that, nothing is made again.
+        /// </summary>
+        public object Shape(string? known)
         {
             var part = PartInFrontOrRefuse();
+            var stamp = Stamp(part);
+            if (known == stamp && IsAsLookedAt(part)) return new { same = true };
             var step = Path.Combine(Outbox(), SafeNames.Folder(Path.GetFileNameWithoutExtension(part.GetTitle())) + ".STEP");
             InFront(part, () => Save(part, step, true));
             looked = new SolidWorksCad(app, part, Log).Material();
-            bool threads = SolidWorksCad.FeaturesOf(part).Any(f => f.GetTypeName2() == "CosmeticThread" || HasThread(f));
             var key = Keep(step);
-            return new { key, name = Path.GetFileName(step), size = new FileInfo(step).Length, threads };
+            return new { key, name = Path.GetFileName(step), size = new FileInfo(step).Length, threads = Threads(part), stamp };
         }
 
-        /// <summary>A thread mark hangs under the hole or the shaft it is on.</summary>
-        private static bool HasThread(IFeature feature)
+        /// <summary>The threads marked on a part, by their names and where each starts; `true` when there is one that can't be read.</summary>
+        private object Threads(IModelDoc2 part)
         {
-            for (var f = feature.GetFirstSubFeature() as IFeature; f != null; f = f.GetNextSubFeature() as IFeature)
-                if (f.GetTypeName2() == "CosmeticThread") return true;
-            return false;
+            var found = new List<object>();
+            foreach (var feature in SolidWorksCad.FeaturesOf(part).SelectMany(ThreadsOf).ToList())
+            {
+                var thread = feature.GetDefinition() as ICosmeticThreadFeatureData;
+                if (thread == null || !thread.AccessSelections(part, null))
+                {
+                    Log($"  (the thread {feature.Name} could not be read)");
+                    return true;
+                }
+                try
+                {
+                    if (!(thread.Edge is IEdge on)) return true;
+                    var edge = SolidWorksCad.Edge(on);
+                    string name = (thread.ThreadCallout ?? "").Trim();
+                    if (name == "") name = (thread.Size ?? "").Trim();
+                    if (name == "") name = $"M{thread.Diameter * 1000:0.##}";
+                    found.Add(new
+                    {
+                        name = name.Length > 60 ? name.Substring(0, 60) : name,
+                        middle = new[] { edge.Middle.X, edge.Middle.Y, edge.Middle.Z },
+                        radius = edge.Diameter / 2,
+                        @long = thread.ApplyThread == (int)swCosmeticThreadType_e.swApplyCosmeticThread_Blind ? thread.BlindDepth * 1000 : (double?)null,
+                    });
+                }
+                finally { thread.ReleaseSelectionAccess(); }
+            }
+            return found;
         }
 
-        public object Draw(string project, string design, DrawingPlan plan)
+        /// <summary>A thread mark stands by itself, or hangs under the hole or the shaft it is on.</summary>
+        private static IEnumerable<IFeature> ThreadsOf(IFeature feature)
+        {
+            if (feature.GetTypeName2() == "CosmeticThread") yield return feature;
+            for (var f = feature.GetFirstSubFeature() as IFeature; f != null; f = f.GetNextSubFeature() as IFeature)
+                if (f.GetTypeName2() == "CosmeticThread") yield return f;
+        }
+
+        public object Sheets() => new { sheets = AddIn.Sheets.All(app).Select(s => new { name = s.Name, changed = s.Changed }) };
+
+        public object Sheet(string name) => AddIn.Sheets.Read(app, Log, name);
+
+        public async Task<object> Draw(string project, string design, DrawingPlan plan, Tell tell)
         {
             var part = PartInFrontOrRefuse();
             if (!IsAsLookedAt(part)) throw new DesignException("The part has changed since COAL looked at it. Press Make drawing again.");
             // SolidWorks draws only what has a file.
             if (string.IsNullOrEmpty(part.GetPathName())) SaveNew(part, project, design);
-            var (_, sizes, notes) = new Drafter(app, part, plan, Log).Make();
+            var (_, sizes, notes) = await new Drafter(app, part, plan, Log, tell: tell).Make();
             return new { sizes, notes };
         }
 

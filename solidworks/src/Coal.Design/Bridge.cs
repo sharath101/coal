@@ -8,6 +8,12 @@ using Newtonsoft.Json.Linq;
 namespace Coal.Design
 {
     /// <summary>
+    /// Says how far a long piece of work is (`BridgeProgress` in shared/src/design/bridge.ts), and lets
+    /// SolidWorks answer its own windows before the next step: `await` it between two of them.
+    /// </summary>
+    public delegate Task Tell(string doing, int done, int of);
+
+    /// <summary>
     /// The add-in's side of the bridge (shared/src/design/bridge.ts): the actions COAL's page may
     /// ask for, and no others. The page is trusted only by its address, which `Panel` checks first.
     /// </summary>
@@ -18,12 +24,14 @@ namespace Coal.Design
         object Build(string name, string designId, int proposal, PartToBuild part);
         object Change(IReadOnlyList<Step> steps, IReadOnlyList<DimensionChange> dimensions);
         object Undo();
-        object Shape();
-        object Draw(string project, string design, DrawingPlan plan);
+        object Shape(string? known);
+        object Sheets();
+        object Sheet(string name);
+        Task<object> Draw(string project, string design, DrawingPlan plan, Tell tell);
         object Collect(string project, string design);
         Task<object> Upload(string key, Uri url, IReadOnlyDictionary<string, string> headers);
         Task<object> Open(string project, string design, int version, IReadOnlyList<(string Name, Uri Url)> files);
-        object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, (string Of, DrawingPlan Plan)? drawing);
+        Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> drawings);
         object LogText();
         void Log(string words);
     }
@@ -46,10 +54,17 @@ namespace Coal.Design
     public sealed class Bridge
     {
         /// <summary>`BRIDGE_VERSION` in shared/src/design/bridge.ts.</summary>
-        public const int Version = 3;
+        public const int Version = 4;
         private readonly IBridgeActions actions;
+        private readonly Action<string> say;
         private bool busy;
-        public Bridge(IBridgeActions actions) => this.actions = actions;
+
+        /// <summary>`say`: posts a message to the page while a question is still being answered.</summary>
+        public Bridge(IBridgeActions actions, Action<string> say)
+        {
+            this.actions = actions;
+            this.say = say;
+        }
 
         /// <summary>Answers one question. Never throws: what went wrong is an answer too.</summary>
         public async Task<string> Answer(string question)
@@ -63,7 +78,12 @@ namespace Coal.Design
                 busy = true;
                 try
                 {
-                    return Reply(id, true, "result", JToken.FromObject(await Do(q)));
+                    async Task Tell(string doing, int done, int of)
+                    {
+                        say(new JObject { ["id"] = id, ["doing"] = doing, ["done"] = done, ["of"] = of }.ToString(Formatting.None));
+                        await Task.Delay(1);
+                    }
+                    return Reply(id, true, "result", JToken.FromObject(await Do(q, Tell)));
                 }
                 finally { busy = false; }
             }
@@ -82,7 +102,7 @@ namespace Coal.Design
         private static string Reply(string? id, bool ok, string key, JToken value) =>
             new JObject { ["id"] = id, ["ok"] = ok, [key] = value }.ToString(Formatting.None);
 
-        private async Task<object> Do(JObject q)
+        private async Task<object> Do(JObject q, Tell tell)
         {
             string Text(string key) => (string?)q[key] ?? throw new DesignException($"The question has no “{key}”.");
             switch (Text("do"))
@@ -94,8 +114,10 @@ namespace Coal.Design
                 case "change":
                     return actions.Change(Steps(q["steps"]), q["dimensions"]!.ToObject<DimensionChange[]>()!);
                 case "undo": return actions.Undo();
-                case "shape": return actions.Shape();
-                case "draw": return actions.Draw(Text("project"), Text("design"), Plan(q["plan"]));
+                case "shape": return actions.Shape((string?)q["known"]);
+                case "sheets": return actions.Sheets();
+                case "sheet": return actions.Sheet(Text("name"));
+                case "draw": return await actions.Draw(Text("project"), Text("design"), Plan(q["plan"]), tell);
                 case "collect": return actions.Collect(Text("project"), Text("design"));
                 case "upload":
                     return await actions.Upload(Text("key"), Web(Text("url")), q["headers"]!.ToObject<Dictionary<string, string>>()!);
@@ -103,8 +125,8 @@ namespace Coal.Design
                     return await actions.Open(Text("project"), Text("design"), (int)q["version"]!,
                         q["files"]!.Select(f => ((string)f["name"]!, Web((string)f["url"]!))).ToList());
                 case "selfTest":
-                    return actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Part(p))).ToList(),
-                        q["drawing"] is JObject d ? ((string)d["of"]!, Plan(d["plan"])) : ((string, DrawingPlan)?)null);
+                    return await actions.SelfTest(q["parts"]!.Select(p => ((string)p["key"]!, (string)p["name"]!, Part(p))).ToList(),
+                        (q["drawings"] ?? new JArray()).Select(d => ($"drawing {(string)d["of"]!}", (string)d["of"]!, Plan(d["plan"]))).ToList());
                 case "log": return actions.LogText();
                 default: throw new DesignException("This add-in doesn't know how to do that. It may need an update.");
             }

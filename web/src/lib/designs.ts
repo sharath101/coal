@@ -7,11 +7,9 @@ import {
   listDesignProjects,
   listDesigns,
   listTestParts,
-  planDrawing,
   saveDesignVersion,
   TEST_PARTS_FOLDER,
   type Design,
-  type DrawingPlan,
 } from '@coal/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
@@ -73,13 +71,13 @@ export function useRefreshDesign(design: Pick<Design, 'id' | 'projectId'>) {
 }
 
 /** Where the add-in keeps a design's files on the designer's computer. */
-const folderOf = (design: Design) => ({
+export const folderOf = (design: Design) => ({
   project: design.projectCode ?? TEST_PARTS_FOLDER,
   design: design.name,
 });
 
 /** Sends one file the add-in prepared straight from the designer's computer, by a one-time link. */
-async function send(file: { key: string; name: string; size: number }): Promise<string> {
+export async function sendFile(file: { key: string; name: string; size: number }): Promise<string> {
   const { file: started, upload } = await api(createUpload, {
     body: { name: file.name, size: file.size, purpose: 'design' },
   });
@@ -101,7 +99,7 @@ export async function saveOpenPart(
   const kept = [];
   for (const [i, file] of files.entries()) {
     onStep(i, files.length);
-    const fileId = await send(file);
+    const fileId = await sendFile(file);
     await api(completeUpload, { params: { id: fileId } });
     kept.push({ fileId, role: file.role });
   }
@@ -111,19 +109,6 @@ export async function saveOpenPart(
     body: { note, files: kept, ...(from?.designId === design.id && { proposal: from.proposal }) },
   });
 }
-
-/** The drawing of the part open in SolidWorks, worked out by COAL: the part is read once, and not kept. */
-export async function drawingOfOpenPart(design: Design) {
-  const part = await askSolidWorks('shape', {});
-  const fileId = await send(part);
-  return api(planDrawing, {
-    params: { id: design.id },
-    body: { fileId, threads: part.threads },
-  });
-}
-
-export const makeDrawing = (design: Design, plan: DrawingPlan) =>
-  askSolidWorks('draw', { ...folderOf(design), plan });
 
 /** Opens a saved version in SolidWorks, from copies in COAL's folder on the designer's computer. */
 export async function openVersion(design: Design, version: number) {

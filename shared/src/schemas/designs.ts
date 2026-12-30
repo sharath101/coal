@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { defineEndpoint } from '../api/contract';
 import { BuiltFacts, DesignFacts } from '../design/compare';
-import { DrawingLines, DrawingPlan } from '../design/drawing';
 import { DesignLook } from '../design/look';
+import { PartShape, PartThread, SeenView } from '../design/shape';
+import { DrawingNotes } from '../design/sheet';
 import { DesignSizes, DesignStep, DesignSteps, type SolidStep } from '../design/steps';
 import { Id, IdParams, Timestamp } from './common';
 import { ModelView } from './documents';
@@ -121,6 +122,8 @@ export const Design = z.object({
   /** The newest whole part: it stays in view while small changes are asked for. */
   part: DesignProposal.nullable(),
   versions: z.array(DesignVersion),
+  /** What was said for its 2D drawing: the sheet, the title block, tolerances and critical sizes. */
+  drawing: DrawingNotes.nullable(),
   putAway: z.boolean(),
   createdBy: Person,
   updatedAt: Timestamp,
@@ -359,12 +362,15 @@ export const reportDesignRefusal = defineEndpoint({
   response: DesignProposal,
 });
 
-export const planDrawing = defineEndpoint({
-  id: 'designs.drawing',
+/** The threads of a part; true where there are some and nothing more is known of them. */
+const Threads = z.union([z.boolean(), z.array(PartThread).max(200)]);
+
+export const readForDrawing = defineEndpoint({
+  id: 'designs.readForDrawing',
   method: 'POST',
   path: '/designs/{id}/drawing',
   summary:
-    'Work out the 2D drawing of a part: its views, its sizes and where each goes, with the lines to show it by. Nothing is kept',
+    'Read a part for its 2D drawing: what it is made of, and the lines of each of its views. The page works the drawing out from that. Nothing is kept',
   auth: 'session',
   permission: 'designs.write',
   aiTier: 'none',
@@ -374,11 +380,26 @@ export const planDrawing = defineEndpoint({
     z.object({ proposal: z.number().int() }),
     /**
      * Of the part open in SolidWorks: its STEP file, uploaded but not completed. It is read once and
-     * thrown away. `threads`: some are marked on the part, which a STEP file doesn't tell.
+     * thrown away. `threads`: those marked on the part, which a STEP file doesn't tell.
      */
-    z.object({ fileId: Id, threads: z.boolean() }),
+    z.object({ fileId: Id, threads: Threads }),
   ]),
-  response: z.object({ plan: DrawingPlan, lines: DrawingLines }),
+  /** `seen`: the part from every side a drawing of it can show, and the whole of it. */
+  response: z.object({ shape: PartShape, seen: z.array(SeenView), threads: Threads }),
+});
+
+export const keepDrawingNotes = defineEndpoint({
+  id: 'designs.keepDrawingNotes',
+  method: 'PUT',
+  path: '/designs/{id}/drawing',
+  summary:
+    'Keep what the designer said for a design’s 2D drawing: the sheet, the title block, the tolerances and the critical sizes. Only a person says these',
+  auth: 'session',
+  permission: 'designs.write',
+  aiTier: 'never',
+  params: IdParams,
+  body: DrawingNotes,
+  response: DrawingNotes,
 });
 
 export const SaveDesignVersionBody = z.object({

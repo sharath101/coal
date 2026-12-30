@@ -6,12 +6,22 @@ import {
   bridgeFor,
   drawingOf,
   SAMPLE_DESIGNS,
-  SAMPLE_DRAWING,
-  SAMPLE_SHAPE,
+  SAMPLE_FORM,
+  SAMPLE_SHAPES,
+  sampleDrawings,
+  sheetFrom,
   solveDesign,
+  viewsToDraw,
+  textOf,
   type PartShape,
+  type SheetForm,
+  type SizeMark,
 } from '@coal/shared';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CadBuilder } from '../src/modules/designs/builder';
+import { shapeOf } from '../src/modules/designs/read-shape.mjs';
+import { viewLines } from '../src/modules/designs/view-lines.mjs';
+import { OTHER_PARTS, ROUND_PARTS, THREADED_ROUND_PARTS } from './cut-parts.mjs';
 import { startKernel, volumesOf, type Made } from './planned-parts.mjs';
 
 /**
@@ -38,50 +48,127 @@ const samples = `${JSON.stringify(
   2,
 )}\n`;
 
-/** The plain plate, as COAL reads it once it is built: a part that is not round. */
-const PLATE: PartShape = {
-  min: [-30, -6, 0],
-  max: [30, 6, 3],
-  volumeMm3: 2044.54647,
-  pieces: 1,
-  rounds: [-18, -6, 6, 18].map((x) => ({
-    kind: 'cylinder',
-    outside: false,
-    on: [x, 0, 1.5],
-    along: [0, 0, 1],
-    ends: [
-      [0, 1.75],
-      [3, 1.75],
-    ],
-    middle: [1.5, 1.75],
-    turn: 360,
-  })),
-  flats: [],
-  others: 0,
-  corners: [-30, 30].flatMap((x) =>
-    [-6, 6].flatMap((y) => [0, 3].map((z): [number, number, number] => [x, y, z])),
-  ),
+/** What a designer might say of the grip's sizes: a tolerance both ways alike, one that is not, and what QC looks at. */
+const said = (): SizeMark[] => {
+  const { sizes } = drawingOf(SAMPLE_SHAPES.grip);
+  const mark = (i: number, more: Partial<SizeMark>): SizeMark => {
+    const { key, what, value } = sizes[i]!;
+    return { key, what, value, ...more };
+  };
+  return [
+    mark(0, { tolerance: { upper: 0.2, lower: -0.2 } }),
+    mark(1, { tolerance: { upper: 0.05, lower: 0 }, critical: true }),
+    mark(5, { critical: true }),
+  ];
 };
-/** Two parts and their drawings, as the add-in's tests read them: a round one, and one that isn't. */
-const drawings = `${JSON.stringify(
-  [
-    { key: SAMPLE_DRAWING.of, shape: SAMPLE_SHAPE, plan: SAMPLE_DRAWING.plan },
-    { key: 'plate', shape: PLATE, plan: drawingOf(PLATE) },
+
+/** The sample form with a cell that follows a property, and one with a note to write over, as companies' sheets have. */
+const FORM: SheetForm = {
+  ...SAMPLE_FORM,
+  name: 'MADE-UP A2',
+  words: [
+    ...SAMPLE_FORM.words,
+    { id: 'Material 1', text: '-', linked: '$PRPSHEET:"Material"', box: [404, 60, 420, 63] },
+    { id: 'Name 1', text: '-', linked: '$PRP:"Drawing name"', box: [404, 44, 420, 47] },
+    { id: 'Set 1', text: 'SET', linked: 'SET', box: [502, 44, 520, 47] },
   ],
-  null,
-  1,
-)}\n`;
+};
+
+const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+async function readSample(key: string) {
+  const solved = solveDesign(SAMPLE_DESIGNS.find((s) => s.key === key)!.recipe);
+  const built = solved.ok ? await builder.build(solved.steps) : null;
+  if (!built?.ok) throw new Error(`${key} was not built`);
+  return (await builder.read(built.step, viewsToDraw))!;
+}
+
+/**
+ * Drawings of two parts, as the add-in's tests read them: a round one and one that isn't on a plain
+ * sheet, and the round one on a company's sheet, with everything a designer can say. Next to each,
+ * what is seen of the part from every side: what is hidden there can't be selected in SolidWorks.
+ */
+async function drawings() {
+  const [grip, plate] = await Promise.all(['grip', 'sunk-plate'].map(readSample));
+  const plain = sampleDrawings().map(({ of, plan }) => ({
+    key: of,
+    shape: SAMPLE_SHAPES[of],
+    seen: (of === 'grip' ? grip : plate)!.seen,
+    plan,
+  }));
+  const onSheet = {
+    key: 'grip on a sheet',
+    shape: SAMPLE_SHAPES.grip,
+    seen: grip!.seen,
+    form: FORM,
+    plan: drawingOf(SAMPLE_SHAPES.grip, {
+      sheet: sheetFrom(FORM, {
+        number: 'MU 1000/00',
+        name: 'Grip',
+        set: 'Handles',
+        material: 'Ti-6Al-4V',
+        drawnBy: 'D. Example',
+      }),
+      threads: [{ name: 'M24 × 2', middle: [47.5, 0, 0], radius: 12, long: 10 }],
+      marks: said(),
+    }),
+  };
+  const all = [...plain, onSheet].map((d) => ({ ...d, texts: d.plan.sizes.map(textOf) }));
+  return `${JSON.stringify(all)}\n`;
+}
+
+/** Made-up parts with something cut into them, and their drawings: every way the add-in has to find an edge. */
+const CUT = [
+  'a tube with slots in two directions',
+  'a tube with windows',
+  'a tube with a flat at its end',
+  'a shaft with a hex end',
+  'a knob with eight grooves along it and a bore',
+  'a flange with a ring of blind holes',
+  'a cage with two windows and a slot from above',
+  'a plate with holes for screw heads',
+  'a wedge',
+  'a block with small slanted edges',
+  'a sleeve with a square for a driver, its corners bored away',
+  'a screw with a hex socket, its thread really cut',
+  'a ring with a thread really cut inside it',
+];
+const cutDrawings = () => {
+  const all = CUT.map((key) => {
+    const { make, numbers } = { ...ROUND_PARTS, ...OTHER_PARTS, ...THREADED_ROUND_PARTS }[key]!;
+    const part = make(numbers);
+    const shape = shapeOf(part);
+    const seen = viewsToDraw(shape).map((view) => ({ ...view, ...viewLines(part, view) }));
+    const plan = drawingOf(shape, { seen });
+    return { key, shape, seen, plan, texts: plan.sizes.map(textOf) };
+  });
+  return `${JSON.stringify(all)}\n`;
+};
+
+const SHAPES = new URL('../../shared/src/design/sample-shapes.ts', import.meta.url);
+/** Writes the two made-up parts, read again, for the panel. `pnpm format` puts the file in order. */
+async function writeShapes() {
+  const shapes: Record<string, PartShape> = {};
+  for (const key of ['grip', 'sunk-plate']) shapes[key] = (await readSample(key)).shape;
+  const text = readFileSync(SHAPES, 'utf8');
+  const start = text.indexOf('= {') + 2;
+  writeFileSync(SHAPES, `${text.slice(0, start)}${JSON.stringify(shapes)};\n`);
+}
 
 beforeAll(startKernel);
 
 describe('the SolidWorks add-in', () => {
-  it('is tested on the same samples as COAL', () => {
+  // Three of the parts have threads, and the kernel takes a second or two over each.
+  it('is tested on the same samples as COAL', { timeout: 120_000 }, async () => {
+    const [drawn, cut] = [await drawings(), cutDrawings()];
     if (process.env.COAL_WRITE_SAMPLES === '1') {
       writeFileSync(file('samples.json'), samples);
-      writeFileSync(file('drawings.json'), drawings);
+      writeFileSync(file('drawings.json'), drawn);
+      writeFileSync(file('cut-drawings.json'), cut);
+      await writeShapes();
     }
     expect(readFileSync(file('samples.json'), 'utf8')).toBe(samples);
-    expect(readFileSync(file('drawings.json'), 'utf8')).toBe(drawings);
+    expect(readFileSync(file('drawings.json'), 'utf8')).toBe(drawn);
+    expect(readFileSync(file('cut-drawings.json'), 'utf8')).toBe(cut);
   });
 
   const planned = JSON.parse(readFileSync(file('planned.json'), 'utf8')) as {

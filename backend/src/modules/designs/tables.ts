@@ -6,6 +6,7 @@ import {
   type DesignFacts,
   type DesignSize,
   type DesignStep,
+  type DrawingNotes,
   type SolidStep,
 } from '@coal/shared';
 import {
@@ -37,6 +38,8 @@ export const designs = pgTable(
     brief: jsonb('brief').$type<DesignBrief>().notNull(),
     /** The sizes found of the product it starts from. */
     found: jsonb('found').$type<DesignSize[]>().notNull(),
+    /** What the designer said for its 2D drawing. Nothing until they said something. */
+    drawing: jsonb('drawing').$type<DrawingNotes>(),
     putAway: boolean('put_away').notNull().default(false),
     createdBy: uuid('created_by')
       .notNull()

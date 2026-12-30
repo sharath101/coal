@@ -20,6 +20,6 @@ An AI-assisted platform for Jayon. It starts by running R&D, from the VP's produ
 | `app/` | The mobile app (iOS and Android), in a later phase |
 | `shared/` | Code used by the backend and the clients: endpoint contracts, schemas and types, the typed API client, route definitions, widget definitions |
 | `docs/` | The plan. Earlier plans are in `docs/archive/` |
-| `private/` | Jayon's files on your computer, such as templates. Git-ignored: never committed |
+| `private/` | Jayon's files on your computer: the documents of two real R&D projects step by step, their drawings, templates, a model. Its own `README.md` lists them. Git-ignored: never committed |
 
 Details: [docs/architecture.md § Repository layout](docs/architecture.md#repository-layout).

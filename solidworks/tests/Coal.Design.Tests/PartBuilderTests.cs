@@ -337,19 +337,27 @@ namespace Coal.Design.Tests
             public object Build(string n, string d, int p, PartToBuild b) => Do($"build {n} {p} {b.Steps.Count} {b.Volumes.Count} {b.Centres.Count} {string.Join(",", b.Sizes.Select(s => $"{s.Name}={s.Value}{s.Unit}"))}");
             public object Change(IReadOnlyList<Step> s, IReadOnlyList<DimensionChange> d) => Do($"change {s.Count} {d[0].Dimension}={d[0].To}");
             public object Undo() => Do("undo");
-            public object Shape() => Do("shape");
-            public object Draw(string p, string d, DrawingPlan plan) => Do($"draw {d} {plan.Sheet.Width}x{plan.Sheet.Height} {plan.Scale[0]}:{plan.Scale[1]} {string.Join(",", plan.Views.Select(v => v.Key))} {plan.Sizes.Length}");
+            public object Shape(string? known) => Do($"shape {known ?? "unknown"}");
+            public object Sheets() => Do("sheets");
+            public object Sheet(string name) => Do($"sheet {name}");
+            public async System.Threading.Tasks.Task<object> Draw(string p, string d, DrawingPlan plan, Tell tell)
+            {
+                await tell("views", 0, plan.Views.Length);
+                await tell("sizes", 2, plan.Sizes.Length);
+                return Do($"draw {d} {plan.Sheet.Width}x{plan.Sheet.Height} {plan.Scale[0]}:{plan.Scale[1]} {string.Join(",", plan.Views.Select(v => v.Key))} {plan.Sizes.Length}");
+            }
             public object Collect(string p, string d) => Do("collect");
             public System.Threading.Tasks.Task<object> Upload(string k, Uri u, IReadOnlyDictionary<string, string> h) => System.Threading.Tasks.Task.FromResult(Do($"upload {k} {u.Host} {h.Count}"));
             public System.Threading.Tasks.Task<object> Open(string p, string d, int v, IReadOnlyList<(string Name, Uri Url)> f) => System.Threading.Tasks.Task.FromResult(Do($"open {f.Count}"));
-            public object SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p, (string Of, DrawingPlan Plan)? d) => Do($"selfTest {p.Count} {d?.Of ?? "no drawing"} {d?.Plan.Sizes.Length}");
+            public System.Threading.Tasks.Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> p, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> d) =>
+                System.Threading.Tasks.Task.FromResult(Do($"selfTest {p.Count} {string.Join(",", d.Select(x => $"{x.Key} of {x.Of} {x.Plan.Sizes.Length}"))}"));
             public object LogText() => Do("log");
             public void Log(string words) { }
         }
 
         // The stand-in's work is done at once, so there is nothing to wait for.
-        private static JObject Ask(Actions a, object question) =>
-            JObject.Parse(new Bridge(a).Answer(JsonConvert.SerializeObject(question)).GetAwaiter().GetResult());
+        private static JObject Ask(Actions a, object question, List<string>? said = null) =>
+            JObject.Parse(new Bridge(a, m => said?.Add(m)).Answer(JsonConvert.SerializeObject(question)).GetAwaiter().GetResult());
 
         [Fact]
         public void Answers_with_the_id_it_was_asked_with()
@@ -357,7 +365,7 @@ namespace Coal.Design.Tests
             var r = Ask(new Actions(), new { id = "q7", @do = "hello" });
             Assert.Equal("q7", (string?)r["id"]);
             Assert.True((bool)r["ok"]!);
-            Assert.Equal(3, (int)r["result"]!["bridge"]!);
+            Assert.Equal(4, (int)r["result"]!["bridge"]!);
         }
 
         [Fact]
@@ -390,15 +398,30 @@ namespace Coal.Design.Tests
         {
             var a = new Actions();
             var plan = JArray.Parse(System.IO.File.ReadAllText("drawings.json"))[0]["plan"]!;
-            Ask(a, new { id = "1", @do = "draw", project = "P", design = "Grip", plan });
-            Ask(a, new { id = "2", @do = "selfTest", parts = Array.Empty<object>(), drawing = new { of = "grip", plan } });
+            var said = new List<string>();
+            Ask(a, new { id = "1", @do = "draw", project = "P", design = "Grip", plan }, said);
+            // How far it is, with the question's own id and no answer in it.
+            Assert.Equal(new[] { "{\"id\":\"1\",\"doing\":\"views\",\"done\":0,\"of\":3}", "{\"id\":\"1\",\"doing\":\"sizes\",\"done\":2,\"of\":11}" }, said);
+            Ask(a, new { id = "2", @do = "selfTest", parts = Array.Empty<object>(), drawings = new[] { new { of = "grip", plan } } });
             // A page from before there were drawings tests the parts alone.
             Ask(a, new { id = "3", @do = "selfTest", parts = Array.Empty<object>() });
-            Assert.Equal(new[] { "draw Grip 297x210 2:1 side,end,cut 11", "selfTest 0 grip 11", "selfTest 0 no drawing " }, a.Asked);
+            Assert.Equal(new[] { "draw Grip 297x210 2:1 side,end,cut 11", "selfTest 0 drawing grip of grip 11", "selfTest 0 " }, a.Asked);
             // Half a drawing is none.
             Assert.False((bool)Ask(a, new { id = "4", @do = "draw", project = "P", design = "Grip" })["ok"]!);
             Assert.False((bool)Ask(a, new { id = "5", @do = "draw", project = "P", design = "Grip", plan = new { scale = new[] { 1, 1 } } })["ok"]!);
             Assert.Equal(3, a.Asked.Count);
+        }
+
+        [Fact]
+        public void Asks_for_a_sheet_and_for_a_part_that_may_be_known()
+        {
+            var a = new Actions();
+            Ask(a, new { id = "1", @do = "sheets" });
+            Ask(a, new { id = "2", @do = "sheet", name = "A2" });
+            Assert.False((bool)Ask(a, new { id = "3", @do = "sheet" })["ok"]!);
+            Ask(a, new { id = "4", @do = "shape" });
+            Ask(a, new { id = "5", @do = "shape", known = "as it was" });
+            Assert.Equal(new[] { "sheets", "sheet A2", "shape unknown", "shape as it was" }, a.Asked);
         }
 
         [Fact]
@@ -422,7 +445,7 @@ namespace Coal.Design.Tests
 
         [Fact]
         public async System.Threading.Tasks.Task Answers_even_what_it_cannot_read() =>
-            Assert.False((bool)JObject.Parse(await new Bridge(new Actions()).Answer("not json"))["ok"]!);
+            Assert.False((bool)JObject.Parse(await new Bridge(new Actions(), _ => { }).Answer("not json"))["ok"]!);
     }
 
     public class SafeNamesTests

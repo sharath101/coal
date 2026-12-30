@@ -6,11 +6,12 @@ import {
   getDesignProposal,
   getDesignVersionLinks,
   getProposalLinks,
+  keepDrawingNotes,
   listDesignProjects,
   listDesigns,
   listTestParts,
-  planDrawing,
   proposeDesign,
+  readForDrawing,
   reportDesignBuild,
   reportDesignRefusal,
   saveDesignVersion,
@@ -55,8 +56,11 @@ export const designsRoutes = [
   implement(reportDesignRefusal, ({ deps, ctx, actor, params, body }) =>
     service.reportRefusal(deps, ctx, actor, params.id, params.n, body.what),
   ),
-  implement(planDrawing, ({ deps, ctx, actor, params, body }) =>
-    service.planDrawing(deps, ctx, actor, params.id, body),
+  implement(readForDrawing, ({ deps, ctx, actor, params, body }) =>
+    service.readForDrawing(deps, ctx, actor, params.id, body),
+  ),
+  implement(keepDrawingNotes, ({ deps, ctx, actor, params, body }) =>
+    service.keepDrawingNotes(deps, ctx, actor, params.id, body),
   ),
   implement(saveDesignVersion, ({ deps, ctx, actor, params, body }) =>
     service.saveVersion(deps, ctx, actor, params.id, body),

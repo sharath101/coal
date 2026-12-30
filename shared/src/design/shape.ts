@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
@@ -5,57 +6,123 @@ import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
  * backend), and how a round part is told from it. It is the shape alone, so a part drawn by hand in
  * SolidWorks is read as one that COAL built. Lengths are millimetres in the part's own frame.
  */
-/** A face that turns round a line: a shaft or a hole, a taper, a rounded edge. */
-export interface RoundFace {
-  kind: 'cylinder' | 'cone' | 'ring' | 'ball';
+const Place = z.tuple([z.number(), z.number(), z.number()]);
+/** The number a face goes by, and the box it lies in. */
+const Reach = { id: z.number().int(), min: Place, max: Place };
+
+/** A face that turns round a line: a shaft or a hole, a taper, a rounded edge, a barrel. */
+export const RoundFace = z.object({
+  ...Reach,
+  kind: z.enum(['cylinder', 'cone', 'ring', 'ball']),
   /** The material is on its inside, as on a shaft. A hole's face is not. */
-  outside: boolean;
+  outside: z.boolean(),
   /** A place on the line it turns round, and the way that line runs. */
-  on: Place3;
-  along: Place3;
+  on: Place,
+  along: Place,
+  /** From that line to the face's own middle: which corner a face is that goes only part of the way round. */
+  side: Place,
   /** Its profile beside that line, end to end: how far along the line, and how far from it. */
-  ends: [[number, number], [number, number]];
-  middle: [number, number];
+  ends: z.tuple([z.tuple([z.number(), z.number()]), z.tuple([z.number(), z.number()])]),
+  middle: z.tuple([z.number(), z.number()]),
   /** How far round it goes, in degrees: a whole hole is 360, a groove is not. */
-  turn: number;
-}
+  turn: z.number(),
+});
+export type RoundFace = z.infer<typeof RoundFace>;
 
-export interface FlatFace {
-  looks: Place3;
+export const FlatFace = z.object({
+  ...Reach,
+  looks: Place,
   /** How far it is from the part's own middle point, the way it looks. */
-  at: number;
+  at: z.number(),
   /** Its round edges. */
-  rings: { middle: Place3; radius: number }[];
-}
+  rings: z.array(z.object({ middle: Place, radius: z.number() })),
+});
+export type FlatFace = z.infer<typeof FlatFace>;
 
-export interface PartShape {
-  min: Place3;
-  max: Place3;
-  volumeMm3: number;
+/** Where two faces meet. */
+export const Seam = z.object({
+  of: z.tuple([z.number().int(), z.number().int()]),
+  runs: z.enum(['line', 'ring', 'other']),
+  from: Place,
+  to: Place,
+  /** One runs on into the other without a corner. */
+  smooth: z.boolean(),
+  /** They stand in front of each other there, as two walls of a pocket do. */
+  inner: z.boolean(),
+});
+export type Seam = z.infer<typeof Seam>;
+
+/** A face that is neither flat nor turned. One of a thread that is really cut winds round a line. */
+export const OtherFace = z.object({
+  ...Reach,
+  winds: z
+    .object({
+      on: Place,
+      along: Place,
+      /** The way its turns are counted from, square to the line. */
+      zero: Place,
+      /** How far along the line it gets in one turn; below nothing when it is left-handed. */
+      pitch: z.number(),
+      /** From where to where along the line it goes. */
+      reach: z.tuple([z.number(), z.number()]),
+      /**
+       * Its edges that wind: how far from the line each is, and where in a turn it stands beside the
+       * others, as a share of the pitch.
+       */
+      edges: z.array(z.tuple([z.number(), z.number()])).min(1),
+    })
+    .optional(),
+});
+export type OtherFace = z.infer<typeof OtherFace>;
+
+export const PartShape = z.object({
+  min: Place,
+  max: Place,
+  volumeMm3: z.number(),
   /** Bodies that don't touch. */
-  pieces: number;
-  rounds: RoundFace[];
-  flats: FlatFace[];
-  /** Faces that are neither: free forms. */
-  others: number;
+  pieces: z.number().int(),
+  rounds: z.array(RoundFace),
+  flats: z.array(FlatFace),
+  /** Faces that are neither: free forms, and the sides of a cut thread. */
+  others: z.array(OtherFace),
+  seams: z.array(Seam),
   /** Where straight edges end. */
-  corners: Place3[];
-}
+  corners: z.array(Place),
+});
+export type PartShape = z.infer<typeof PartShape>;
 
-/** One view to draw: which way of the part is to the right, and which is up. */
-export interface ViewToDraw {
-  right: Place3;
-  up: Place3;
+/**
+ * A thread on the part: a mark, which the shape itself doesn't show. The add-in reads it from
+ * SolidWorks, and of a part COAL built it is known.
+ */
+export const PartThread = z.object({
+  /** As it is written: M8 x 1.25. */
+  name: z.string().trim().min(1).max(60),
+  /** The round edge it starts from. */
+  middle: Place,
+  radius: z.number(),
+  /** How long it is; null when it goes as far as what it is on. */
+  long: z.number().nullable(),
+});
+export type PartThread = z.infer<typeof PartThread>;
+
+const Flat = z.tuple([z.number(), z.number()]);
+/**
+ * How the part looks from one side: which way of it is to the right and which is up, and the lines
+ * that are seen, in the part's own millimetres from its own middle point.
+ */
+export const SeenView = z.object({
+  right: Place,
+  up: Place,
   /** A place on the cut: what is in front of it is taken away first. */
-  cut?: Place3;
-}
-
-/** The exact lines of a view, in the part's own millimetres from its own middle point. */
-export interface ViewLines {
-  lines: [number, number][][];
+  cut: Place.optional(),
+  lines: z.array(z.array(Flat)),
   /** The faces the cut made, each as its outline and then its holes. */
-  hatched: [number, number][][][];
-}
+  hatched: z.array(z.array(z.array(Flat))),
+});
+export type SeenView = z.infer<typeof SeenView>;
+export type ViewToDraw = Pick<SeenView, 'right' | 'up' | 'cut'>;
+export type ViewLines = Pick<SeenView, 'lines' | 'hatched'>;
 
 /** A place on the profile of a round part: how far from its left end, and from its middle line. */
 export interface ProfileSpot {
@@ -74,11 +141,20 @@ export interface RoundBand {
   radius?: number;
 }
 
+/** One of the ways a round part can lie on the sheet, and SolidWorks' own view that shows it so. */
+export interface Lie {
+  up: Place3;
+  name: '*Front' | '*Right' | '*Top';
+  turned: number;
+}
+
 /** A round part: anything a lathe can make, whatever else is then cut into it. */
 export interface RoundPart {
   /** The way it lies on the sheet: along its middle line to the right, and up. */
   right: Place3;
   up: Place3;
+  /** The two ways it can lie, a quarter round from each other: the first is SolidWorks' own front. */
+  lies: readonly [Lie, Lie];
   /** Its left end, on the middle line. */
   start: Place3;
   long: number;
@@ -87,24 +163,56 @@ export interface RoundPart {
   bands: RoundBand[];
   /** Flat faces square to the middle line, with their round edges. */
   walls: { at: number; radii: number[] }[];
-  /** The faces that don't turn round the middle line. */
-  rest: { rounds: RoundFace[]; flats: FlatFace[]; others: number };
+  /** The faces that turn round the middle line, and the walls that end on them. */
+  own: ReadonlySet<number>;
 }
 
-/** The ways a middle line can run, and how the part then lies on the sheet: as in SolidWorks' own front or right view, or the front one turned a quarter round. */
-const LIES: readonly { along: Place3; right: Place3; up: Place3 }[] = [
-  { along: [1, 0, 0], right: [1, 0, 0], up: [0, 1, 0] },
-  { along: [0, 1, 0], right: [0, 1, 0], up: [-1, 0, 0] },
-  { along: [0, 0, 1], right: [0, 0, -1], up: [0, 1, 0] },
+/** The ways a middle line can run, and how the part then lies on the sheet. */
+const LIES: readonly { right: Place3; lies: readonly [Lie, Lie] }[] = [
+  {
+    right: [1, 0, 0],
+    lies: [
+      { up: [0, 1, 0], name: '*Front', turned: 0 },
+      { up: [0, 0, -1], name: '*Top', turned: 0 },
+    ],
+  },
+  {
+    right: [0, 1, 0],
+    lies: [
+      { up: [-1, 0, 0], name: '*Front', turned: -90 },
+      { up: [0, 0, 1], name: '*Right', turned: -90 },
+    ],
+  },
+  {
+    right: [0, 0, -1],
+    lies: [
+      { up: [0, 1, 0], name: '*Right', turned: 0 },
+      { up: [-1, 0, 0], name: '*Top', turned: -90 },
+    ],
+  },
 ];
 
-/** The radius of the circle through three places of a profile. */
-function radiusThrough(a: ProfileSpot, b: ProfileSpot, c: ProfileSpot): number {
-  const far = (p: ProfileSpot, q: ProfileSpot) => Math.hypot(p.at - q.at, p.r - q.r);
-  const [x, y, z] = [far(a, b), far(b, c), far(c, a)];
-  const s = (x + y + z) / 2;
-  const area = Math.sqrt(Math.max(s * (s - x) * (s - y) * (s - z), 0));
-  return area < 1e-9 ? Infinity : (x * y * z) / (4 * area);
+/** The middle and the radius of the circle through three places of a profile; null when they lie on a line. */
+export function circleOfProfile(
+  a: ProfileSpot,
+  b: ProfileSpot,
+  c: ProfileSpot,
+): { at: number; r: number; radius: number } | null {
+  const [x1, y1] = [b.at - a.at, b.r - a.r];
+  const [x2, y2] = [c.at - a.at, c.r - a.r];
+  const d = 2 * (x1 * y2 - y1 * x2);
+  if (Math.abs(d) < 1e-9) return null;
+  const [p, q] = [x1 * x1 + y1 * y1, x2 * x2 + y2 * y2];
+  const [x, y] = [(y2 * p - y1 * q) / d, (x1 * q - x2 * p) / d];
+  return { at: a.at + x, r: a.r + y, radius: Math.hypot(x, y) };
+}
+
+/** Two pieces of one arc, the second going on where the first ends. */
+function isOneArc(a: RoundBand, b: RoundBand): boolean {
+  if (a.kind !== 'arc' || b.kind !== 'arc') return false;
+  if (!near(a.to.at, b.from.at) || !near(a.to.r, b.from.r)) return false;
+  const [p, q] = [a, b].map((o) => circleOfProfile(o.from, o.middle, o.to));
+  return !!p && !!q && near(p.at, q.at) && near(p.r, q.r) && near(p.radius, q.radius);
 }
 
 /** Bands that run on into each other, though something was cut into them half-way: one face again. */
@@ -119,42 +227,79 @@ function runOn(bands: RoundBand[], walls: RoundPart['walls']): RoundBand[] {
       band.kind === 'straight' &&
       near(before.to.r, band.from.r) &&
       (band.from.at <= before.to.at + SAME || !(isWall(before.to) || isWall(band.from)));
+    // The same face in pieces, one beside the other round the part.
+    const again = kept.some(
+      (k) =>
+        k.outside === band.outside &&
+        k.kind === band.kind &&
+        near(k.from.at, band.from.at) &&
+        near(k.to.at, band.to.at) &&
+        near(k.from.r, band.from.r) &&
+        near(k.to.r, band.to.r),
+    );
+    if (again) continue;
     if (goesOn) before.to = band.to.at > before.to.at ? band.to : before.to;
-    else kept.push({ ...band });
+    else if (before && isOneArc(before, band)) {
+      // A groove that is written as two halves: half-way is where they meet, or as good as that.
+      const half = before.to;
+      Object.assign(before, { to: band.to, middle: half });
+    } else kept.push({ ...band });
   }
   return kept;
 }
 
 /**
  * The part as a round one, or null when it is none. It is round when its outside turns round one
- * line from end to end, as wide as the part itself: a plate with a hole in it is not, a handle with
- * grooves in it is.
+ * line from end to end, and nothing stands out further than that: a plate with a hole in it is not,
+ * a handle with grooves and flats in it is.
  */
 export function roundPartOf(shape: PartShape): RoundPart | null {
   if (shape.pieces !== 1) return null;
-  for (const { along, right, up } of LIES) {
+  for (const { right, lies } of LIES) {
+    const [{ up }] = lies;
     const toViewer = cross(right, up);
-    const [least, most] = [shape.min, shape.max];
-    const middle: Place3 = [0, 1, 2].map((k) => (least[k]! + most[k]!) / 2) as Place3;
-    const wide = [up, toViewer].map((way) => Math.abs(dot(most, way) - dot(least, way))) as [
+    const turnsAlong = shape.rounds.filter((f) => near(Math.abs(dot(f.along, right)), 1));
+    // Its middle line is the one its widest outside face turns round.
+    const [widestFace] = turnsAlong
+      .filter((f) => f.outside)
+      .sort((a, b) => Math.max(b.middle[1], b.ends[0][1], b.ends[1][1]) - Math.max(a.middle[1], a.ends[0][1], a.ends[1][1])); // prettier-ignore
+    if (!widestFace) continue;
+    const { on } = widestFace;
+    /** How far a line is from the part's middle line. */
+    const off = (p: Place3) => Math.hypot(dot(p, up) - dot(on, up), dot(p, toViewer) - dot(on, toViewer)); // prettier-ignore
+
+    const ends = [dot(shape.min, right), dot(shape.max, right)].sort((a, b) => a - b) as [
       number,
       number,
     ];
-    if (!near(wide[0], wide[1])) continue;
-    const ends = [dot(least, right), dot(most, right)].sort((a, b) => a - b) as [number, number];
     const long = ends[1] - ends[0];
-    const start = plus(middle, times(right, ends[0] - dot(middle, right)));
-    /** How far a line is from the part's middle line. */
-    const off = (p: Place3) =>
-      Math.hypot(dot(p, up) - dot(middle, up), dot(p, toViewer) - dot(middle, toViewer));
-
-    const turnsWith = (f: RoundFace) => off(f.on) < SAME && near(Math.abs(dot(f.along, along)), 1);
-    const mine = shape.rounds.filter(turnsWith);
-    const square = (f: FlatFace) => near(Math.abs(dot(f.looks, right)), 1);
-    const walls = shape.flats.filter(square).map((f) => ({
-      at: f.at * dot(f.looks, right) - ends[0],
-      radii: f.rings.filter((r) => off(r.middle) < SAME).map((r) => r.radius),
-    }));
+    const start = plus(on, times(right, ends[0] - dot(on, right)));
+    const all = turnsAlong.filter((f) => off(f.on) < SAME);
+    /** Whether something of the part stands round this face, further out: it is in a groove cut into an end. */
+    const isUnder = (f: RoundFace, g: RoundFace) =>
+      g.ends[0][0] < f.middle[0] + SAME &&
+      g.ends[1][0] > f.middle[0] - SAME &&
+      Math.min(g.ends[0][1], g.ends[1][1]) > Math.max(f.ends[0][1], f.ends[1][1]) + SAME;
+    const inGroove = all.filter(
+      (f) => f.outside && all.some((g) => g.outside && g !== f && isUnder(f, g)),
+    );
+    const mine = all.filter(
+      (f) => !inGroove.includes(f) && (f.outside || !inGroove.some((g) => isUnder(g, f))),
+    );
+    const square = shape.flats.filter((f) => near(Math.abs(dot(f.looks, right)), 1));
+    const round = square
+      .map((f) => ({
+        looks: f.looks,
+        at: f.at * dot(f.looks, right) - ends[0],
+        radii: f.rings.filter((r) => off(r.middle) < SAME).map((r) => r.radius),
+      }))
+      .filter((w) => w.radii.length > 0);
+    // A wall in pieces, with flats or grooves cut through it, is one wall.
+    const upright = [...new Set(round.map((w) => Math.round(w.at * 1e4)))].map((at) => {
+      const own = round.filter((w) => Math.round(w.at * 1e4) === at);
+      const radii = [...new Set(own.flatMap((w) => w.radii.map((r) => Math.round(r * 1e4) / 1e4)))];
+      return { at: own[0]!.at, radii: radii.sort((a, b) => a - b) };
+    });
     const bands = runOn(
       mine.map((f): RoundBand => {
         // Along its own line a face counts from the part's middle point; here from the left end.
@@ -162,44 +307,38 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
         const spot = ([at, r]: [number, number]) => ({ at: at * way - ends[0], r });
         const [a, b] = [spot(f.ends[0]), spot(f.ends[1])];
         const [from, to] = a.at <= b.at ? [a, b] : [b, a];
-        const half = spot(f.middle);
+        const middle = spot(f.middle);
         const kind = f.kind === 'cylinder' ? 'straight' : f.kind === 'cone' ? 'taper' : 'arc';
-        return {
-          kind,
-          outside: f.outside,
-          from,
-          to,
-          middle: half,
-          ...(kind === 'arc' && { radius: radiusThrough(from, half, to) }),
-        };
+        const radius = kind === 'arc' ? circleOfProfile(from, middle, to)?.radius : undefined;
+        return { kind, outside: f.outside, from, to, middle, ...(radius && { radius }) };
       }),
-      walls,
+      upright,
     );
+    // The end of a flat stands square to the line too, and its edge is round: but no face of the
+    // outline begins or ends there, so nothing about the outline says where it is.
+    const isOutline = (w: { at: number; radii: number[] }) =>
+      bands.some((b) =>
+        [b.from, b.to].some((s) => near(s.at, w.at) && w.radii.some((r) => near(r, s.r))),
+      );
+    const walls = upright.filter(isOutline);
     const outside = bands.filter((b) => b.outside);
     const widest = Math.max(0, ...outside.flatMap((b) => [b.from.r, b.to.r, b.middle.r]));
-    if (!near(widest * 2, wide[0])) continue;
+    const sticksOut = [up, toViewer].some((way) =>
+      [shape.min, shape.max].some((p) => Math.abs(dot(p, way) - dot(on, way)) > widest + SAME),
+    );
+    if (sticksOut || outside.length === 0) continue;
     // From end to end: where one face stops, the next starts, or a wall stands between them.
-    const first = outside[0]!;
-    const last = outside.reduce((a, b) => (b.to.at > a.to.at ? b : a));
-    const whole =
-      near(first.from.at, 0) &&
-      near(last.to.at, long) &&
-      outside.every((b, i) => i === 0 || near(outside[i - 1]!.to.at, b.from.at));
-    if (!whole) continue;
-    return {
-      right,
-      up,
-      start,
-      long,
-      widest,
-      bands,
-      walls,
-      rest: {
-        rounds: shape.rounds.filter((f) => !turnsWith(f)),
-        flats: shape.flats.filter((f) => !square(f)),
-        others: shape.others,
-      },
-    };
+    const whole = outside.every((b, i) => near(b.from.at, outside[i - 1]?.to.at ?? 0));
+    if (!whole || !near(outside.at(-1)!.to.at, long)) continue;
+    const ended = round.filter(isOutline);
+    // A piece of such a wall can be without a round edge of its own: what a thread ran out through.
+    const pieces = square.filter((f) =>
+      ended.some(
+        (w) => near(w.at, f.at * dot(f.looks, right) - ends[0]) && dot(w.looks, f.looks) > 0,
+      ),
+    );
+    const own = new Set([...mine, ...pieces].map((f) => f.id));
+    return { right, up, lies, start, long, widest, bands, walls, own };
   }
   return null;
 }

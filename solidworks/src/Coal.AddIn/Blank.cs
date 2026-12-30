@@ -31,7 +31,7 @@ namespace Coal.AddIn
                 ?? throw new DesignException("no blank sheet to start from was found. In SolidWorks: Tools, Options, Default Templates, choose one for drawings.");
         }
 
-        private static IEnumerable<string> Templates(ISldWorks app, string ending)
+        internal static IEnumerable<string> Templates(ISldWorks app, string ending)
         {
             var folders = (app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsDocumentTemplates) ?? "")
                 .Split(';').Concat(Directory.Exists(@"C:\ProgramData\SolidWorks")

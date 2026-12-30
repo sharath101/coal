@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -6,6 +7,7 @@ import type {
   DesignFacts,
   DesignProblem,
   PartShape,
+  SeenView,
   SolidStep,
   UnnamedReach,
   ViewFrom,
@@ -41,10 +43,17 @@ export interface DesignBuilder {
    * nobody named, which the build refuses where they shape the part (`solveDesign`).
    */
   build(steps: SolidStep[], look?: ViewFrom, reaches?: UnnamedReach[]): Promise<BuildResult>;
-  /** What the part in a STEP file is made of; null when the file can't be read as a part. */
-  shape(step: Buffer): Promise<PartShape | null>;
-  /** The exact lines of these views of it. */
-  lines(step: Buffer, views: ViewToDraw[]): Promise<ViewLines[] | null>;
+  /**
+   * What the part in a STEP file is made of, and what is seen of it in the views `viewsOf` asks of
+   * such a part. Null when the file can't be read as a part.
+   */
+  read(step: Buffer, viewsOf: (shape: PartShape) => ViewToDraw[]): Promise<PartRead | null>;
+}
+
+/** A finished part, read for its drawing. */
+export interface PartRead {
+  shape: PartShape;
+  seen: SeenView[];
 }
 
 const WORKER = fileURLToPath(new URL('./build-worker.mjs', import.meta.url));
@@ -54,8 +63,13 @@ type WorkerAnswer =
   | { ok: true; facts: DesignFacts; drawn: boolean }
   | { ok: false; problem?: DesignProblem; error?: string };
 
+type ReadAnswer =
+  { ok: true; shape: PartShape } | { ok: true; lines: ViewLines[] } | { ok: false; error?: string };
+
 /** Builds at once: each takes a few hundred megabytes for the seconds it runs. */
 const AT_ONCE = 2;
+/** Parts whose reading is kept, so that a drawing looked at again is there at once. */
+const KEPT_READINGS = 40;
 
 /**
  * Builds with Open CASCADE through replicad, each part in a process of its own, like the 3D view of
@@ -64,6 +78,8 @@ const AT_ONCE = 2;
 export class CadBuilder implements DesignBuilder {
   private running = 0;
   private readonly waiting: (() => void)[] = [];
+  /** By what is in the file: the same file is the same part, whoever asks. The last read comes last. */
+  private readonly readings = new Map<string, Promise<PartRead | null>>();
 
   constructor(private readonly config: AppConfig['designs']) {}
 
@@ -71,12 +87,16 @@ export class CadBuilder implements DesignBuilder {
     return this.inTurn(() => this.run({ steps, reaches }, look));
   }
 
-  shape(step: Buffer): Promise<PartShape | null> {
-    return this.inTurn(() => this.read<PartShape>(step));
-  }
-
-  lines(step: Buffer, views: ViewToDraw[]): Promise<ViewLines[] | null> {
-    return this.inTurn(() => this.read<ViewLines[]>(step, JSON.stringify(views)));
+  read(step: Buffer, viewsOf: (shape: PartShape) => ViewToDraw[]): Promise<PartRead | null> {
+    const key = createHash('sha256').update(step).digest('hex');
+    const reading = this.readings.get(key) ?? this.inTurn(() => this.readPart(step, viewsOf));
+    this.readings.delete(key);
+    this.readings.set(key, reading);
+    for (const old of [...this.readings.keys()].slice(0, -KEPT_READINGS)) this.readings.delete(old);
+    // What went wrong once may go well the next time.
+    const forget = () => this.readings.delete(key);
+    reading.then((read) => read ?? forget(), forget);
+    return reading;
   }
 
   private async inTurn<T>(work: () => Promise<T>): Promise<T> {
@@ -92,17 +112,29 @@ export class CadBuilder implements DesignBuilder {
     }
   }
 
-  private async read<T>(step: Buffer, ...views: string[]): Promise<T | null> {
+  private async readPart(
+    step: Buffer,
+    viewsOf: (shape: PartShape) => ViewToDraw[],
+  ): Promise<PartRead | null> {
     const folder = await mkdtemp(join(tmpdir(), 'coal-drawing-'));
     try {
       const file = join(folder, 'part.step');
       await writeFile(file, step);
-      const ran = await runInProcess<{ ok: true; read: T } | { ok: false }>(
+      const read: { shape?: PartShape; views: ViewToDraw[] } = { views: [] };
+      const ran = await runInProcess<ReadAnswer>(
         SHAPE_WORKER,
-        [file, ...views],
+        [file],
         this.config.buildTimeoutMs,
+        (answer) => {
+          if (!answer.ok || 'lines' in answer) return null;
+          read.shape = answer.shape;
+          read.views = viewsOf(answer.shape);
+          return { views: read.views };
+        },
       );
-      return ran.ok && ran.answer.ok ? ran.answer.read : null;
+      if (!ran.ok || !ran.answer.ok || !('lines' in ran.answer) || !read.shape) return null;
+      const { lines } = ran.answer;
+      return { shape: read.shape, seen: read.views.map((view, i) => ({ ...view, ...lines[i]! })) };
     } finally {
       await rm(folder, { recursive: true, force: true });
     }

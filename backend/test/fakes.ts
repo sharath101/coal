@@ -1,9 +1,9 @@
 import {
   SAMPLE_SHAPE,
   type PartShape,
+  type SeenView,
   type SolidStep,
   type ViewFrom,
-  type ViewLines,
   type ViewToDraw,
 } from '@coal/shared';
 import PizZip from 'pizzip';
@@ -19,7 +19,7 @@ import {
   type WebLookupOutcome,
   type WebLookupRun,
 } from '../src/modules/ai/provider';
-import type { BuildResult, DesignBuilder } from '../src/modules/designs/builder';
+import type { BuildResult, DesignBuilder, PartRead } from '../src/modules/designs/builder';
 import type { ModelConverter, ModelResult } from '../src/modules/documents/model';
 import type { PdfRenderer } from '../src/modules/documents/pdf';
 import type { ScanResult, VirusScanner } from '../src/modules/files/scanner';
@@ -50,25 +50,24 @@ export class FakeDesignBuilder implements DesignBuilder {
   /** What the next build answers instead of a part. */
   next: Extract<BuildResult, { ok: false }> | null = null;
   /** The parts it was given to read, as they came. */
-  readonly read: string[] = [];
+  readonly given: string[] = [];
   /** Whether a part can be read. */
   readable = true;
 
-  async shape(step: Buffer): Promise<PartShape | null> {
-    this.read.push(step.toString('utf8'));
-    return this.readable ? SAMPLE_SHAPE : null;
-  }
-
-  async lines(_step: Buffer, views: ViewToDraw[]): Promise<ViewLines[] | null> {
-    return views.map(({ cut }) => ({
+  async read(step: Buffer, viewsOf: (shape: PartShape) => ViewToDraw[]): Promise<PartRead | null> {
+    this.given.push(step.toString('utf8'));
+    if (!this.readable) return null;
+    const seen = viewsOf(SAMPLE_SHAPE).map((view): SeenView => ({
+      ...view,
       lines: [
         [
           [0, 0],
           [48, 0],
         ],
       ],
-      hatched: cut ? [[[[0, 0], [48, 0], [48, 12]]]] : [], // prettier-ignore
+      hatched: view.cut ? [[[[0, 0], [48, 0], [48, 12]]]] : [], // prettier-ignore
     }));
+    return { shape: SAMPLE_SHAPE, seen };
   }
 
   async build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {

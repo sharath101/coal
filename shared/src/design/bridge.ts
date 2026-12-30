@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { BuiltFacts } from './compare';
-import type { DrawingPlan } from './drawing';
+import type { DrawingPick, DrawingPlan, DrawingSize } from './drawing';
 import { OpenPart } from './open-part';
+import { PartThread } from './shape';
+import { SheetForm } from './sheet';
 import type { DesignSize, SolidStep } from './steps';
 
 /**
@@ -13,12 +15,15 @@ import type { DesignSize, SolidStep } from './steps';
 
 /**
  * Raised when an add-in can do more than the one before it: 2 ties sketches down, follows a bend
- * and marks threads; 3 makes 2D drawings. The page goes on with an older one as far as that one
- * reaches (`bridgeFor`, `DRAWS_FROM`).
+ * and marks threads; 3 makes 2D drawings; 4 makes them on the company's own sheet, with tolerances,
+ * and says how far it is. The page goes on with an older one as far as that one reaches
+ * (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`).
  */
-export const BRIDGE_VERSION = 3;
+export const BRIDGE_VERSION = 4;
 /** The first add-in that can make a drawing. */
 export const DRAWS_FROM = 3;
+/** The first that knows the company's own sheets, and everything a drawing on one can say. */
+export const SHEETS_FROM = 4;
 /** The oldest add-in the page still talks to. */
 export const OLDEST_BRIDGE = 1;
 
@@ -34,8 +39,40 @@ export const bridgeFor = (steps: readonly SolidStep[]): number =>
     ? 2
     : 1;
 
-/** What the self-test's drawing is called among its results. */
+/**
+ * A drawing as an add-in of before `SHEETS_FROM` can make it. What that one would write wrong, or only
+ * half, is left out of it and named: how deep a hole goes, a thread, a square, what is measured to the
+ * side of an arc.
+ */
+export function forOlderAddIn(plan: DrawingPlan): { plan: DrawingPlan; left: DrawingSize[] } {
+  // To the middle of a hole it can measure: that is what SolidWorks does by itself.
+  const older = (pick: DrawingPick): DrawingPick =>
+    'arc' in pick && pick.to === 'middle' ? { ring: pick.arc, radius: pick.radius } : pick;
+  const waysOf = (s: DrawingSize) =>
+    s.ways
+      .map((w) => ({ ...w, on: w.on.map(older) }))
+      .filter((w) => w.on.every((pick) => !('arc' in pick)));
+  const isKnown = (s: DrawingSize) =>
+    !s.after &&
+    !s.tolerance &&
+    !s.critical &&
+    !['words', 'square', 'hex'].includes(s.what) &&
+    waysOf(s).length > 0;
+  return {
+    // It has one scale for every view, so a picture of the part with its own would be in the way.
+    plan: {
+      ...plan,
+      views: plan.views.filter((v) => !v.scale),
+      sizes: plan.sizes.filter(isKnown).map((s) => ({ ...s, ways: waysOf(s) })),
+      notes: [],
+    },
+    left: plan.sizes.filter((s) => !isKnown(s)),
+  };
+}
+
+/** What the self-test's drawing is called among its results, and one of several of them. */
 export const SELF_TEST_DRAWING = 'drawing';
+export const selfTestDrawing = (of: string): string => `${SELF_TEST_DRAWING} ${of}`;
 
 /** Where a part in no project is kept on the designer's computer, in place of a project's code. */
 export const TEST_PARTS_FOLDER = 'Test parts';
@@ -51,13 +88,26 @@ export const BRIDGE_ANSWERS = {
   build: z.object({ facts: BuiltFacts, notes: Notes }),
   change: z.object({ steps: z.number().int() }),
   undo: z.object({ steps: z.number().int() }),
-  /** `threads`: some are marked on the part, which its shape doesn't show. */
-  shape: z.object({
-    key: z.string(),
-    name: z.string(),
-    size: z.number().int(),
-    threads: z.boolean(),
+  /**
+   * `same`: nothing changed on the part since the `stamp` that was asked with, so nothing is made
+   * again. `threads`: those marked on the part, which its shape doesn't show; an older add-in only
+   * says whether there are any.
+   */
+  shape: z.union([
+    z.object({ same: z.literal(true) }),
+    z.object({
+      key: z.string(),
+      name: z.string(),
+      size: z.number().int(),
+      threads: z.union([z.boolean(), z.array(PartThread).max(200)]),
+      stamp: z.string().default(''),
+    }),
+  ]),
+  /** The company's own sheets on this computer, and when each was changed last. */
+  sheets: z.object({
+    sheets: z.array(z.object({ name: z.string(), changed: z.string() })).max(200),
   }),
+  sheet: z.object({ form: SheetForm }),
   /** `sizes`: how many of them SolidWorks took. */
   draw: z.object({ sizes: z.number().int(), notes: Notes }),
   collect: z.object({
@@ -81,6 +131,15 @@ export const BRIDGE_ANSWERS = {
   }),
   log: z.object({ text: z.string() }),
 } as const;
+
+/** What the add-in says while it is still at it: how far it is. It has the question's id and no `ok`. */
+export const BridgeProgress = z.object({
+  id: z.string(),
+  doing: z.enum(['sheet', 'views', 'sizes', 'title']),
+  done: z.number().int(),
+  of: z.number().int(),
+});
+export type BridgeProgress = z.infer<typeof BridgeProgress>;
 
 export type BridgeAction = keyof typeof BRIDGE_ANSWERS;
 export type BridgeAnswer<A extends BridgeAction> = z.infer<(typeof BRIDGE_ANSWERS)[A]>;
@@ -110,7 +169,10 @@ export interface BridgeQuestions {
   /** Takes the last change back at once. */
   undo: object;
   /** The open part as a STEP file, which `upload` then sends: COAL works its drawing out from it. */
-  shape: object;
+  shape: { known?: string };
+  sheets: object;
+  /** What is printed on one of them, and what its title block follows. */
+  sheet: { name: string };
   /**
    * Makes the drawing of the open part, in a new window. A part that has no file yet is saved first:
    * SolidWorks draws only what has one.
@@ -131,11 +193,13 @@ export interface BridgeQuestions {
     files: { name: string; url: string }[];
   };
   /**
-   * Builds the sample parts, measures each and closes it without saving. `drawing`: what to draw of
-   * one of them. It is answered as one more part, `SELF_TEST_DRAWING`.
+   * Builds the sample parts, measures each and closes it without saving. `drawings`: what to draw of
+   * some of them, each answered as one more part (`selfTestDrawing`). An older add-in draws one,
+   * `drawing`, and answers it as `SELF_TEST_DRAWING`.
    */
   selfTest: {
     parts: ({ key: string; name: string } & PartToBuild)[];
+    drawings?: { of: string; plan: DrawingPlan }[];
     drawing?: { of: string; plan: DrawingPlan };
   };
   log: object;

@@ -4,9 +4,12 @@ import {
   bridgeFor,
   buildDifferences,
   DRAWS_FROM,
+  forOlderAddIn,
   SAMPLE_DESIGNS,
-  SAMPLE_DRAWING,
+  sampleDrawings,
   SELF_TEST_DRAWING,
+  selfTestDrawing,
+  SHEETS_FROM,
   sizesToBuild,
   solveDesign,
 } from '@coal/shared';
@@ -40,8 +43,17 @@ export function SelfTestDialog() {
       }),
     [open, bridge],
   );
+  /** An older add-in draws one of them, as far as it can. */
+  const drawings = useMemo(() => {
+    const all = open ? sampleDrawings() : [];
+    if (bridge >= SHEETS_FROM) return all.map((d) => ({ ...d, key: selfTestDrawing(d.of) }));
+    return bridge >= DRAWS_FROM
+      ? all.slice(0, 1).map((d) => ({ of: d.of, plan: forOlderAddIn(d.plan).plan, key: SELF_TEST_DRAWING })) // prettier-ignore
+      : [];
+  }, [open, bridge]);
   const run = useMutation({
     mutationFn: async () => {
+      const [first] = drawings;
       const { results } = await askSolidWorks('selfTest', {
         parts: samples.map((s) => ({
           key: s.key,
@@ -51,7 +63,9 @@ export function SelfTestDialog() {
           centres: s.facts.centres ?? [],
           sizes: sizesToBuild(s.recipe.sizes),
         })),
-        ...(bridge >= DRAWS_FROM && { drawing: SAMPLE_DRAWING }),
+        ...(bridge >= SHEETS_FROM
+          ? { drawings: drawings.map(({ of, plan }) => ({ of, plan })) }
+          : first && { drawing: { of: first.of, plan: first.plan } }),
       });
       const parts = samples.map((s) => {
         const r = results.find((x) => x.key === s.key);
@@ -61,11 +75,14 @@ export function SelfTestDialog() {
           notes: r?.notes ?? [],
         };
       });
-      if (bridge < DRAWS_FROM) return parts;
-      // Every size of this drawing can be made, so whatever there is to say of it is a fault.
-      const drawing = results.find((x) => x.key === SELF_TEST_DRAWING);
-      const wrong = drawing?.error ? [drawing.error] : (drawing?.notes ?? [t('notRun')]);
-      return [...parts, { name: t('drawing'), problems: wrong, notes: [] }];
+      // Every size of these drawings can be made, so whatever there is to say of one is a fault.
+      const drawn = drawings.map(({ of, key }) => {
+        const r = results.find((x) => x.key === key);
+        const name = SAMPLE_DESIGNS.find((s) => s.key === of)?.name ?? of;
+        const problems = r?.error ? [r.error] : (r?.notes ?? [t('notRun')]);
+        return { name: t('drawing', { name }), problems, notes: [] };
+      });
+      return [...parts, ...drawn];
     },
   });
   const log = useMutation({

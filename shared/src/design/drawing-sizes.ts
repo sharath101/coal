@@ -1,12 +1,23 @@
 import type { DrawingGap } from './drawing';
-import type { PartShape, ProfileSpot, RoundBand, RoundPart } from './shape';
-import { axisOf, dot, near, plus, SAME, times } from './vectors';
+import { plainness, solved, sum, Told, type Equation, type Terms } from './drawing-told';
+import { circleOfProfile, type ProfileSpot, type RoundBand, type RoundPart } from './shape';
+import { axisOf, near, SAME } from './vectors';
 
 /**
- * What a round part needs said on its drawing: its lengths, its diameters, its small edges and its
- * holes, told from its outline. And the part made again from those sizes alone, which is how COAL
- * knows that a drawing is complete (docs/drawings.md).
+ * What the outline of a round part needs said on its drawing: its lengths, its diameters, its small
+ * edges and its curves. And the part made again from those sizes alone, which is how COAL knows
+ * that they are all there (docs/drawings.md).
  */
+
+/** A curved side of the outline that is no small edge: a barrel, a round end, a groove. */
+export interface Curve {
+  band: RoundBand;
+  radius: number;
+  /** The middle of its circle. */
+  centre: ProfileSpot;
+  /** It bulges away from the middle line, as a barrel does. A groove does not. */
+  bulges: boolean;
+}
 
 /** A bevel or a rounding where a round face meets a wall. */
 export interface SmallEdge {
@@ -28,8 +39,7 @@ export interface Outline {
   walls: RoundPart['walls'];
   /** Every round edge there is. */
   rings: ProfileSpot[];
-  /** How many faces run into another without an edge, round ends among them. */
-  blends: number;
+  curves: Curve[];
 }
 
 const sameSpot = (a: ProfileSpot, b: ProfileSpot) => near(a.at, b.at) && near(a.r, b.r);
@@ -47,7 +57,7 @@ function outlineOf({ bands: found, walls }: RoundPart): Outline {
   const edges: SmallEdge[] = [];
   /** Where a shaft ends, and the corner it runs on to. */
   const runsTo: { outside: boolean; end: ProfileSpot; corner: ProfileSpot }[] = [];
-  let blends = 0;
+  const curves: Curve[] = [];
   for (const band of found) {
     const { kind, outside, middle } = band;
     const [wall, end] = onWall(band.from) ? [band.from, band.to] : [band.to, band.from];
@@ -73,8 +83,15 @@ function outlineOf({ bands: found, walls }: RoundPart): Outline {
       });
       continue;
     }
-    if (kind === 'arc') blends += 1;
-    bands.push({ ...band });
+    const own = { ...band };
+    if (kind === 'arc') {
+      const circle = circleOfProfile(band.from, middle, band.to);
+      if (circle) {
+        const { radius, ...centre } = circle;
+        curves.push({ band: own, radius, centre, bulges: middle.r > centre.r });
+      }
+    }
+    bands.push(own);
   }
   for (const { outside, end, corner } of runsTo) {
     for (const b of bands) {
@@ -88,7 +105,7 @@ function outlineOf({ bands: found, walls }: RoundPart): Outline {
     ...walls.flatMap((w) => w.radii.map((r) => ({ at: w.at, r }))),
     ...ends.filter((e, i) => ends.some((o, j) => i !== j && sameSpot(o, e))),
   ].filter((s) => s.r > SAME);
-  return { bands, edges, walls, rings, blends };
+  return { bands, edges, walls, rings, curves };
 }
 
 /** A diameter to give: of a round face from one place to another, or of the end of a taper. */
@@ -98,6 +115,8 @@ export interface Across {
   to: number;
   outside: boolean;
   count: number;
+  /** The widest or the narrowest place of a curved side, and not one of its ends. */
+  of?: Curve;
 }
 
 /** Which end of the part a face is nearer to: its diameter stands on that side. */
@@ -105,14 +124,16 @@ export const isLeft = ({ from, to }: Pick<Across, 'from' | 'to'>, long: number):
   (from + to) / 2 < long / 2 + SAME;
 
 function diametersOf(outline: Outline, long: number): Across[] {
-  const { bands, rings } = outline;
+  const { bands, rings, curves } = outline;
   const straight = bands.filter((b) => b.kind === 'straight');
-  const faces = straight.map(({ from, to, outside }) => ({
-    r: from.r,
-    from: from.at,
-    to: to.at,
-    outside,
-  }));
+  const faces: Omit<Across, 'count'>[] = [];
+  for (const { from, to, outside } of [...straight].sort((a, b) => a.from.at - b.from.at)) {
+    // A shaft with a round groove in it is one shaft.
+    const before = faces.findLast((f) => f.outside === outside);
+    const groove = before && curves.some((c) => c.band.outside === outside && !c.bulges && near(c.band.from.at, before.to) && near(c.band.to.at, from.at)); // prettier-ignore
+    if (groove && near(before.r, from.r)) before.to = to.at;
+    else faces.push({ r: from.r, from: from.at, to: to.at, outside });
+  }
   const tapers = bands
     .filter((b) => b.kind === 'taper')
     .flatMap((b) => endsOf(b).map((s) => ({ s, outside: b.outside })))
@@ -146,12 +167,16 @@ export type EdgeNote = [SmallEdge, ...SmallEdge[]];
 export interface Along {
   from: number;
   to: number;
+  /** To the middle of a curved side, and not to a step. */
+  of?: Curve;
+  /** To the very end of that side, on the middle line: the tip of a round end. */
+  tip?: true;
 }
 
 const unique = (values: number[]) =>
   [...values].sort((a, b) => a - b).filter((v, i, all) => i === 0 || !near(v, all[i - 1]!));
 
-/** A rounding that is no small edge leaves nothing to measure from where it begins or ends, but for a wall. */
+/** Where a curved side begins or ends, but for a wall, is no number a designer types: it follows from the curve. */
 const isSoft = (s: ProfileSpot, { bands, walls }: Outline) =>
   !isOnWall(walls, s) &&
   bands.some((b) => b.kind === 'arc' && endsOf(b).some((e) => sameSpot(e, s)));
@@ -179,8 +204,10 @@ function depthsOf(outline: Outline, long: number): Along[] {
     const right = near(chain.at(-1)!.to.at, long);
     return stepsOf(chain, outline).flatMap((at): Along[] => {
       const here = chain.flatMap(endsOf).filter((s) => near(s.at, at));
-      // Nothing to give at the ends of the part, nor where a drill's own point ends.
+      // Nothing to give at the ends of the part, nor where a drill's own point ends; and nothing to
+      // measure to where no round edge is left, as where a bevel runs out on the sides of a hex.
       if (near(at, 0) || near(at, long) || here.some((s) => s.r < SAME)) return [];
+      if (!outline.rings.some((r) => near(r.at, at))) return [];
       const before = chain.find((b) => near(b.to.at, at))?.to.r ?? 0;
       const after = chain.find((b) => near(b.from.at, at))?.from.r ?? 0;
       return [{ from: right && (!left || before < after - SAME) ? long : 0, to: at }];
@@ -202,28 +229,25 @@ const notesOf = (edges: SmallEdge[]): EdgeNote[] =>
 
 // ----- The same part, made again from the sizes alone
 
-/** How much is inside a side turned round the middle line: a straight one, or an arc by its middle. */
+/** How much is inside a side turned round the middle line: a straight one, or an arc through a place half-way. */
 function swept(a: ProfileSpot, b: ProfileSpot, middle?: ProfileSpot): number {
-  if (!middle) return (Math.PI * (b.at - a.at) * (a.r * a.r + a.r * b.r + b.r * b.r)) / 3;
-  const [x1, y1] = [middle.at - a.at, middle.r - a.r];
-  const [x2, y2] = [b.at - a.at, b.r - a.r];
-  const d = 2 * (x1 * y2 - y1 * x2);
-  const [p, q] = [x1 * x1 + y1 * y1, x2 * x2 + y2 * y2];
-  const centre = { at: a.at + (y2 * p - y1 * q) / d, r: a.r + (x1 * q - x2 * p) / d };
-  const radius = Math.hypot(a.at - centre.at, a.r - centre.r);
-  const turnOf = (s: ProfileSpot) => Math.atan2(s.r - centre.r, s.at - centre.at);
+  const circle = middle && circleOfProfile(a, middle, b);
+  if (!circle) return (Math.PI * (b.at - a.at) * (a.r * a.r + a.r * b.r + b.r * b.r)) / 3;
+  const turnOf = (s: ProfileSpot) => Math.atan2(s.r - circle.r, s.at - circle.at);
   const from = turnOf(a);
-  // An edge is a quarter round at most, so the short way from end to end is the way it goes.
-  const by = Math.atan2(Math.sin(turnOf(b) - from), Math.cos(turnOf(b) - from));
+  const round = (turn: number) => ((turn % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const [half, whole] = [round(turnOf(middle) - from), round(turnOf(b) - from)];
+  // From end to end by way of the place half-way.
+  const by = half < whole ? whole : whole - 2 * Math.PI;
   const pieces = 64;
-  let sum = 0;
+  let total = 0;
   for (let i = 0; i <= pieces; i += 1) {
     const turn = from + (by * i) / pieces;
-    const r = centre.r + radius * Math.sin(turn);
+    const r = circle.r + circle.radius * Math.sin(turn);
     const weight = i === 0 || i === pieces ? 1 : i % 2 === 1 ? 4 : 2;
-    sum += weight * r * r * -radius * Math.sin(turn);
+    total += weight * r * r * -circle.radius * Math.sin(turn);
   }
-  return (Math.PI * sum * by) / pieces / 3;
+  return (Math.PI * total * by) / pieces / 3;
 }
 
 export interface Given {
@@ -232,42 +256,316 @@ export interface Given {
   lengths: Along[];
   depths: Along[];
   diameters: Across[];
+  /** Those that the name of a thread says: M8 is 8 wide. They get no size of their own. */
+  named: Across[];
   notes: EdgeNote[];
+  /** The curved sides one radius is given for. */
+  radii: [Curve, ...Curve[]][];
+}
+
+/** Which way a side runs at one of its ends, as a place beside it. */
+function runsAt(b: RoundBand, s: ProfileSpot, curve: Curve | undefined): [number, number] {
+  const [x, y] = curve
+    ? [curve.centre.r - s.r, s.at - curve.centre.at]
+    : [b.to.at - b.from.at, b.to.r - b.from.r];
+  const long = Math.hypot(x, y) || 1;
+  return [x / long, y / long];
 }
 
 /**
- * The volume of the part as somebody would make it who has the drawing and nothing else: the shape
- * of its outline from the views, and every number from a size. Null when a number is missing.
+ * The numbers of an outline, each by its name, and what is plain to see of how they hang together:
+ * that a shaft is as wide at both its ends, or that a curve runs on into it without a corner.
  */
-function madeAgain({ bands, edges, blends }: Outline, given: Given): number | null {
-  if (blends > 0) return null;
-  // From the end it starts at, each length says where another place is.
-  const known = [given.base];
-  const open = [...given.lengths, ...given.depths];
-  for (let i = 0; i >= 0;) {
-    i = open.findIndex((l) => known.some((k) => near(k, l.from)));
-    if (i >= 0) known.push(...open.splice(i, 1).map((l) => l.to));
+class Numbers {
+  readonly start = new Map<string, number>();
+  readonly seen: Equation[] = [];
+  private readonly joints: { outside: boolean; spot: ProfileSpot; name: string }[] = [];
+
+  constructor(private readonly outline: Outline) {
+    const { bands, curves, walls } = outline;
+    for (const b of bands) for (const s of endsOf(b)) this.joint(b.outside, s);
+    for (const [i, c] of curves.entries()) {
+      this.start.set(`cx${i}`, c.centre.at);
+      this.start.set(`cy${i}`, c.centre.r);
+      this.start.set(`R${i}`, c.radius);
+    }
+    for (const b of bands) {
+      const [from, to] = [this.joint(b.outside, b.from), this.joint(b.outside, b.to)];
+      if (b.kind === 'straight') this.seen.push(sum({ [from.y]: 1, [to.y]: -1 }, 0));
+      const own = curves.findIndex((c) => c.band === b);
+      if (own < 0) continue;
+      for (const [end, spot] of [
+        [from, b.from],
+        [to, b.to],
+      ] as const) {
+        this.seen.push(this.onCircle(end, own));
+        const [run, rise] = runsAt(b, spot, curves[own]);
+        // Into a wall without a corner: the middle of its circle is level with where it ends.
+        if (isOnWall(walls, spot) && Math.abs(run) < 2e-3) {
+          this.seen.push(sum({ [end.y]: 1, [`cy${own}`]: -1 }, 0));
+        }
+        for (const next of bands) {
+          if (next === b || next.outside !== b.outside) continue;
+          if (!endsOf(next).some((e) => sameSpot(e, spot))) continue;
+          const other = curves.findIndex((c) => c.band === next);
+          const [x, y] = runsAt(next, spot, curves[other]);
+          if (Math.abs(run * y - rise * x) > 2e-3) continue;
+          this.seen.push(this.runsOn(end, own, next, other));
+        }
+      }
+    }
   }
-  const spot = (s: ProfileSpot, outside: boolean): ProfileSpot | null => {
-    // A drill's point: where it ends is the drill's own.
-    if (!outside && s.r < SAME) return s;
-    const at = known.find((k) => near(k, s.at));
-    const across = given.diameters.find(
-      (d) =>
-        d.outside === outside &&
-        near(d.r, s.r) &&
-        (d.count > 1 || (s.at > d.from - SAME && s.at < d.to + SAME)),
-    );
-    if (at === undefined || (!across && s.r > SAME)) return null;
-    return { at, r: across?.r ?? 0 };
+
+  /** The names of a place on the outline: how far along it is, and how far from the middle line. */
+  joint(outside: boolean, spot: ProfileSpot): { x: string; y: string } {
+    const x = this.station(spot.at);
+    let known = this.joints.find((j) => j.outside === outside && sameSpot(j.spot, spot));
+    if (!known) {
+      known = { outside, spot, name: `y${this.joints.length}` };
+      this.joints.push(known);
+      this.start.set(known.name, spot.r);
+      // On the middle line itself: there is nothing to tell.
+      if (spot.r < SAME) this.seen.push(sum({ [known.name]: 1 }, spot.r));
+    }
+    return { x, y: known.name };
+  }
+
+  /** The name of a place along the part. What is level with it is at the same place. */
+  station(at: number): string {
+    const name = [...this.start.keys()].find((k) => k.startsWith('x') && near(this.start.get(k)!, at)); // prettier-ignore
+    if (name) return name;
+    const own = `x${this.start.size}`;
+    this.start.set(own, at);
+    return own;
+  }
+
+  private onCircle(p: { x: string; y: string }, i: number): Equation {
+    const [cx, cy, R] = [`cx${i}`, `cy${i}`, `R${i}`];
+    const apart = (at: ReadonlyMap<string, number>) =>
+      [at.get(p.x)! - at.get(cx)!, at.get(p.y)! - at.get(cy)!] as const;
+    return {
+      off: (at) => {
+        const [dx, dy] = apart(at);
+        return (dx * dx + dy * dy - at.get(R)! ** 2) / (2 * at.get(R)!);
+      },
+      terms: (at) => {
+        const [dx, dy] = apart(at).map((v) => v / at.get(R)!) as [number, number];
+        return { [p.x]: dx, [p.y]: dy, [cx]: -dx, [cy]: -dy, [R]: -1 };
+      },
+    };
+  }
+
+  /** A curve that runs on into the next side: at that place both go the same way. */
+  private runsOn(p: { x: string; y: string }, i: number, next: RoundBand, other: number): Equation {
+    const [cx, cy] = [`cx${i}`, `cy${i}`];
+    if (next.kind === 'straight') return sum({ [p.x]: 1, [cx]: -1 }, 0);
+    // The line from the middle of its circle is square to a taper, or goes through the other middle.
+    const [a, b] =
+      other >= 0
+        ? [
+            { x: cx, y: cy },
+            { x: `cx${other}`, y: `cy${other}` },
+          ]
+        : [this.joint(next.outside, next.from), this.joint(next.outside, next.to)];
+    const long = Math.hypot(this.start.get(b.x)! - this.start.get(a.x)!, this.start.get(b.y)! - this.start.get(a.y)!) || 1; // prettier-ignore
+    const parts = (at: ReadonlyMap<string, number>) =>
+      [at.get(p.x)! - at.get(cx)!, at.get(p.y)! - at.get(cy)!, at.get(b.x)! - at.get(a.x)!, at.get(b.y)! - at.get(a.y)!].map((v) => v / long) as [number, number, number, number]; // prettier-ignore
+    const add = (...all: [string, number][]): Terms => {
+      const terms: Record<string, number> = {};
+      for (const [k, v] of all) terms[k] = (terms[k] ?? 0) + v;
+      return terms;
+    };
+    return other >= 0
+      ? {
+          off: (at) => {
+            const [u, v, s, t] = parts(at);
+            return (u * t - v * s) * long;
+          },
+          terms: (at) => {
+            const [u, v, s, t] = parts(at);
+            return add([p.x, t], [cx, -t], [p.y, -s], [cy, s], [b.y, u], [a.y, -u], [b.x, -v], [a.x, v]); // prettier-ignore
+          },
+        }
+      : {
+          off: (at) => {
+            const [u, v, s, t] = parts(at);
+            return (u * s + v * t) * long;
+          },
+          terms: (at) => {
+            const [u, v, s, t] = parts(at);
+            return add([p.x, s], [cx, -s], [p.y, t], [cy, -t], [b.x, u], [a.x, -u], [b.y, v], [a.y, -v]); // prettier-ignore
+          },
+        };
+  }
+
+  length(l: Along): Equation {
+    const to = l.of && !l.tip ? `cx${this.outline.curves.indexOf(l.of)}` : this.station(l.to);
+    return sum({ [to]: 1, [this.station(l.from)]: -1 }, l.to - l.from);
+  }
+
+  /** A diameter says how far every place of its faces is from the middle line. */
+  across(d: Across): Equation[] {
+    if (d.of) {
+      const i = this.outline.curves.indexOf(d.of);
+      return [sum({ [`cy${i}`]: 1, [`R${i}`]: d.of.bulges ? 1 : -1 }, d.r)];
+    }
+    return this.joints
+      .filter(
+        (j) =>
+          j.outside === d.outside &&
+          near(j.spot.r, d.r) &&
+          (d.count > 1 || (j.spot.at > d.from - SAME && j.spot.at < d.to + SAME)),
+      )
+      .map((j) => sum({ [j.name]: 1 }, d.r));
+  }
+
+  radius(curves: readonly Curve[]): Equation[] {
+    return curves.map((c) => sum({ [`R${this.outline.curves.indexOf(c)}`]: 1 }, c.radius));
+  }
+
+  /** What says the end it all starts from: the drawing of a part doesn't say where in the world it is. */
+  from(base: number): Equation {
+    return sum({ [this.station(base)]: 1 }, base);
+  }
+
+  all(given: Given): Equation[] {
+    return [
+      this.from(given.base),
+      ...this.seen,
+      ...[...given.lengths, ...given.depths].map((l) => this.length(l)),
+      ...[...given.diameters, ...given.named].flatMap((d) => this.across(d)),
+      ...given.radii.flatMap((r) => this.radius(r)),
+    ];
+  }
+
+  /** The names of a curve's own numbers. */
+  ofCurve(c: Curve): string[] {
+    const i = this.outline.curves.indexOf(c);
+    const ends = endsOf(c.band).map((s) => this.joint(c.band.outside, s));
+    return [`cx${i}`, `cy${i}`, `R${i}`, ...ends.flatMap(({ x, y }) => [x, y])];
+  }
+}
+
+/** Every curve one radius is given for: of the same size, and on the same side of the part. */
+const radiiOf = (curves: readonly Curve[]): [Curve, ...Curve[]][] =>
+  curves
+    .filter((c, i) => i === curves.findIndex((d) => alikeCurves(c, d)))
+    .map((c) => [c, ...curves.filter((d) => d !== c && alikeCurves(c, d))]);
+const alikeCurves = (a: Curve, b: Curve) =>
+  near(a.radius, b.radius) && a.bulges === b.bulges && a.band.outside === b.band.outside;
+
+/** The place of a curve that is furthest from the middle line, or nearest to it, if it gets there. */
+const peakOf = ({ band, centre, radius, bulges }: Curve): ProfileSpot | null => {
+  const r = centre.r + (bulges ? radius : -radius);
+  const inside = centre.at > band.from.at + SAME && centre.at < band.to.at - SAME;
+  return inside && r > SAME ? { at: centre.at, r } : null;
+};
+
+/**
+ * What is still to be given of the curved sides, once their radii are: the fewest sizes that leave
+ * nothing open, and of those the ones a designer would have typed, which are round numbers.
+ */
+function forCurves(
+  outline: Outline,
+  given: Given,
+  { long, widest }: RoundPart,
+): Pick<Given, 'lengths' | 'depths' | 'diameters'> {
+  const more: Pick<Given, 'lengths' | 'depths' | 'diameters'> = {
+    lengths: [],
+    depths: [],
+    diameters: [],
+  };
+  if (outline.curves.length === 0) return more;
+  const numbers = new Numbers(outline);
+  const at = numbers.start;
+  const told = new Told();
+  for (const e of numbers.all(given)) told.tell(e.terms(at));
+  const isOpen = (c: Curve) => numbers.ofCurve(c).some((name) => !told.knows(name));
+  for (const c of outline.curves) {
+    const peak = peakOf(c);
+    const to = (spot: number, of?: Curve): Along => ({
+      from: given.base,
+      to: spot,
+      ...(of && { of }),
+    });
+    const across = (s: ProfileSpot, of?: Curve): Across => ({
+      r: s.r,
+      from: s.at,
+      to: s.at,
+      outside: c.band.outside,
+      count: 1,
+      ...(of && { of }),
+    });
+    const ends = endsOf(c.band).filter((s) => s.r > SAME);
+    const tips = endsOf(c.band).filter((s) => s.r < SAME && !near(s.at, given.base));
+    const wanted: (({ along: Along } | { across: Across }) & { by: number })[] = [
+      // How long the part is, where it ends in a tip: nobody leaves that to be worked out.
+      ...tips.map((s) => ({ along: { ...to(s.at, c), tip: true as const }, by: -9 })),
+      // By choice where its middle is, and how wide it is there; then where it begins and ends. The
+      // middle of a flat curve is far beside the part: nobody measures to that who can help it.
+      ...(c.centre.at > SAME && c.centre.at < long - SAME ? [{ along: to(c.centre.at, c), by: Math.abs(c.centre.r) > 1.5 * widest ? 6 : 0 }] : []), // prettier-ignore
+      ...(peak ? [{ across: across(peak, c), by: 0 }] : []),
+      ...ends.filter((s) => !near(s.at, given.base)).map((s) => ({ along: to(s.at), by: 0.5 })),
+      ...ends.map((s) => ({ across: across(s), by: 0.6 })),
+    ];
+    const wishes = wanted
+      .map((w) => ({
+        ...w,
+        rank: w.by + plainness('along' in w ? w.along.to - w.along.from : 2 * w.across.r),
+      }))
+      .sort((a, b) => a.rank - b.rank);
+    for (const w of wishes) {
+      if (!isOpen(c)) break;
+      const says = 'along' in w ? [numbers.length(w.along)] : numbers.across(w.across);
+      if (!says.map((e) => told.tell(e.terms(at))).some(Boolean)) continue;
+      // What is inside is measured on the cut.
+      if ('along' in w) (c.band.outside ? more.lengths : more.depths).push(w.along);
+      else more.diameters.push(w.across);
+    }
+  }
+  return more;
+}
+
+/** Never the same share twice, and always the same ones. */
+const nudge = (i: number) => (((i + 1) * 0.6180339887) % 1) - 0.5;
+
+/**
+ * The volume of the part as somebody would make it who has the drawing and nothing else: the shape
+ * of its outline from the views, and every number from a size. It starts from an outline that is off
+ * everywhere, and only the sizes put it right. Null when a number is missing, for then there is more
+ * than one such part.
+ */
+function madeAgain(outline: Outline, given: Given): number | null {
+  const numbers = new Numbers(outline);
+  const equations = numbers.all(given);
+  const told = new Told();
+  for (const e of equations) told.tell(e.terms(numbers.start));
+  if ([...numbers.start.keys()].some((name) => !told.knows(name))) return null;
+  const large = Math.max(...outline.bands.flatMap(endsOf).map((s) => Math.max(s.at, s.r)));
+  const roughly = new Map(
+    [...numbers.start].map(([name, v], i) => [name, v + nudge(i) * 0.02 * large]),
+  );
+  const at = solved(equations, roughly);
+  if (!at) return null;
+  const spot = (outside: boolean, s: ProfileSpot): ProfileSpot => {
+    const { x, y } = numbers.joint(outside, s);
+    return { at: at.get(x)!, r: at.get(y)! };
   };
   let volume = 0;
-  for (const b of bands) {
-    const [from, to] = [spot(b.from, b.outside), spot(b.to, b.outside)];
-    if (!from || !to) return null;
-    volume += swept(from, to) * (b.outside ? 1 : -1);
+  for (const b of outline.bands) {
+    const [from, to] = [spot(b.outside, b.from), spot(b.outside, b.to)];
+    const i = outline.curves.findIndex((c) => c.band === b);
+    let half: ProfileSpot | undefined;
+    if (i >= 0) {
+      // Half-way on its own circle, on the side it bulges to.
+      const [x, y, radius] = [at.get(`cx${i}`)!, at.get(`cy${i}`)!, at.get(`R${i}`)!];
+      const was = outline.curves[i]!;
+      const turn = Math.atan2(was.band.middle.r - was.centre.r, was.band.middle.at - was.centre.at);
+      half = { at: x + radius * Math.cos(turn), r: y + radius * Math.sin(turn) };
+    }
+    volume += swept(from, to, half) * (b.outside ? 1 : -1);
   }
-  for (const e of edges) {
+  for (const e of outline.edges) {
     const by = given.notes.find(([one]) => alike(one, e))?.[0];
     if (!by) return null;
     // From its corner the edge goes along the shaft one way, and along the wall another.
@@ -275,14 +573,14 @@ function madeAgain({ bands, edges, blends }: Outline, given: Given): number | nu
       Math.sign(e.middle.at - e.corner.at),
       Math.sign(e.onWall.r - e.corner.r),
     ];
-    const at = (share: { by: number; up: number }): ProfileSpot => ({
+    const place = (share: { by: number; up: number }): ProfileSpot => ({
       at: e.corner.at + along * by.by * share.by,
       r: e.corner.r + across * by.up * share.up,
     });
     const half = 1 - Math.SQRT1_2;
-    const ends = [at({ by: 1, up: 0 }), at({ by: 0, up: 1 })].sort((a, b) => a.at - b.at);
+    const ends = [place({ by: 1, up: 0 }), place({ by: 0, up: 1 })].sort((a, b) => a.at - b.at);
     const [a, b] = ends as [ProfileSpot, ProfileSpot];
-    const left = swept(a, b, e.kind === 'round' ? at({ by: half, up: half }) : undefined);
+    const left = swept(a, b, e.kind === 'round' ? place({ by: half, up: half }) : undefined);
     const full = Math.PI * (b.at - a.at) * e.corner.r ** 2;
     volume += (left - full) * (e.outside ? 1 : -1);
   }
@@ -309,16 +607,21 @@ export function ringsAt(
     .sort((a, b) => b.r - a.r);
 }
 
-/**
- * Everything a round part's drawing gives a size, what it shows without one, and whether the part
- * can be made from it. `threads`: some are marked on the part, which its shape doesn't show.
- */
+/** What is said of a round part's outline, what of it is left without a size, and whether it can be made from that. */
+export interface Said {
+  outline: Outline;
+  given: Given;
+  gaps: DrawingGap[];
+  /** The outline made again from its sizes alone, by how much is in it. Null when a number is missing. */
+  again: number | null;
+}
+
+/** `threads`: those on the outline that go all along the face they are on, by how wide their names say they are. */
 export function saidOf(
   part: RoundPart,
-  volumeMm3: number,
-  threads: boolean,
-): { outline: Outline; given: Given; gaps: DrawingGap[]; proven: boolean } {
-  const { long, rest } = part;
+  threads: readonly { at: number; radius: number }[] = [],
+): Said {
+  const { long } = part;
   const outline = outlineOf(part);
   const steps = stepsOf(
     outline.bands.filter((b) => b.outside),
@@ -326,72 +629,43 @@ export function saidOf(
   ).filter((at) => ringsAt(part, outline, at).length > 0);
   // From the left end; from the right one when the left has no wall to measure from.
   const base = [0, long].find((end) => steps.some((at) => near(at, end))) ?? steps[0] ?? 0;
+  const inOrder = (a: Along, b: Along) => Math.abs(a.to - a.from) - Math.abs(b.to - b.from);
   const measured = steps
     .filter((at) => !near(at, base))
     .map((at): Along => ({ from: base, to: at }))
-    .sort((a, b) => Math.abs(a.to - a.from) - Math.abs(b.to - b.from));
+    .sort(inOrder);
   // The longest is given whatever else there is no room for, and so are the widest.
   const lengths = measured.filter((_, i) => i < MOST_LENGTHS - 1 || i === measured.length - 1);
-  const across = diametersOf(outline, long).sort((a, b) => a.r - b.r);
+  const isNamed = (a: Across) =>
+    a.count === 1 &&
+    threads.some((t) => near(t.radius, a.r) && t.at > a.from - SAME && t.at < a.to + SAME);
+  const all = diametersOf(outline, long).sort((a, b) => a.r - b.r);
+  const [named, across] = [all.filter(isNamed), all.filter((a) => !isNamed(a))];
   const diameters = across.slice(-MOST_DIAMETERS);
   const depths = depthsOf(outline, long);
-  const given: Given = { base, lengths, depths, diameters, notes: notesOf(outline.edges) };
+  const [notes, radii] = [notesOf(outline.edges), radiiOf(outline.curves)];
+  const given: Given = { base, lengths, depths, diameters, named, notes, radii };
+  const more = forCurves(outline, given, part);
+  given.lengths = [...lengths, ...more.lengths].sort(inOrder);
+  given.depths = [...depths, ...more.depths].sort(inOrder);
+  given.diameters = [...diameters, ...more.diameters].sort((a, b) => a.r - b.r);
 
   const noRoom = measured.length - lengths.length + across.length - diameters.length;
-  const bores = boresOf(rest.rounds);
-  const cut =
-    rest.others > 0 ||
-    rest.flats.length > 0 ||
-    rest.rounds.some((f) => f.outside || f.kind !== 'cylinder') ||
-    bores.some((b) => !b.whole);
+  const again = noRoom > 0 ? null : madeAgain(outline, given);
+  const reachesOver = given.lengths.some((l) => near(Math.abs(l.to - l.from), long));
   const gaps: DrawingGap[] = [
-    ...(lengths.some((l) => near(Math.abs(l.to - l.from), long))
+    // A part that is round at both ends has nothing to measure its length from.
+    ...(reachesOver || again !== null
       ? []
       : [{ what: 'overall' as const, along: axisOf(part.right) }]),
     ...(noRoom > 0 ? [{ what: 'steps' as const, count: noRoom }] : []),
-    ...(outline.blends > 0 ? [{ what: 'blend' as const, count: outline.blends }] : []),
-    ...holesOf(bores),
-    ...(cut ? [{ what: 'cuts' as const }] : []),
-    ...(threads ? [{ what: 'threads' as const }] : []),
+    ...(again === null && noRoom === 0 && outline.curves.length > 0
+      ? [{ what: 'blend' as const, count: outline.curves.length }]
+      : []),
   ];
-  const again = gaps.length === 0 ? madeAgain(outline, given) : null;
-  const proven = again !== null && Math.abs(again - volumeMm3) < Math.max(0.01, volumeMm3 * 1e-6);
-  return { outline, given, gaps, proven };
+  return { outline, given, gaps, again };
 }
 
-// ----- Holes and grooves
-
-/** One line that round faces look in to: a hole, or a groove when they don't go all the way round. */
-interface Bore {
-  diameter: number;
-  whole: boolean;
-}
-
-export function boresOf(rounds: PartShape['rounds']): Bore[] {
-  const lines = new Map<string, PartShape['rounds']>();
-  for (const f of rounds) {
-    if (f.kind !== 'cylinder' || f.outside) continue;
-    // A hole through both walls of a tube is one hole: its faces turn round one line.
-    const foot = plus(f.on, times(f.along, -dot(f.on, f.along)));
-    const key = [...f.along, ...foot, f.middle[1]].map((v) => Math.round(v * 100)).join();
-    lines.set(key, [...(lines.get(key) ?? []), f]);
-  }
-  return [...lines.values()].map((faces) => ({
-    diameter: Math.round(faces[0]!.middle[1] * 2000) / 1000,
-    // The halves of a hole can end in different places: together they go round half-way along each.
-    whole: faces.some(({ middle: [at] }) => {
-      const beside = faces.filter((f) => f.ends[0][0] < at && f.ends[1][0] > at);
-      return beside.reduce((turn, f) => turn + f.turn, 0) > 359;
-    }),
-  }));
-}
-
-/** Whole holes, by how wide they are. */
-export const holesOf = (bores: Bore[]): DrawingGap[] =>
-  [...new Set(bores.filter((b) => b.whole).map((b) => b.diameter))]
-    .sort((a, b) => a - b)
-    .map((diameter) => ({
-      what: 'hole',
-      diameter,
-      count: bores.filter((b) => b.whole && b.diameter === diameter).length,
-    }));
+/** The same part, as far as its volume can tell. */
+export const isSamePart = (again: number | null, volumeMm3: number): boolean =>
+  again !== null && Math.abs(again - volumeMm3) < Math.max(0.01, volumeMm3 * 1e-6);

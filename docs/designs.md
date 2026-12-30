@@ -153,7 +153,7 @@ The admin tries the design assistant on any part, with no project ([D26, P170](.
 
 ## The bridge and the add-in
 
-The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, give the open part as a STEP file, draw it, collect files, upload one, open a version, self-test, give its log.
+The page and the add-in pass messages; the add-in knows the actions in `shared/src/design/bridge.ts` and no others: say hello, read the open part, build, change, undo, give the open part as a STEP file, name the company's sheets and read one, draw, collect files, upload one, open a version, self-test, give its log. While it draws it also says how far it is.
 
 - **It listens only to COAL's address,** written beside it by the installer. It holds no password and no key: a file goes to a one-time link the page was given.
 - **Each step is held to COAL's build,** both in how much it adds or takes away and in where. If it comes out wrong, the step is taken back and tried another way: turned round, or its copies drawn one by one in place of a pattern. If it is still wrong, everything is taken back and it says at which step.
@@ -161,8 +161,8 @@ The page and the add-in pass messages; the add-in knows the actions in `shared/s
 - **What SolidWorks refuses goes back to COAL.** The panel keeps what it said with the proposal, and one press asks the assistant to make the part in another way ([R11](./ai-issues.md)).
 - **A change is all or nothing,** and **Undo** takes it back at once. A change that breaks a later step of the part is taken back.
 - **Nothing on the designer's computer is written over.** Files are in `Documents\COAL\project\design`; an opened version is a new copy, in a folder of its own.
-- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads; 3 makes 2D drawings. The page says that there is a newer one, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`).
-- **The self-test** builds eight made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, [draws one of them](./drawings.md#the-self-test), and closes them.
+- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks threads; 3 makes 2D drawings on a plain sheet; 4 makes them on a company's, with tolerances, and names the threads of the open part. The page says that there is a newer one, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`).
+- **The self-test** builds eight made-up parts that use every kind of step, compares each with COAL's, says what isn't tied down, [draws two of them](./drawings.md#the-self-test), and closes them.
 
 ## Versions and files
 

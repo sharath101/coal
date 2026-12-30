@@ -2,7 +2,6 @@ import {
   buildDifferences,
   DESIGN_UPLOAD_TYPES,
   DesignBrief,
-  drawingOf,
   fileExtension,
   mm,
   NEW_DESIGN,
@@ -10,9 +9,10 @@ import {
   solveDimensions,
   STEP_MIME,
   stepInWords,
+  threadsOf,
   untrueSources,
   viewFrom,
-  viewToDraw,
+  viewsToDraw,
   understood,
   type Design,
   type DesignFileRole,
@@ -21,12 +21,12 @@ import {
   type DesignSize,
   type DesignSummary,
   type DesignVersion,
-  type DrawingLines,
-  type DrawingPlan,
+  type DrawingNotes,
   type EndpointBody,
-  type planDrawing as planDrawingEndpoint,
+  type EndpointOutput,
   type proposeDesign,
   type ProposeResult,
+  type readForDrawing as readForDrawingEndpoint,
   type saveDesignVersion,
   type updateDesign as updateDesignEndpoint,
 } from '@coal/shared';
@@ -235,6 +235,7 @@ async function present(
     proposal: latest ? presentProposal(latest, names) : null,
     part: part ? presentProposal(part, names) : null,
     versions: await presentVersions(ex, ctx.orgId, versions, names),
+    drawing: row.drawing,
     putAway: row.putAway,
     createdBy: person(names, row.createdBy),
     updatedAt: row.updatedAt.toISOString(),
@@ -773,47 +774,72 @@ export async function reportRefusal(
   });
 }
 
+type DrawingBody = EndpointBody<typeof readForDrawingEndpoint>;
+
 /** A part whose drawing is asked for: one COAL built, or the open one, sent to be read and dropped. */
 async function partToDraw(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
   id: string,
-  body: EndpointBody<typeof planDrawingEndpoint>,
-): Promise<{ step: Buffer; threads: boolean }> {
+  body: DrawingBody,
+): Promise<{ step: Buffer; built: ProposalRow | null }> {
   if ('fileId' in body) {
     const { row, bytes } = await takeUpload(deps, ctx, actor, body.fileId);
     if (row.mimeType !== STEP_MIME) {
       throw validationFailed(`${row.name} is not a STEP file.`, 'fileId');
     }
-    return { step: bytes, threads: body.threads };
+    return { step: bytes, built: null };
   }
   const row = await requireProposal(deps.db, id, body.proposal);
   const [file] = row.stepFileId ? await findFiles(deps.db, ctx.orgId, [row.stepFileId]) : [];
   if (!file) throw validationFailed('That proposal is not a whole part.', 'proposal');
-  return {
-    step: await readFileBytes(deps, file),
-    threads: row.solid.some((s) => s.do === 'thread' || (s.do === 'hole' && !!s.thread)),
-  };
+  return { step: await readFileBytes(deps, file), built: row };
 }
 
-/** The 2D drawing of a part (docs/drawings.md): worked out by rules, and kept nowhere. */
-export async function planDrawing(
+/**
+ * A part, read for its 2D drawing (docs/drawings.md): what it is made of, and the lines of its views.
+ * The page works the drawing out from it by rules, again for each thing the designer says. Kept nowhere.
+ */
+export async function readForDrawing(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
   id: string,
-  body: EndpointBody<typeof planDrawingEndpoint>,
-): Promise<{ plan: DrawingPlan; lines: DrawingLines }> {
+  body: DrawingBody,
+): Promise<EndpointOutput<typeof readForDrawingEndpoint>> {
   await open(deps.db, ctx, actor, id, 'designs.write');
-  const { step, threads } = await partToDraw(deps, ctx, actor, id, body);
-  const shape = await deps.designs.shape(step);
-  const plan = shape && drawingOf(shape, threads);
-  const lines = plan && (await deps.designs.lines(step, plan.views.map(viewToDraw)));
-  if (!plan || !lines) {
+  const { step, built } = await partToDraw(deps, ctx, actor, id, body);
+  const read = await deps.designs.read(step, viewsToDraw);
+  if (!read) {
     throw new AppError(503, 'DRAWING_FAILED', 'COAL could not make a drawing of this part.');
   }
-  return { plan, lines: plan.views.map((v, i) => ({ view: v.key, ...lines[i]! })) };
+  const { shape, seen } = read;
+  const threads = built ? threadsOf(built.solid, shape) : 'threads' in body && body.threads;
+  return { shape, seen, threads };
+}
+
+/** What the designer said for the drawing: for the next time it is made. Nothing COAL worked out is in it. */
+export async function keepDrawingNotes(
+  deps: AppDeps,
+  ctx: RequestContext,
+  actor: Actor,
+  id: string,
+  drawing: DrawingNotes,
+): Promise<DrawingNotes> {
+  await open(deps.db, ctx, actor, id, 'designs.write');
+  return change(deps.db, ctx, async (tx, log) => {
+    const [before] = await tx.select().from(designs).where(eq(designs.id, id)).for('update');
+    await tx.update(designs).set({ drawing }).where(eq(designs.id, id));
+    log.audit({
+      action: 'design.drawing_said',
+      recordType: 'design',
+      recordId: id,
+      before: { drawing: before!.drawing },
+      after: { drawing },
+    });
+    return drawing;
+  });
 }
 
 /** Whether a file is the kind its place in a version says. */

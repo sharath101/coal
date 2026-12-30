@@ -97,9 +97,9 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [ai-issues.md](./ai-issues.md) | Every problem reported with the assistant: what went wrong, why, the fix, and the question or test that guards it for good; how a report gets from a person to the register |
 | [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
-| [solidworks.md](./solidworks.md) | A plan in phases: COAL's panel inside SolidWorks, where the assistant designs with the designer, COAL keeps the design files and their versions, and drawings and checks follow. The 3D view, most of the beta and the first round of drawings are built |
+| [solidworks.md](./solidworks.md) | A plan in phases: COAL's panel inside SolidWorks, where the assistant designs with the designer, COAL keeps the design files and their versions, and drawings and checks follow. The 3D view, most of the beta and two of the three rounds of drawings are built |
 | [designs.md](./designs.md) | What is built of it: a project's designs, sizes and steps, COAL's own build of a part, the assistant that designs, the panel page, the bridge to SolidWorks and the add-in |
-| [drawings.md](./drawings.md) | The 2D drawing of a part by one button: what goes on it and where, how COAL proves that no size is missing, how the add-in makes it |
+| [drawings.md](./drawings.md) | The 2D drawing of a part by one button, on the company's own sheet: what goes on it and where, how COAL proves that no size is missing, what the designer adds, how the add-in makes it |
 | [whatsapp.md](./whatsapp.md) | COAL on WhatsApp, in phases; Phase 1 is built, on a made-up phone: what each role gets from it, the phases from no business account to Jayon's own number, what may be shown, safety, how it is built, cost, risks and questions |
 | [whatsapp-messages.md](./whatsapp-messages.md) | The messages: how they look, what comes at once and what waits for a summary, the page where the admin sets that for each role, choices, action cards, the menu, the assistant there, examples |
 | [architecture.md](./architecture.md) | The parts, stack, growing to all of Jayon, repo layout, how the website looks, process engine, events, AI module, sign-in, jobs, security, hosting |
@@ -145,6 +145,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | Deploying, updating or resetting the test deployment | [demo-hosting.md](./demo-hosting.md) |
 | A new department or process | [architecture.md § Growing to all of Jayon](./architecture.md#growing-to-all-of-jayon), [data-model.md](./data-model.md), [roles-and-access.md](./roles-and-access.md) |
 | A new step module (prototypes, QC, testing, trials…) | [roadmap.md](./roadmap.md), [data-model.md § Not modelled yet](./data-model.md#not-modelled-yet-on-purpose), [regulatory-notes.md](./regulatory-notes.md), [workflow.md](./workflow.md) |
+| What Jayon's real documents look like, step by step | `private/README.md`, on this computer only: the documents and drawings of two real projects, and which steps have none. [open-questions.md § Inputs needed](./open-questions.md#inputs-needed-from-jayon) says it in general words |
 | Deciding what to build next | [roadmap.md](./roadmap.md), [open-questions.md](./open-questions.md) |
 | An unfamiliar term | [glossary.md](./glossary.md) |
 
@@ -157,7 +158,7 @@ coal/
   app/       The mobile app (a later phase)
   shared/    Schemas and types, route definitions and the pure engine, widget definitions
   docs/      This plan
-  private/   Jayon's files on this computer, such as templates. Git-ignored: never committed
+  private/   Jayon's files on this computer, listed in its own README.md. Git-ignored: never committed
   AGENTS.md  Rules for AI coding agents (CLAUDE.md imports it)
 ```
 

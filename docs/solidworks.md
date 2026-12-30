@@ -195,17 +195,17 @@ COAL keeps the SolidWorks files, the STEP and the drawing together, as one **des
 
 ## Drawings
 
-Designers asked for these on their first day with the beta. **The first round is built** ([drawings.md](./drawings.md)) and waits for its first run on a real SolidWorks.
+Designers asked for these on their first day with the beta. **The first two rounds are built** ([drawings.md](./drawings.md)) and wait for their first run on a real SolidWorks.
 
 **How one is made by hand** (a video of a designer, seen 28 December 2026): a plain A4 sheet, a side view, the round end beside it, and a cut through the middle. Then four lengths from the left end and five diameters, each placed by hand and moved when it runs into another. One round part took just under two minutes. One size had caught the wrong edge and was done again, three small slanted edges were left without a size, and one diameter was given three times. These are steps a program can follow, and mistakes it need not make.
 
 | Round | What it adds | Waits for |
 |---|---|---|
 | **1. The drawing in the video, by one button** (**built**, [P179](./decisions.md)) | Round parts get all their sizes, and COAL proves that none is missing. Any other part gets its views, its overall size, and a list of what the designer must still add. A plain A4 sheet; the drawing and its PDF are kept with the part | A first run on a real SolidWorks |
-| **2. Jayon's own sheet, cages and plates** | Their sheet, with the title block filled from the design's facts (number, name, material, revision, who and when). Cages and plates with every size; grooves, cross holes and threads. The designer ticks the critical sizes, which become the list QC inspects at steps 10 and 11 ⚠, and types the tolerances | Jayon's sheets and a few finished drawings, and the answers to [S29](./open-questions.md) |
-| **3. In words, and checking** | "Measure from the other end", "cut it through the window". COAL checks a drawing made by hand, says when one is older than its part, and hands it in for steps 7 and 8 | Round 2 in use |
+| **2. Jayon's own sheet, and every kind of part** (**built**, [P180, P181](./decisions.md)) | The company's sheet, read where it lies on the designer's computer, with its title block filled in. Cages and plates with every size; in round parts the holes, slots, flats, sockets and grooves cut into them; threads by name, also those that are really cut. The designer types the tolerances and ticks the critical sizes. Nobody waits at a screen that stands still | A first run on a real SolidWorks, with Jayon's sheets |
+| **3. What Jayon's own have besides, and checking** | From [the comparison below](#what-has-been-tried): small things enlarged in a view of their own, teeth, a table for a family of sizes, the table of revisions with its letters on the sheet. "Measure from the other end", "cut it through the window". The critical sizes become the list QC inspects at steps 10 and 11 ⚠. COAL checks a drawing made by hand, says when one is older than its part, and hands it in for steps 7 and 8. Later: assemblies with their parts list, and the drawings for single machining stages | Round 2 in use, and which of these the designers miss most |
 
-- **A layout for each kind of part,** made from Jayon's own drawings, and not one general layout. At the trial a general one was not fit to use: views ran into each other.
+- **A layout for each kind of part,** after Jayon's own drawings, and not one general layout. At the trial a general one was not fit to use: views ran into each other.
 - **A person finishes it.** The goal is that most of the work is done, not all of it. COAL makes up no tolerance and calls no drawing finished.
 
 ## Checking a design
@@ -245,7 +245,7 @@ Each phase is of use by itself, and ends with something seen to work on a real S
 | **0. The 3D view** | See any STEP in COAL | **Built** |
 | **1. The beta: design with the assistant** (**built, and in first use**: [designs.md](./designs.md)) | The panel; signing in; the brief; a predicate's documents read into a table of sizes; new parts from steps; new numbers in a part; asking while you work (holes, cuts, repeats, rounding on what is selected); **Save to COAL**, versions, open an old one | Made-up parts, and public documents we choose ourselves. Administrator rights once, to install |
 | **1b. What the beta leaves out** | Read a size off a view by clicking two points; a view placed behind the sketch at true size; naming the sizes of a part somebody else built, and re-sizing a copy of it; a reminder when a part isn't saved to COAL. **Built since:** sizes inside a sketch with their names ([P176](./decisions.md)) | What the first visits show |
-| **2. Drawings and checks** (the first of [three rounds](#drawings) of drawings is **built**) | The drawing by one button, then on Jayon's sheet; the program's checks; the comparison with the brief; hand in as the step's documents | Jayon's drawing template and sample drawings, for the second round |
+| **2. Drawings and checks** (two of [three rounds](#drawings) of drawings are **built**) | The drawing by one button, on Jayon's sheet; the program's checks; the comparison with the brief; hand in as the step's documents | The drawings' first run on a real SolidWorks |
 | **3. The files, for real** | One person at a time, release, start from this, where a design is used, parts lists | **[Real sign-in and private hosting](#before-any-real-file)** |
 | **4. The library** | Jayon's earlier designs brought in; find the closest one by name, size or picture; a whole size family from one brief; the documents above | Phase 3, and Jayon's yes to bringing them in |
 | **5. More shapes** | Holes at an angle; blends; steps on curved faces; threads cut in full; simple instruments of several parts. **Built since:** bent bodies, smooth outlines, thread marks ([P175](./decisions.md)) | What the designers ask for |
@@ -264,7 +264,7 @@ Phase 1 is right when, with made-up parts:
 Time on that PC is short, so the beta is built to need little of it:
 
 - **Everything is tried here first:** the assistant and the panel against COAL's own kernel, and the add-in, down to each call it makes, against a made-up SolidWorks that is stricter than the real one.
-- **A self-test button** in the add-in builds eight small parts that use every kind of step and draws one of them, compares each with COAL's build, and says which passed. One click tests a new version on their PC.
+- **A self-test button** in the add-in builds eight small parts that use every kind of step, compares each with COAL's build, draws two of them, and says which passed. One click tests a new version on their PC.
 - **Copy the log** puts what the add-in did on the clipboard, to paste where it is needed.
 - **Files are saved before anything is made from them,** the PC's own templates are searched for, and COAL brings its own if there are none. The trial failed on both.
 
@@ -284,7 +284,7 @@ Until then the beta uses made-up parts, including when a designer tries it. A pr
 
 What is built, and how, is in [designs.md](./designs.md); the add-in's code is in [`solidworks/`](../solidworks/README.md). Still to design:
 
-- **Drawings:** Jayon's sheet, the layouts for cages and plates, and the checks, from Jayon's samples ([rounds 2 and 3](#drawings)).
+- **Drawings:** what Jayon's own have besides, and the checks ([round 3](#drawings)).
 - **Who has a design, release, and handing a version in** as a step's documents (Phase 3). Handing in and signing stay on the website; the panel opens it there.
 - **Designers and COAL's research.** They may use it in the Workstation ⚠ ([A11](./open-questions.md#people-and-access), [P172](./decisions.md)), not in the panel. A paper is kept as a link with the facts taken from it; the file itself only where Jayon may keep a copy ⚠.
 - **Large files:** the same limits as other uploads ([I9](./open-questions.md#it-and-data)). ⚠ Assemblies may need more, and are not handled yet.
@@ -296,6 +296,8 @@ What is built, and how, is in [designs.md](./designs.md); the add-in's code is i
 - **Reading a predicate, 23 and 24 December 2026:** one public guide, first by hand and then by COAL's assistant ([what it found](./designs.md#the-design-exam)). By hand: Lengths and hole counts were stated, the spacing followed from them, and the width read off a view came within 2% of a published figure. The thickness was nowhere in it. One easy document: a flat plate, seen straight on.
 - **The beta's first use, 24 December 2026:** a designer opened the panel in SolidWorks and in half an hour asked for a flat plate, a plate like the one in a picture, a cage after a product on the market, endplates on that cage, and a cage like the one in another picture. Each was drafted in one reply, in 15 to 122 seconds. The three parts they built in SolidWorks matched COAL's own build with no difference. **The two after a picture did not look like it** ([R7](./ai-issues.md)); fixed the same day ([how](./designs.md#working-from-a-picture)), and not yet tried by a designer. They also asked for a 2D drawing and an assembly, which COAL can't make yet. Nothing was saved to COAL, and three different products went into one design. ⚠ Not known: whether the endplates were put on (COAL doesn't record that a change was pressed), and whether the self-test passed. So [Phase 1's marks](#the-phases) are not met yet.
 - **The first full day, 26 December 2026:** sixteen requests in two hours, nearly all for cages: bent ones from catalogue pictures, one from a long written specification, a bolt with a thread. All ten parts built in SolidWorks matched COAL's. One good part was refused ([R9](./ai-issues.md)), two long requests ended with nothing ([R10](./ai-issues.md)), and the bent cages came out as straight blocks ([R12](./ai-issues.md)). A sketch was shown in which every line could be dragged ([P176](./decisions.md)). All of it was worked on over the next two days, and **none of the new add-in has run on a real SolidWorks yet**.
+- **COAL's drawings beside Jayon's, 30 December 2026:** eight of the parts in the drawings Jayon sent (six of instruments, two of implants) were made again from their sheets, drawn by COAL on the same sheet and laid beside the designer's. The parts and the pictures are Jayon's and stay out of git. All eight came out with every size of the part that was made, their cut threads by name, and nothing in anything's way. The designer's had besides: tolerances and critical marks (theirs to say), teeth (left out when the parts were made again), small things enlarged, a table for a family of sizes, and the letters of a revision. ⚠ The parts were made from the drawings, so a slip in reading one would be in both.
+- **Parts that SolidWorks itself wrote, 30 December 2026:** the one real model here is an instrument of 38 pieces, 24 of them different. It showed what made-up parts had not: a drawing that failed altogether, twice; threads that are really cut, in dozens of pieces; sockets for a driver; a groove written in two halves. All of it is in the tests now, on made-up parts. After that no piece failed, 10 of the 24 were drawn completely, and the others said what they lack: ratchet teeth, engraved letters, rings with no straight side, holes that stand at an odd angle. ⚠ Some stand so only because they were taken out of an assembly.
 
 ## What SolidWorks' own AI does
 
@@ -315,7 +317,7 @@ The add-in can only be tried on a licensed commercial seat: Jayon's, or the 30-d
 | What is a designer given of a predicate: only documents, or also a sample, a scan or a STEP? How are the missing sizes decided? ([S26](./open-questions.md)) | Documents and views only | Designers |
 | Are the sizes of a family in one file, one file each, or in Excel? | Not known. It decides how families work in Phase 4 | Designers |
 | Which documents does a designer prepare, and on which forms? | The list [above](#documents-around-a-design) | Designers, R&D Leads |
-| What must a drawing have before it is released, and who checks it? ([S29](./open-questions.md)) | From the sample drawings | Designers, R&D Leads |
+| Who checks a drawing before it is released, and which tolerance goes with what? ([S29](./open-questions.md)) | The designer types each; COAL proposes none | Designers, R&D Leads |
 | Who may open the SolidWorks files, and what becomes of the shared drive? ([S22](./open-questions.md)) | The people who do or sign the step; the drive stays, and COAL holds the released version | R&D Head |
 | What may the AI provider see of a design? ([S24](./open-questions.md)) | The brief, steps, sizes and pictures; never the file | Jayon |
 | Which SolidWorks version, PDM and Simulation licences, and how many editors? ([I3](./open-questions.md)) | No PDM | Jayon IT |
