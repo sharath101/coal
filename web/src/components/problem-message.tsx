@@ -13,6 +13,9 @@ import {
 
 type ProblemKey = Parameters<ReturnType<typeof useTranslations<'problems'>>>[0];
 
+/** What the add-in says when it doesn't know itself what broke: only what kind of thing it was tells us more. */
+const UNEXPECTED = /^something unexpected went wrong \((.+?)\)/i;
+
 /**
  * Shows a refusal or error in the user's language, by its problem code. `overrides` gives one
  * page its own wording for a code, such as sign-in's "no such account". When the API lists what
@@ -38,10 +41,10 @@ export function ProblemMessage({
       limit: formatSize(error.chat?.maxBytes ?? MAX_UPLOAD_BYTES),
     });
   } else if (error instanceof SolidWorksError) {
-    text =
-      error.reason === 'failed'
-        ? t('solidworks_failed', { what: error.message })
-        : t(`solidworks_${error.reason}`);
+    const unexpected = UNEXPECTED.exec(error.message)?.[1];
+    if (error.reason !== 'failed') text = t(`solidworks_${error.reason}`);
+    else if (unexpected) text = t('solidworks_unexpected', { what: unexpected });
+    else text = t('solidworks_failed', { what: error.message });
   } else if (error instanceof UploadTransferError) text = t('upload_transfer');
   else if (code === 'NOT_ALLOWED' && error instanceof ApiError) {
     text = t('NOT_ALLOWED', { who: (error.problem.whoCan ?? []).join(', ') });

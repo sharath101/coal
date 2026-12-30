@@ -124,7 +124,7 @@ function useGapWords() {
 
 /**
  * Whether every size is on it, or what the designer still has to add. `left`: what this add-in can't
- * draw. `asBuilt`: it was worked out without the open part, so nothing is said of what is new on that.
+ * draw. `asBuilt`: it was worked out without the open part, so what is new on that is not on it.
  */
 function Said({
   plan,
@@ -143,11 +143,7 @@ function Said({
   return (
     <div className="grid gap-1 text-sm">
       {plan.proven ? (
-        left.length === 0 && (
-          <p className={asBuilt ? 'font-semibold' : 'text-good-foreground'}>
-            {t(asBuilt ? 'provenAsBuilt' : 'proven')}
-          </p>
-        )
+        left.length === 0 && <p className="text-good-foreground">{t('proven')}</p>
       ) : plan.gaps.length === 0 ? (
         <p className="font-semibold">{t('unsure')}</p>
       ) : (
@@ -174,6 +170,7 @@ function Said({
         </p>
       )}
       {isCrowded(plan) && <p className="text-muted-foreground">{t('crowded')}</p>}
+      {asBuilt && <p>{t('asBuilt')}</p>}
     </div>
   );
 }
@@ -298,11 +295,13 @@ export function DrawingButton({ design }: { design: Design }) {
             {t(
               part.busy
                 ? 'textReading'
-                : canMake
-                  ? 'text'
-                  : solidworks.ready
-                    ? 'textOlder'
-                    : 'textElsewhere',
+                : part.error && !plan
+                  ? 'textNone'
+                  : canMake
+                    ? 'text'
+                    : solidworks.ready
+                      ? 'textOlder'
+                      : 'textElsewhere',
             )}
           </DialogDescription>
           {part.busy && <Working text={t(`reading.${part.step}`)} />}
@@ -320,9 +319,9 @@ export function DrawingButton({ design }: { design: Design }) {
               {sheet.missing && (
                 <p className="text-sm text-bad-foreground">
                   {t('sheetMissing', { name: sheet.missing })}
+                  {sheet.names.length > 0 && ` ${t('sheetPick')}`}
                 </p>
               )}
-              {reading.asBuilt && <p className="well p-3 text-sm font-medium">{t('asBuilt')}</p>}
               <Sheet
                 plan={plan}
                 reading={reading}

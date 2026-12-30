@@ -139,6 +139,8 @@ On 28 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture)
 
 **Brief** opens the brief. In a wide window the assistant stays on the left and the part or the versions are beside it. In an ordinary browser everything works but building, saving and opening.
 
+**It speaks as designers do.** Where these docs say add-in, build or bridge, the panel says *COAL in SolidWorks*, *needs an update*, and what to do. When something breaks that COAL can't explain, it asks for a photo of the message, which carries the one word that helps us. (The first drawing box spoke of an add-in and of a part “as COAL built it”: nobody but us could tell what it meant.)
+
 Designers come to it from SolidWorks: COAL's menu has no link to it ([D26](./decisions.md)). It has no bar at the top, so who is signed in, and **Sign out**, are at the foot of its lists.
 
 ## Test parts
