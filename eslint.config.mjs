@@ -18,6 +18,8 @@ export default tseslint.config(
       'web/next-env.d.ts',
       'docs/**',
       'private/**',
+      // Other pieces of work, each in its own folder.
+      '.claude/**',
     ],
   },
   js.configs.recommended,

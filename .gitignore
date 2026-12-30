@@ -9,6 +9,9 @@
 # Dependencies
 node_modules/
 
+# Each piece of work in its own folder (AGENTS.md, rule 10)
+/.claude/worktrees/
+
 # Build output
 .next/
 dist/

@@ -1,5 +1,7 @@
 # Local services for COAL. Made-up data only.
 # Start: pnpm db:up   Stop: pnpm db:down
+# One name whatever folder it is started from: every piece of work uses the same services.
+name: coal
 services:
   postgres:
     image: postgres:18

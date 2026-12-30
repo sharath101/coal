@@ -1,6 +1,7 @@
 pnpm-lock.yaml
 docs/
 private/
+.claude/
 backend/migrations/meta/
 *.md
 .next/

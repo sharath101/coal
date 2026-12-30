@@ -27,6 +27,11 @@ COAL is an AI-assisted platform for Jayon, an orthopaedic implant maker. It star
    - In the backend, platform modules hold nothing specific to one department; R&D-specific code goes in the R&D module ([docs/architecture.md](docs/architecture.md#growing-to-all-of-jayon)).
 8. **Record decisions.** If you make or are told a decision, add it to [docs/decisions.md](docs/decisions.md).
 9. **A reported problem with the assistant gets an entry and a guard.** Before fixing it, add it to [docs/ai-issues.md](docs/ai-issues.md) in general words, and a question or a test that fails because of it. Never remove or weaken a guard to make a run pass ([docs/ai-issues.md § When a report comes in](docs/ai-issues.md#when-a-report-comes-in)).
+10. **Each piece of work has its own branch, in its own folder.** Several sessions work here at once and must not get in each other's way ([P185](docs/decisions.md)). The main folder holds `main`, and nobody changes files in it.
+    - **Start.** `git fetch origin`, then `git worktree add .claude/worktrees/<name> -b <name> origin/main`. In the new folder: copy `.env` from the main folder, then `pnpm install` (a few seconds). The local services are the same for all (`pnpm db:up`, from any folder). Give your tests a database name of their own (`COAL_TEST_DB_PREFIX`), and your servers their own ports and database. `private/` is only in the main folder.
+    - **Finish.** When the work is done and its checks pass: commit, `git fetch origin`, `git merge origin/main`, and run the checks again if that brought anything. Then `git push origin HEAD:main`, which puts it on `main`. No pull request, and no asking first.
+    - **Tidy up.** `git -C <main folder> pull --ff-only`, so that the main folder has it too (where that is refused, somebody still works in it: leave it). Then, from there, `git worktree remove .claude/worktrees/<name>` and `git branch -d <name>`.
+    - Work that is unfinished or fails a check stays on its branch: a push to `main` updates the test deployment.
 
 ## Commands
 
