@@ -84,7 +84,7 @@ A part that COAL builds in SolidWorks is one a designer can change ([P176](./dec
 | 10 | Soft blends where two shapes meet | T handles, hooks, necks | One radius along a whole edge, picked by its face, its direction or its circle, or by the designer | Face and variable fillet |
 | 11 | Moulded and folded parts | Silicone handles, trial parts, trays with a flat pattern | No draft, no shell, no flat pattern | Draft, shell, sheet metal |
 | 12 | Free curves | Plate outlines, oval stems | Straight lines and round arcs | Spline, ellipse |
-| 13 | Real threads | Bone screws, set screws, locking holes, joints | A mark. The pitch of an ordinary bone screw, such as 1.25 mm on 3.5 mm, is refused as too coarse ([S28](./open-questions.md#documents-and-signing)) | Thread, helix |
+| 13 | Real threads | Bone screws, set screws, locking holes, joints | A mark. The pitch of an ordinary bone screw, such as 1.25 mm on 3.5 mm, is refused as too coarse ([S28](./open-questions.md#documents-and-signing)). Real ones are being made; two starts, a tapered core and the cone thread of a locking hole are not promised with them | Thread, helix |
 | 14 | Combination holes | Locking and compression plates | The round and the long hole side by side, without the ramp | Cuts |
 | 15 | Faces curved both ways | Neck plates, domed cages | Even curves, by turning or by two cuts that leave a crease | Revolve, boundary |
 | 16 | Cutting flutes on screws | Self-tapping and cannulated screws | Straight ones | Swept cut |
