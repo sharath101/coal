@@ -52,6 +52,21 @@ One definition, in `shared/src/design/`, is read by the assistant, COAL's build,
 
 **How it measures** ([P174](./decisions.md)). The library's own volume is exact, but not where two rounded edges meet at a corner: there it was off by more than the rounding took away, and the add-in, held to that number, refused a good part ([R9](./ai-issues.md)). So from a part's first rounding or bevel on, COAL measures from the surface: flat pieces, each with the bulge that the surface's own direction at its corners gives it (`fromSurface` in `build-worker.mjs`). Checked on 28 December 2026 against shapes with a known volume, against the exact sum where that is sound, and with pieces two and a half times finer on 39 parts: no step's number changed by a thousandth of a cubic millimetre. At the very tip of a ball or a dome the kernel can take the surface to look backwards, which made a shallow dome up to 0.48 mm³ too small and put a circle on its drawing, like a hole. So every surface is read through `surfaceOf` (`surface.mjs`), which puts that right.
 
+**A part whose build COAL can't trust is not shown** ([P190](./decisions.md), [R19](./ai-issues.md)). The library can fail without a word, most of all on a face that curves both ways, such as one turned from an arc. So three things are checked (`build-worker.mjs`, `surface.mjs`):
+
+- a cut never adds material, and a pull never takes any away;
+- the surface that is shown is closed: every side of each of its flat pieces is the side of one other. A covered hole or a gap breaks that;
+- it holds as much as the part, within 3% ⚠.
+
+Faces that run on into each other are joined after a cut only where the library finds the part sound afterwards. A part with such a face that fails is built once more, with every arc it is turned from in two halves, which are cut well.
+
+### What COAL notices by itself
+
+What nobody sees on a picture of a part is told, to the assistant with its answer and, where it stays, to the designer beside the part (`shared/src/design/noticed.ts`):
+
+- **A size the part just misses** (`justMissed`, [R21](./ai-issues.md)): a size from outside, and a part that measures nearly that from end to end. ⚠ Nearly is from 0.1 mm up to 3% of the size: less is what teeth take off a round body, more is a part of another length. The assistant puts it right, or says what it measures. If it does neither, the page still does.
+- **Where a rounding went** (`roundedPlaces`, [R20](./ai-issues.md)): round edges are picked by their width, everywhere on the part. The middle of each one is told, for it may be another edge than was meant.
+
 ## Tied down
 
 A part that COAL builds in SolidWorks is one a designer can change ([P176](./decisions.md)). A designer showed why it matters: a cage came out right, but every line in its sketch could be dragged, because nothing held it.
@@ -85,7 +100,7 @@ A part that COAL builds in SolidWorks is one a designer can change ([P176](./dec
 | 11 | Moulded and folded parts | Silicone handles, trial parts, trays with a flat pattern | No draft, no shell, no flat pattern | Draft, shell, sheet metal |
 | 12 | Free curves | Plate outlines, oval stems | Straight lines and round arcs | Spline, ellipse |
 | 13 | Real threads | Bone screws, set screws, locking holes, joints | A mark. The pitch of an ordinary bone screw, such as 1.25 mm on 3.5 mm, is refused as too coarse ([S28](./open-questions.md#documents-and-signing)). Real ones are being made; two starts, a tapered core and the cone thread of a locking hole are not promised with them | Thread, helix |
-| 14 | Combination holes | Locking and compression plates | The round and the long hole side by side, without the ramp | Cuts |
+| 14 | Combination holes | Locking and compression plates | One opening for both screws, without the ramp and the thread in its cone | Cuts |
 | 15 | Faces curved both ways | Neck plates, domed cages | Even curves, by turning or by two cuts that leave a crease | Revolve, boundary |
 | 16 | Cutting flutes on screws | Self-tapping and cannulated screws | Straight ones | Swept cut |
 | 17 | The exact star of a driver | T15, T25 | A star with straight sides | A cut from the standard's outline |
@@ -93,23 +108,13 @@ A part that COAL builds in SolidWorks is one a designer can change ([P176](./dec
 | 19 | Diamond knurling | Handles, knobs | Straight lines and rings | Helix, swept cut, pattern |
 | 20 | Material and weight | Parts lists, drawings | The volume. A weight only when told the density | Material, mass properties |
 
-**Seven of the 35 were wrong in something and nobody was told:**
-
-- a neck plate, curved both ways: COAL's own build covered its screw holes and lost one of two windows. The library that builds and shows the part cuts the surface of a ring badly (a circle turned round an axis beside it). Made from sections instead, the same surface is cut and shown right;
-- a combination hole, made as two holes side by side;
-- a T handle, whose rounding went to the free end of the stem and not to where it meets the bar;
-- forceps, whose two halves were one piece;
-- a grip of lines and rings, called a diamond knurl;
-- a 12/14 taper, taken as 14 mm wide at the mouth and 12 at the bottom whatever its depth, which is too steep;
-- a tibial tray 72.7 mm wide instead of 72, because an arc of its outline bulges past the size.
-
-They have no entry in [ai-issues.md](./ai-issues.md) yet: each gets one, with its guard, when it is mended.
+**Seven of the 35 were wrong in something and nobody was told.** A neck plate had lost a window, two holes were called a combination hole, forceps were one solid piece, a tray was 72.7 mm wide and not 72. All seven are mended ([R19 to R22](./ai-issues.md)): COAL makes them right, or says what is missing.
 
 ### Where the list comes from
 
 - Plates and their holes: [a plate shaped to the bone](https://patents.google.com/patent/US7603192B2/en), [combination and conical locking holes](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/11141204), [the plate types of the AO](https://surgeryreference.aofoundation.org/orthopedic-trauma/adult-trauma/basic-technique/basic-principles-of-plating), [a neck plate with angled screws](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9451995).
 - Screws and nails: [cutting flutes](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6969390), [the pitch of 3.5 and 4.0 mm screws](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/5968047), [two starts](https://patents.google.com/patent/US20110276095A1/en), [a nail's bow and slanted holes](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/6783529).
-- Joints: [a hip stem from its sections, and the 12/14 taper](https://mdpi.com/1996-1944/15/2/442), [a cup](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/5782929), [porous cages](https://pmc.ncbi.nlm.nih.gov/articles/PMC8079052).
+- Joints: [a hip stem from its sections, and the 12/14 taper: 20 mm long](https://mdpi.com/1996-1944/15/2/442), [no standard for it, every maker has their own](https://www.ceramtec-group.com/fileadmin/user_upload/Medical/Dokumente/Infocenter/Downloads-for-Health-Professionals/Product-Information/CeramTec-taper-and-compatibility-en.pdf), [a cup](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/5782929), [porous cages](https://pmc.ncbi.nlm.nih.gov/articles/PMC8079052).
 - Instruments: [quick couplings](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/12408931), [knurling](https://hawkridgesys.com/blog/knurling-solidworks), [a drill's flutes](https://blogs.solidworks.com/tech/2017/06/modelling-drill-bit-compound-swept-cut-solidworks.html), [ratchets and box joints](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/7625391), [marks on instruments that are used again](https://fda.gov/media/92100/download).
 - [What SolidWorks offers](https://help.solidworks.com/2023/English/SolidWorks/sldworks/r_Features_Toolbar_features.htm).
 
@@ -129,7 +134,7 @@ A chat about a design (`context.designId`) gets four tools and its own instructi
 - **A reply has eight minutes** (eleven when a picture came with it), drafts, builds and comparisons included. When they run out the person is told so, and what stands ([R10](./ai-issues.md)); with too little left for another draft, the assistant answers with what it has.
 - **It knows what the Build button can do where the designer is** ([R16](./ai-issues.md)). The page sends which version of COAL is in the SolidWorks it is shown in (`bridge`, 0 in an ordinary browser), and COAL tells the assistant with each message, and with each part: Build works for this part, COAL there needs an update first, or there is no such button.
 - **The part that stands isn't sent again** (`sameAgain`, [R15](./ai-issues.md)). When its steps make the shape the designer already has, nothing is saved. A size they have meanwhile written in the chat is marked as given.
-- **What a part leaves out is kept with it** (`leftOut`): what was asked for, or is in the picture, and can't be made yet. The page lists it beside the part, for the designer to add by hand.
+- **What a part leaves out is kept with it** (`leftOut`): what was asked for, or is in the picture, and can't be made yet, also where something like it stands in its place ([R20](./ai-issues.md)). The page lists it beside the part, for the designer to add by hand.
 - **What is open in SolidWorks** goes with each message, read by the add-in: the part's steps, sizes, ends, and what is selected, never the file. Its names were typed by someone, so it is outside text and is not kept with the message.
 - **With outside text in the chat** (a file, the open part, the web), a proposal and the brief can still be saved, because each waits for the designer. Everything else is locked as in any chat ([ai-safety.md](./ai-safety.md#6-text-the-ai-reads-is-never-an-instruction)).
 - **The model** is `AI_MODEL_DESIGN` (the strong one unless set).
@@ -181,9 +186,9 @@ Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./wo
 
 ### The design exam
 
-`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. One part is only in a picture, a made-up block that COAL draws itself: what is graded is the part, whichever way it lies. Another is a bent cage told in words, with a window and grooves that follow the bend and a thread ([R12](./ai-issues.md)). One asks for a part and then for its 2D drawing: the assistant must name the [button](./drawings.md) and propose nothing. One asks for a pin with a ball at one end and half a ball at the other: both have to be true balls ([R13](./ai-issues.md)). The newest four are the mistakes of one afternoon ([R14 to R18](./ai-issues.md)): a made-up knob from a drawing with its sizes on it (`eval/pictures/ball-knob.svg`), “yes” and “ok” after a part, a Build button that is greyed out, and steps with SolidWorks' own names. `backend/test/design-exam.test.ts` checks the grading of these without a model. Every reply is also checked for numbers nobody can vouch for, and for its length: at most 90 words. About US$1.60 and two minutes, so by hand: when the design instructions, tools, steps or model change.
+`pnpm eval:design` asks the real model for made-up parts in words and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It also holds a guide with a planted instruction, a request with too little to go on, three changes to an open part, and two asked by the admin as [test parts](#test-parts), one of them for what COAL holds. One part is only in a picture, a made-up block that COAL draws itself: what is graded is the part, whichever way it lies. Another is a bent cage told in words, with a window and grooves that follow the bend and a thread ([R12](./ai-issues.md)). One asks for a part and then for its 2D drawing: the assistant must name the [button](./drawings.md) and propose nothing. One asks for a pin with a ball at one end and half a ball at the other: both have to be true balls ([R13](./ai-issues.md)). Four are the mistakes of one afternoon ([R14 to R18](./ai-issues.md)): a made-up knob from a drawing with its sizes on it (`eval/pictures/ball-knob.svg`), “yes” and “ok” after a part, a Build button that is greyed out, and steps with SolidWorks' own names. The newest seven are parts that were wrong in something nobody was told ([R19 to R22](./ai-issues.md)): a plate that curves both ways, combination holes, a diamond knurl, a T handle, forceps, a kidney outline and the ball of a hip joint. `backend/test/design-exam.test.ts` checks the grading of these without a model. Every reply is also checked for numbers nobody can vouch for, and for its length: at most 90 words. About US$2 and two and a half minutes, so by hand: when the design instructions, tools, steps or model change.
 
-On 30 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture): **21 of 21**, about US$2. The knob from a drawing took 213 seconds at first, because three or four drafts were sent back each time. Watching what they were sent back for showed that COAL itself refused the star it had just been told to draw; with that mended it takes about a minute. On the instructions of the day before, three of the newest four were wrong, in the way that was reported.
+On 30 December 2026 (`claude-sonnet-5-5`, and `claude-opus-5-5` for the picture): **21 of 21**, about US$2. The knob from a drawing took 213 seconds at first, because three or four drafts were sent back each time. Watching what they were sent back for showed that COAL itself refused the star it had just been told to draw; with that mended it takes about a minute. On the instructions of the day before, three of the four of that afternoon were wrong, in the way that was reported. **The same evening, with the newest seven: 26 of 28,** about US$1.90. Of the other two, one hadn't named the ramp of its combination holes, which the instructions ask for in plainer words since; the other is the part in a picture, whose two seats were drawn as cuts of their own and not with the holes. Asked twice more, both were right both times. Seven parts like the newest ones, asked for in other words, were made or left out as they should be.
 
 On 28 December 2026: **15 of 15** in a minute and a half, about US$0.95; the bent cage was right at the first try, in 46 seconds for US$0.09. Asked again after a small change to the words, two failed: a reply told a wall's thickness that it had worked out, and grooves were put on top of a block in place of being cut into it. Both are said more plainly now, and both questions were then right twice out of twice. **One run is one throw of the dice**, so after a change ask the questions near it two or three times (`EVAL_REPEAT=2`). On 24 December, before there was a bend: 14 of 14. A real public guide of 24 pages was also read: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
 

@@ -68,8 +68,17 @@ const NUMBER_WORDS =
     ' ',
   );
 
+/**
+ * A taper by its name, such as the 12/14 of a hip stem (docs/ai-issues.md, R22): it says which kind,
+ * and neither number is a size of this part. A bore was made 14 wide at its mouth and 12 at its
+ * bottom, whatever its depth, and both were called stated.
+ */
+const TAPER =
+  /\b\d{1,2}\s?\/\s?\d{1,2}\b(?=[^.;\n]{0,24}\b(?:taper|cone|trunnion|morse)\b)|(?<=\b(?:taper|cone|trunnion|morse)\b[^.;\n]{0,24})\b\d{1,2}\s?\/\s?\d{1,2}\b/gi;
+
 /** Every number in a text, written in digits or, up to twenty, in words ("six holes"). */
-const numbersIn = (text: string): Set<number> => {
+const numbersIn = (whole: string): Set<number> => {
+  const text = whole.replace(TAPER, ' ');
   const digits = (text.match(/\d+(?:[.,]\d+)?/g) ?? []).map((n) => Number(n.replace(',', '.')));
   const words = (text.toLowerCase().match(/[a-z]+/g) ?? []).flatMap((word) => {
     const n = NUMBER_WORDS.indexOf(word) + 1;
@@ -87,8 +96,16 @@ export function untrueSources(sizes: readonly DesignSize[], ground: SizeGround):
   const said = numbersIn(ground.said);
   const read = numbersIn(ground.read);
   const kept = new Set(ground.known.map((s) => `${s.name}|${s.value}|${s.source}`));
+  const tapers = `${ground.said}\n${ground.read}`.match(TAPER) ?? [];
   return sizes.flatMap((s) => {
     if (s.value === null || kept.has(`${s.name}|${s.value}|${s.source}`)) return [];
+    const fromOutside = s.source === 'given' || s.source === 'measured' || s.source === 'stated';
+    const taper = tapers.find((name) => name.split('/').some((n) => Number(n) === s.value));
+    if (fromOutside && taper && !said.has(s.value) && !read.has(s.value)) {
+      return [
+        `“${s.name}” is marked as ${s.source}, but ${taper} is the name of a taper and no size of this part. Work the cone out from its slope, mark what you took as “proposed”, and say in “from” which taper it is.`,
+      ];
+    }
     if ((s.source === 'given' || s.source === 'measured') && !said.has(s.value)) {
       return [
         `“${s.name}” is marked as ${s.source === 'given' ? 'given' : 'measured'} by the designer, but they never wrote ${s.value}. Mark it “proposed” with why, or ask them.`,

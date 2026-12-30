@@ -1,6 +1,7 @@
 import {
   SAMPLE_SHAPE,
   type PartShape,
+  type RoundedAt,
   type SeenView,
   type SolidStep,
   type ViewFrom,
@@ -47,6 +48,9 @@ export class FakeDesignBuilder implements DesignBuilder {
   readonly asked: SolidStep[][] = [];
   /** From where each of those was to be drawn, if it was. */
   readonly looks: (ViewFrom | undefined)[] = [];
+  /** What every part measures from end to end, and where its edges were rounded. */
+  measures = { x: 60, y: 12, z: 3 };
+  rounded: RoundedAt[] = [];
   /** What the next build answers instead of a part. */
   next: Extract<BuildResult, { ok: false }> | null = null;
   /** The parts it was given to read, as they came. */
@@ -80,7 +84,8 @@ export class FakeDesignBuilder implements DesignBuilder {
         ok: true,
         step: Buffer.from(`ISO-10303-21; fake part of ${steps.length} steps`),
         view: Buffer.from(`glTF fake part of ${steps.length} steps`),
-        facts: { sizeMm: { x: 60, y: 12, z: 3 }, volumeMm3: 2044.55, volumes: [], triangles: 620 },
+        facts: { sizeMm: this.measures, volumeMm3: 2044.55, volumes: [], triangles: 620 },
+        rounded: this.rounded,
         picture: look ? Buffer.from(`PNG fake picture of ${steps.length} steps`) : null,
       }
     );

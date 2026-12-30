@@ -7,6 +7,7 @@ import type {
   DesignFacts,
   DesignProblem,
   PartShape,
+  RoundedAt,
   SeenView,
   SolidStep,
   UnnamedReach,
@@ -24,6 +25,8 @@ export type BuildResult =
       step: Buffer;
       view: Buffer;
       facts: DesignFacts;
+      /** Where the edges are that its steps rounded or bevelled. */
+      rounded: RoundedAt[];
       /** The part as a picture, when one was asked for and could be drawn. */
       picture: Buffer | null;
     }
@@ -60,7 +63,7 @@ const WORKER = fileURLToPath(new URL('./build-worker.mjs', import.meta.url));
 const SHAPE_WORKER = fileURLToPath(new URL('./shape-worker.mjs', import.meta.url));
 
 type WorkerAnswer =
-  | { ok: true; facts: DesignFacts; drawn: boolean }
+  | { ok: true; facts: DesignFacts; rounded: RoundedAt[]; drawn: boolean }
   | { ok: false; problem?: DesignProblem; error?: string };
 
 type ReadAnswer =
@@ -167,6 +170,7 @@ export class CadBuilder implements DesignBuilder {
         step: await readFile(step),
         view: await readFile(view),
         facts: answer.facts,
+        rounded: answer.rounded,
         picture: answer.drawn ? await readFile(picture) : null,
       };
     } finally {

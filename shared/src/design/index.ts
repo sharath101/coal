@@ -6,6 +6,7 @@ export * from './ties';
 export * from './check';
 export * from './words';
 export * from './compare';
+export * from './noticed';
 export * from './samples';
 export * from './open-part';
 export * from './shape';

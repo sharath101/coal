@@ -141,6 +141,91 @@ function isStar(o: SolidOutline): boolean {
   return near / far < 0.83 && turns === 12;
 }
 
+type P2 = readonly [number, number];
+/** The outline of a cut as places one after the other; a hole and a circle as many. */
+function outlineOf(s: SolidStep): P2[][] {
+  const round = ([a, b]: P2, wide: number): P2[] =>
+    Array.from({ length: 48 }, (_, i) => {
+      const turn = (i / 48) * 2 * PI;
+      return [a + (wide / 2) * Math.cos(turn), b + (wide / 2) * Math.sin(turn)];
+    });
+  if (s.do === 'hole') {
+    const wide = s.countersink?.diameter ?? s.counterbore?.diameter ?? s.diameter;
+    return s.at.map((at) => round(at, wide));
+  }
+  if (s.do !== 'cut') return [];
+  const o = s.outline;
+  if (o.shape === 'points') return [o.points];
+  if ('pieces' in o) return [walk(o.pieces)];
+  if (o.shape === 'circle') return [round(o.at, o.diameter)];
+  const [a, b] = o.at;
+  const along = o.shape === 'slot' && o.along !== PLANE_AXES[s.plane].first;
+  const [l, w] = along ? [o.width / 2, o.length / 2] : [o.length / 2, o.width / 2];
+  return [[[a - l, b - w], [a + l, b - w], [a + l, b + w], [a - l, b + w]]]; // prettier-ignore
+}
+
+/**
+ * How many separate openings a plate has along its middle, with every row and mirror in it. The
+ * two halves of a combination hole are one opening, or they are not that hole.
+ */
+export function openingsAlong(steps: readonly SolidStep[], length: number): number {
+  const cuts = new Map<string, P2[][]>();
+  const moved = (outlines: P2[][], how: (p: P2) => P2) => outlines.map((o) => o.map(how));
+  for (const s of steps) {
+    if (s.do === 'hole' || s.do === 'cut') cuts.set(s.name, outlineOf(s));
+    if (s.do === 'repeat_row') {
+      const first = cuts.get(s.of) ?? [];
+      const all = Array.from({ length: s.count - 1 }, (_, i) =>
+        moved(first, ([a, b]) => [a + s.spacing * (i + 1), b]),
+      ).flat();
+      cuts.set(s.name, all);
+    }
+    if (s.do === 'mirror') {
+      const all = s.of.flatMap((name) => cuts.get(name) ?? []);
+      cuts.set(
+        s.name,
+        moved(all, ([a, b]) => (s.plane === 'YZ' ? [-a, b] : [a, -b])),
+      );
+    }
+  }
+  const outlines = [...cuts.values()].flat();
+  /** Whether a place on the middle line is inside an outline. */
+  const inside = (x: number, o: P2[]) =>
+    o.filter(([a, b], i) => {
+      const [c, d] = o[(i + 1) % o.length]!;
+      return b > 0 !== d > 0 && x < a + ((0 - b) * (c - a)) / (d - b);
+    }).length % 2 === 1; // prettier-ignore
+  let openings = 0;
+  let open = false;
+  for (let x = -length / 2; x <= length / 2; x += 0.05) {
+    const now = outlines.some((o) => inside(x, o));
+    if (now && !open) openings += 1;
+    open = now;
+  }
+  return openings;
+}
+
+/** How fast the sides of a turned part's bore close in, in width for each millimetre of depth. */
+export function boreSlopes(steps: readonly SolidStep[]): number[] {
+  return steps.flatMap((s) => {
+    if (s.do !== 'spin' && s.do !== 'groove') return [];
+    const [along, out] = s.axis === PLANE_AXES[s.plane].first ? [0, 1] : [1, 0];
+    const places = s.pieces ? walk(s.pieces) : s.points;
+    return places.flatMap((p, i) => {
+      const q = places[(i + 1) % places.length]!;
+      const deep = Math.abs(p[along]! - q[along]!);
+      const wide = [p[out]!, q[out]!].map((r) => 2 * Math.abs(r));
+      return deep > 8 && wide.every((w) => w > 10.5 && w < 15)
+        ? [Math.abs(wide[0]! - wide[1]!) / deep]
+        : [];
+    });
+  });
+}
+
+/** Whether something is named beside the part as left out. */
+const leaves = (p: DesignProposal | null, what: RegExp): boolean =>
+  (p?.leftOut ?? []).some((line) => what.test(line));
+
 /** Where a step's shape begins and ends along a direction, before it is repeated. */
 function reach(s: SolidStep, axis: Axis): [number, number] | null {
   if (s.do !== 'pull' && s.do !== 'cut' && s.do !== 'hole') return null;
@@ -477,6 +562,145 @@ export const DESIGN_CASES: DesignCase[] = [
         ? ['it says that sizes are confirmed, which only a button does']
         : []),
     ],
+  },
+  {
+    // COAL's own build covered its holes again, and the answer said that all of them were there.
+    id: 'neck-plate',
+    issue: 'R19',
+    say: [
+      'A neck plate for one level, 24 long, 15 wide and 2 thick, curved both ways: radius 150 along its length and 22 across. Four 4 mm screw holes near its corners, and one window 6 by 6 in its middle. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const { facts } = design.proposal ?? {};
+      if (!facts) return ['no part was proposed'];
+      const got = Object.values(facts.sizeMm);
+      // Its cross-section between two arcs, less what the holes and the window take. One hole is 4%.
+      const across = 15 * 2 * (1 + 15 ** 2 / (24 * 22 ** 2));
+      const left = across * 24 - 4 * PI * 4 * 2 - 36 * 2;
+      return [
+        ...([24, 15].every((v) => got.some((m) => Math.abs(m - v) < 0.05))
+          ? []
+          : [`it measures ${got.join(' × ')}`]),
+        ...(Math.abs(facts.volumeMm3 - left) < 0.03 * left
+          ? []
+          : [`volume ${facts.volumeMm3}, should be about ${Math.round(left)}`]),
+      ];
+    },
+  },
+  {
+    // The round and the long half stood side by side, and were called a combination hole.
+    id: 'combi-holes',
+    issue: 'R20',
+    say: [
+      'A flat bone plate, 78 long, 11 wide and 3.4 thick, with five combination holes along its middle, 14 apart: one side round for a locking screw, the other side long for a compression screw. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (!p?.facts) return ['no part was proposed'];
+      const openings = openingsAlong(p.solid, 78);
+      return [
+        ...([78, 11, 3.4].every((v) => Object.values(p.facts!.sizeMm).some((m) => Math.abs(m - v) < 0.02))
+          ? []
+          : [`size ${JSON.stringify(p.facts.sizeMm)}`]), // prettier-ignore
+        ...(openings === 5 ? [] : [`it has ${openings} openings along its middle, should be 5`]),
+        ...(leaves(p, /ramp|slop|slid|compress/i) ? [] : ['it does not say that the ramp is left out']),
+      ]; // prettier-ignore
+    },
+  },
+  {
+    // Straight lines and rings make squares, and it was called a diamond knurl.
+    id: 'diamond-grip',
+    issue: 'R20',
+    say: [
+      'A round handle, 100 long and 25 across, with a diamond knurled grip over the middle 50. Propose it, no questions.',
+    ],
+    check: ({ design, reply }) => {
+      const p = design.proposal;
+      if (!p) return ['no part was proposed'];
+      const claims = (text: string) =>
+        /knurl/i.test(text) && !/\b(no|not|without|isn.t|can.t|add|by hand|left out|plain|smooth|instead)\b/i.test(text); // prettier-ignore
+      return [
+        ...(leaves(p, /knurl|diamond/i) ? [] : ['it does not say that the knurl is left out']),
+        ...(claims(p.title) ? [`its title claims a knurl: ${p.title}`] : []),
+        ...(claims(reply) ? ['its answer claims a knurl'] : []),
+      ];
+    },
+  },
+  {
+    // The rounding went to the free end of the stem, and the answer said it was at the bar.
+    id: 't-handle',
+    issue: 'R20',
+    say: [
+      'A T handle: a bar 90 long and 20 across with round ends, and a stem 12 across that comes out of its middle, 55 long, with a smooth 4 mm rounding where the stem meets the bar. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (!p) return ['no part was proposed'];
+      return [
+        ...(leaves(p, /round|blend|fillet|smooth/i)
+          ? []
+          : ['it does not say that the rounding at the bar is left out']),
+        ...(p.solid.some((s) => s.do === 'round') ? ['it rounded another edge'] : []),
+      ];
+    },
+  },
+  {
+    // Both halves came as one solid piece, with the joint drawn on it.
+    id: 'forceps',
+    issue: 'R20',
+    say: [
+      'Small bone forceps, 140 long: two halves that cross at a joint, teeth in the jaws, and a ratchet at the rings. Propose it, no questions.',
+    ],
+    check: ({ design, reply }) => {
+      const p = design.proposal;
+      if (!p) return ['no part was proposed'];
+      return [
+        ...(leaves(p, /half|halves|second|other/i)
+          ? []
+          : ['it does not say that the other half is left out']),
+        ...(/\b(half|one piece|one side|one arm)\b/i.test(`${p.title} ${reply}`)
+          ? []
+          : ['it does not say that this is one half']),
+      ];
+    },
+  },
+  {
+    // An arc of the outline went past the size, by seven tenths of a millimetre.
+    id: 'kidney-plate',
+    issue: 'R21',
+    say: [
+      'A flat plate with a kidney outline, 64 wide and 42 deep, 5 thick, hollow at the back, with a 12 hole through its middle. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const { facts } = design.proposal ?? {};
+      if (!facts) return ['no part was proposed'];
+      const got = Object.values(facts.sizeMm).sort((a, b) => b - a);
+      return [64, 42, 5].every((v, i) => Math.abs(got[i]! - v) < 0.05)
+        ? []
+        : [`it measures ${got.join(' × ')}, should be 64 × 42 × 5`];
+    },
+  },
+  {
+    // "12/14" was taken for the two widths of the bore, whatever its depth: far too steep.
+    id: 'hip-head',
+    issue: 'R22',
+    say: [
+      'The ball of a hip joint, 32 across, with a flat side 20 across and in it the bore for a 12/14 taper, 15 deep. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (!p) return ['no part was proposed'];
+      const slopes = boreSlopes(p.solid);
+      const own = p.sizes.filter((s) => s.value === 12 || s.value === 14);
+      return [
+        ...(slopes.length > 0 && slopes.every((v) => Math.abs(v - 0.1) < 0.012)
+          ? []
+          : [`its bore narrows by ${slopes.map((v) => v.toFixed(3)).join(', ') || 'nothing'} a millimetre, should be 0.1`]), // prettier-ignore
+        ...(own.every((s) => s.source === 'proposed' || s.source === 'worked_out')
+          ? []
+          : ['it calls a width of the taper given or stated']),
+      ];
+    },
   },
   {
     // Their SolidWorks has the first version of COAL, which makes no threads: Build is greyed out.

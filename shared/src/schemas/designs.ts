@@ -282,6 +282,8 @@ export const ProposeResult = z.object({
   /** The assistant sent the part that stands already: nothing new was made, and this is that part. */
   same: z.boolean(),
   problems: z.array(DesignProblemView),
+  /** Where the edges are that a step rounded by their width: it may be another one than was meant. */
+  roundedAt: z.array(z.object({ step: z.string(), at: z.array(z.array(z.number()).length(3)) })),
   /** COAL's build of the part as a picture (a PNG, in base64), when `look` asked for one. */
   picture: z.string().nullable(),
 });

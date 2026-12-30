@@ -259,3 +259,51 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Fixed by** | The assistant is told with the open part that nothing in it says who made a step, and that COAL leaves some with SolidWorks’ names. ⚠ In the one run on the instructions as they were it did not make this mistake: it doesn’t come every time |
 | **Guarded by** | `whose-step`, `test/design-answers.test.ts` |
 | **Status** | fixed |
+
+### R19 · A plate that curves both ways lost its holes
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by us, asking for 35 typical implants and instruments ([the list](./designs.md#what-cant-be-made-yet)) |
+| **Asked** | A neck plate that bends along its length and across it, with six screw holes and two windows |
+| **What went wrong** | In COAL’s own build the screw holes were covered again and one window was gone. The assistant said that all of them were there |
+| **Why** | After each cut the library joins faces that run on into each other. On a face that is turned from an arc it can lose the holes in it on the way, or say that a cut right through it misses the part. Nothing looked at the result: a cut that *added* material went through. Of 23 such plates made up at random, 15 came out wrong |
+| **Fixed by** | Faces are joined only where the part is sound afterwards. Such a part that fails is built once more, with each arc in two halves. And a part is not shown at all unless its surface is closed and holds as much as the part ([how](./designs.md#coals-own-build)) |
+| **Guarded by** | `neck-plate`, `test/builder.test.ts` |
+| **Status** | fixed |
+
+### R20 · It gave one thing the name of another
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by us, asking for 35 typical implants and instruments |
+| **Asked** | A plate with combination holes; a handle with a diamond knurl; a rounding where a stem meets a bar; forceps |
+| **What went wrong** | It made two holes side by side, a pattern of squares, a rounding at the stem’s free end, and both halves in one solid piece. Each was called what had been asked for |
+| **Why** | The instructions said what can’t be made, and not that something like it is no better. COAL sent back whatever was left out and had a word such as *slot* in it, to be made after all, also where the line named something that can’t be: so a joint was drawn as a slot, and its line went. And a rounding is picked by its width everywhere on the part, but nobody told the assistant where it went |
+| **Fixed by** | What stands in the place of what was asked for is left out too, with what stands there, and neither the title nor the answer may call it by that name. A line that names something that can’t be made is not sent back. Of an instrument that moves, one piece is made. COAL tells where each such rounding went |
+| **Guarded by** | `combi-holes`, `diamond-grip`, `t-handle`, `forceps`, `test/design-notices.test.ts` |
+| **Status** | fixed |
+
+### R21 · A part was a little longer than asked
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by us, asking for 35 typical implants and instruments |
+| **Asked** | A tray 72 mm wide with a kidney outline |
+| **What went wrong** | It came out 72.7 mm wide, and nobody said so |
+| **Why** | An arc is widest where it turns back, and not at the places it was told to go through. The real width stood in COAL’s answer, beside the size, and nobody compared the two |
+| **Fixed by** | COAL compares every size from outside with what the part measures from end to end ([how](./designs.md#what-coal-notices-by-itself)). The assistant is told, and puts it right. If it doesn’t, the page says it beside the part |
+| **Guarded by** | `kidney-plate`, `test/design-notices.test.ts` |
+| **Status** | fixed |
+
+### R22 · The name of a taper was taken for two sizes
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by us, asking for 35 typical implants and instruments |
+| **Asked** | The ball of a hip joint with the bore for a 12/14 taper, 14 mm deep |
+| **What went wrong** | The bore was 14 wide at its mouth and 12 at its bottom, which is far too steep: no such ball would sit right on its stem. Both numbers were called *stated* |
+| **Why** | A 12/14 taper goes from 12 to 14 mm over 20 mm of length ([sources](./designs.md#where-the-list-comes-from)), so a bore of 14 mm narrows to 12.6. The check of sources found 12 and 14 in what the designer had written, and let them pass |
+| **Fixed by** | The name of a taper is no source for a size. The assistant knows the slope, marks what it takes from it as proposed, and asks the designer to check it, for every maker has a taper of their own |
+| **Guarded by** | `hip-head`, `test/design-notices.test.ts` |
+| **Status** | fixed |

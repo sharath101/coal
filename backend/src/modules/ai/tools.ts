@@ -64,6 +64,7 @@ import {
   type SignOffWait,
   type WebRef,
   type WebLookup,
+  justMissed,
 } from '@coal/shared';
 import { z } from 'zod';
 import type { EndpointCall } from '../../core/http/call';
@@ -1551,11 +1552,35 @@ const nextFor = (
   bridge: number | undefined,
 ): string => `${nextForThem({ kind, solid }, bridge)} ${SHORT}`;
 
+/**
+ * What COAL noticed on the part it built, that nobody would see on a picture of it: a size it just
+ * misses, and where a rounding went that was picked by its width (docs/ai-issues.md, R20 and R21).
+ */
+function noticed({ proposal, roundedAt }: EndpointOutput<typeof proposeDesign>) {
+  const missed = proposal?.facts ? justMissed(proposal.sizes, proposal.facts) : [];
+  return {
+    ...(roundedAt.length > 0 && {
+      roundedAt: Object.fromEntries(roundedAt.map(({ step, at }) => [step, at])),
+    }),
+    ...(missed.length > 0 && {
+      noticed: missed.map(
+        (m) =>
+          `Along ${m.axis.toUpperCase()} the part measures ${m.is} mm from end to end, and “${m.name}” says ${m.value}. ${m.is > m.value ? 'Something reaches past it, such as an arc that bulges out beyond the corners it goes through' : 'Something takes a little off it, such as teeth or an edge'}.`,
+      ),
+    }),
+  };
+}
+const SEE_NOTICED =
+  'First see “noticed”: put it right and send the whole part again. If it can’t be helped, or is as they want it, answer them, and say in one sentence what the part really measures there.';
+const SEE_ROUNDED =
+  'See “roundedAt”: the middle of each edge that was rounded or bevelled there. If that is not the edge you meant, take the step out, name that edge in “leftOut”, and send the whole part again.';
+
 function proposed(
-  { proposal, same, problems }: EndpointOutput<typeof proposeDesign>,
+  out: EndpointOutput<typeof proposeDesign>,
   { bridge }: ToolCallEnv,
   corrects = false,
 ): ToolShape {
+  const { proposal, same, problems } = out;
   if (!proposal) {
     return {
       data: {
@@ -1586,6 +1611,7 @@ function proposed(
       label: 'Nothing in the part changed',
     };
   }
+  const seen = noticed(out);
   return {
     data: {
       saved: true,
@@ -1595,7 +1621,10 @@ function proposed(
         volumeMm3: proposal.facts.volumeMm3,
       },
       steps: proposal.words,
-      next,
+      ...seen,
+      next: [seen.noticed && SEE_NOTICED, seen.roundedAt && SEE_ROUNDED, next]
+        .filter(Boolean)
+        .join(' '),
     },
     sources: [],
     stands: true,
@@ -1659,7 +1688,7 @@ const LeftOut = z
   .max(12)
   .default([])
   .describe(
-    'What they asked for, or their picture shows, that these steps can’t make. The designer sees this list beside the part and adds it by hand, so it is not repeated in your answer. Nothing that can be made belongs here',
+    'What they asked for, or their picture shows, that these steps can’t make, also where something else now stands in its place. The designer sees this list beside the part and adds it by hand, so it is not repeated in your answer. Nothing that can be made belongs here',
   );
 
 /** How often in one reply a part may be held up for a size of the picture it doesn't use: the picture may have been misread. */
@@ -1693,6 +1722,14 @@ const CAN_BE_MADE: readonly [RegExp, string][] = [
 ];
 
 /**
+ * What is said of a thing that can't be made, however much else is in the same line: “the slot in
+ * the joint, so that the halves move” is no slot that was forgotten. Asked for it all the same, the
+ * assistant made both halves as one piece and said nothing (docs/ai-issues.md, R20).
+ */
+const CANNOT_BE_MADE =
+  /\b(angle[ds]?|tilt\w*|slant\w*|oblique|degrees?|spiral\w*|helix|helical|flutes?|thread\w*|twist\w*|knurl\w*|diamonds?|bones?|contour\w*|blend\w*|mov(e|es|ing|able)|hal(f|ves)|joints?|hinge\w*|pivot\w*|ratchet\w*|(?:other|second|separate|moving|two) pieces?|assembl\w*|ramps?|text|letters?|numbers|engrav\w*|lattice|porous|(?:both|two) ways)\b|°/i;
+
+/**
  * Why a part is not taken yet: a size that stands in the designer's picture and nowhere in the part,
  * or something it leaves out that can be made. Null when it may go ahead.
  */
@@ -1703,6 +1740,7 @@ function notYet(
   const sizes = missing.slice(0, MAX_SIZES_TOLD).map((m) => `${m.value} (${m.what})`);
   const more = missing.length - sizes.length;
   const makeable = leftOut.flatMap(({ what }) => {
+    if (CANNOT_BE_MADE.test(what)) return [];
     const how = CAN_BE_MADE.find(([names]) => names.test(what))?.[1];
     return how ? [`“${what}”: ${how}`] : [];
   });

@@ -2657,6 +2657,7 @@
     "part": {
       "none": "Nothing is proposed yet. Tell the assistant what you need.",
       "size": "{x} × {y} × {z} mm",
+      "justMissed": "“{name}” is {value} mm, but the part measures {is} mm there. Check it before you build.",
       "sizes": "Sizes",
       "update": "Update the part",
       "updating": "Updating…",

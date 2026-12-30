@@ -34,3 +34,40 @@ export function surfaceOf(part, options) {
   }
   return pieces;
 }
+
+/** ⚠ How far the volume inside the flat pieces that are shown may be from the part's own. */
+const SHOWN_AS_MUCH = 0.03;
+
+/**
+ * Whether the surface that is shown is the part's own: closed, with nothing missing and no hole
+ * covered. Every side of a flat piece is the side of one other, and together they hold as much as
+ * the part. The library can fail at this without a word, on a face that curves both ways or a ring
+ * of some metres.
+ */
+export function shownWhole({ vertices: at, triangles }, volume) {
+  const same = new Map();
+  const corner = (i) => {
+    const key = [0, 1, 2].map((k) => Math.round(at[i * 3 + k] * 1e4)).join();
+    if (!same.has(key)) same.set(key, same.size);
+    return same.get(key);
+  };
+  const corners = Array.from({ length: at.length / 3 }, (_, i) => corner(i));
+  const open = new Set();
+  let held = 0;
+  for (let t = 0; t < triangles.length; t += 3) {
+    const own = [triangles[t], triangles[t + 1], triangles[t + 2]];
+    const [a, b, c] = own.map((i) => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]]);
+    held +=
+      (a[0] * (b[1] * c[2] - b[2] * c[1]) -
+        a[1] * (b[0] * c[2] - b[2] * c[0]) +
+        a[2] * (b[0] * c[1] - b[1] * c[0])) /
+      6;
+    for (let k = 0; k < 3; k += 1) {
+      const [p, q] = [corners[own[k]], corners[own[(k + 1) % 3]]];
+      if (p === q) continue;
+      const side = Math.min(p, q) * same.size + Math.max(p, q);
+      if (!open.delete(side)) open.add(side);
+    }
+  }
+  return open.size === 0 && Math.abs(held - volume) <= SHOWN_AS_MUCH * volume;
+}

@@ -12,7 +12,7 @@ import { Document, NodeIO } from '@gltf-transform/core';
 import initOpenCascade from 'replicad-opencascadejs';
 import * as cad from 'replicad';
 import { drawPart } from './draw.mjs';
-import { surfaceOf } from './surface.mjs';
+import { shownWhole, surfaceOf } from './surface.mjs';
 
 const [stepsPath, glbPath, stepPath, picturePath, look] = process.argv.slice(2);
 
@@ -90,8 +90,53 @@ function pulled(plane, drawing, from, to) {
   return drawing.sketchOnPlane(planeAt(plane, from)).extrude((to - from) * PLANES[plane].sign);
 }
 
+/** Whether a turned outline is drawn with its arcs in two halves: see `made`. */
+let inHalves = false;
+
+/**
+ * An arc in two halves, parted where it turns back: furthest from the axis it is turned round, or
+ * nearest to it. One that doesn't turn back stays whole.
+ */
+function halves(piece, across) {
+  if (!piece.arc) return [piece];
+  const [from, through, to] = piece.arc;
+  const { middle, radius } = circleThrough(from, through, to);
+  const angle = (p) => Math.atan2(p[1] - middle[1], p[0] - middle[0]);
+  const round = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const way = round(angle(through) - angle(from)) < round(angle(to) - angle(from)) ? 1 : -1;
+  const span = round(way * (angle(to) - angle(from)));
+  const on = (a) => [middle[0] + radius * Math.cos(a), middle[1] + radius * Math.sin(a)];
+  const turns = [0, Math.PI]
+    .map((a) => round(way * ((across === 0 ? a : a + Math.PI / 2) - angle(from))))
+    .filter((a) => a > 1e-6 && a < span - 1e-6)
+    .sort((a, b) => a - b);
+  const stops = [0, ...turns, span];
+  const at = (a) => (a === 0 ? from : a === span ? to : on(angle(from) + way * a));
+  return stops
+    .slice(1)
+    .map((stop, i) => ({ arc: [at(stops[i]), on(angle(from) + (way * (stops[i] + stop)) / 2), at(stop)] })); // prettier-ignore
+}
+
+function circleThrough([ax, ay], [bx, by], [cx, cy]) {
+  const [a, b, c] = [ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy];
+  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
+  const middle = [
+    (a * (by - cy) + b * (cy - ay) + c * (ay - by)) / d,
+    (a * (cx - bx) + b * (ax - cx) + c * (bx - ax)) / d,
+  ];
+  return { middle, radius: Math.hypot(ax - middle[0], ay - middle[1]) };
+}
+
+/** Which of the outline's two numbers says how far from the axis a place is. */
+const acrossOf = (step) => (step.axis === PLANES[step.plane].first ? 1 : 0);
+
 function spun(step) {
-  return drawingOf(step.plane, step.pieces ? step : { shape: 'points', points: step.points })
+  const outline = !step.pieces
+    ? { shape: 'points', points: step.points }
+    : inHalves
+      ? { pieces: step.pieces.flatMap((p) => halves(p, acrossOf(step))) }
+      : step;
+  return drawingOf(step.plane, outline)
     .sketchOnPlane(planeAt(step.plane, 0))
     .revolve(DIRECTION[step.axis]);
 }
@@ -281,10 +326,25 @@ function combined(part, tools, adds) {
   work.SetTools(listOf(tools));
   work.Build();
   const marked = tools.map((tool) => tool.faces.some((face) => !work.IsDeleted(face.wrapped)));
-  // Faces that run on into each other become one again, as a person would pick them.
+  const inPieces = cad.cast(work.Shape());
+  // Faces that run on into each other become one again, as a person would pick them. On a face that
+  // curves both ways the library can lose the holes in it on the way (R19): then it stays in pieces.
   work.SimplifyResult(true, true, 0.001);
-  return { shape: cad.cast(work.Shape()), marked };
+  const joined = cad.cast(work.Shape());
+  return { shape: isSound(joined) ? joined : inPieces, marked };
 }
+
+/** Whether the library finds every face of a body whole: its edges closed, and each where it belongs. */
+function isSound(shape) {
+  const check = new (cad.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
+  const sound = check.IsValid();
+  check.delete();
+  return sound;
+}
+
+/** What the assistant is told of a part COAL can't trust its own build of. It is never shown (R19). */
+const NOT_SOUND =
+  'COAL’s own build of it came out broken: its surface has gaps, or a cut added material. Nobody would see that, so it is not shown. Make the same shape in other steps or in another order, such as the openings before the face is curved. If that fails too, leave that part of it out and name it in “leftOut”.';
 
 /** Whether a cut leaves as much of the part when the numbers nobody named are a tenth smaller: then they shape nothing. */
 function reachesPast(part, smaller, volume) {
@@ -306,6 +366,8 @@ function build({ steps, reaches = [] }) {
   /** What each step added or took away, for the ones that repeat or mirror it. */
   const bodies = new Map();
   const report = [];
+  /** Where the edges are that a step rounded or bevelled. */
+  const rounded = [];
 
   /** Adds or takes away a step's bodies, and notices one that misses the part. */
   const apply = (step, adds, tools, what) => {
@@ -329,6 +391,7 @@ function build({ steps, reaches = [] }) {
       );
     }
     if (after < 1e-4) throw new Problem('nothing_left', 'It takes the whole part away.');
+    if (adds ? after < sum : after > sum) throw new Problem('not_sound', NOT_SOUND);
     part = shape;
     sum = after;
   };
@@ -443,6 +506,7 @@ function build({ steps, reaches = [] }) {
           }
           part = next;
           sum = volumeOf(part);
+          rounded.push({ step: step.name, at: edges.map((e) => e.boundingBox.center) });
           break;
         }
       }
@@ -476,10 +540,10 @@ function build({ steps, reaches = [] }) {
       },
     };
   }
-  return { ok: true, part, report, volume: total[0] };
+  return { ok: true, part, report, rounded, volume: total[0] };
 }
 
-async function writeView(part) {
+async function writeView(mesh) {
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene();
@@ -491,7 +555,6 @@ async function writeView(part) {
       .setBaseColorFactor([...rgb, 1])
       .setMetallicFactor(0.2)
       .setRoughnessFactor(0.6);
-  const mesh = surfaceOf(part, { tolerance: 0.02, angularTolerance: 0.2 });
   const solid = doc
     .createPrimitive()
     .setAttribute('POSITION', accessor('VEC3', Float32Array.from(mesh.vertices)))
@@ -500,7 +563,6 @@ async function writeView(part) {
     .setMaterial(material(GREY));
   scene.addChild(doc.createNode('part').setMesh(doc.createMesh().addPrimitive(solid)));
   await writeFile(glbPath, await new NodeIO().writeBinary(doc));
-  return mesh;
 }
 
 /** The picture is a help, not the part: when it can't be drawn, the part stands without it. */
@@ -516,17 +578,52 @@ async function writePicture(mesh) {
 
 const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
 
+/** The part with the surface it is shown by, or what is wrong. */
+function shaped(input) {
+  const built = build(input);
+  if (!built.ok) return built;
+  const mesh = surfaceOf(built.part, { tolerance: 0.02, angularTolerance: 0.2 });
+  return shownWhole(mesh, built.volume)
+    ? { ...built, mesh }
+    : { ok: false, problem: { step: null, code: 'not_sound', detail: NOT_SOUND } };
+}
+
+/** Whether some arc of a turned outline turns back on its way, so that its face curves two ways. */
+const curvesTwoWays = ({ steps }) =>
+  steps.some((s) => s.pieces?.some((p) => (s.do === 'spin' || s.do === 'groove') && halves(p, acrossOf(s)).length > 1)); // prettier-ignore
+
+/**
+ * A face that is turned from an arc, a ring's, is where the library goes wrong: it can lose a hole
+ * cut into it, cover it again, or say that a cut right through it misses the part. Turned from that
+ * arc in two halves it is two faces, and is cut well. So such a part that can't be made, or comes
+ * out broken, is built once more like that (R19). ⚠ Not every part from the start: the edge between
+ * the halves would be one more round edge for a step to pick.
+ */
+function made(input) {
+  inHalves = false;
+  const whole = shaped(input);
+  if (whole.ok || !curvesTwoWays(input)) return whole;
+  inHalves = true;
+  const again = shaped(input);
+  return again.ok ? again : whole;
+}
+
 async function run() {
   cad.setOC(await initOpenCascade());
-  const built = build(JSON.parse(await readFile(stepsPath, 'utf8')));
+  const built = made(JSON.parse(await readFile(stepsPath, 'utf8')));
   if (!built.ok) return built;
-  const mesh = await writeView(built.part);
+  const { mesh } = built;
+  await writeView(mesh);
   const drawn = await writePicture(mesh);
   await writeFile(stepPath, Buffer.from(await built.part.blobSTEP().arrayBuffer()));
   const [min, max] = built.part.boundingBox.bounds;
   return {
     ok: true,
     drawn,
+    rounded: built.rounded.map(({ step, at }) => ({
+      step,
+      at: at.map((place) => place.map((v) => round(v, 3))),
+    })),
     facts: {
       sizeMm: {
         x: round(max[0] - min[0], 3),

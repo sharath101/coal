@@ -5,6 +5,7 @@ import {
   fileExtension,
   mm,
   needsConfirming,
+  roundedPlaces,
   NEW_DESIGN,
   solveDesign,
   solveDimensions,
@@ -586,6 +587,7 @@ async function sameAgain(
     proposal: presentProposal(row, await proposalNames(deps.db, ctx.orgId, row)),
     same: true,
     problems: [],
+    roundedAt: [],
     picture: null,
   };
 }
@@ -619,6 +621,7 @@ export async function propose(
     proposal: null,
     same: false,
     problems,
+    roundedAt: [],
     picture: null,
   });
 
@@ -704,6 +707,7 @@ export async function propose(
       proposal: presentProposal(made!, new Map([[actor.userId, actor.name]])),
       same: false,
       problems: [],
+      roundedAt: build?.ok ? roundedPlaces(solved.steps, build.rounded) : [],
       picture: build?.ok ? (build.picture?.toString('base64') ?? null) : null,
     };
   });

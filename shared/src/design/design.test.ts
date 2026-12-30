@@ -11,6 +11,7 @@ import {
 import { bridgeFor } from './bridge';
 import { asEquation, workOut } from './formula';
 import { viewFrom } from './look';
+import { justMissed, roundedPlaces } from './noticed';
 import { untrueSources } from './open-part';
 import { circleOf, spanOf } from './outline';
 import { SAMPLE_DESIGNS } from './samples';
@@ -704,6 +705,100 @@ describe('untrueSources', () => {
     const known = [size('Thickness', 3, 'given')];
     expect(untrue(size('Thickness', 3, 'given'), { known })).toEqual([]);
     expect(untrue(size('Thickness', 3, 'stated'), { known })).toHaveLength(1);
+  });
+});
+
+describe('the name of a taper (R22)', () => {
+  const size = (value: number, source: DesignSize['source']): DesignSize => ({
+    name: 'Mouth',
+    value,
+    unit: 'mm',
+    source,
+    from: '',
+    confirmed: false,
+  });
+  const untrue = (said: string, s: DesignSize, read = '') =>
+    untrueSources([s], { said, read, known: [] });
+
+  it('is no size of the part, however it is written, whatever the source is called', () => {
+    for (const said of [
+      'Head 28 with a 12/14 taper bore',
+      'taper 12/14, 14 mm deep is too much, make 15',
+      'a cone of 12 / 14',
+      'Euro 12/14 taper',
+    ]) {
+      expect(untrue(said, size(12, 'given')).join(), said).toContain('is the name of a taper');
+      expect(untrue(said, size(12, 'stated')).join(), said).toContain('“proposed”');
+      expect(untrue(said, size(12, 'proposed')), said).toEqual([]);
+    }
+    expect(untrue('see the guide', size(12, 'stated'), 'A 12/14 taper.')).toHaveLength(1);
+  });
+
+  it('takes nothing from a number they wrote as a size too, nor from two sizes with a stroke', () => {
+    expect(untrue('12/14 taper bore, 14 deep', size(14, 'given'))).toEqual([]);
+    expect(untrue('a pin 12/14 long, which is better?', size(12, 'given'))).toEqual([]);
+    expect(untrue('12/14 taper bore', size(28, 'given')).join()).toContain('never wrote 28');
+  });
+});
+
+describe('justMissed (R21)', () => {
+  const size = (name: string, value: number, source: DesignSize['source'] = 'given') =>
+    ({ name, value, unit: 'mm', source, from: '', confirmed: false }) as DesignSize;
+  const measured = (x: number, y = 48, z = 6) => ({ sizeMm: { x, y, z } });
+  const tray = [size('Length', 72), size('Width', 48), size('Thickness', 6)];
+
+  it('tells a size the part has nearly from end to end, too long or too short', () => {
+    expect(justMissed(tray, measured(72.714))).toEqual([
+      { name: 'Length', value: 72, axis: 'x', is: 72.714 },
+    ]);
+    expect(justMissed(tray, measured(71.2, 48, 5.86))).toEqual([
+      { name: 'Length', value: 72, axis: 'x', is: 71.2 },
+      { name: 'Thickness', value: 6, axis: 'z', is: 5.86 },
+    ]);
+  });
+
+  it('says nothing of a part that is right, of a hair, or of another length altogether', () => {
+    expect(justMissed(tray, measured(72))).toEqual([]);
+    expect(justMissed(tray, measured(72.004))).toEqual([]);
+    // Teeth cut into a round body take a hair off it.
+    expect(justMissed([size('Diameter', 30)], measured(115, 29.96, 29.96))).toEqual([]);
+    // A plate 72 long with a hook that reaches 19 past it.
+    expect(justMissed(tray, measured(91))).toEqual([]);
+    // Another size says just that: the head of a screw comes on top of its length.
+    expect(justMissed([...tray, size('Overall', 72.714, 'worked_out')], measured(72.714))).toEqual(
+      [],
+    );
+    // The part is 72 long, and 70.5 across for a reason of its own.
+    expect(justMissed(tray, measured(72, 70.5))).toEqual([]);
+  });
+
+  it('holds the part to sizes from outside only, until a designer confirms the others', () => {
+    const own = size('Length', 72, 'proposed');
+    expect(justMissed([own], measured(72.7))).toEqual([]);
+    expect(justMissed([{ ...own, confirmed: true }], measured(72.7))).toHaveLength(1);
+    expect(justMissed([{ ...own, source: 'given', value: null }], measured(72.7))).toEqual([]);
+  });
+});
+
+describe('roundedPlaces (R20)', () => {
+  const rounding = (name: string, pick: object) =>
+    ({ do: 'round', name, radius: 2, edges: [pick], names: {} }) as unknown as SolidStep;
+  const at = (n: number): [number, number, number][] =>
+    Array.from({ length: n }, (_, i) => [0, 10 * i + 5, 0]);
+
+  it('tells where edges picked by their width are, each place once', () => {
+    const steps = [rounding('Blend', { pick: 'circles', diameter: 14 })];
+    const [near, far] = at(2);
+    expect(roundedPlaces(steps, [{ step: 'Blend', at: [near!, far!, near!] }])).toEqual([
+      { step: 'Blend', at: [near, far] },
+    ]);
+  });
+
+  it('leaves out edges that were named by their face, and a whole pattern of them', () => {
+    const face = rounding('Top', { pick: 'face', face: '+Z', which: 'outside' });
+    expect(roundedPlaces([face], [{ step: 'Top', at: at(1) }])).toEqual([]);
+    const holes = rounding('Mouths', { pick: 'circles', diameter: 4 });
+    expect(roundedPlaces([holes], [{ step: 'Mouths', at: at(12) }])).toEqual([]);
   });
 });
 

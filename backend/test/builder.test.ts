@@ -8,6 +8,7 @@ import {
 } from '@coal/shared';
 import { describe, expect, it } from 'vitest';
 import { CadBuilder } from '../src/modules/designs/builder';
+import { shownWhole } from '../src/modules/designs/surface.mjs';
 
 /**
  * COAL's own build of a design (docs/solidworks.md#the-loop), for real, on made-up parts. The
@@ -531,6 +532,147 @@ describe('what was mirrored, mirrored again', () => {
     expect(facts.sizeMm).toEqual({ x: 26, y: 16, z: 2 });
     // Three quarters of each circle lie outside the corner it is on.
     expect(facts.volumeMm3).toBeCloseTo(20 * 10 * 2 + 4 * 0.75 * PI * 9 * 2, 1);
+  });
+});
+
+describe('a face that curves both ways (R19)', () => {
+  /** A made-up neck plate: cut out of a ring, so that it bends along its length and across it. */
+  const neckPlate = (openings: DesignRecipe['steps']): SolidStep[] =>
+    stepsOf(
+      DesignRecipe.parse({
+        sizes: Object.entries({
+          'Bend radius': 150, 'Cross radius': 24, Thickness: 2.4, Length: 40, Width: 17, 'Hole diameter': 4,
+          'Hole spacing': 14, 'Row spacing': 9.6, 'Window length': 7, 'Window width': 4,
+        }).map(([name, value]) => ({ name, value, unit: 'mm', source: 'given' })), // prettier-ignore
+        steps: [
+          {
+            do: 'spin',
+            name: 'Ring',
+            plane: 'XY',
+            axis: 'Y',
+            points: [
+              ['=Bend radius - Cross radius + sqr(Cross radius*Cross radius - Width*Width/4)', '=-Width/2'], // prettier-ignore
+              { through: ['=Bend radius', 0] },
+              ['=Bend radius - Cross radius + sqr(Cross radius*Cross radius - Width*Width/4)', '=Width/2'], // prettier-ignore
+              ['=Bend radius - Cross radius - Thickness + sqr((Cross radius)*(Cross radius) - Width*Width/4)', '=Width/2'], // prettier-ignore
+              { through: ['=Bend radius - Thickness', 0] },
+              ['=Bend radius - Cross radius - Thickness + sqr((Cross radius)*(Cross radius) - Width*Width/4)', '=-Width/2'], // prettier-ignore
+            ],
+          },
+          ...['Rest of the ring', 'Beyond one end', 'Beyond the other end'].map((name, i) => ({
+            do: 'cut',
+            name,
+            plane: 'XZ',
+            from: -50,
+            to: 50,
+            outline: {
+              shape: 'rectangle',
+              ...[
+                { at: [-40, 0], length: 340, width: 700 },
+                { at: [200, '=Length/2 + 150'], length: 200, width: 300 },
+                { at: [200, '=-Length/2 - 150'], length: 200, width: 300 },
+              ][i],
+            },
+          })),
+          ...openings,
+        ],
+      }),
+    );
+  const holes = {
+    do: 'hole',
+    name: 'Screw holes',
+    plane: 'YZ',
+    from: '=Bend radius + 10',
+    to: '=Bend radius - 20',
+    diameter: '=Hole diameter',
+    at: [-1, 0, 1].flatMap((i) =>
+      ['-', ''].map((side) => [`=${side}Row spacing/2`, `=${i}*Hole spacing`]),
+    ),
+  } as DesignRecipe['steps'][number];
+  const windows = ([-1, 1] as const).map((i) => ({
+    do: 'cut',
+    name: i < 0 ? 'Lower window' : 'Upper window',
+    plane: 'YZ',
+    from: '=Bend radius + 10',
+    to: '=Bend radius - 20',
+    outline: {
+      shape: 'rectangle',
+      at: [0, `=${i}*Hole spacing/2`],
+      length: '=Window width',
+      width: '=Window length',
+    },
+  })) as DesignRecipe['steps'];
+
+  it('keeps every hole and window, whichever comes first: none is covered again', async () => {
+    const blank = await built(neckPlate([]));
+    const each = await built(neckPlate([holes]));
+    const other = await built(neckPlate(windows));
+    // What each kind takes by itself is right, so together they take both.
+    const left = each.volumeMm3 + other.volumeMm3 - blank.volumeMm3;
+    expect(blank.volumeMm3 - each.volumeMm3).toBeGreaterThan(6 * PI * 4 * 2.4);
+    for (const openings of [
+      [holes, ...windows],
+      [...windows, holes],
+    ]) {
+      // The builder shows no part whose surface isn't closed: the holes are open in the view too.
+      const all = await built(neckPlate(openings));
+      expect(Math.abs(all.volumeMm3 - left)).toBeLessThan(0.05);
+      expect(all.volumes.slice(1).every((v) => v < 0)).toBe(true);
+    }
+  });
+
+  it('is shown however wide its ring is: one of three metres had no surface at all', async () => {
+    const ring = stepsOf(
+      DesignRecipe.parse({
+        sizes: Object.entries({ Tube: 11, Ring: 1500 }).map(([name, value]) => ({
+          name,
+          value,
+          unit: 'mm',
+          source: 'given',
+        })),
+        steps: [
+          {
+            do: 'spin',
+            name: 'Ring',
+            plane: 'XZ',
+            axis: 'Z',
+            points: [
+              ['=Ring - Tube/2', 0],
+              { through: ['=Ring', '=Tube/2'] },
+              ['=Ring + Tube/2', 0],
+              { through: ['=Ring', '=-Tube/2'] },
+            ],
+          },
+        ],
+      }),
+    );
+    const { sizeMm, volumeMm3 } = await built(ring);
+    expect(sizeMm).toEqual({ x: 3011, y: 3011, z: 11 });
+    expect(volumeMm3 / (2 * PI * PI * 1500 * 5.5 ** 2)).toBeCloseTo(1, 4);
+  });
+});
+
+describe('the surface a part is shown by (R19)', () => {
+  // A cube two wide, each side in two flat pieces, all facing out.
+  const at = [0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => [x, y, z])));
+  const vertices = at.flat().map((v) => v * 2);
+  const triangles = [
+    [0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1],
+    [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3],
+  ]; // prettier-ignore
+  const whole = (pieces: number[][], volume = 8) =>
+    shownWhole({ vertices, triangles: pieces.flat() }, volume);
+
+  it('is whole when it is closed and holds as much as the part', () => {
+    expect(whole(triangles)).toBe(true);
+    // Flat pieces hold a little less than what is round.
+    expect(whole(triangles, 8.1)).toBe(true);
+  });
+
+  it('is not with a gap in it, with nothing in it, or when it holds something else', () => {
+    expect(whole(triangles.slice(1))).toBe(false);
+    expect(whole([])).toBe(false);
+    expect(whole(triangles, 9)).toBe(false);
   });
 });
 

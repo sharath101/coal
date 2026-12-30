@@ -4,6 +4,7 @@ import {
   bridgeFor,
   confirmDesignSizes,
   getProposalLinks,
+  justMissed,
   mm,
   needsConfirming,
   proposeDesign,
@@ -236,6 +237,12 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
             })}
           </p>
         )}
+        {proposal.facts &&
+          justMissed(proposal.sizes, proposal.facts).map((m) => (
+            <p key={m.name} className="text-sm text-warning-foreground">
+              {t('justMissed', { name: m.name, value: mm(m.value), is: mm(m.is) })}
+            </p>
+          ))}
       </div>
       <ModelFrame
         key={proposal.number}

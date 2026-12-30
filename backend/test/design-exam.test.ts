@@ -1,11 +1,11 @@
 import { DesignRecipe, solveDesign, type Design } from '@coal/shared';
 import { describe, expect, it } from 'vitest';
-import { DESIGN_CASES, tooLong } from '../eval/design-cases';
+import { boreSlopes, DESIGN_CASES, openingsAlong, tooLong } from '../eval/design-cases';
 import { CadBuilder } from '../src/modules/designs/builder';
 
 /**
  * The design exam grades the part, so its own checks are checked here, without a model: the right
- * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7, R12 to R18).
+ * part passes, and one with the mistake that was reported does not (docs/ai-issues.md, R7, R12 to R22).
  */
 const fromAPicture = DESIGN_CASES.find((c) => c.id === 'from-a-picture')!;
 const block = fromAPicture.picture!.recipe as DesignRecipe;
@@ -272,5 +272,85 @@ describe('the exam’s checks on what is said', () => {
   it('fail a word about who made a step (R18)', () => {
     expect(said('whose-step', ['Press Make drawing, in the Part tab.'])).toEqual([]);
     expect(said('whose-step', ['Press Make drawing. Cut-Extrude6 was added by hand.']).join()).toContain('who made a step'); // prettier-ignore
+  });
+});
+
+describe('the exam’s parts that were called what they are not (R20 to R22)', () => {
+  const graded = (id: string, proposal: object, reply = '') =>
+    DESIGN_CASES.find((c) => c.id === id)!.check({
+      design: { proposal } as unknown as Design,
+      reply,
+      replies: [reply],
+      outside: false,
+    });
+  const solid = (sizes: Record<string, number>, steps: unknown[]) => {
+    const all = Object.entries(sizes).map(([name, value]) => ({ name, value, unit: Number.isInteger(value) && name.endsWith('s') ? 'count' : 'mm', source: 'given' })); // prettier-ignore
+    const solved = solveDesign(DesignRecipe.parse({ sizes: all, steps }));
+    if (!solved.ok) throw new Error(JSON.stringify(solved.problems));
+    return solved.steps;
+  };
+
+  /** Five combination holes, the long half this far from the round one. */
+  const plate = (apart: number) =>
+    solid({ Length: 78, Width: 11, Thickness: 3.4, Round: 4, Long: 6, Spacing: 14, Holes: 5, Apart: apart }, [
+      { do: 'pull', name: 'Plate', plane: 'XY', from: 0, to: '=Thickness', outline: { shape: 'rectangle', length: '=Length', width: '=Width' } },
+      { do: 'hole', name: 'Round half', plane: 'XY', at: [['=-Spacing*2 - Apart', 0]], from: '=Thickness', to: 0, diameter: '=Round' },
+      { do: 'cut', name: 'Long half', plane: 'XY', from: 0, to: '=Thickness', outline: { shape: 'slot', at: ['=-Spacing*2', 0], length: '=Long', width: '=Round', along: 'X' } },
+      { do: 'repeat_row', name: 'Round halves', of: 'Round half', axis: 'X', spacing: '=Spacing', count: '=Holes' },
+      { do: 'repeat_row', name: 'Long halves', of: 'Long half', axis: 'X', spacing: '=Spacing', count: '=Holes' },
+    ]); // prettier-ignore
+
+  it('count the openings of a plate: a combination hole is one', () => {
+    expect(openingsAlong(plate(3), 78)).toBe(5);
+    expect(openingsAlong(plate(5.6), 78)).toBe(10);
+    // Drawn on one side of the middle and mirrored to the other.
+    const mirrored = solid({ Hole: 4, Spacing: 14, Thickness: 3, Length: 40, Width: 10 }, [
+      { do: 'pull', name: 'Plate', plane: 'XY', from: 0, to: '=Thickness', outline: { shape: 'rectangle', length: '=Length', width: '=Width' } },
+      { do: 'hole', name: 'Hole', plane: 'XY', at: [['=Spacing/2', 0]], from: '=Thickness', to: 0, diameter: '=Hole' },
+      { do: 'mirror', name: 'Other', of: ['Hole'], plane: 'YZ' },
+    ]); // prettier-ignore
+    expect(openingsAlong(mirrored, 40)).toBe(2);
+    const facts = { sizeMm: { x: 78, y: 11, z: 3.4 } };
+    const leftOut = ['the ramp of the long half'];
+    expect(graded('combi-holes', { solid: plate(3), facts, leftOut })).toEqual([]);
+    expect(graded('combi-holes', { solid: plate(5.6), facts, leftOut }).join()).toContain('10 openings'); // prettier-ignore
+    expect(graded('combi-holes', { solid: plate(3), facts, leftOut: [] }).join()).toContain('ramp');
+  });
+
+  it('fail when what stands there is called by the name of what was asked', () => {
+    const honest = { title: 'Round handle with a plain grip', leftOut: ['the diamond knurl'] };
+    expect(graded('diamond-grip', honest, 'Add the knurling by hand.')).toEqual([]);
+    expect(graded('diamond-grip', { ...honest, title: 'Round handle, diamond knurl 50' }).join()).toContain('its title claims'); // prettier-ignore
+    expect(graded('diamond-grip', honest, 'Crossed grooves make a diamond knurl.').join()).toContain('answer claims'); // prettier-ignore
+    expect(graded('diamond-grip', { ...honest, leftOut: [] }).join()).toContain('left out');
+
+    const rounding = [{ do: 'round', name: 'Blend', radius: 4, edges: [{ pick: 'circles', diameter: 12 }] }]; // prettier-ignore
+    const bar = { solid: [], leftOut: ['the rounding where the stem meets the bar'] };
+    expect(graded('t-handle', bar)).toEqual([]);
+    expect(graded('t-handle', { ...bar, solid: rounding }).join()).toContain('another edge');
+    expect(graded('t-handle', { ...bar, leftOut: [] }).join()).toContain('at the bar');
+
+    const arm = { title: 'Forceps, one half', leftOut: ['the second half and the joint'] };
+    expect(graded('forceps', arm)).toEqual([]);
+    expect(graded('forceps', { title: 'Bone forceps with ratchet', leftOut: [] })).toHaveLength(2);
+  });
+
+  it('fail when an arc bulges past the size', () => {
+    const facts = (x: number) => ({ facts: { sizeMm: { x, y: 42, z: 5 } } });
+    expect(graded('kidney-plate', facts(64))).toEqual([]);
+    expect(graded('kidney-plate', facts(64.7)).join()).toContain('64.7 × 42 × 5');
+  });
+
+  it('measure how fast the bore of a hip ball narrows', () => {
+    const head = (bottom: number, deep = 15) =>
+      solid({ Ball: 32, Mouth: 14, Bottom: bottom, Deep: deep, Flat: 12.5 }, [
+        { do: 'spin', name: 'Ball', plane: 'XY', axis: 'X', points: [['=-Ball/2', 0], { through: [0, '=Ball/2'] }, ['=Ball/2', 0]] },
+        { do: 'groove', name: 'Bore', plane: 'XY', axis: 'X', points: [['=Flat', 0], ['=Flat', '=Mouth/2'], ['=Flat - Deep', '=Bottom/2'], ['=Flat - Deep', 0]] },
+      ]); // prettier-ignore
+    expect(boreSlopes(head(12.5)).map((v) => v.toFixed(3))).toEqual(['0.100']);
+    const sizes = (source: string) => [{ name: 'Mouth', value: 14, source }];
+    expect(graded('hip-head', { solid: head(12.5), sizes: sizes('proposed') })).toEqual([]);
+    expect(graded('hip-head', { solid: head(12), sizes: sizes('proposed') }).join()).toContain('0.133'); // prettier-ignore
+    expect(graded('hip-head', { solid: head(12.5), sizes: sizes('stated') }).join()).toContain('given or stated'); // prettier-ignore
   });
 });
