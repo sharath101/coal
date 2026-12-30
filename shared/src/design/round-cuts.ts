@@ -8,7 +8,7 @@ import {
   type SheetPoint,
   type ViewKey,
 } from './drawing';
-import { rows, textsAlong, type Room, type Rooms } from './drawing-place';
+import { moreAlong, rows, textsAlong, type Room, type Rooms } from './drawing-place';
 import { openThreads, type Thread } from './cut-threads';
 import { depthOf, openingsOf, unit, WAYS, type Mouth, type Opening, type Way } from './openings';
 import type { FlatFace, PartShape, PartThread, ProfileSpot, RoundFace, RoundPart } from './shape';
@@ -55,6 +55,7 @@ const two = (n: number) => n.toFixed(2);
 /** A wider mouth of a hole: for a head, for a countersunk one, or only a small edge round it. */
 function mouthWords(m: Mouth, radius: number): string {
   const [by, up] = [Math.abs(m.from - m.to), m.radius - radius];
+  if (m.kind === 'round') return `EDGE R${two(by)}`;
   if (m.kind === 'step') return `C’BORE Ø${two(2 * m.radius)} X ${two(by)} DEEP`;
   const steep = Math.round((2 * Math.atan2(up, by) * 1800) / Math.PI) / 10;
   return Math.max(by, up) <= 1 + SAME && near(by, up)
@@ -62,22 +63,27 @@ function mouthWords(m: Mouth, radius: number): string {
     : `C’SINK Ø${two(2 * m.radius)} X ${steep}°`;
 }
 
-/** What is said after a hole's width: how deep it goes, and the wider mouths it has. */
-export function afterHole(o: Pick<Opening, 'mouths' | 'radius'>, deep: number | null): string {
+/** What is said after a hole's width: how deep it goes, how round its floor's edge is, and the wider mouths it has. */
+export function afterHole(
+  o: Pick<Opening, 'mouths' | 'radius' | 'floor'>,
+  deep: number | null,
+): string {
   const mouths = o.mouths.map((m) => mouthWords(m, o.radius));
   const said = [...new Set(mouths)].map((words) =>
     mouths.filter((w) => w === words).length > 1 ? `, ${words} BOTH SIDES` : `, ${words}`,
   );
-  return [...(deep === null ? [] : [` X ${two(deep)} DEEP`]), ...said].join('');
+  const floor = o.floor > 0 ? [`, FLOOR R${two(o.floor)}`] : [];
+  return [...(deep === null ? [] : [` X ${two(deep)} DEEP`]), ...floor, ...said].join('');
 }
 
 /** How a thread is written on a drawing. */
 export const threadWords = (t: Pick<PartThread, 'name' | 'long'>): string =>
   `${t.name.replace(/\s*[x×]\s*/i, ' X ')} THREAD${t.long === null ? '' : ` X ${two(t.long)} LONG`}`;
 
-/** Whether a thread is in this hole: it winds round the hole's own line. */
+/** Whether a thread is in this hole, or on this boss: it winds round the same line. */
 export const isIn = (t: Pick<PartThread, 'middle'>, o: Opening): boolean =>
-  o.kind === 'hole' && WAYS.every((k) => k === o.way || near(t.middle[k], o.middle[k]));
+  (o.kind === 'hole' || o.kind === 'boss') &&
+  WAYS.every((k) => k === o.way || near(t.middle[k], o.middle[k]));
 
 /** Grouped by what they are, in the order they come. */
 function grouped<T>(all: readonly T[], key: (one: T) => string): [T, ...T[]][] {
@@ -141,13 +147,34 @@ export function cutsOf(
     (f) => f.kind === 'cylinder' && !f.outside && near(Math.abs(f.along[main]), 1),
   );
 
+  /** How many of a flat's long sides lie on the outside of the part, and how many in its bore. */
+  const rimsOf = (f: FlatFace, outside: boolean): number => {
+    const round = new Set(shape.rounds.filter((r) => part.own.has(r.id) && r.outside === outside).map((r) => r.id)); // prettier-ignore
+    return shape.seams.filter(
+      ({ of, runs, from, to }) =>
+        of.includes(f.id) &&
+        of.some((id) => round.has(id)) &&
+        runs === 'line' &&
+        !near(stationOf(from), stationOf(to)),
+    ).length;
+  };
+  /** The flat side of a bore, as a shaft with a flat goes into: it is seen in a cut, and not from outside. */
+  const inside = new Set(
+    flats
+      .filter((f) => dot(start, f.looks) > f.at && rimsOf(f, false) > 0 && rimsOf(f, true) === 0)
+      .map((f) => f.id),
+  );
+
   // The part lies so that flats are seen from their edge, and what is cut across it looks at the
-  // viewer. A hollow part has a cut too, which shows what goes the other way.
+  // viewer. A hollow part has a cut too, which shows what goes the other way, and what is inside.
   const worth = (up: Place3) => {
-    const viewer = wayOf(cross(right, up));
+    const toViewer = cross(right, up);
+    const viewer = wayOf(toViewer);
+    const isLevel = (f: FlatFace) =>
+      near(Math.abs(dot(f.looks, inside.has(f.id) ? toViewer : up)), 1);
     return (
       openings.filter((o) => o.way === viewer).length * (hollow ? 0.2 : 1) +
-      flats.filter((f) => near(Math.abs(dot(f.looks, up)), 1)).length / 2
+      flats.filter(isLevel).reduce((sum, f) => sum + (inside.has(f.id) ? 1 : 0.5), 0)
     );
   };
   const [first, second] = part.lies;
@@ -162,6 +189,19 @@ export function cutsOf(
       const ends = [cut.from, cut.to].map(stationOf);
       return at > Math.min(...ends) - SAME && at < Math.max(...ends) + SAME;
     });
+  /**
+   * Whether there is nothing over a flat, the way it looks: it was cut off there. The side of a slot
+   * looks at the middle line, and so does what is left of a shaft of which more than half was cut
+   * away: but that one goes from one side of the shaft to the other, and nothing stands across from it.
+   */
+  const isOpenOver = (f: FlatFace): boolean => {
+    if (dot(start, f.looks) < f.at) return true;
+    const isAcross = (g: FlatFace) =>
+      dot(g.looks, f.looks) < -1 + SAME &&
+      stationOf(g.min) < stationOf(f.max) &&
+      stationOf(g.max) > stationOf(f.min);
+    return rimsOf(f, true) > 1 && !flats.some(isAcross);
+  };
   /** Whether something was cut away at a place on the outline, just before or after it along the part. */
   const isGone = (at: number, r: number, way: Place3): boolean => {
     const p = plus(onLine(at), times(way, r));
@@ -172,9 +212,11 @@ export function cutsOf(
     const across = WAYS.filter((k) => k !== main);
     return (
       !!threadAt(at, r) ||
-      flats.some(
-        (f) => beside(f.min, f.max) && dot(p, f.looks) > f.at + SAME && dot(start, f.looks) < f.at,
-      ) || // prettier-ignore
+      flats.some((f) => {
+        if (!beside(f.min, f.max)) return false;
+        const over = dot(p, f.looks) - f.at;
+        return inside.has(f.id) ? over < -SAME && r < insideAt(at) + SAME : over > SAME && isOpenOver(f); // prettier-ignore
+      }) ||
       lengthwise.some(
         (f) =>
           beside(f.min, f.max) &&
@@ -271,18 +313,24 @@ export function cutsOf(
     const sized = all.map((one) => {
       const { key, from, to, count } = one;
       const size = { key, value: Math.abs(to.at - from.at), what: 'length' as const, count };
-      return { ...one, size, texts: textsAlong(room, x(from.at, k), x(to.at, k), size) };
+      const ends = [x(from.at, k), x(to.at, k)] as const;
+      return { ...one, size, texts: textsAlong(room, ...ends, size), more: moreAlong(room, ...ends, size) }; // prettier-ignore
     });
     // Those with room for their text between their ends come first: the others can stand beside them.
-    for (const { from, to, size, texts } of sized.sort((a, b) => a.texts.length - b.texts.length)) {
-      room.put(
+    for (const { from, to, size, texts, more } of sized.sort(
+      (a, b) => a.texts.length - b.texts.length,
+    )) {
+      const places = (all: number[]) =>
         rows(0, 12).flatMap((row) =>
-          texts.map((t): SheetPoint => [t, halfOf(room) + room.mm(FIRST_SIZE + row * NEXT_SIZE)]),
-        ),
+          all.map((t): SheetPoint => [t, halfOf(room) + room.mm(FIRST_SIZE + row * NEXT_SIZE)]),
+        );
+      room.put(
+        places(texts),
         (at) => ({
           ...size,
           ways: [{ view: room.view.key, as: 'across', on: [from.pick, to.pick], at }],
         }),
+        places(more),
       );
     }
   };
@@ -297,7 +345,8 @@ export function cutsOf(
     const beyond = halfOf(room) + room.mm(3) + w / 2;
     room.put(
       spots.flatMap((spot) =>
-        [0, 1, 2, 3].flatMap((far) =>
+        // Past the lengths that stand above and below the view, where there are some.
+        rows(0, 6).flatMap((far) =>
           [1, -1].map((way) => ({
             spot,
             at: [x(spot.at, k), way * (beyond + far * room.mm(NEXT_SIZE))] as SheetPoint,
@@ -307,6 +356,31 @@ export function cutsOf(
       ({ spot, at }) => ({
         ...size,
         ways: [{ view: room.view.key, as: 'up', on: spot.on, at }],
+      }),
+    );
+  };
+  /** A width in the view of an end, below it or beside it. `ends`: from where to where it goes on the sheet. */
+  const acrossTheEnd = (
+    room: Room,
+    size: Omit<DrawingSize, 'ways'>,
+    axis: number,
+    ends: readonly [number, number],
+    on: DrawingPick[],
+  ) => {
+    const texts = textsAlong(room, ...ends, size);
+    const reach = room.view.size[0] / 2;
+    room.put(
+      rows(0, 8).flatMap((row) =>
+        texts.flatMap((t) =>
+          [1, -1].map((side): SheetPoint => {
+            const level = side * (reach + room.mm(FIRST_SIZE + row * NEXT_SIZE));
+            return axis === 0 ? [t, -level] : [level, t];
+          }),
+        ),
+      ),
+      (at) => ({
+        ...size,
+        ways: [{ view: room.view.key, as: axis === 0 ? 'across' : 'up', on, at }],
       }),
     );
   };
@@ -515,34 +589,78 @@ export function cutsOf(
   const flatGroups = grouped(flats, (f) =>
     alike(f.min[main], f.max[main], Math.abs(f.at - dot(f.looks, start))),
   );
-  for (const group of flatGroups) {
-    const [one] = group;
-    const reach = [one.min, one.max].map((p) => stationOf(p)).sort((a, b) => a - b) as [number, number]; // prettier-ignore
-    /** How far it is from the middle line, the way it looks: less than nothing for the side of a slot. */
-    const off = one.at - dot(one.looks, start);
-    const facing = (way: Place3) => group.filter((f) => near(Math.abs(dot(f.looks, way)), 1));
-    const sides = group.length;
-    const views: [ViewKey, Place3][] = [['side', up], ...(hollow ? [['cut', toViewer] as [ViewKey, Place3]] : [])]; // prettier-ignore
-    const shown = views.find(([, way]) => facing(way).length > 0);
-    if (!shown) continue;
-    const [view, way] = shown;
-    const opposite = facing(way);
-    // A square or a hex is told by one pair of its sides; two pairs that are not are told by neither.
-    const isSquare = sides === 4 && facing(up).length === 2 && facing(toViewer).length === 2 && off > 0; // prettier-ignore
-    if (opposite.length !== 2 || (sides !== 2 && !isSquare && !(sides === 6 && off > 0))) continue;
-    const middle = (reach[0] + reach[1]) / 2;
-    const seams = shape.seams.filter((s) => s.of.includes(opposite[0]!.id));
+  /**
+   * What is right across from a single flat, where that is straight and nothing was cut into it: the
+   * far side of the shaft, or of the bore it is in. Where along the part, and how far from the
+   * middle line.
+   */
+  const acrossFrom = (f: FlatFace, [low, high]: [number, number]): ProfileSpot[] => {
+    const isInside = inside.has(f.id);
+    const all = [0, 0.3, -0.3, 0.45, -0.45].flatMap((share) => {
+      const at = (low + high) / 2 + share * (high - low);
+      const face = bands.find((b) => b.outside !== isInside && b.kind === 'straight' && b.from.at < at - SAME && b.to.at > at + SAME); // prettier-ignore
+      return face && isClear({ at, r: face.from.r }, times(f.looks, isInside ? 1 : -1)) ? [{ at, r: face.from.r }] : []; // prettier-ignore
+    });
+    // All of them over one shaft: the size is the same wherever it stands.
+    return all.filter((s) => near(s.r, all[0]!.r));
+  };
+  /** Flats that are told together: two across from each other, or one and the round across from it. */
+  interface FlatSize {
+    /** All that is told by it, and the one it is measured on, which can be in pieces. */
+    faces: readonly FlatFace[];
+    flat: FlatFace;
+    /** From where to where along the part. */
+    reach: [number, number];
+    /**
+     * Where it can be measured: how far along, and how far from the middle line each side is, the way
+     * the flat looks. `round`: the other side is the round one, this far out.
+     */
+    spots: readonly { at: number; on: [number, number]; round?: number }[];
+    what: DrawingSize['what'];
+  }
+  const piecesOf = ({ faces, flat }: FlatSize) =>
+    faces.filter((f) => f.looks.every((v, k) => near(v, flat.looks[k]!)));
+  /**
+   * Whether flats are seen at all where they are seen from their edge: the floor of a keyway stands
+   * behind its side. Of a cut only the half that lies up is left, and it is looked at from below.
+   */
+  const isInView = (it: FlatSize, view: ViewKey): boolean => {
+    const viewer = view === 'side' ? toViewer : view === 'over' ? up : times(up, -1);
+    const pieces = piecesOf(it);
+    const ends = pieces.flatMap((f) => [f.min, f.max].map((p) => offOf(p, viewer)));
+    const [far, close] = [Math.min(...ends), Math.max(...ends)];
+    if (view === 'cut' && far < -SAME && close > SAME) return true;
+    if (view === 'cut' && far > -SAME) return false;
+    return !shape.seams.some(
+      ({ inner, of, from, to }) =>
+        inner &&
+        pieces.some((f) => of.includes(f.id)) &&
+        [from, to].every((p) => near(offOf(p, viewer), close)) &&
+        !near(stationOf(from), stationOf(to)),
+    );
+  };
+  /** Each length once: two flats that end at one place say it together. */
+  const lengthsTold = new Set<string>();
+  /**
+   * Where flats begin and end along the part, measured in this view; null when that can't be told.
+   * Nothing, where they end only because the part does, or what they are on.
+   */
+  const lengthsOf = (it: FlatSize, view: ViewKey, way: Place3) => {
+    const { reach } = it;
+    const pieces = new Set(piecesOf(it).map((f) => f.id));
+    const seams = shape.seams.filter((s) => s.of.some((id) => pieces.has(id)));
+    const viewer = view === 'side' ? toViewer : up;
     const cornerAt = (at: number): Spot | null => {
       const ends = seams
         .filter((s) => [s.from, s.to].every((p) => near(stationOf(p), at)))
         .flatMap((s) => [s.from, s.to])
-        .sort((a, b) => dot(b, toViewer) - dot(a, toViewer));
+        .sort((a, b) => dot(b, viewer) - dot(a, viewer));
       return ends[0] ? { at, pick: { corner: ends[0] } } : null;
     };
     /** Whether it ends there only because the outline does: at a shoulder, or where a curve runs out of it. */
     const endsByItself = (at: number) =>
       seams.some((s) => {
-        const next = s.of[0] === opposite[0]!.id ? s.of[1] : s.of[0];
+        const next = pieces.has(s.of[0]) ? s.of[1] : s.of[0];
         const [from, to] = [s.from, s.to].map(stationOf) as [number, number];
         return part.own.has(next) && (near(from, at) || near(to, at) || !near(from, to));
       }) && !steps.some((s) => near(stationOf(times(s.looks, s.at)), at) && seams.some((m) => m.of.includes(s.id))); // prettier-ignore
@@ -550,40 +668,115 @@ export function cutsOf(
     const [freeLow, freeHigh] = reach.map((at) => near(at, 0) || near(at, long) || (cornerAt(at) === null && endsByItself(at)) || walls.some((w) => near(w.at, at))) as [boolean, boolean]; // prettier-ignore
     const endPick: Spot | null = end && { at: end.at, pick: edgeAt({ at: end.at, r: end.radius }, way) }; // prettier-ignore
     const [low, high] = [cornerAt(reach[0]), cornerAt(reach[1])];
-    const lengths: { key: string; from: Spot; to: Spot; count: number }[] = [];
     if ((!freeLow && !low) || (!freeHigh && !high) || (!endPick && !(freeLow && freeHigh)))
-      continue;
-    if (!freeLow && !freeHigh) {
-      const nearer = near(endPick!.at, 0) ? low! : high!;
-      lengths.push(
-        { key: next('flat'), from: endPick!, to: nearer, count: 1 },
-        { key: next('flat'), from: low!, to: high!, count: 1 },
-      );
-    } else if (!freeLow || !freeHigh) {
-      lengths.push({ key: next('flat'), from: endPick!, to: (freeLow ? high : low)!, count: 1 });
+      return null;
+    const nearer = !freeLow && !freeHigh ? (near(endPick!.at, 0) ? low! : high!) : freeLow ? high : low; // prettier-ignore
+    const all = [
+      ...(freeLow && freeHigh ? [] : [{ from: endPick!, to: nearer! }]),
+      ...(!freeLow && !freeHigh ? [{ from: low!, to: high! }] : []),
+    ];
+    return all.map((l) => ({ ...l, name: alike(...[l.from.at, l.to.at].sort((a, b) => a - b)) })); // prettier-ignore
+  };
+  /** Both sides of what a flat is measured by, on the end that shows it; null when neither does. */
+  const onAnEnd = (it: FlatSize) => {
+    const { reach, flat, faces, spots } = it;
+    const [{ on, round }] = spots as [(typeof spots)[number]];
+    for (const view of ['end', 'start'] as const) {
+      const isRight = view === 'end';
+      const at = isRight ? reach[1] : reach[0];
+      if (!on.every((off, i) => (i === 1 && round) || isBare(at, isRight, Math.abs(off), Math.abs(off)))) continue; // prettier-ignore
+      /** The middle of the edge a flat has there. */
+      const edgeOf = (sign: number): DrawingPick | null => {
+        const own = faces.filter((f) => near(dot(f.looks, flat.looks), sign));
+        const [edge] = shape.seams.filter(
+          ({ of, runs, from, to }) =>
+            runs === 'line' &&
+            own.some((f) => of.includes(f.id)) &&
+            [from, to].every((p) => near(stationOf(p), at)),
+        );
+        return edge ? { line: times(plus(edge.from, edge.to), 0.5) } : null;
+      };
+      const far = Math.sign(on[1] - on[0]);
+      const face = round && bands.find((b) => b.outside !== inside.has(flat.id) && b.kind === 'straight' && near(b.from.r, round) && b.from.at < at + SAME && b.to.at > at - SAME); // prettier-ignore
+      const rim = face && { at: isRight ? face.to.at : face.from.at, r: face.from.r };
+      if (round && (!rim || !isClear(rim, times(flat.looks, far)) || !isBare(rim.at, isRight, rim.r, rim.r))) continue; // prettier-ignore
+      const second = rim ? ({ arc: onLine(rim.at), radius: rim.r, by: plus(onLine(rim.at), times(flat.looks, far * rim.r)), to: 'far' } as DrawingPick) : edgeOf(-1); // prettier-ignore
+      const first = edgeOf(1);
+      if (first && second) return { view, on: [first, second] as [DrawingPick, DrawingPick] };
     }
-    for (const f of group) told.add(f.id);
+    return null;
+  };
+  /** Says of flats how far they are from what is across from them, and where along the part they are. */
+  function tellFlats(it: FlatSize): boolean {
+    const { faces, flat, reach, spots, what } = it;
+    const { looks } = flat;
+    const isInside = inside.has(flat.id);
+    const views: [ViewKey, Place3][] = [
+      ...(isInside ? [] : [['side', up] as [ViewKey, Place3]]),
+      hollow ? ['cut', toViewer] : ['over', times(toViewer, -1)],
+    ];
+    const fromSide = views.find(([view, way]) => near(Math.abs(dot(looks, way)), 1) && isInView(it, view)); // prettier-ignore
+    const fromEnd = fromSide ? null : onAnEnd(it);
+    // What is told from the end lies face on to the viewer beside it: or, inside, in the cut.
+    const [lengthView, way] = fromSide ?? (isInside ? (['cut', toViewer] as const) : (['side', up] as const)); // prettier-ignore
+    const isFaceOn = fromSide || (isInside ? hollow : dot(looks, toViewer) > 0.5);
+    const lengths = lengthsOf(it, lengthView, way)?.filter((l) => !lengthsTold.has(l.name));
+    const isLevel = [up, toViewer].some((way) => near(Math.abs(dot(looks, way)), 1));
+    if (!isLevel || !lengths || (!fromSide && !fromEnd) || (lengths.length > 0 && !isFaceOn)) return false; // prettier-ignore
+    for (const l of lengths) lengthsTold.add(l.name);
+    if (lengthView === 'over') needs.over = true;
+    if (fromEnd?.view === 'start') needs.start = true;
+    for (const f of faces) told.add(f.id);
     // The walls it ends on are where it begins and ends.
     for (const s of steps) if (reach.some((at) => near(stationOf(times(s.looks, s.at)), at))) told.add(s.id); // prettier-ignore
-    const size = {
-      key: next('across'),
-      value: 2 * Math.abs(off),
-      what: isSquare ? ('square' as const) : sides === 6 ? ('hex' as const) : ('length' as const),
-      count: 1,
-    };
+    const [{ on }] = spots as [(typeof spots)[number]];
+    const size = { key: next('across'), value: Math.abs(on[0] - on[1]), what, count: 1 };
+    const own = lengths.map(({ from, to }) => ({ key: next('flat'), from, to, count: 1 }));
     placers.push((rooms, k) => {
-      const room = rooms[view]!;
-      alongThePart(room, k, lengths);
-      const spots = [0, 0.3, -0.3].map((share) => {
-        const at = middle + share * (reach[1] - reach[0]);
-        const side = (by: number): DrawingPick => ({ line: plus(onLine(at), times(way, by)) });
-        return {
-          at,
-          on: [side(Math.abs(off)), side(-Math.abs(off))] as [DrawingPick, DrawingPick],
-        };
-      });
-      acrossThePart(room, k, size, spots);
+      if (own.length > 0) alongThePart(rooms[lengthView]!, k, own);
+      if (fromSide) {
+        const [view, up] = fromSide;
+        const line = (at: number, by: number): DrawingPick => ({ line: plus(onLine(at), times(looks, by)) }); // prettier-ignore
+        // The side that is up comes first.
+        const upFirst = ([a, b]: [number, number]): [number, number] => ((a - b) * dot(looks, up) > 0 ? [a, b] : [b, a]); // prettier-ignore
+        acrossThePart(rooms[view]!, k, size, spots.map(({ at, on }) => ({ at, on: upFirst(on).map((by) => line(at, by)) as [DrawingPick, DrawingPick] }))); // prettier-ignore
+      } else if (fromEnd) {
+        const room = rooms[fromEnd.view]!;
+        const axis = near(Math.abs(dot(looks, up)), 1) ? 1 : 0;
+        const sign = dot(looks, axis === 0 ? room.view.right : up);
+        acrossTheEnd(room, size, axis, [on[0] * sign * k, on[1] * sign * k], fromEnd.on);
+      }
     });
+    return true;
+  }
+  for (const group of flatGroups) {
+    const [one] = group;
+    const reach = [one.min, one.max].map((p) => stationOf(p)).sort((a, b) => a - b) as [number, number]; // prettier-ignore
+    /** How far it is from the middle line, the way it looks: less than nothing for the side of a slot. */
+    const off = one.at - dot(one.looks, start);
+    const sides = grouped(group, (f) => alike(...f.looks));
+    const across = (f: FlatFace) => group.some((g) => dot(g.looks, f.looks) < -1 + SAME);
+    // A square or a hex is told by one pair of its sides; two pairs that are not are told by neither.
+    const isSquare = sides.length === 4 && off > 0 && sides.every(([f]) => across(f) && sides.some(([g]) => near(dot(g.looks, f.looks), 0))); // prettier-ignore
+    const isHex = sides.length === 6 && off > 0;
+    if (isSquare || isHex || (sides.length === 2 && across(one))) {
+      const what = isSquare ? 'square' : isHex ? 'hex' : 'length';
+      const spots = [0, 0.3, -0.3].map((share) => ({
+        at: (reach[0] + reach[1]) / 2 + share * (reach[1] - reach[0]),
+        on: [off, -off] as [number, number],
+      }));
+      // By the pair of them that a view shows from its edge.
+      sides.some(([flat]) => across(flat) && tellFlats({ faces: group, flat, reach, spots, what }));
+      continue;
+    }
+    // One flat side, with only the round across from it: how far it is from there, as it is measured.
+    for (const faces of sides) {
+      const [flat] = faces;
+      const isInside = inside.has(flat.id);
+      if (!isInside && !isOpenOver(flat)) continue;
+      const spots = acrossFrom(flat, reach).map(({ at, r }) => ({ at, on: [off, isInside ? r : -r] as [number, number], round: r })); // prettier-ignore
+      if (spots.length > 0) tellFlats({ faces, flat, reach, spots, what: 'length' });
+    }
   }
 
   // ----- Grooves along it, and what goes into its ends: seen from the end they come out at
@@ -667,31 +860,10 @@ export function cutsOf(
     placers.push((rooms, k) => {
       const room = rooms[view]!;
       const size = { key: between, value: apart, what: 'length' as const, count: 1 };
-      const reach = room.view.size[0] / 2;
       // From one to the other, or to the middle of the part; of grooves it is what is between them.
       const ends = pair.map((a) => (place(a)[axis]! - (isGroove ? Math.sign(place(a)[axis]!) * a.radius : 0)) * k); // prettier-ignore
-      const texts = textsAlong(room, ends[0]!, isPair ? ends[1]! : 0, size);
-      room.put(
-        rows(0, 8).flatMap((row) =>
-          texts.flatMap((t) =>
-            [1, -1].map((side): SheetPoint => {
-              const off = side * (reach + room.mm(FIRST_SIZE + row * NEXT_SIZE));
-              return axis === 0 ? [t, -off] : [off, t];
-            }),
-          ),
-        ),
-        (at) => ({
-          ...size,
-          ways: [
-            {
-              view,
-              as: axis === 0 ? 'across' : 'up',
-              on: [...middleOfPart(), ...pair.map((a) => pickOf(a, isGroove ? 'near' : 'middle'))],
-              at,
-            },
-          ],
-        }),
-      );
+      const on = [...middleOfPart(), ...pair.map((a) => pickOf(a, isGroove ? 'near' : 'middle'))];
+      acrossTheEnd(room, size, axis, [ends[0]!, isPair ? ends[1]! : 0], on);
       const wide = {
         key: own,
         value: isGroove ? one.radius : 2 * one.radius,
@@ -864,22 +1036,7 @@ export function cutsOf(
         withLine(room, size, spots);
       } else {
         const way = [across, endUp][axis]!;
-        const reach = room.view.size[0] / 2;
-        const texts = textsAlong(room, -off * k, off * k, size);
-        room.put(
-          rows(0, 8).flatMap((row) =>
-            texts.flatMap((t) =>
-              [1, -1].map((s): SheetPoint => {
-                const level = s * (reach + room.mm(FIRST_SIZE + row * NEXT_SIZE));
-                return axis === 0 ? [t, -level] : [level, t];
-              }),
-            ),
-          ),
-          (at) => ({
-            ...size,
-            ways: [{ view, as: axis === 0 ? 'across' : 'up', on: [side(way, off), side(way, -off)], at }], // prettier-ignore
-          }),
-        );
+        acrossTheEnd(room, size, axis, [-off * k, off * k], [side(way, off), side(way, -off)]);
       }
       if (corner > SAME) {
         const by = off - corner * (1 - Math.SQRT1_2);

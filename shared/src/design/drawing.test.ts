@@ -23,7 +23,14 @@ import { SAMPLE_SHAPES } from './sample-shapes';
 import { SAMPLE_DESIGNS } from './samples';
 import { solveDesign } from './check';
 import { sightOf } from './seen';
-import { roundPartOf, type FlatFace, type PartShape, type RoundFace, type Seam } from './shape';
+import {
+  looksOf,
+  roundPartOf,
+  type FlatFace,
+  type PartShape,
+  type RoundFace,
+  type Seam,
+} from './shape';
 import {
   fieldsMissing,
   fieldsOn,
@@ -404,6 +411,40 @@ describe('what is cut into a round part', () => {
   });
 });
 
+describe('which way a round face looks', () => {
+  const face = (more: Partial<RoundFace>): RoundFace => ({
+    id: 0,
+    kind: 'cylinder',
+    outside: true,
+    on: [0, 0, 0],
+    along: [0, 0, 1],
+    side: [1, 0, 0],
+    ends: [[0, 5], [4, 5]], // prettier-ignore
+    middle: [2, 5],
+    turn: 360,
+    min: [-5, -5, 0],
+    max: [5, 5, 4],
+    ...more,
+  });
+  const looks = (f: RoundFace) => looksOf(f).map((n) => Math.round(n * 1000) / 1000 + 0);
+  const half = Math.round(Math.SQRT1_2 * 1000) / 1000;
+
+  it('is away from its line on a shaft, and towards it in a hole', () => {
+    expect(looks(face({}))).toEqual([1, 0, 0]);
+    expect(looks(face({ outside: false }))).toEqual([-1, 0, 0]);
+  });
+
+  it('is upwards too where it is slanted or rounded that way', () => {
+    // The slanted top of a boss, and a countersink.
+    expect(looks(face({ kind: 'cone', ends: [[3, 5], [4, 4]], middle: [3.5, 4.5] }))).toEqual([half, 0, half]); // prettier-ignore
+    expect(looks(face({ kind: 'cone', outside: false, ends: [[3, 5], [4, 6]], middle: [3.5, 5.5] }))).toEqual([-half, 0, half]); // prettier-ignore
+    // The rounded top of a boss, and the rounded edge of a hole.
+    const by = Math.SQRT1_2;
+    expect(looks(face({ kind: 'ring', ends: [[3, 5], [4, 4]], middle: [3 + by, 4 + by] }))).toEqual([half, 0, half]); // prettier-ignore
+    expect(looks(face({ kind: 'ring', outside: false, ends: [[3, 5], [4, 6]], middle: [3 + by, 6 - by] }))).toEqual([-half, 0, half]); // prettier-ignore
+  });
+});
+
 describe('the drawing of a part that is not round', () => {
   const plate = SAMPLE_SHAPES['sunk-plate'];
   const plan = drawingOf(plate);
@@ -416,10 +457,9 @@ describe('the drawing of a part that is not round', () => {
   });
 
   it('starts with the view that shows most, and adds only those that show more', () => {
-    expect(plan.views.map((v) => v.key)).toEqual(['main', 'above', 'right', 'whole']);
+    expect(plan.views.map((v) => v.key)).toEqual(['main', 'above', 'whole']);
     expect(view(plan, 'main').make).toEqual({ how: 'named', name: '*Front', turned: 0 });
     expect(view(plan, 'above').at[0]).toBe(view(plan, 'main').at[0]);
-    expect(view(plan, 'right').at[1]).toBe(view(plan, 'main').at[1]);
     // Every side is looked at first: which of them are drawn hangs on what is seen.
     expect(viewsToDraw(plate)).toHaveLength(7);
   });
@@ -438,7 +478,8 @@ describe('the drawing of a part that is not round', () => {
       '7.00',
       '8.00',
     ]);
-    expect(said(on(plan, 'above')).sort()).toEqual(['2x R0.50', '4.00']);
+    // An edge that goes all round is one size, though it is made of a piece for each side and corner.
+    expect(said(on(plan, 'above')).sort()).toEqual(['4.00', 'R0.50 ALL ROUND']);
     expect(plan).toMatchObject({ proven: true, gaps: [] });
     expect(crowdedMarks(plan)).toEqual([]);
   });
@@ -448,8 +489,7 @@ describe('the drawing of a part that is not round', () => {
       const without = { ...plan, sizes: plan.sizes.filter((o) => o !== s) };
       return untoldFaces(plate, without).length > 0;
     });
-    // The edge rounding is said twice, once for each view it is seen in.
-    expect(said(plan.sizes.filter((s) => !missed.includes(s)))).toEqual(['2x R0.50', '2x R0.50']);
+    expect(said(plan.sizes.filter((s) => !missed.includes(s)))).toEqual([]);
   });
 
   it('puts a size only on what is seen in its view', () => {
@@ -486,11 +526,12 @@ describe('a drawing for an add-in from before the company’s sheets', () => {
   it('leaves out what that one would write wrong or only half, and names it', () => {
     const [grip, plate] = sampleDrawings().map((s) => s.plan);
     const { plan, left } = forOlderAddIn(plate!);
-    // How wide the countersink is, and what is measured over the round ends of the slot.
-    expect(said(left)).toEqual(['12.00', '19.00', '2x Ø4.00, C’SINK Ø7.00 X 90°']);
+    // How wide the countersink is, that an edge goes all round, and what is measured over the round
+    // ends of the slot.
+    expect(said(left).sort()).toEqual(['12.00', '19.00', '2x Ø4.00, C’SINK Ø7.00 X 90°', 'R0.50 ALL ROUND']); // prettier-ignore
     expect(plan.sizes.length + left.length).toBe(plate!.sizes.length);
     // Its picture has a scale of its own, which that one doesn't know.
-    expect(plan.views.map((v) => v.key)).toEqual(['main', 'above', 'right']);
+    expect(plan.views.map((v) => v.key)).toEqual(['main', 'above']);
     // A plain round part it draws whole.
     expect(forOlderAddIn(grip!)).toEqual({ plan: grip, left: [] });
   });

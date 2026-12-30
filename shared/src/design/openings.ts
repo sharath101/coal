@@ -1,4 +1,4 @@
-import type { FlatFace, PartShape, RoundFace, Seam } from './shape';
+import { arcOf, type FlatFace, type PartShape, type RoundFace, type Seam } from './shape';
 import { dot, near, plus, times, type Place3 } from './vectors';
 
 /**
@@ -12,9 +12,9 @@ export type Way = 0 | 1 | 2;
 export const WAYS: readonly Way[] = [0, 1, 2];
 export const unit = (way: Way): Place3 => [0, 1, 2].map((k) => (k === way ? 1 : 0)) as Place3;
 
-/** The wider mouth of a hole: a cone, or a wider hole that ends on a step. */
+/** The wider mouth of a hole: a cone, a wider hole that ends on a step, or only its edge rounded. */
 export interface Mouth {
-  kind: 'cone' | 'step';
+  kind: 'cone' | 'step' | 'round';
   /** How wide it is where it opens, half of it. */
   radius: number;
   /** Where along the hole it opens, and where the hole itself begins. */
@@ -26,8 +26,11 @@ export interface Mouth {
 export interface Opening {
   /** The way it goes in. */
   way: Way;
-  /** A `socket` has flat sides, all as far from its middle: a hex, or a square. */
-  kind: 'hole' | 'slot' | 'window' | 'socket';
+  /**
+   * A `socket` has flat sides, all as far from its middle: a hex, or a square. A `boss` is no opening,
+   * but something round that stands on the part: it is told as a hole is, by how wide it is and where.
+   */
+  kind: 'hole' | 'slot' | 'window' | 'socket' | 'boss';
   middle: Place3;
   /** How far it reaches in each of the part's directions. */
   size: Place3;
@@ -42,6 +45,8 @@ export interface Opening {
   to: number;
   open: [boolean, boolean];
   mouths: Mouth[];
+  /** How round the edge of its floor is; nothing where its walls stand square on it. */
+  floor: number;
   /** The faces it is made of, with the floor it ends on. */
   faces: number[];
 }
@@ -194,32 +199,66 @@ function toldBy(flats: readonly FlatFace[], rounds: readonly RoundFace[], way: W
   };
 }
 
-/** What closes an opening at one end: a floor, or the point of a drill. Nothing, when it is open there. */
+/** Where a round face along `way` lies, from low to high: how far, and how far out it is there. */
+const profileOf = (f: RoundFace, way: Way): [[number, number], [number, number]] => {
+  const [a, b] = f.ends.map(([at, r]) => [at * f.along[way], r]) as [[number, number], [number, number]]; // prettier-ignore
+  return a[0] <= b[0] ? [a, b] : [b, a];
+};
+/** Whether a rounded edge closes what it stands in: it gets narrower that way, and a mouth wider. */
+const narrows = (f: RoundFace, way: Way, up: boolean): boolean => {
+  if (f.kind !== 'ring' || !isAlong(f.along, way)) return true;
+  const [low, high] = profileOf(f, way);
+  return up ? high[1] < low[1] : low[1] < high[1];
+};
+
+interface Floor {
+  faces: number[];
+  /** Where it is, and how round its edge is. */
+  at: number;
+  round: number;
+}
+/** What closes an opening at one end: a floor, or the point of a drill. Null, when it is open there. */
 function floorOf(
   shape: PartShape,
   own: ReadonlySet<number>,
   way: Way,
   at: number,
   up: boolean,
-): number[] {
-  const beside = new Set(
-    shape.seams.flatMap(({ of: [a, b] }) =>
-      own.has(a) && !own.has(b) ? [b] : own.has(b) && !own.has(a) ? [a] : [],
-    ),
-  );
-  const looksBack = (n: number) => (up ? n < 0 : n > 0);
-  const floors = shape.flats.filter(
-    (f) =>
-      beside.has(f.id) && isAlong(f.looks, way) && looksBack(f.looks[way]) && near(f.min[way], at),
-  );
+): Floor | null {
+  const besides = (faces: ReadonlySet<number>) =>
+    new Set(
+      shape.seams.flatMap(({ of: [a, b] }) =>
+        faces.has(a) && !faces.has(b) ? [b] : faces.has(b) && !faces.has(a) ? [a] : [],
+      ),
+    );
+  const beside = besides(own);
+  const isFloor = (f: FlatFace, level: number) =>
+    isAlong(f.looks, way) && (up ? f.looks[way] < 0 : f.looks[way] > 0) && near(f.min[way], level);
+  const starts = (f: RoundFace) => near(up ? f.min[way] : f.max[way], at);
+
+  // Its walls can run into the floor in a rounded edge: then the floor is as deep as that goes.
+  const edge = shape.rounds.filter((f) => beside.has(f.id) && !f.outside && starts(f) && f.kind !== 'cone' && narrows(f, way, up)); // prettier-ignore
+  const deeper = [...new Set(edge.map((f) => (up ? f.max[way] : f.min[way])))];
+  const round = edge[0] && (edge[0].kind === 'cylinder' ? edge[0].middle[1] : arcOf(edge[0])?.radius); // prettier-ignore
+  if (round && deeper.every((d) => near(d, deeper[0]!) && near(Math.abs(d - at), round))) {
+    const under = besides(new Set(edge.map((f) => f.id)));
+    const floors = shape.flats.filter((f) => under.has(f.id) && isFloor(f, deeper[0]!));
+    const corners = shape.rounds.filter((f) => under.has(f.id) && !own.has(f.id) && !f.outside && starts(f)); // prettier-ignore
+    if (floors.length > 0) {
+      return { faces: [...edge, ...corners, ...floors].map((f) => f.id), at: deeper[0]!, round };
+    }
+  }
+  const floors = shape.flats.filter((f) => beside.has(f.id) && isFloor(f, at));
   const points = shape.rounds.filter(
     (f) =>
       beside.has(f.id) &&
       !f.outside &&
       (f.kind === 'cone' ? least(f.ends.map((e) => e[1])) < 1e-3 : f.kind !== 'cylinder') &&
-      near(up ? f.min[way] : f.max[way], at),
+      starts(f) &&
+      narrows(f, way, up),
   );
-  return [...floors, ...points].map((f) => f.id);
+  const faces = [...floors, ...points].map((f) => f.id);
+  return faces.length > 0 ? { faces, at, round: 0 } : null;
 }
 
 const alike = (a: Opening, b: Opening): boolean =>
@@ -239,12 +278,13 @@ function goneOn(all: Opening[]): Opening[] {
     }
     before.to = Math.max(before.to, o.to);
     before.open = [before.open[0], o.open[1]];
+    before.floor = before.floor || o.floor;
     before.faces = [...before.faces, ...o.faces];
   }
   return kept;
 }
 
-/** Holes with the wider mouths that belong to them: a countersink, or a step wide enough for a head. */
+/** Holes with the wider mouths that belong to them: a countersink, a step wide enough for a head, a rounded edge. */
 function withMouths(shape: PartShape, openings: Opening[]): Opening[] {
   const gone = new Set<Opening>();
   const holes = openings.filter((o) => o.kind === 'hole');
@@ -260,6 +300,18 @@ function withMouths(shape: PartShape, openings: Opening[]): Opening[] {
       const [at, wide] = [low[0], high[0]].map((n) => n * f.along[way]) as [number, number];
       if (!near(at, wide > at ? hole.to : hole.from)) continue;
       hole.mouths.push({ kind: 'cone', radius: high[1], from: wide, to: at, faces: [f.id] });
+    }
+    for (const f of shape.rounds) {
+      if (f.kind !== 'ring' || f.outside || !isAlong(f.along, way) || f.turn < 359) continue;
+      const round = arcOf(f)?.radius;
+      if (!round || !onLine(footOf(f, way))) continue;
+      for (const up of [true, false]) {
+        const [low, high] = profileOf(f, way);
+        const [narrow, wide] = up ? [low, high] : [high, low];
+        const isQuarter = [wide[1] - narrow[1], Math.abs(wide[0] - narrow[0])].every((n) => near(n, round)); // prettier-ignore
+        if (!isQuarter || !near(narrow[1], hole.radius) || !near(narrow[0], up ? hole.to : hole.from)) continue; // prettier-ignore
+        hole.mouths.push({ kind: 'round', radius: wide[1], from: wide[0], to: narrow[0], faces: [f.id] }); // prettier-ignore
+      }
     }
     for (const wider of holes) {
       if (wider === hole || gone.has(wider) || wider.way !== way || !onLine(wider.middle)) continue;
@@ -312,8 +364,18 @@ export function openingsOf(shape: PartShape, but: ReadonlySet<number> = new Set(
         floorOf(shape, own, way, from, false),
         floorOf(shape, own, way, to, true),
       ];
-      const open: [boolean, boolean] = [low.length === 0, high.length === 0];
-      return [{ way, ...told, from, to, open, mouths: [], faces: [...ids, ...low, ...high] }];
+      return [
+        {
+          way,
+          ...told,
+          from: low?.at ?? from,
+          to: high?.at ?? to,
+          open: [!low, !high],
+          mouths: [],
+          floor: low?.round || high?.round || 0,
+          faces: [...ids, ...(low?.faces ?? []), ...(high?.faces ?? [])],
+        },
+      ];
     });
     return withMouths(shape, goneOn(found)).map((o) => {
       const [middle, size] = [[...o.middle] as Place3, [...o.size] as Place3];
@@ -321,4 +383,62 @@ export function openingsOf(shape: PartShape, but: ReadonlySet<number> = new Set(
       return { ...o, middle, size };
     });
   });
+}
+
+/**
+ * What is round and stands on a part that isn't: a boss, a pin, a stud, each step of it. `open`: the
+ * ends it can be seen from, where a wall looks out that is no wider than it is; a waist between two
+ * wider steps has none. A pin that comes out on both sides of a plate is one.
+ */
+export function bossesOf(shape: PartShape): Opening[] {
+  const found = shape.rounds.flatMap((f): Opening[] => {
+    const way = WAYS.find((k) => isAlong(f.along, k));
+    if (f.kind !== 'cylinder' || !f.outside || f.turn < 359 || way === undefined) return [];
+    const [foot, radius] = [footOf(f, way), f.middle[1]];
+    const isOnLine = (p: Place3) => WAYS.every((k) => k === way || near(p[k], foot[k]));
+    /** Its end there, or past the small edge round it. */
+    const isEnd = (up: boolean): boolean => {
+      const at = up ? f.max[way] : f.min[way];
+      const edges = shape.rounds.filter(
+        (e) =>
+          (e.kind === 'cone' || e.kind === 'ring') &&
+          e.turn > 359 &&
+          isAlong(e.along, way) &&
+          isOnLine(footOf(e, way)) &&
+          near(up ? e.min[way] : e.max[way], at),
+      );
+      const ends = [at, ...edges.map((e) => (up ? e.max[way] : e.min[way]))];
+      return shape.flats.some(
+        (w) =>
+          isAlong(w.looks, way) &&
+          w.looks[way] > 0 === up &&
+          ends.some((n) => near(w.min[way], n)) &&
+          w.rings.some((r) => isOnLine(r.middle) && r.radius < radius + 1e-3) &&
+          w.rings.every((r) => !isOnLine(r.middle) || r.radius < radius + 1e-3),
+      );
+    };
+    const [from, to] = [f.min[way], f.max[way]];
+    const [middle, size] = [[...foot] as Place3, [2 * radius, 2 * radius, 2 * radius] as Place3];
+    [middle[way], size[way]] = [(from + to) / 2, to - from];
+    const open: [boolean, boolean] = [isEnd(false), isEnd(true)];
+    return [{ way, kind: 'boss', middle, size, radius, long: null, sides: 0, from, to, open, mouths: [], floor: 0, faces: [f.id] }]; // prettier-ignore
+  });
+  const kept: Opening[] = [];
+  for (const o of found.sort((a, b) => a.from - b.from)) {
+    const isSame = (k: Opening) =>
+      k.way === o.way &&
+      near(k.radius, o.radius) &&
+      WAYS.every((w) => w === o.way || near(k.middle[w], o.middle[w]));
+    const before = kept.find(isSame);
+    if (!before) {
+      kept.push(o);
+      continue;
+    }
+    before.to = Math.max(before.to, o.to);
+    before.open = [before.open[0], o.open[1]];
+    before.faces.push(...o.faces);
+    before.size[o.way] = before.to - before.from;
+    before.middle[o.way] = (before.from + before.to) / 2;
+  }
+  return kept;
 }

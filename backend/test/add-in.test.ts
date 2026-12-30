@@ -131,6 +131,19 @@ const CUT = [
   'a sleeve with a square for a driver, its corners bored away',
   'a screw with a hex socket, its thread really cut',
   'a ring with a thread really cut inside it',
+  'a shaft with one flat side',
+  'a shaft with two flats, a quarter round from each other',
+  'a shaft with a keyway that is open at its end',
+  'a knob whose bore has one flat side',
+  'a handle with a blind bore that has two flat sides',
+  'a plate whose edge is slanted all round',
+  'a plate with holes, every edge of its upper side rounded',
+  'a frame whose window has a slanted edge all round',
+  'a plate with a boss on it, and a hole through both',
+  'a plate with two studs, and a pin right through it',
+  'a disc with a pin and a hole beside its middle',
+  'a shaft with a flat piece at its end',
+  'a shaft with a waist, and a pin on its side',
 ];
 const cutDrawings = () => {
   const all = CUT.map((key) => {

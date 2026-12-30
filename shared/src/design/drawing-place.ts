@@ -121,7 +121,9 @@ function belongsTo(plan: DrawingPlan, key: ViewKey): (mark: SheetMark) => boolea
  */
 export class Room {
   readonly sizes: DrawingSize[] = [];
-  private readonly taken: SheetMark[];
+  private taken: SheetMark[];
+  /** How many places each of its sizes could stand at, and how it stands at one of them. */
+  private readonly choices: { count: number; at: (i: number) => DrawingSize }[] = [];
 
   constructor(
     private readonly plan: DrawingPlan,
@@ -157,23 +159,57 @@ export class Room {
     let sum = 0;
     for (const m of marksOfSize(this.plan, size)) {
       if (m.kind === 'text' && boxesMeet(textBox(m), viewBox(this.view))) sum += 4;
-      for (const t of this.taken) if (inTheWay(m, t, CLEAR)) sum += 1;
+      // To run into something is worse than to come close to it.
+      for (const t of this.taken) if (inTheWay(m, t, CLEAR)) sum += inTheWay(m, t) ? 2 : 1;
     }
     return sum;
   }
 
-  /** Says which of the places it took: when none is free, the one where it is least in the way. */
-  put<P>(places: P[], sizeAt: (place: P) => DrawingSize): number {
-    let [which, least] = [0, Infinity];
-    for (const [i, place] of places.entries()) {
-      const much = this.inWay(this.marked(sizeAt(place)));
-      if (much < least) [which, least] = [i, much];
-      if (much === 0) break;
-    }
-    const size = this.marked(sizeAt(places[which]!));
+  /**
+   * Says which of the places it took: when none is free, the one where it is least in the way.
+   * `spare`: places for when something that comes later runs through it.
+   */
+  put<P>(places: P[], sizeAt: (place: P) => DrawingSize, spare: P[] = []): number {
+    const all = [...places, ...spare];
+    const at = (i: number) => this.marked(sizeAt(all[i]!));
+    const { which } = this.best(places.length, at);
+    const size = at(which);
     this.sizes.push(size);
+    this.choices.push({ count: all.length, at });
     this.taken.push(...marksOfSize(this.plan, size));
     return which;
+  }
+
+  /** The first of these places that is free, or the one where a size is least in the way. */
+  private best(count: number, at: (i: number) => DrawingSize): { which: number; least: number } {
+    let [which, least] = [0, Infinity];
+    for (let i = 0; i < count && least > 0; i += 1) {
+      const much = this.inWay(at(i));
+      if (much < least) [which, least] = [i, much];
+    }
+    return { which, least };
+  }
+
+  /**
+   * Once everything is there: a size that something was drawn through since goes to where it is clear
+   * of it, if there is such a place.
+   */
+  settle(): void {
+    for (let turn = 0; turn < 3; turn += 1) {
+      let hasMoved = false;
+      for (const [i, size] of this.sizes.entries()) {
+        const now = this.inWay(size);
+        if (now === 0) continue;
+        const { count, at } = this.choices[i]!;
+        const { which, least } = this.best(count, at);
+        if (least >= now) continue;
+        const better = at(which);
+        this.sizes[i] = better;
+        this.taken = [...this.taken.filter((m) => m.of !== size.key), ...marksOfSize(this.plan, better)]; // prettier-ignore
+        hasMoved = true;
+      }
+      if (!hasMoved) return;
+    }
   }
 
   /**
@@ -222,6 +258,26 @@ export function textsAlong(
   const beside = (2 * room.mm(SHEET_ARROW) + w / 2) * (from <= to ? 1 : -1);
   const passed = later.some((l) => Math.abs(l - to - beside) < w / 2 + CLEAR);
   return passed ? [from - beside] : [from - beside, to + beside];
+}
+
+/**
+ * Where else the text of a length can go, when something runs through the middle of it: further along
+ * its line, as far as there is room, or beside either end of it.
+ */
+export function moreAlong(
+  room: Room,
+  from: number,
+  to: number,
+  size: Omit<DrawingSize, 'ways'>,
+): number[] {
+  const w = room.wide(size);
+  const free = (Math.abs(to - from) - w) / 2 - room.mm(SHEET_ARROW);
+  const beside = (2 * room.mm(SHEET_ARROW) + w / 2) * (from <= to ? 1 : -1);
+  return [
+    ...(free > 0 ? [0.5, -0.5, 1, -1].map((share) => (from + to) / 2 + share * free) : []),
+    from - beside,
+    to + beside,
+  ];
 }
 
 export const rows = (from: number, count = 8): number[] =>
@@ -285,6 +341,7 @@ export function onTheSheet(
   rest: Pick<DrawingPlan, 'gaps' | 'proven'>,
 ): Arranged {
   const all = Object.values(rooms);
+  for (const room of all) room.settle();
   const views = all.map((r) => r.view);
   const plan: DrawingPlan = {
     sheet,

@@ -70,7 +70,7 @@ namespace Coal.AddIn.Tests
 
         [Theory]
         [InlineData("grip", "named beside cut")]
-        [InlineData("sunk-plate", "named beside beside named")]
+        [InlineData("sunk-plate", "named beside named")]
         public void Draws_a_part_as_COAL_planned_it(string key, string views)
         {
             var (drawing, sizes, notes, plan) = Draw(key);
@@ -100,20 +100,35 @@ namespace Coal.AddIn.Tests
             return all;
         }
 
-        /// <summary>Holes, slots, windows, flats, grooves, slants and cut threads: each edge is found where COAL says it is, and never one behind another.</summary>
+        /// <summary>
+        /// Edges that go all round and are neither round nor straight where they are seen: over a sharp
+        /// corner, and round a window from above. SolidWorks has nothing to measure there, so they are
+        /// words on a line, and the designer is told. These two are all there are.
+        /// </summary>
+        private static readonly Dictionary<string, string> Written = new()
+        {
+            ["a plate with holes, every edge of its upper side rounded"] = "R0.50 ALL ROUND",
+            ["a frame whose window has a slanted edge all round"] = "0.60 X 45° ALL ROUND",
+        };
+
+        /// <summary>Holes, slots, windows, flats, bosses, grooves, slants and cut threads: each edge is found where COAL says it is, and never one behind another.</summary>
         [Theory, MemberData(nameof(CutParts))]
         public void Finds_every_edge_of_a_part_with_something_cut_into_it(string key)
         {
             var (drawing, sizes, notes, plan) = Draw(key);
-            Assert.Empty(notes);
+            Written.TryGetValue(key, out string? written);
+            Assert.Equal(written == null ? Array.Empty<string>() : new[] { $"Written as text, so it will not follow the part: “{written}”." }, notes);
             Assert.Equal(plan.Sizes.Length, sizes);
             IsAsPlanned(drawing, plan);
             // The name of a thread is words on a line, and nothing else is.
-            var names = plan.Sizes.Where(s => s.What == "words").Select(s => s.Text).ToList();
-            Assert.All(plan.Sizes.Where(s => s.What != "words").Zip(drawing.Sizes), s => Assert.Equal(s.First.Value / 1000, s.Second.Reads, 6));
+            var names = plan.Sizes.Where(s => s.What == "words" || s.Text == written).Select(s => s.Text).ToList();
+            Assert.All(plan.Sizes.Where(s => !names.Contains(s.Text)).Zip(drawing.Sizes), s => Assert.Equal(s.First.Value / 1000, s.Second.Reads, 6));
             Assert.Equal(plan.Sizes.Length - names.Count, drawing.Sizes.Count());
             Assert.Equal(names, drawing.Notes.Select(n => n.GetText()));
-            Assert.All(log.Where(l => l.Contains(" view by ")), l => Assert.EndsWith(names.Any(n => l.StartsWith($"  {n}, ")) ? "by a note: right" : "by its kind: right", l));
+            // Each by the first way there is. What is written is measured first, where there could be an edge for it.
+            var lines = log.Where(l => l.Contains(" view by ")).ToLookup(l => written != null && l.StartsWith($"  {written}, "));
+            Assert.All(lines[false], l => Assert.EndsWith(names.Any(n => l.StartsWith($"  {n}, ")) ? "by a note: right" : "by its kind: right", l));
+            if (written != null) Assert.EndsWith("by a note: right", lines[true].Last());
         }
 
         [Fact]

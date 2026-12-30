@@ -97,8 +97,10 @@ namespace Coal.AddIn.Tests
                     if (ring.Face == null) continue;
                     double radius = from.DistanceTo(ring.Middle);
                     var half = Minus(Times(Plus(from, to), 0.5), ring.Middle);
-                    // The end of a round face goes by that face's own middle; what was cut into one goes the short way.
-                    bool isEnd = new[] { ring.Face.From, ring.Face.To }.Any(e => Math.Abs(e.A - Dot(from, ring.Face.Along)) < Near && Math.Abs(e.B - radius) < Near);
+                    // The end of a round face goes by that face's own middle, and as far round as the face. What was
+                    // cut into one goes the short way, and so does the end of one that is in two pieces.
+                    bool isEnd = new[] { ring.Face.From, ring.Face.To }.Any(e => Math.Abs(e.A - Dot(from, ring.Face.Along)) < Near && Math.Abs(e.B - radius) < Near)
+                        && Math.Abs(from.DistanceTo(to) / 2 - radius * Math.Abs(Math.Sin(ring.Face.Turn * Math.PI / 360))) < Near;
                     var way = isEnd || Length(half) < Near ? ring.Face.Side : Times(half, 1 / Length(half));
                     Rings.Add(new Ring(ring.Middle, ring.Face.Along, radius, from, Plus(ring.Middle, Times(way, radius)), to));
                 }

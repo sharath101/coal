@@ -14,18 +14,28 @@ import {
   type SizeMark,
   type ViewKey,
 } from './drawing';
-import { largest, onTheSheet, roomsFor, rows, textsAlong, type Room } from './drawing-place';
-import { depthOf, openingsOf, unit, WAYS, type Opening, type Way } from './openings';
+import { largest, moreAlong, onTheSheet, roomsFor, rows, textsAlong, type Room } from './drawing-place'; // prettier-ignore
+import { edgeOf, isHoop, loopsOf, onHoop, type Edge } from './edges';
+import { bossesOf, depthOf, openingsOf, unit, WAYS, type Opening, type Way } from './openings';
 import { afterHole, isIn, threadWords } from './round-cuts';
 import { sightOf } from './seen';
-import type { FlatFace, PartShape, RoundFace, Seam, SeenView, ViewToDraw } from './shape';
+import {
+  arcOf,
+  looksOf,
+  type FlatFace,
+  type PartShape,
+  type RoundFace,
+  type Seam,
+  type SeenView,
+  type ViewToDraw,
+} from './shape';
 import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * How a part that is not round becomes a drawing (docs/drawings.md#what-a-drawing-has): a plate, a
  * cage, a bracket. The view that shows most comes first, and what folds out of it to each side only
- * where it shows something new. Holes, windows, corners and steps get their sizes where they are
- * seen, as long as they are straight and square to the part; what is not is named as missing.
+ * where it shows something new. Holes, windows, bosses, corners and steps get their sizes where they
+ * are seen, as long as they are straight and square to the part; what is not is named as missing.
  */
 
 /** One of the six sides a part can be looked at from. */
@@ -93,6 +103,7 @@ export function blockOf(
   const middle = plus(min, times(span, 0.5));
   const canSee = sightOf(seen, Math.hypot(...span));
   const openings = openingsOf(shape);
+  const bosses = bossesOf(shape);
   const threads = Array.isArray(marked) ? (marked as readonly Thread[]) : [];
   const inOpening = new Set(openings.flatMap((o) => [...o.faces, ...o.mouths.flatMap((m) => m.faces)])); // prettier-ignore
   const faces = new Map<number, FlatFace | RoundFace>(
@@ -104,7 +115,7 @@ export function blockOf(
   const besides = (id: number, s: Seam) => faces.get(s.of[0] === id ? s.of[1] : s.of[0]);
   /** Whether a face can be seen from a side: it looks that way, or its middle does. */
   const looksTo = (f: FlatFace | RoundFace | undefined, to: Place3): boolean =>
-    !!f && ('looks' in f ? dot(f.looks, to) > SAME : dot(f.side, to) * (f.outside ? 1 : -1) > SAME);
+    !!f && dot('looks' in f ? f.looks : looksOf(f), to) > SAME;
 
   const told = new Set<number>();
   const wishes: Wish[] = [];
@@ -141,15 +152,21 @@ export function blockOf(
   const walls = shape.flats.filter((f) => isStraight(f.looks) && !inOpening.has(f.id));
   const wayOf = (f: FlatFace): Way => WAYS.find((k) => near(Math.abs(f.looks[k]), 1))!;
   const levelOf = (f: FlatFace): number => f.min[wayOf(f)];
+  /** A wall whose outline is round, as the top of a boss: from its side that round edge is a line. */
+  const rimFrom = (wall: FlatFace, side: Side): Spot | null => {
+    const across = WAYS.filter((k) => k !== wayOf(wall));
+    const rim = wall.rings.find((r) => across.every((k) => near(wall.max[k] - wall.min[k], 2 * r.radius))); // prettier-ignore
+    const along = cross(side.to, unit(wayOf(wall)));
+    const isSeen = rim && [1, -1].some((by) => canSee(side.to, plus(rim.middle, times(along, by * rim.radius)))); // prettier-ignore
+    return isSeen ? { at: rim.middle, pick: { ring: rim.middle, radius: rim.radius } } : null;
+  };
 
   /** Something to measure from at one end of the part, seen from a side: a corner, or the side of a round. */
   const endAt = (way: Way, high: boolean, side: Side): Spot | null => {
     const at = (high ? max : min)[way];
     const close = (p: Place3) => dot(p, side.to);
-    const [corner] = walls
-      .filter((f) => wayOf(f) === way && near(levelOf(f), at))
-      .flatMap((f) => cornersFrom(f, side))
-      .sort((a, b) => close(b) - close(a));
+    const own = walls.filter((f) => wayOf(f) === way && near(levelOf(f), at));
+    const [corner] = own.flatMap((f) => cornersFrom(f, side)).sort((a, b) => close(b) - close(a));
     if (corner) return { at: corner, pick: { corner } };
     const any = shape.corners
       .filter((c) => near(c[way], at) && canSee(side.to, c))
@@ -167,7 +184,7 @@ export function blockOf(
         ? { at: place, pick: { arc: centre, radius, by: place, to: 'far' } }
         : { at: place, pick: { line: place } };
     }
-    return null;
+    return side.way === way ? null : (own.flatMap((f) => rimFrom(f, side) ?? [])[0] ?? null);
   };
 
   // ----- What there is to say
@@ -203,18 +220,43 @@ export function blockOf(
   /** A text with a line to one of the places it is about. */
   const wishLine = (look: Look, size: Wish['size'], spots: { at: Place3; ways: Ways }[]) =>
     void wishes.push({ view: look.key, size, goes: { spots } });
-  /** From the end of the part that is nearer. */
+  /** The ends of the part that are the side of a boss: from there its middle is half as far as it is wide. */
+  const endsOf = (o: Opening, way: Way): number[] =>
+    o.kind !== 'boss' || way === o.way
+      ? []
+      : [
+          ...(near(o.middle[way] - o.radius, min[way]) ? [min[way]] : []),
+          ...(near(o.middle[way] + o.radius, max[way]) ? [max[way]] : []),
+        ];
+  /** Whether a boss is itself how large the part is that way: a disc that everything stands on. */
+  const spans = (o: Opening, way: Way): boolean => endsOf(o, way).length === 2;
+  /** From the end of the part that is nearer; on a disc from its middle, as is done on anything round. */
   const nearest = (look: Look, way: Way, at: number): Spot | null => {
+    const disc = bosses.find((o) => o.way === look.side.way && spans(o, way));
+    if (disc) {
+      const arc = [...disc.middle] as Place3;
+      const by = plus(arc, times(look.up, disc.radius));
+      if (canSee(look.side.to, by)) {
+        return { at: arc, pick: { arc, radius: disc.radius, by, to: 'middle' } };
+      }
+    }
     const [low, high] = [endAt(way, false, look.side), endAt(way, true, look.side)];
     return at - min[way] <= max[way] - at + SAME ? (low ?? high) : (high ?? low);
   };
 
-  // Openings, those that are the same in one group.
+  // Openings and bosses, those that are the same in one group.
+  const things = [...openings, ...bosses];
+  /** A thread winds round the line of a hole or a boss: of one in the other, the one that is as wide as it. */
+  const isOn = (t: Thread, o: Opening): boolean => {
+    const off = (one: Opening) => Math.abs(one.radius - t.radius);
+    return isIn(t, o) && things.every((p) => !isIn(t, p) || off(o) < off(p) + SAME);
+  };
   const groups = new Map<string, Opening[]>();
-  for (const o of openings) {
+  for (const o of things) {
     const [u, v] = WAYS.filter((k) => k !== o.way) as [Way, Way];
     const mouths = o.mouths.map((m) => [m.kind, key(m.radius), key(Math.abs(m.from - m.to))]);
-    const deep = o.open.every(Boolean) ? 'through' : key(o.size[o.way]);
+    // How high a boss is, is told where its top is.
+    const deep = o.kind === 'boss' || o.open.every(Boolean) ? 'through' : key(o.size[o.way]);
     const name = [o.way, o.kind, key(o.radius), key(o.size[u]), key(o.size[v]), deep, o.open, mouths].join('|'); // prettier-ignore
     groups.set(name, [...(groups.get(name) ?? []), o]);
   }
@@ -237,7 +279,7 @@ export function blockOf(
         const { sign, to: viewer } = look.side;
         const centre = (one: Opening) => mouthOf(one, sign);
         const { radius } = o;
-        const isRound = o.kind === 'hole';
+        const isRound = o.kind === 'hole' || o.kind === 'boss';
         /** One side of it along a direction, or its middle. */
         const at = (one: Opening, way: Way, by: -1 | 0 | 1): Spot => {
           const c = centre(one);
@@ -258,6 +300,9 @@ export function blockOf(
           return { at: line, pick: { line } };
         };
         for (const way of [u, v]) {
+          // How wide it is says where its middle is, when its side is the end of the part.
+          for (const one of group)
+            for (const end of endsOf(one, way)) say(way, end, one.middle[way]);
           // From an end to the first, and on from each to the next.
           const line = [...new Map(group.map((one) => [key(one.middle[way]), one])).values()].sort(
             (a, b) => a.middle[way] - b.middle[way],
@@ -294,8 +339,12 @@ export function blockOf(
         }
         function textAfter(): string {
           // A thread is on the line of its hole.
-          const thread = threads.find((t) => group.some((one) => isIn(t, one)));
-          return afterHole(o, depthOf(o)) + (thread ? `, ${threadWords(thread)}` : '');
+          const thread = threads.find((t) => group.some((one) => isOn(t, one)));
+          // As deep as from the face it is in, where its own edge is taken off all round.
+          const walls = depthOf(o);
+          const deep = walls === null ? null : walls + edgeAt(o);
+          const after = o.kind === 'boss' ? '' : afterHole(o, deep);
+          return after + (thread ? `, ${threadWords(thread)}` : '');
         }
         if (isRound) {
           const after = textAfter();
@@ -339,6 +388,7 @@ export function blockOf(
 
   // How large the part is, whatever else.
   for (const way of WAYS) {
+    if (bosses.some((o) => spans(o, way))) continue;
     items.push({
       from: SIDES.filter((s) => s.way !== way && !!endAt(way, false, s) && !!endAt(way, true, s)),
       worth: 6,
@@ -351,9 +401,151 @@ export function blockOf(
     });
   }
 
+  // Small edges that go all the way round something, in one size: a face over its corners, or a boss.
+  /** How round and how large the edges are that were told: what joins such edges is as round as they are. */
+  const edgesTold: Pick<Edge, 'kind' | 'by'>[] = [];
+  interface ToldEdge {
+    edge: Edge;
+    faces: readonly number[];
+    /** Where it is seen from a side, and a place on the wall it leans on there, to measure it against. */
+    places: (side: Side) => Place3[];
+    wallAt: (p: Place3, side: Side) => Place3 | null;
+  }
+  /** Tells of edges that are alike, in a view that shows one of them. */
+  const tellEdges = (all: readonly ToldEdge[], after: string) => {
+    const from = SIDES.filter((s) => all.some((e) => e.places(s).length > 0));
+    const [{ edge }] = all as [(typeof all)[number]];
+    items.push({
+      from,
+      worth: 1,
+      say(look) {
+        const isBevel = edge.kind === 'bevel';
+        const spots = all.flatMap(({ places, wallAt }) =>
+          places(look.side).map((at) => {
+            // A bevel is measured against the wall it leans on.
+            const on = isBevel ? wallAt(at, look.side) : at;
+            const measured = isBevel ? (on ? [{ line: at }, { line: on }] : null) : [{ line: at }];
+            return {
+              at,
+              ways: [
+                ...(measured ? [{ as: isBevel ? ('bevel' as const) : ('radius' as const), on: measured }] : []), // prettier-ignore
+                { as: 'note' as const, on: [{ line: at }] },
+              ],
+            };
+          }),
+        );
+        const size = { key: next(isBevel ? 'edge' : 'round'), value: edge.by, count: all.length };
+        wishLine(
+          look,
+          {
+            ...size,
+            ...(isBevel ? { what: 'bevel' as const, angle: 45 } : { what: 'radius' as const }),
+            ...(after && { after }),
+          },
+          spots,
+        );
+        for (const id of all.flatMap((e) => e.faces)) told.add(id);
+        edgesTold.push(edge);
+      },
+    });
+  };
+  const alike = <T extends { edge: Edge }>(all: readonly T[], more: (one: T) => string) => {
+    const found = new Map<string, T[]>();
+    for (const one of all) {
+      const name = [one.edge.kind, key(one.edge.by), more(one)].join('|');
+      found.set(name, [...(found.get(name) ?? []), one]);
+    }
+    return [...found.values()];
+  };
+  const loops = loopsOf(shape, walls, inOpening).map(({ wall, pieces }) => {
+    const [edge] = pieces as [Edge];
+    const own = wayOf(wall);
+    return {
+      edge,
+      wall,
+      faces: pieces.map((e) => e.f.id),
+      /** The ends of the straight pieces that run to there: over a corner, they are seen all the same. */
+      places: (side: Side): Place3[] =>
+        side.way === own
+          ? []
+          : pieces.flatMap(({ f, along }) => {
+              if (along !== side.way) return [];
+              const at = 'looks' in f ? times(plus(f.min, f.max), 0.5) : plus(f.on, times(f.side, f.middle[1])); // prettier-ignore
+              at[side.way] = side.sign > 0 ? f.max[side.way] : f.min[side.way];
+              return canSee(side.to, at) ? [at] : [];
+            }),
+      /** On the wall it goes round, well away from its end. */
+      wallAt: (p: Place3, side: Side): Place3 | null => {
+        const across = WAYS.find((k) => k !== own && k !== side.way)!;
+        const on = [...p] as Place3;
+        on[own] = levelOf(wall);
+        on[across] = p[across] + 0.3 * ((wall.min[across] + wall.max[across]) / 2 - p[across]);
+        return canSee(side.to, on) ? on : null;
+      },
+    };
+  });
+  const inLoop = new Set(loops.flatMap((l) => l.faces));
+  /** How far the edge of a pocket goes down, where that is taken off all round. */
+  function edgeAt(o: Opening): number {
+    const own = new Set(o.faces);
+    const isBeside = (id: number) =>
+      (seamsOf.get(id) ?? []).some((s) => s.of.some((f) => own.has(f)));
+    return loops.find((l) => l.faces.some(isBeside))?.edge.by ?? 0;
+  }
+  const seenIn = (l: (typeof loops)[number]) => SIDES.filter((s) => l.places(s).length > 0);
+  for (const group of alike(loops, (l) =>
+    seenIn(l)
+      .map(({ to }) => to.join())
+      .join(';'),
+  )) {
+    if (seenIn(group[0]!).length > 0) {
+      tellEdges(group, ' ALL ROUND');
+      continue;
+    }
+    // One that goes round a window is seen from where it opens only: there its edge is pointed at.
+    const lines = group.map((l) => ({
+      ...l,
+      places: (side: Side) =>
+        side.way !== wayOf(l.wall) || dot(l.wall.looks, side.to) < 0
+          ? []
+          : l.faces
+              .flatMap((id) => seamsOf.get(id) ?? [])
+              .filter((s) => s.runs === 'line' && !s.of.every((id) => l.faces.includes(id)))
+              .map((s) => times(plus(s.from, s.to), 0.5))
+              .filter((p) => canSee(side.to, p)),
+      wallAt: () => null,
+    }));
+    tellEdges(lines, ' ALL ROUND');
+  }
+  const hoops = shape.rounds.flatMap((f) => {
+    const edge = inOpening.has(f.id) || inLoop.has(f.id) ? null : edgeOf(f);
+    if (!edge || !isHoop(edge)) return [];
+    const { along } = edge;
+    const sidesOf = (side: Side) => [1, -1].map((by) => times(cross(side.to, unit(along)), by));
+    return [
+      {
+        edge,
+        faces: [f.id],
+        places: (side: Side) =>
+          side.way === along ? [] : sidesOf(side).map((way) => onHoop(f, along, way)).filter((p) => canSee(side.to, p)), // prettier-ignore
+        /** On the wall it runs into: the top of a boss inside it, or what the boss stands on outside it. */
+        wallAt: (p: Place3, side: Side): Place3 | null => {
+          const wall = walls.find((w) => wayOf(w) === along && (seamsOf.get(f.id) ?? []).some((s) => s.of.includes(w.id))); // prettier-ignore
+          if (!wall) return null;
+          const [across] = sidesOf(side).filter((way) => dot(way, plus(p, times(f.on, -1))) > 0);
+          const level = levelOf(wall) * f.along[along];
+          const places = [0.5, 1.4].map((share) => onHoop(f, along, across!, [level, share * f.middle[1]])); // prettier-ignore
+          return places.find((q) => canSee(side.to, q)) ?? null;
+        },
+      },
+    ];
+  });
+  for (const group of alike(hoops, () => '')) tellEdges(group, '');
+
   /** The faces that stand at a slant to the part, but along one of its directions: told by where they end. */
   const slanted = shape.flats.filter((f) => !isStraight(f.looks) && !inOpening.has(f.id));
   const slants = slanted.flatMap((f) => {
+    if (inLoop.has(f.id)) return [];
     const along = WAYS.find((k) => near(f.looks[k], 0));
     return along === undefined ? [] : [{ f, along }];
   });
@@ -408,6 +600,7 @@ export function blockOf(
         const size = { key: next('edge'), value: by, what: 'bevel' as const, angle: 45, count: group.length }; // prettier-ignore
         wishLine(look, size, spots);
         for (const { f } of group) told.add(f.id);
+        edgesTold.push({ kind: 'bevel', by });
       },
     });
   }
@@ -435,25 +628,25 @@ export function blockOf(
     const way = wayOf(f);
     const step = stepAt(way, levelOf(f));
     step.walls.push({ looks: f.looks[way] > 0 ? 1 : -1, min: f.min, max: f.max });
-    step.seen.push((side) => (side.way === way ? null : nearestTo(side, cornersFrom(f, side))));
+    step.seen.push((side) =>
+      side.way === way ? null : (nearestTo(side, cornersFrom(f, side)) ?? rimFrom(f, side)),
+    );
   }
   const large = slants.filter(({ f }) => !inBevel.has(f.id));
   if (large.length <= MOST_SLANTED) {
     for (const { f, along } of large) {
-      const ends = (seamsOf.get(f.id) ?? [])
-        .filter((s) => s.runs === 'line' && !near(s.from[along], s.to[along]))
-        .flatMap((s) => [s.from, s.to]);
+      const others = WAYS.filter((k) => k !== along);
+      const edges = (seamsOf.get(f.id) ?? []).filter(
+        (s) => s.runs === 'line' && others.every((k) => near(s.from[k], s.to[k])),
+      );
       // Where it meets a straight wall, that wall says one of the two: the other is the slant's own.
-      for (const p of ends) {
-        for (const way of WAYS) {
-          if (way === along) continue;
-          stepAt(way, p[way]).seen.push((side) =>
-            side.way === along &&
-            near(dot(p, side.to), Math.max(...ends.map((e) => dot(e, side.to)))) &&
-            canSee(side.to, p)
-              ? { at: p, pick: { corner: p } }
-              : null,
-          );
+      // Each edge is seen by its end that is nearest: over a corner the two end in different places.
+      for (const { from, to } of edges) {
+        for (const way of others) {
+          stepAt(way, from[way]).seen.push((side) => {
+            const p = dot(from, side.to) > dot(to, side.to) ? from : to;
+            return side.way === along && canSee(side.to, p) ? { at: p, pick: { corner: p } } : null;
+          });
         }
       }
       told.add(f.id);
@@ -471,7 +664,7 @@ export function blockOf(
   const waiting: { id: number; way: Way; at: number }[] = [];
   for (const f of spareRounds) {
     const joins = smoothSides(f);
-    if (f.kind !== 'cylinder' || !isStraight(f.along) || joins.length === 0) continue;
+    if (f.kind !== 'cylinder' || !isStraight(f.along) || joins.length === 0 || inLoop.has(f.id)) continue; // prettier-ignore
     const along = WAYS.find((k) => near(Math.abs(f.along[k]), 1))!;
     if (joins.length === 1) {
       // It runs on into a wall at one end only: that says where it is one way, and a size says the other.
@@ -570,6 +763,7 @@ export function blockOf(
         const count = new Set(group.map((g) => WAYS.filter((k) => k !== way).map((k) => key(g.on[k])).join())).size; // prettier-ignore
         wishLine(look, { key: next('round'), value: radius, what: 'radius', count }, spots);
         for (const g of group) told.add(g.id);
+        edgesTold.push({ kind: 'round', by: radius });
       },
     });
   }
@@ -626,14 +820,43 @@ export function blockOf(
     if (look) item.say(look);
   }
 
+  // A boss on the far side of the part is not seen face on, nor is a waist between two wider steps. From
+  // its side it is measured as a shaft is, when it is known already where it stands: on the line of
+  // something that was told.
+  for (const o of bosses.filter((b) => b.faces.some((id) => !told.has(id)))) {
+    const across = WAYS.filter((k) => k !== o.way);
+    if (!across.every((k) => isSaid(k, o.middle[k]))) continue;
+    for (const look of looks.filter((l) => l.side.way !== o.way)) {
+      const way = across.find((k) => k !== look.side.way)!;
+      const [a, b] = [-1, 1].map((by): Spot => {
+        const line = plus(o.middle, times(unit(way), by * o.radius));
+        return { at: line, pick: { line } };
+      }) as [Spot, Spot];
+      if (![a, b].every(({ at }) => canSee(look.side.to, at))) continue;
+      const thread = threads.find((t) => isOn(t, o));
+      wishAlong(look, way, next('boss'), a, b, { what: 'diameter', ...(thread && { after: `, ${threadWords(thread)}` }) }); // prettier-ignore
+      for (const id of o.faces) told.add(id);
+      break;
+    }
+  }
+
   // ----- What is left without a size
 
   for (const f of walls) if (isSaid(wayOf(f), levelOf(f))) told.add(f.id);
   for (const { id, way, at } of waiting) if (!isSaid(way, at)) told.delete(id);
-  // A round corner where told edges meet is as round as they are.
+  // What is left where told edges meet, over a corner: as round or as slanted as they are.
   for (const f of spareRounds) {
+    if (f.kind === 'cylinder' || told.has(f.id)) continue;
     const joins = (seamsOf.get(f.id) ?? []).filter((s) => s.smooth).map((s) => besides(f.id, s));
-    if ((f.kind === 'ring' || f.kind === 'ball') && joins.length >= 2 && joins.some((j) => j && 'along' in j && told.has(j.id))) told.add(f.id); // prettier-ignore
+    const isTold = (j: FlatFace | RoundFace | undefined) => !!j && told.has(j.id) && ('along' in j || !isStraight(j.looks)); // prettier-ignore
+    const own = f.kind === 'cone' ? edgeOf(f)?.by : arcOf(f)?.radius;
+    const isAlike = edgesTold.some((e) => e.kind === (f.kind === 'cone' ? 'bevel' : 'round') && near(e.by, own ?? 0)); // prettier-ignore
+    if (joins.length >= 2 && joins.some(isTold) && isAlike) told.add(f.id);
+  }
+  for (const f of slanted) {
+    const around = (seamsOf.get(f.id) ?? []).map((s) => (s.of[0] === f.id ? s.of[1] : s.of[0]));
+    const isEveryWay = WAYS.every((k) => !near(f.looks[k], 0));
+    if (isEveryWay && around.length > 2 && around.every((id) => slanted.some((g) => g.id === id && told.has(id)))) told.add(f.id); // prettier-ignore
   }
   const lost = openings.filter((o) => o.faces.some((id) => !told.has(id)));
   const inLost = new Set(lost.flatMap((o) => o.faces));
@@ -650,7 +873,10 @@ export function blockOf(
     const wide = Math.round(o.radius * 2000) / 1000;
     holes.set(wide, (holes.get(wide) ?? 0) + 1);
   }
-  const threadLeft = threads.filter((t) => !openings.some((o) => isIn(t, o)));
+  // It is said with the hole or the boss that it is on: where that has no size, it is missing too.
+  const threadLeft = threads.filter(
+    (t) => !things.some((o) => isOn(t, o) && o.faces.some((id) => told.has(id))),
+  );
   const gaps: DrawingGap[] = [
     ...WAYS.filter((way) => !isSaid(way, max[way])).map((way) => ({ what: 'overall' as const, along: (['X', 'Y', 'Z'] as const)[way] })), // prettier-ignore
     ...[...holes].map(([diameter, many]) => ({ what: 'hole' as const, diameter, count: many })),
@@ -744,17 +970,21 @@ export function blockDrawing(
     const along = as === 'across' ? 0 : 1;
     const other = along === 0 ? 1 : 0;
     const ends = [p[along], q[along]].sort((m, n) => m - n) as [number, number];
-    const texts = textsAlong(room, ...ends, size);
     const outer = along === 0 ? h : w;
-    const places = rows(0, 14).flatMap((row) =>
-      // Below and to the left when it is all the same.
-      bothSides(outside ? 0 : p[other] + q[other], -1).flatMap((side) =>
-        texts.map((t): SheetPoint => {
-          const level = side * (outer + room.mm(FIRST_SIZE + row * NEXT_SIZE));
-          return along === 0 ? [t, level] : [level, t];
-        }),
-      ),
+    const places = (texts: number[]) =>
+      rows(0, 14).flatMap((row) =>
+        // Below and to the left when it is all the same.
+        bothSides(outside ? 0 : p[other] + q[other], -1).flatMap((side) =>
+          texts.map((t): SheetPoint => {
+            const level = side * (outer + room.mm(FIRST_SIZE + row * NEXT_SIZE));
+            return along === 0 ? [t, level] : [level, t];
+          }),
+        ),
+      );
+    room.put(
+      places(textsAlong(room, ...ends, size)),
+      (at) => ({ ...size, ways: waysAt([{ as, on: [a.pick, b.pick] }], at) }),
+      places(moreAlong(room, ...ends, size)),
     );
-    room.put(places, (at) => ({ ...size, ways: waysAt([{ as, on: [a.pick, b.pick] }], at) }));
   }
 }

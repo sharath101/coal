@@ -127,7 +127,7 @@ export const DrawingSize = z.object({
   /** Of `words`, all there is to say: the name of a thread. */
   words: z.string().max(80).optional(),
   /** What comes after the number: how deep a hole goes. */
-  after: z.string().max(60).optional(),
+  after: z.string().max(120).optional(),
   /** How many places on the part it is for. */
   count: z.number().int(),
   tolerance: Tolerance.optional(),

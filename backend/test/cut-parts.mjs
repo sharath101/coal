@@ -48,6 +48,8 @@ const sides = (count, across, from, to) =>
     box([from, across / 2, -FAR], [to, FAR, FAR]).rotate((i * 360) / count, [0, 0, 0], [1, 0, 0]),
   );
 
+/** What is over a flat side, as high as said from the middle line: cut away from one place to another. */
+const over = ([from, to], high) => box([from, high, -FAR], [to, FAR, FAR]);
 /** A hex of this width across, to be cut into an end. */
 const hex = (across) => cad.drawPolysides(across / Math.sqrt(3), 6);
 /** How deep a metric thread is, and how wide the hole that one is cut in, by its pitch. */
@@ -224,9 +226,84 @@ export const ROUND_PARTS = {
       return less(shafts([[n.long, n.wide]]), bore(-1, from), bore(to, FAR), square.intersect(bore(0, n.long))); // prettier-ignore
     },
   },
+  // With one flat side, told by how far it is from the round across from it.
+  'a shaft with one flat side': {
+    numbers: { long: 60, wide: 16, across: 14, from: 14, flat: 20 },
+    make: (n) =>
+      less(shafts([[n.long, n.wide]]), over([n.from, n.from + n.flat], n.across - n.wide / 2)),
+  },
+  'a shaft with one flat side, and a hole through it': {
+    numbers: { long: 45, wide: 21.5, across: 15.7, from: 5, flat: 12.5, hole: 2.5, first: 10 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        over([n.from, n.from + n.flat], n.across - n.wide / 2),
+        punched(round(n.hole, [n.first, 0]), 'XY', -FAR, FAR),
+      ),
+  },
+  'a collar with one flat side': {
+    numbers: { collar: 5, over: 14, long: 36, wide: 8, across: 12.5 },
+    make: (n) =>
+      less(shafts([[n.collar, n.over], [n.long, n.wide]]), over([-1, n.collar], n.across - n.over / 2)), // prettier-ignore
+  },
+  'a shaft of which more than half is cut away at its end': {
+    numbers: { long: 40, wide: 12, end: 12, left: 4 },
+    make: (n) =>
+      less(shafts([[n.long, n.wide]]), over([n.long - n.end, n.long + 1], n.left - n.wide / 2)),
+  },
+  'a shaft with two flats, a quarter round from each other': {
+    numbers: { long: 50, wide: 12, end: 12, across: 10.5, longer: 19, other: 11 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        over([n.long - n.end, n.long + 1], n.across - n.wide / 2),
+        over([n.long - n.longer, n.long + 1], n.other - n.wide / 2).rotate(90, [0, 0, 0], [1, 0, 0]), // prettier-ignore
+      ),
+  },
+  'a tube with one flat at its end and a hole across it': {
+    numbers: { long: 50, wide: 16, bore: 6, across: 14, end: 20, hole: 3, first: 15 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]], n.bore),
+        over([n.long - n.end, n.long + 1], n.across - n.wide / 2).rotate(90, [0, 0, 0], [1, 0, 0]),
+        punched(round(n.hole, [n.first, 0]), 'XY', -FAR, FAR),
+      ),
+  },
+  'a shaft with a keyway that is open at its end': {
+    numbers: { long: 40, wide: 16, key: 18, across: 5, floor: 13 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        box([n.long - n.key, n.floor - n.wide / 2, -n.across / 2], [FAR, FAR, n.across / 2]),
+      ),
+  },
+  'a knob whose bore has one flat side': {
+    numbers: { long: 16, wide: 30, bore: 8, across: 7 },
+    make: (n) => {
+      const bore = punched(round(n.bore, [0, 0]), 'YZ', -1, FAR);
+      return less(shafts([[n.long, n.wide]]), less(bore, over([-2, FAR], n.across - n.bore / 2)));
+    },
+  },
+  'a handle with a blind bore that has two flat sides': {
+    numbers: { long: 34, wide: 20, bore: 8, across: 6, deep: 14 },
+    make: (n) => {
+      const bore = punched(round(n.bore, [0, 0]), 'YZ', -1, n.deep);
+      return less(shafts([[n.long, n.wide]]), less(bore, ...sides(2, n.across, -2, FAR)));
+    },
+  },
+  'a flange with holes whose edge is rounded': {
+    numbers: { long: 10, wide: 40, neck: 18, thin: 16, hole: 5, ring: 28, edge: 0.6 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide], [n.neck, n.thin]]), // prettier-ignore
+        ...each(4).map((i) => punched(round(n.hole, [(n.ring / 2) * Math.cos((i * Math.PI) / 2), (n.ring / 2) * Math.sin((i * Math.PI) / 2)]), 'YZ', -1, FAR)), // prettier-ignore
+      ).fillet(n.edge, (e) => e.inPlane('YZ', 0).ofCurveType('CIRCLE').inBox([-1, -n.wide / 2 + 1, -n.wide / 2 + 1], [1, n.wide / 2 - 1, n.wide / 2 - 1])), // prettier-ignore
+  },
 };
 
 const plate = (n) => box([0, 0, 0], [n.long, n.high, n.thick]);
+/** Every edge of its upper side. */
+const upper = (n) => (e) => e.inPlane('XY', n.thick);
 export const OTHER_PARTS = {
   'a plate with six holes': {
     numbers: { long: 60, high: 32, thick: 4, hole: 4.5, left: 9, low: 7, along: 19, up: 17 },
@@ -321,6 +398,91 @@ export const OTHER_PARTS = {
     numbers: { long: 26, high: 16, thick: 9, edge: 1 },
     make: (n) => plate(n).chamfer(n.edge, (e) => e.inDirection('Z')),
   },
+  // Edges that go all the way round something, as they do when a whole face is taken.
+  'a plate whose edge is slanted all round': {
+    numbers: { long: 60, high: 24, thick: 6, edge: 0.5 },
+    make: (n) => plate(n).chamfer(n.edge, upper(n)),
+  },
+  'a plate whose edge is slanted steeply all round': {
+    numbers: { long: 60, high: 24, thick: 6, edge: 1, down: 2 },
+    make: (n) =>
+      plate(n).chamfer({ distances: [n.edge, n.down], selectedFace: upper(n) }, upper(n)),
+  },
+  'a plate with rounded corners, its edge rounded all round on both sides': {
+    numbers: { long: 60, high: 24, thick: 7, corner: 4, edge: 1 },
+    make: (n) =>
+      plate(n)
+        .fillet(n.corner, (e) => e.inDirection('Z'))
+        .fillet(n.edge, (e) => e.either([(f) => f.inPlane('XY', 0), upper(n)])),
+  },
+  'a plate with holes, every edge of its upper side rounded': {
+    numbers: { long: 52, high: 22, thick: 6, hole: 5, left: 10, low: 9, along: 20, edge: 0.5 },
+    make: (n) =>
+      less(plate(n), ...each(2).map((i) => punched(round(n.hole, [n.left + i * n.along, n.low]), 'XY', -1, FAR))).fillet(n.edge, upper(n)), // prettier-ignore
+  },
+  'a frame whose window has a slanted edge all round': {
+    numbers: { long: 50, high: 26, thick: 6, window: 20, up: 10, corner: 2, left: 14, low: 7, edge: 0.6 }, // prettier-ignore
+    make: (n) =>
+      less(plate(n), punched(window(n.window, n.up, n.corner, [n.left + n.window / 2, n.low + n.up / 2]), 'XY', -1, FAR)) // prettier-ignore
+        .chamfer(n.edge, (e) => upper(n)(e).inBox([n.left - 1, n.low - 1, 1], [n.left + n.window + 1, n.low + n.up + 1, FAR])), // prettier-ignore
+  },
+  'a plate with a pocket whose floor has a rounded edge': {
+    numbers: { long: 44, high: 30, thick: 9, pocket: 22, up: 14, corner: 3, left: 13, low: 6, deep: 5, floor: 1 }, // prettier-ignore
+    make: (n) =>
+      less(plate(n), punched(window(n.pocket, n.up, n.corner, [n.left + n.pocket / 2, n.low + n.up / 2]), 'XY', n.thick - n.deep, FAR)) // prettier-ignore
+        .fillet(n.floor, (e) => e.inPlane('XY', n.thick - n.deep)),
+  },
+  // Something round that stands on a part.
+  'a plate with a boss on it, and a hole through both': {
+    numbers: { long: 60, high: 24, thick: 6, boss: 10, tall: 5, hole: 4, left: 20, low: 13, top: 0.6, foot: 1 }, // prettier-ignore
+    make: (n) =>
+      less(
+        plate(n)
+          .fuse(punched(round(n.boss, [n.left, n.low]), 'XY', n.thick - 1, n.thick + n.tall))
+          .fillet(n.foot, (e) => upper(n)(e).ofCurveType('CIRCLE'))
+          .chamfer(n.top, (e) => e.inPlane('XY', n.thick + n.tall)),
+        punched(round(n.hole, [n.left, n.low]), 'XY', -1, FAR),
+      ),
+  },
+  'a plate with two studs, and a pin right through it': {
+    numbers: { long: 62, high: 26, thick: 5, stud: 6, tall: 9, left: 9, low: 8, along: 15, pin: 4, at: 47, up: 17, above: 3, below: 6 }, // prettier-ignore
+    make: (n) =>
+      [0, 1]
+        .map((i) =>
+          punched(round(n.stud, [n.left + i * n.along, n.low]), 'XY', 1, n.thick + n.tall),
+        ) // prettier-ignore
+        .reduce((p, stud) => p.fuse(stud), plate(n))
+        .fuse(punched(round(n.pin, [n.at, n.up]), 'XY', -n.below, n.thick + n.above)),
+  },
+  'a disc with a pin and a hole beside its middle': {
+    numbers: { wide: 40, thick: 8, pin: 6, tall: 10, off: 12, hole: 5, other: 9 },
+    make: (n) =>
+      less(
+        punched(round(n.wide, [0, 0]), 'XY', 0, n.thick).fuse(punched(round(n.pin, [n.off, 0]), 'XY', 1, n.thick + n.tall)), // prettier-ignore
+        punched(round(n.hole, [-n.other, 0]), 'XY', -1, FAR),
+      ),
+  },
+  'a shaft with a pin on its side': {
+    numbers: { long: 50, wide: 20, pin: 4, out: 18, at: 21 },
+    make: (n) => shafts([[n.long, n.wide]]).fuse(punched(round(n.pin, [n.at, 0]), 'XZ', 0, -n.out)),
+  },
+  // The waist is hidden behind wider steps from both its ends.
+  'a shaft with a waist, and a pin on its side': {
+    numbers: { first: 9, over: 26, waist: 11, thin: 14, long: 30, wide: 22, pin: 4, out: 17, at: 35 }, // prettier-ignore
+    make: (n) =>
+      shafts([
+        [n.first, n.over],
+        [n.waist, n.thin],
+        [n.long, n.wide],
+      ]).fuse(punched(round(n.pin, [n.at, 0]), 'XZ', 0, -n.out)),
+  },
+  'a shaft with a flat piece at its end': {
+    numbers: { long: 40, wide: 12, end: 10, high: 6, thick: 8 },
+    make: (n) =>
+      shafts([[n.long, n.wide]]).fuse(
+        box([n.long - 1, -n.high / 2, -n.thick / 2], [n.long + n.end, n.high / 2, n.thick / 2]),
+      ),
+  },
 };
 
 /** A shaft with a thread on one half of it, laid so that its end is on this side, or on the far one. */
@@ -405,4 +567,15 @@ export const NOT_ALL_SIZED = {
       less(punched(round(30, [0, 0]), 'YZ', 7, FAR), punched(round(24, [0, 0]), 'YZ', 6, FAR)),
     ),
   'a shaft whose thread ends out of sight': () => halfThreaded(8, 1.25, 14, 0),
+  'a plate with a boss that narrows': () =>
+    plate({ long: 40, high: 24, thick: 6 }).fuse(
+      cad.draw([0, 0]).lineTo([6, 0]).lineTo([4, 6]).lineTo([0, 6]).close().sketchOnPlane('XZ').revolve().translate(16, 12, 6), // prettier-ignore
+    ),
+  'a block with a hole that ends in a ball': () =>
+    less(
+      plate({ long: 40, high: 24, thick: 14 }),
+      punched(round(8, [16, 12]), 'XY', 7, FAR).fuse(cad.makeSphere(4).translate(16, 12, 7)),
+    ),
+  'a shaft with two flats of unlike depth, one across from the other': () =>
+    less(shafts([[50, 12]]), over([38, FAR], 4.5), over([38, FAR], 5).rotate(180, [0, 0, 0], [1, 0, 0])), // prettier-ignore
 };

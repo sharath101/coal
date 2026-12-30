@@ -207,6 +207,22 @@ export function circleOfProfile(
   return { at: a.at + x, r: a.r + y, radius: Math.hypot(x, y) };
 }
 
+const spotOf = ([at, r]: readonly [number, number]): ProfileSpot => ({ at, r });
+/** The circle a round face's profile is a piece of; null when it is straight. */
+export const arcOf = ({ ends: [a, b], middle }: RoundFace) =>
+  circleOfProfile(spotOf(a), spotOf(middle), spotOf(b));
+
+/** The way a round face looks, at its own middle: away from its line or towards it, and along it when it is slanted. */
+export function looksOf(f: RoundFace): Place3 {
+  const [[a, r], [b, s]] = f.ends;
+  const arc = f.kind === 'cylinder' || f.kind === 'cone' ? null : arcOf(f);
+  // Square to its profile: of an arc that is straight away from the middle of its circle.
+  const [along, out] = arc ? [f.middle[0] - arc.at, f.middle[1] - arc.r] : [r - s, b - a];
+  const sign = out >= 0 === f.outside ? 1 : -1;
+  const long = Math.hypot(along, out) || 1;
+  return plus(times(f.along, (sign * along) / long), times(f.side, (sign * out) / long));
+}
+
 /** Two pieces of one arc, the second going on where the first ends. */
 function isOneArc(a: RoundBand, b: RoundBand): boolean {
   if (a.kind !== 'arc' || b.kind !== 'arc') return false;

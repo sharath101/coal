@@ -7,6 +7,7 @@ import {
   scaleIn,
   sightOf,
   textOf,
+  untoldFaces,
   viewsToDraw,
   withoutThreads,
   type DrawingPlan,
@@ -59,6 +60,25 @@ function unseen(plan: DrawingPlan, shape: PartShape, seen: readonly SeenView[]):
 
 const isRound = (shape: PartShape): boolean => roundPartOf(withoutThreads(shape).shape) !== null;
 
+/**
+ * The sizes COAL would not miss if they were left out, or what is said after their number: how deep
+ * a hole goes, or how round its edge is. Of a part that isn't round there must be none: the second
+ * look at the drawing is what finds that something was forgotten.
+ */
+export function notMissed(plan: DrawingPlan, shape: PartShape): string[] {
+  const isMissed = (sizes: DrawingPlan['sizes']) =>
+    untoldFaces(shape, { views: plan.views, sizes }).length > 0;
+  return plan.sizes.flatMap((s) => {
+    const others = plan.sizes.filter((o) => o !== s);
+    // The name of a thread is no part of the shape, and how an edge goes is said with how round it is.
+    const [after] = (s.after ?? '').replace(' ALL ROUND', '').split(/, [^,]* THREAD/);
+    return [
+      ...(isMissed(others) ? [] : [textOf(s)]),
+      ...(!after || isMissed([...others, { ...s, after: undefined }]) ? [] : [`${textOf(s)}, without what comes after`]), // prettier-ignore
+    ];
+  });
+}
+
 /** Every number of the part is on its drawing, drawn as large as it says, on what can be seen, and nothing is in anything's way. */
 export function saysEveryNumber({ numbers, make }: CutPart, round: boolean): DrawingPlan {
   const part = make(numbers);
@@ -79,5 +99,6 @@ export function saysEveryNumber({ numbers, make }: CutPart, round: boolean): Dra
     return JSON.stringify(textsOf(drawingOf(changed))) === JSON.stringify(plain);
   });
   expect(unsaid).toEqual([]);
+  if (!round) expect(notMissed(plan, withoutThreads(shape).shape)).toEqual([]);
   return plan;
 }

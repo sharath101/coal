@@ -14,7 +14,7 @@ import {
   type SizeMark,
   type ViewKey,
 } from './drawing';
-import { largest, onTheSheet, roomsFor, rows, textsAlong, type Room } from './drawing-place';
+import { largest, moreAlong, onTheSheet, roomsFor, rows, textsAlong, type Room } from './drawing-place'; // prettier-ignore
 import {
   isLeft,
   isSamePart,
@@ -43,11 +43,14 @@ export interface DrawingOptions {
   marks: readonly SizeMark[];
 }
 
-/** Whether a round face's edge is seen when the part is looked at from its right end. */
-function seenFromRight({ bands, long }: RoundPart, a: Across): boolean {
-  const beyond = bands.filter((b) => b.outside === a.outside && b.to.at > a.to + SAME);
+/** Whether a round face's edge is seen when the part is looked at from its right end, or from its left. */
+function seenFrom({ bands, long }: RoundPart, a: Across, view: 'end' | 'start'): boolean {
+  const isRight = view === 'end';
+  const beyond = bands.filter(
+    (b) => b.outside === a.outside && (isRight ? b.to.at > a.to + SAME : b.from.at < a.from - SAME),
+  );
   if (a.outside) return beyond.every((b) => Math.max(b.from.r, b.to.r) < a.r + SAME);
-  const open = bands.some((b) => !b.outside && near(b.to.at, long));
+  const open = bands.some((b) => !b.outside && (isRight ? near(b.to.at, long) : near(b.from.at, 0))); // prettier-ignore
   return open && beyond.every((b) => Math.min(b.from.r, b.to.r) > a.r - SAME);
 }
 
@@ -136,11 +139,47 @@ export function roundOf(found: RoundPart, shape: PartShape, threads: DrawingOpti
   });
   const said = saidOf(part, named);
   const hollow = said.outline.bands.some((b) => !b.outside);
-  return { part, cuts, said, hollow, views: roundViews(part, { ...cuts.needs, cut: hollow }) };
+  /**
+   * The views that show the outline, and the way it lies from the middle line there: the cut first,
+   * which shows the inside too.
+   */
+  const toViewer = cross(part.right, part.up);
+  const outlines: readonly [ViewKey, Place3][] = hollow
+    ? [
+        ['cut', toViewer],
+        ['side', part.up],
+      ]
+    : [['side', part.up]];
+  /** The first of them that shows a face whole somewhere from one place to another, and where. */
+  const shownIn = ({ from, to, r, outside }: Pick<Across, 'from' | 'to' | 'r' | 'outside'>) => {
+    for (const [view, away] of outside ? outlines : outlines.slice(0, 1)) {
+      const at = cuts.clearAt(from, to, r, away);
+      if (at !== null) return { view, away, at };
+    }
+    return null;
+  };
+  /** What is left of a round edge, looked at from that end: the ways round it that nothing was cut from. */
+  const leftOn = (a: Across, view: 'end' | 'start') => {
+    if (!seenFrom(part, a, view)) return [];
+    const across = view === 'end' ? times(toViewer, -1) : toViewer;
+    return Array.from({ length: 16 }, (_, i) => ((i * 2 + 1) * Math.PI) / 16).flatMap((turn) => {
+      const way = plus(times(across, Math.cos(turn)), times(part.up, Math.sin(turn)));
+      const at = (view === 'end' ? [a.to, a.from] : [a.from, a.to]).find((s) => cuts.isClear({ at: s, r: a.r }, way)); // prettier-ignore
+      return at === undefined ? [] : [{ turn, way, at }];
+    });
+  };
+  /** Nothing of a face is whole from its side, and it is no thread, which has its ridges: then it is measured there. */
+  const onItsEnd = (a: Across) =>
+    !shownIn(a) && !cuts.ridgesAt((a.from + a.to) / 2, a.r, part.up)
+      ? (['end', 'start'] as const).find((view) => leftOn(a, view).length > 0)
+      : undefined;
+  const onlyLeft = said.given.diameters.some((a) => onItsEnd(a) === 'start');
+  const needs = { ...cuts.needs, start: cuts.needs.start || onlyLeft, cut: hollow };
+  return { part, cuts, said, outlines, shownIn, leftOn, views: roundViews(part, needs) };
 }
 
 export function roundDrawing(
-  { part, cuts, said, hollow, views }: ReturnType<typeof roundOf>,
+  { part, cuts, said, outlines, shownIn, leftOn, views }: ReturnType<typeof roundOf>,
   shape: PartShape,
   sheet: DrawingSheet,
   marks: readonly SizeMark[],
@@ -154,24 +193,6 @@ export function roundDrawing(
     gaps.length === 0 &&
     said.again !== null &&
     (cuts.none ? isSamePart(said.again, shape.volumeMm3) : true);
-  /**
-   * The views that show the outline, and the way it lies from the middle line there: the cut first,
-   * which shows the inside too.
-   */
-  const outlines: readonly [ViewKey, Place3][] = hollow
-    ? [
-        ['cut', toViewer],
-        ['side', up],
-      ]
-    : [['side', up]];
-  /** The first of them that shows a face whole somewhere from one place to another, and where. */
-  const shownIn = ({ from, to, r, outside }: Pick<Across, 'from' | 'to' | 'r' | 'outside'>) => {
-    for (const [view, away] of outside ? outlines : outlines.slice(0, 1)) {
-      const at = cuts.clearAt(from, to, r, away);
-      if (at !== null) return { view, away, at };
-    }
-    return null;
-  };
   /** The first of them that shows one of these places of the outline, and those it shows; else all in the first. */
   const showing = <T>(all: readonly T[], spotOf: (one: T) => ProfileSpot, outside: boolean) => {
     for (const [view, away] of outside ? outlines : outlines.slice(0, 1)) {
@@ -209,15 +230,13 @@ export function roundDrawing(
 
     /** Where flats or grooves took a shaft's outline away in every view of it: on what is left of its circle. */
     const putOnEnd = (a: Across, size: Omit<DrawingSize, 'ways'>): boolean => {
-      const room = rooms.end!;
-      const { right: across } = room.view;
-      const turns = Array.from({ length: 16 }, (_, i) => ((i * 2 + 1) * Math.PI) / 16);
-      const spots = turns.flatMap((turn) => {
-        const way = plus(times(across, Math.cos(turn)), times(up, Math.sin(turn)));
-        const at = [a.to, a.from].find((s) => cuts.isClear({ at: s, r: a.r }, way));
-        return at === undefined ? [] : [{ turn, by: placeOf({ at, r: a.r }, way), at }];
-      });
-      if (spots.length === 0) return false;
+      const view = (['end', 'start'] as const).find((v) => rooms[v] && leftOn(a, v).length > 0);
+      if (!view) return false;
+      const room = rooms[view]!;
+      const spots = leftOn(a, view).map((s) => ({
+        ...s,
+        by: placeOf({ at: s.at, r: a.r }, s.way),
+      }));
       const w = room.wide(size);
       const reachOf = room.view.size[0] / 2;
       const places = spots.flatMap(({ turn, by, at }) => {
@@ -231,7 +250,7 @@ export function roundDrawing(
       });
       room.putNear(places, ({ at, pick }) => ({
         ...size,
-        ways: [{ view: 'end', as: 'circle', on: [pick], at }],
+        ways: [{ view, as: 'circle', on: [pick], at }],
       }));
       return true;
     };
@@ -245,7 +264,7 @@ export function roundDrawing(
       const shown = shownIn(a);
       // The rim of an end, where flats cut it in pieces, is measured on one of the pieces: from the end.
       const inPieces = !a.of && a.to - a.from < SAME && !cuts.isWhole({ at: a.from, r: a.r });
-      if ((!shown || inPieces) && a.outside && seenFromRight(part, a) && putOnEnd(a, size)) return;
+      if ((!shown || (inPieces && a.outside)) && putOnEnd(a, size)) return;
       const {
         view: drawnOn,
         away,
@@ -284,10 +303,10 @@ export function roundDrawing(
         // Measured where the size stands, when it stands on its own shaft.
         const on =
           column === null && a.to - a.from > SAME ? { at: at[0] / k + long / 2, r: a.r } : middle;
-        const sides = (!shown && cuts.ridgesAt((a.from + a.to) / 2, a.r, away)) || [
-          line(on, away),
-          line(on, times(away, -1)),
-        ];
+        // Where nothing of it is whole there are the ridges of a thread, or nothing to measure to.
+        const sides = shown
+          ? [line(on, away), line(on, times(away, -1))]
+          : cuts.ridgesAt((a.from + a.to) / 2, a.r, away);
         const ways: (DrawingWay | false)[] = [
           !!a.of && {
             view: drawnOn,
@@ -298,9 +317,9 @@ export function roundDrawing(
             ),
             at,
           },
-          column === null && a.to - a.from > SAME && { view: drawnOn, as: 'up', on: sides, at },
+          !!sides && column === null && a.to - a.from > SAME && { view: drawnOn, as: 'up', on: sides, at }, // prettier-ignore
           !!edge && { view: drawnOn, as: 'up', on: [ring(edge)], at },
-          column !== null && a.to - a.from > SAME && { view: drawnOn, as: 'up', on: sides, at },
+          !!sides && column !== null && a.to - a.from > SAME && { view: drawnOn, as: 'up', on: sides, at }, // prettier-ignore
           // Where the cut won't take it: on the side view, past the letters of the cut.
           !!edge &&
             drawnOn === 'cut' &&
@@ -315,7 +334,7 @@ export function roundDrawing(
             },
           // Or on its circle, as seen from the end.
           !!edge &&
-            seenFromRight(part, a) && {
+            seenFrom(part, a, 'end') && {
               view: 'end',
               as: 'circle',
               on: [ring(edge)],
@@ -380,13 +399,15 @@ export function roundDrawing(
         const end = to ? cuts.edgeAt(to, below) : curve(a.of!, below, a.tip ? 'far' : 'middle');
         const later = all.slice(i + 1).map((l) => x(l.to));
         const texts = textsAlong(room, x(a.from), x(a.to), size, later);
-        const taken = room.put(
+        const places = (all: number[]) =>
           rows(row).flatMap((n) =>
-            texts.map((t): SheetPoint => [
+            all.map((t): SheetPoint => [
               t,
               (half + mm(FIRST_SIZE + n * NEXT_SIZE)) * (inside ? 1 : -1),
             ]),
-          ),
+          );
+        const taken = room.put(
+          places(texts),
           (at) => ({
             ...size,
             ways: [
@@ -396,6 +417,7 @@ export function roundDrawing(
                 : []),
             ],
           }),
+          places(moreAlong(room, x(a.from), x(a.to), size)),
         );
         row += Math.floor(taken / texts.length) + 1;
       }

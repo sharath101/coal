@@ -1,7 +1,7 @@
 import { radiusByName } from './cut-threads';
 import type { DrawingPick, DrawingPlan } from './drawing';
 import { WAYS, type Way } from './openings';
-import { roundPartOf, type FlatFace, type PartShape, type RoundFace } from './shape';
+import { arcOf, roundPartOf, type FlatFace, type PartShape, type RoundFace } from './shape';
 import { dot, near, type Place3 } from './vectors';
 
 /**
@@ -89,17 +89,28 @@ export function untoldFaces(
     );
   };
 
+  /** A circle round the middle line of a round part, and not one beside it. */
+  const isRoundMiddle = (pick: DrawingPick): boolean => {
+    const middle = 'ring' in pick ? pick.ring : 'arc' in pick ? pick.arc : null;
+    return middle !== null && WAYS.every((k) => k === main || near(middle[k], base[k]));
+  };
+
   // ----- What the sheet says
 
   const [across, radii, depths, bevels]: [number[], number[], number[], number[]] = [[], [], [], []]; // prettier-ignore
+  /** How round or how slanted the edge of a hole is, and how round that of a floor: said after how wide it is. */
+  const after: Record<'edges' | 'bevels' | 'floors', number[]> = { edges: [], bevels: [], floors: [] }; // prettier-ignore
   /** Both sides of something in the middle of a round part. */
   const tieAcross = (way: Way, wide: number) => {
     for (const side of [-1, 1]) levels[way].tie(base[way], base[way] + (side * wide) / 2);
   };
-  for (const { value, what, count, after, words, ways } of plan.sizes) {
+  for (const { value, what, count, after: behind, words, ways } of plan.sizes) {
     const [{ as, on, view: name }] = ways as [(typeof ways)[number]];
-    depths.push(...numbersIn(after, /X (\d+\.\d+) DEEP/g));
-    across.push(...numbersIn(after, /BORE Ø(\d+\.\d+)/g));
+    depths.push(...numbersIn(behind, /X (\d+\.\d+) DEEP/g));
+    across.push(...numbersIn(behind, /(?:BORE|SINK) Ø(\d+\.\d+)/g));
+    after.bevels.push(...numbersIn(behind, /(\d+\.\d+) X 45°/g));
+    after.edges.push(...numbersIn(behind, /EDGE R(\d+\.\d+)/g));
+    after.floors.push(...numbersIn(behind, /FLOOR R(\d+\.\d+)/g));
     if (what === 'bevel') bevels.push(value);
     if (what === 'radius') radii.push(value);
     if (what === 'diameter') across.push(value);
@@ -112,8 +123,7 @@ export function untoldFaces(
     // A shaft is as far from the middle line on every side of it, and so are the sides of a square.
     if (
       main !== null &&
-      (as === 'up' || what === 'square') &&
-      (what === 'diameter' || what === 'square')
+      (what === 'square' || (what === 'diameter' && (as === 'up' || isRoundMiddle(on[0]!))))
     ) {
       // prettier-ignore
       for (const k of WAYS) if (k !== main) tieAcross(k, value);
@@ -131,6 +141,17 @@ export function untoldFaces(
     for (const [c, d] of like(way, a, b)) levels[way].tie(c, d);
   }
 
+  // Where the side of something round is the end of the part, its middle is half as far from there as it is wide.
+  for (const f of cylinders.filter((c) => c.outside && c.turn > 359)) {
+    const r = f.middle[1];
+    if (!across.some((wide) => near(wide, 2 * r))) continue;
+    for (const k of WAYS.filter((w) => !isAlong(f.along, w))) {
+      const [low, high] = [f.on[k] - r, f.on[k] + r];
+      if (near(low, shape.min[k])) levels[k].tie(f.on[k], low);
+      if (near(high, shape.max[k])) levels[k].tie(f.on[k], high);
+    }
+  }
+
   // ----- Whether every face follows from it
 
   /** Known by itself, or by something that is as far from it as one of these. */
@@ -141,7 +162,11 @@ export function untoldFaces(
     const way = wayOf(f.looks);
     if (way !== undefined) return isKnown(way, f.min[way], depths);
     const along = WAYS.find((k) => near(f.looks[k], 0));
-    if (along === undefined) return false;
+    if (along === undefined) {
+      // Slanted every way, as where three bevels meet: it is where its corners are.
+      const corners = shape.seams.filter((s) => s.of.includes(f.id)).flatMap((s) => [s.from, s.to]);
+      return corners.length > 2 && corners.every((p) => WAYS.every((k) => isKnown(k, p[k], bevels))); // prettier-ignore
+    }
     // The sides of a hex or a square are all as far from the middle line as the two that are measured.
     if (round && along === main) {
       const off = Math.abs(f.at - dot(f.looks, round.start));
@@ -162,16 +187,19 @@ export function untoldFaces(
     );
   };
 
-  /** A corner, or the round end of a slot, is as far from the walls it joins as it is round. */
-  const isPlaced = (f: RoundFace): boolean =>
-    WAYS.every((k) => isAlong(f.along, k) || isKnown(k, f.on[k], f.turn > 359 ? [] : [f.middle[1]])); // prettier-ignore
+  /** A corner, or the round end of a slot, is as far from the walls it joins as it is round: from a floor too. */
+  const isPlaced = (f: RoundFace): boolean => {
+    const r = f.middle[1];
+    const by = f.turn > 359 ? [] : [r, ...depths.map((deep) => Math.abs(deep - r))];
+    return WAYS.every((k) => isAlong(f.along, k) || isKnown(k, f.on[k], by));
+  };
   /** How far a face stands from the middle line of a round part, whichever way. */
   const offOf = (f: RoundFace) => Math.hypot(...WAYS.map((k) => (k === main ? 0 : f.on[k] - base[k]))); // prettier-ignore
   /** A shaft or a hole has a diameter, also where something is cut into it; a corner or a groove a radius. */
   const isShaft = (f: RoundFace) =>
     f.turn > 359 || (main !== null && isAlong(f.along, main) && near(offOf(f), 0));
   const isWide = (f: RoundFace): boolean =>
-    (isShaft(f) ? across.map((n) => n / 2) : radii).some((r) => near(r, f.middle[1])) ||
+    (isShaft(f) ? across.map((n) => n / 2) : [...radii, ...after.floors]).some((r) => near(r, f.middle[1])) || // prettier-ignore
     // The round ends of a slot are as wide as the slot.
     (f.turn < 359 && WAYS.some((k) => !isAlong(f.along, k) && [-1, 1].every((side) => isKnown(k, f.on[k] + side * f.middle[1])))); // prettier-ignore
   const isRoundTold = (f: RoundFace): boolean => {
@@ -182,8 +210,25 @@ export function untoldFaces(
       wayOf(g.along) === main && near(g.middle[1], f.middle[1]) && near(offOf(g), offOf(f));
     return wayOf(f.along) === main && cylinders.some((g) => isOneOf(g) && isPlaced(g));
   };
+  /** An edge that is rounded or slanted all along a round one: the outline of a round part has its own proof. */
+  const isEdgeTold = (f: RoundFace): boolean => {
+    if (round?.own.has(f.id)) return true;
+    // Round a hole it is said with the hole, and round anything else with a size of its own.
+    const isOfHole = f.turn > 359 && !f.outside;
+    if (f.kind !== 'cone') {
+      const own = arcOf(f)?.radius ?? 0;
+      const said = f.turn > 359 && f.outside ? radii : [...(isOfHole ? after.edges : radii), ...after.floors]; // prettier-ignore
+      return said.some((r) => near(r, own));
+    }
+    // Both its ends are as wide as something on the sheet, or a bevel away from it. The point a drill
+    // leaves is no size of the part.
+    const by = [0, ...(isOfHole ? after.bevels : bevels)];
+    const wide = [...across.map((n) => n / 2), ...radii];
+    return f.ends.every(([, r]) => r < 1e-3 || wide.some((n) => by.some((b) => near(Math.abs(r - n), b)))); // prettier-ignore
+  };
   return [
     ...shape.flats.filter((f) => !isFlatTold(f)),
     ...cylinders.filter((f) => !isRoundTold(f)),
+    ...shape.rounds.filter((f) => f.kind !== 'cylinder' && !isEdgeTold(f)),
   ];
 }
