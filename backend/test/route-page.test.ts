@@ -1,4 +1,11 @@
-import { editsOf, takeOff, withStep, type RouteEdits, type StepEdit } from '@coal/shared';
+import {
+  dateOfInstant,
+  editsOf,
+  takeOff,
+  withStep,
+  type RouteEdits,
+  type StepEdit,
+} from '@coal/shared';
 import { loadRoute } from '@coal/shared/process-files';
 import { asc, desc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -282,6 +289,8 @@ describe('putting a change into use', () => {
 
   it('tells the people who keep the Documents page what changed, and nobody else', async () => {
     await new OutboxDispatcher(t.deps.db, SUBSCRIPTIONS).drain();
+    const year = dateOfInstant(new Date()).slice(2, 4);
+    const underWay = [1, 2, 3].map((n) => `SPN-${year}-00${n}`).join(', ');
     const told = async (as: string) =>
       (await w.ok(w.call('GET', '/notifications?limit=100', as))).items.find(
         (n: any) => n.title === 'R&D route was changed',
@@ -295,7 +304,7 @@ describe('putting a change into use', () => {
           'Step 17a, Risk review, was added. ' +
           'Step 9, Outsourcing, was taken off. ' +
           'Projects started from now on follow it. ' +
-          'Under way, and taking it from their next stage: SPN-26-001, SPN-26-002, SPN-26-003. ' +
+          `Under way, and taking it from their next stage: ${underWay}. ` +
           'A new step has no documents until they are added on the Documents page.',
         link: '/documents',
       });

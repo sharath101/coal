@@ -911,7 +911,7 @@ export async function goProject(
 
   const start = startRun(version.route);
   const { run, stepIds } = await createRun(tx, ctx.orgId, version, start.state, now);
-  const code = await nextProjectCode(tx, ctx.orgId, line);
+  const code = await nextProjectCode(tx, ctx.orgId, line, now);
   const [project] = await tx
     .insert(projects)
     .values({

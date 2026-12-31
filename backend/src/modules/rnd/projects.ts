@@ -1,3 +1,4 @@
+import { dateOfInstant } from '@coal/shared';
 import { and, asc, desc, eq, ilike, inArray, isNull, or, sql, type SQL } from 'drizzle-orm';
 import type { Executor, Tx } from '../../core/db/client';
 import { msOf } from '../../core/db/columns';
@@ -190,14 +191,14 @@ export async function listProjectRows(
   };
 }
 
-/** `SPN-26-004`: the line's code, the year, and the next number for that line and year. */
+/** `SPN-26-004`: the line's code, the year in India at that moment, and the next number for that line and year. */
 export async function nextProjectCode(
   tx: Tx,
   orgId: string,
   line: { id: string; code: string },
-  now = new Date(),
+  now: Date,
 ): Promise<string> {
-  const year = String(now.getFullYear()).slice(-2);
+  const year = dateOfInstant(now).slice(2, 4);
   // One Go at a time per line and year, so two projects can't take the same number.
   await tx.execute(
     sql`select pg_advisory_xact_lock(hashtext(${`project-code:${orgId}:${line.id}:${year}`}))`,
