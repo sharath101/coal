@@ -23,6 +23,7 @@ The thin part of COAL that runs inside SolidWorks: a panel that shows COAL's web
 
 ## Rules
 
+- **The language is C# 12 in every project** (`LangVersion`), and not the newest there is. The build server has a newer compiler than `pack.sh`, and the next version reads some lines otherwise: `Reverse()` on a list answers nothing there.
 - **It does only what is on the bridge's list** (`shared/src/design/bridge.ts`, `Bridge.cs`). A new action goes in both. When an old add-in could not do something, `BRIDGE_VERSION` is raised on both sides and `bridgeFor` says what needs the newer one: a kind of step, or a thread that an older one would call another.
 - **It holds no password and no key,** and listens only to COAL's own address, which the installer writes beside it.
 - **It never needs a connection of its own.** The page sends and fetches every file, and hands it over in pieces (`piece`, `give`). `upload`, and a version's files by their links, are left only for a page that is older than the add-in.

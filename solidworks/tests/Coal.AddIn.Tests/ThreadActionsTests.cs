@@ -646,7 +646,7 @@ namespace Coal.AddIn.Tests
             var (sw, actions, tree) = await Opened();
             sw.Refuses.Add(isBevelLast ? "InsertFeatureChamfer" : "FeatureCut4");
             var steps = new[] { Hole, Mark, Bevelled("{ 'pick': 'circles', 'diameter': 8 }") };
-            Assert.Throws<DesignException>(() => actions.Change(isBevelLast ? steps : steps.Reverse().ToArray(), NoSizes));
+            Assert.Throws<DesignException>(() => actions.Change(isBevelLast ? steps : Enumerable.Reverse(steps).ToArray(), NoSizes));
             Assert.Equal(tree, Names(sw));
             // The part is made to its end again, thread and all.
             Assert.Null(sw.BarAt);
