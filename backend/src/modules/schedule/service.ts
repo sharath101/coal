@@ -75,7 +75,7 @@ export type DueResolver = (stepKey: string, roleKey: string | null, kind: TaskKi
 /**
  * Works out each new task's due date: the plan's end for that role (or for the step), and
  * otherwise the step's default length from today. A signature is due a few working days after
- * it is asked for (docs/dashboard.md#where-dates-come-from).
+ * it is asked for (docs/dashboard.md#deadlines-alerts-and-deviations).
  */
 export async function dueResolver(
   ex: Executor,
@@ -241,7 +241,7 @@ function reportChanges(
 }
 
 /**
- * Refuses a late step's submission until someone has recorded why it is late (docs/dashboard.md#deviations).
+ * Refuses a late step's submission until someone has recorded why it is late (docs/dashboard.md#deadlines-alerts-and-deviations).
  */
 export async function assertDelayExplained(
   ex: Executor,

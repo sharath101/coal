@@ -122,7 +122,7 @@ export async function listPositions(ex: Executor, orgId: string): Promise<Positi
 
 /**
  * The position with its row locked, so two people taking the last seat are counted one after the
- * other (docs/roles-and-access.md#seats).
+ * other (docs/roles-and-access.md#the-org-chart).
  */
 export async function lockPosition(
   tx: Tx,

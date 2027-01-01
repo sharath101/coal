@@ -304,7 +304,7 @@ async function seatsTaken(ex: Executor, orgId: string): Promise<Map<string, numb
   return taken;
 }
 
-/** The positions a person may choose, and which of them have no seat left (docs/roles-and-access.md#seats). */
+/** The positions a person may choose, and which of them have no seat left (docs/roles-and-access.md#the-org-chart). */
 export async function openPositions(ex: Executor, orgId: string): Promise<OpenPosition[]> {
   const [positionList, lines, taken] = await Promise.all([
     listPositions(ex, orgId),

@@ -7,7 +7,7 @@ import type { Understood } from './stages';
 /**
  * Left from before the Research switch: the source library people kept. Nothing reads or writes it.
  * It holds what the R&D Head and the Leads added, so it is dropped only once someone has looked at
- * that (docs/research.md#what-goes-what-stays).
+ * that (docs/research.md#left-over-from-the-first-version).
  */
 export const researchSources = pgTable(
   'research_sources',

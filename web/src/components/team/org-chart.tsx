@@ -177,7 +177,7 @@ function Level({
 }
 
 /**
- * The whole org chart (docs/my-team.md#the-org-chart), from the Board down, level by level. The
+ * The whole org chart (docs/my-team.md#the-pages), from the Board down, level by level. The
  * lines are drawn by the `org-*` styles in globals.css; the boxes are the page's surfaces. Below
  * it, apart, the departments R&D works with.
  */

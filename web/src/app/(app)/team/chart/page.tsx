@@ -39,7 +39,7 @@ function Chart() {
 }
 
 /**
- * The whole org chart (docs/my-team.md#the-org-chart): for the VP and the Board, opened from My
+ * The whole org chart (docs/my-team.md#the-pages): for the VP and the Board, opened from My
  * team. Anyone else is taken back to My team.
  */
 export default function TeamChartPage() {

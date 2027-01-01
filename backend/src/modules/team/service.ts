@@ -184,7 +184,7 @@ export async function teamOf(
 }
 
 /**
- * The whole chart, for the VP and the Board (docs/my-team.md#the-org-chart): where everyone sits,
+ * The whole chart, for the VP and the Board (docs/my-team.md#the-pages): where everyone sits,
  * and which records the viewer may open, by the same rule as My team's.
  */
 export async function chartOf(

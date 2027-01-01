@@ -13,7 +13,7 @@ import { api } from '@/lib/api';
 type Kind = 'hold' | 'resume' | 'drop';
 const ENDPOINT = { hold: holdProject, resume: resumeProject, drop: dropProject } as const;
 
-/** Hold, resume and drop, each with a reason (docs/workflow.md#hold-and-drop). */
+/** Hold, resume and drop, each with a reason (docs/workflow.md#hold-and-drop-). */
 export function ProjectActions({
   project,
   onChanged,

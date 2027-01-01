@@ -689,7 +689,7 @@ export function milestoneOpen(route: RouteDefinition, state: RunState, key: stri
   return hasOpened(stepState(state, def.recorded_at).status);
 }
 
-/** The roles that may hold, resume or drop the run now (docs/workflow.md#hold-and-drop). */
+/** The roles that may hold, resume or drop the run now (docs/workflow.md#hold-and-drop-). */
 export function runActionRoles(
   route: RouteDefinition,
   state: RunState,

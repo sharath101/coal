@@ -15,7 +15,7 @@ export const productLines = pgTable(
   (t) => [unique('product_lines_org_code').on(t.orgId, t.code)],
 );
 
-/** One per product idea. Its status, stage and launch are its run's (docs/data-model.md#r-d). */
+/** One per product idea. Its status, stage and launch are its run's (docs/data-model.md#rd). */
 export const projects = pgTable(
   'projects',
   {

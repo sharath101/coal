@@ -254,7 +254,7 @@ export interface ChartBoxPosition {
   selfService: boolean;
 }
 
-/** One box of the whole chart (docs/my-team.md#the-org-chart). */
+/** One box of the whole chart (docs/my-team.md#the-pages). */
 export interface ChartBox<P, L> {
   /** The position's key; with a seat per product line, the key and the line; `board` for the Board. */
   id: string;

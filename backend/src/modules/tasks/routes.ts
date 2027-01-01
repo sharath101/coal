@@ -94,7 +94,7 @@ export const tasksRoutes = [
         throw new AppError(409, 'ALREADY_DONE', 'This task is already closed.');
       }
       // The step is the one truth: marking its task done by hand would leave the step open with
-      // nobody holding it, and nothing handed in for sign-off (docs/workflow.md#tasks).
+      // nobody holding it, and nothing handed in for sign-off (docs/workflow.md#starting-steps).
       if (followsStep(task)) {
         throw new AppError(
           409,
@@ -104,7 +104,7 @@ export const tasksRoutes = [
           } from the step, and the task closes when the step is signed off.`,
         );
       }
-      // A late task of the route can't be closed until someone has said why (docs/dashboard.md#deviations).
+      // A late task of the route can't be closed until someone has said why (docs/dashboard.md#deadlines-alerts-and-deviations).
       // Work given by hand isn't on the plan, so it needs no deviation.
       if (
         body.status === 'done' &&
