@@ -2839,7 +2839,7 @@
         "threadEnd": "How long {name} is",
         "threadForm": "The shape of {name}: the angles of its sides, its crest and its root radius",
         "threadCore": "The shape of {name}: its core, the angles of its sides, its crest and its root radius",
-        "overall": "The full length of the part along {along}",
+        "overall": "The overall size along {along}: {size} mm",
         "steps": "{count, plural, one {One more size} other {# more sizes}} that had no room",
         "blend": "{count, plural, one {One rounded face: its radius and where it starts} other {# rounded faces: their radius and where they start}}",
         "cuts": "A cut that COAL can’t measure yet",

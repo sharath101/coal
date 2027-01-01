@@ -692,7 +692,7 @@ export function saidOf(
     // A part that is round at both ends has nothing to measure its length from.
     ...(reachesOver || again !== null
       ? []
-      : [{ what: 'overall' as const, along: axisOf(part.right) }]),
+      : [{ what: 'overall' as const, along: axisOf(part.right), size: long }]),
     ...(noRoom > 0 ? [{ what: 'steps' as const, count: noRoom }] : []),
     ...(again === null && noRoom === 0 && outline.curves.length > 0
       ? [{ what: 'blend' as const, count: outline.curves.length }]

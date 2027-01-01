@@ -601,11 +601,27 @@ describe('the drawing of a part that is not round', () => {
     const blind = drawingOf(plate, { seen });
     expect(blind.sizes).toEqual([]);
     expect(blind.proven).toBe(false);
-    expect(blind.gaps.map((g) => g.what)).toContain('overall');
+    // What the designer adds by hand is told with its number.
+    expect(blind.gaps.filter((g) => g.what === 'overall')).toEqual(
+      (['X', 'Y', 'Z'] as const).map((along, way) => ({ what: 'overall', along, size: plate.max[way]! - plate.min[way]! })), // prettier-ignore
+    );
     const sight = sightOf([{ right: [1, 0, 0], up: [0, 1, 0], lines: [[[0, 0], [10, 0]]], hatched: [] }], 10); // prettier-ignore
     expect(sight([0, 0, 1], [4, 0, 99])).toBe(true);
     expect(sight([0, 0, 1], [4, 1, 0])).toBe(false);
     expect(sight([0, 1, 0], [4, 0, 0])).toBe(false);
+  });
+});
+
+describe('the drawing of a pin with a sharp point', () => {
+  it('says how long it is, though there is nothing at its point to measure from', () => {
+    const rounds = [
+      roundFace('cone', true, [0, 0], [6, 3]),
+      roundFace('cylinder', true, [6, 3], [40, 3]),
+    ];
+    const pin: PartShape = { ...TUBE, min: [0, -3, -3], max: [40, 3, 3], rounds, flats: [wall(1, 40, 3)] }; // prettier-ignore
+    const plan = drawingOf(pin);
+    expect(plan.proven).toBe(false);
+    expect(plan.gaps).toContainEqual({ what: 'overall', along: 'X', size: 40 });
   });
 });
 

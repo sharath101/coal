@@ -30,16 +30,24 @@ function LastProposal({
   onAsk: (text: string) => void;
 }) {
   const t = useTranslations('panel');
+  const solidworks = useSolidWorks();
   const { proposal } = design;
   if (!proposal) return null;
   const isPart = proposal.kind === 'part';
   const isBeside = isPart && !onShow;
+  const isToBuild = design.can.write && (solidworks.ready || solidworks.waiting);
+  // A part beside the chat says everything itself: all that this adds to it is the button for SolidWorks.
+  if (isBeside && !isToBuild) return null;
   return (
     // As high as what it says, for as long as there is room left to read the assistant (`Conversation`): then it is this
     // one that gives way, and scrolls. What COAL or SolidWorks refuses can be long.
     <div
       ref={saidInView}
-      className="mx-4 mb-2 grid min-h-16 shrink-999 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto rounded-xl bg-info p-3 text-sm"
+      className={cn(
+        'mx-4 mb-2 grid shrink-999 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto rounded-xl bg-info p-3 text-sm',
+        // Never less than its first line: with a button beside that, or under it, this is a higher one.
+        isToBuild || (isPart && onShow) ? 'min-h-16' : 'min-h-11',
+      )}
     >
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate font-semibold">{proposal.title}</p>

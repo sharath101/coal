@@ -228,7 +228,7 @@ Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./wo
 
 `/panel` on the website, made to be narrow. It asks for a project (only the ones the person works on), lists its designs, and opens one with three tabs. **New design** opens one at once, with *What do you want to make?* in the message box: the first part made gives it its name. (Designers used to type the whole request into the box that asked for a name.)
 
-- **Assistant.** The chat, with the last proposal and its button above the message box.
+- **Assistant.** The chat, with the last proposal and its button above the message box. In an ordinary browser that is wide enough to show the part beside the chat there is nothing to press, and it is left out.
 - **Part.** The last whole part in 3D, its sizes to change or confirm, **Build in SolidWorks**, **Make drawing** ([drawings.md](./drawings.md)), *How it is made*, and the STEP to download.
 - **Versions.** Every saved version, and **Save to COAL**.
 

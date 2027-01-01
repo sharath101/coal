@@ -39,7 +39,7 @@ flowchart LR
 
 - **On a company's sheet there is a picture of the whole part too,** where there is room for one. A part that isn't round has it on a plain sheet as well.
 - **A size is only put on what its view shows.** COAL first works out what can be seen of the part from each side (`seen.ts`). A size on a hidden edge says nothing to who makes the part.
-- **What can't be sized is named,** never passed over: free forms, slanted faces, anything there was no room for.
+- **What can't be sized is named,** never passed over: free forms, slanted faces, anything there was no room for. An overall size that there is nothing to measure from, such as the height of a wedge whose edges are rounded, is named with its number, so the designer can add it.
 - **A part that is no closed solid is never complete.** One with a face missing, or a surface alone, is drawn as far as it goes, and the panel says that something of it can be missing.
 - **A face that leans is slanted, however little** (`isInLine`: straight is within a twelfth of a degree). A cage's faces lean by a degree or two. Taken for straight ones, they gave the first drawing of a curved cage nineteen sizes that mean nothing, and a hole that leans would have been drawn upright.
 

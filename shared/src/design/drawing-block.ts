@@ -893,7 +893,7 @@ export function blockOf(shape: PartShape, threads: readonly Thread[], seen?: rea
   const threadLeft = threads.filter((t) => t.name && !threadsTold.includes(t));
   const isUnsized = lost.some((l) => l.kind !== 'hole') || threads.some((t) => !t.name);
   const gaps: DrawingGap[] = [
-    ...WAYS.filter((way) => !isSaid(way, max[way])).map((way) => ({ what: 'overall' as const, along: (['X', 'Y', 'Z'] as const)[way] })), // prettier-ignore
+    ...WAYS.filter((way) => !isSaid(way, max[way])).map((way) => ({ what: 'overall' as const, along: (['X', 'Y', 'Z'] as const)[way], size: max[way] - min[way] })), // prettier-ignore
     ...[...holes].map(([diameter, many]) => ({ what: 'hole' as const, diameter, count: many })),
     ...(isUnsized ? [{ what: 'cuts' as const }] : []),
     ...count('walls', missing(walls)),

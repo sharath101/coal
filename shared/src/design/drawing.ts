@@ -254,8 +254,8 @@ export const DrawingGap = z.discriminatedUnion('what', [
     name: z.string().max(120),
     noCore: z.literal(true).optional(),
   }),
-  /** A length that has no straight edge or flat face at one of its ends. */
-  z.object({ what: z.literal('overall'), along: z.enum(['X', 'Y', 'Z']) }),
+  /** How large the part is one way, where one of its ends has no straight edge or flat face to measure from. */
+  z.object({ what: z.literal('overall'), along: z.enum(['X', 'Y', 'Z']), size: z.number() }),
   /** Steps of the part that there was no room for. */
   z.object({ what: z.literal('steps'), count: z.number().int() }),
   /** A round face that runs into another without an edge, or a round end. */

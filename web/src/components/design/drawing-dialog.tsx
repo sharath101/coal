@@ -109,7 +109,8 @@ function useGapWords() {
   const t = useTranslations('panel.drawing.gaps');
   return (gap: DrawingGap): string => {
     if (gap.what === 'hole') return t('hole', { count: gap.count, diameter: gap.diameter });
-    if (gap.what === 'overall') return t('overall', { along: gap.along });
+    if (gap.what === 'overall')
+      return t('overall', { along: gap.along, size: gap.size.toFixed(2) });
     if (gap.what === 'threads' || gap.what === 'cuts' || gap.what === 'open') return t(gap.what);
     if (gap.what === 'threadForm')
       return t(gap.noCore ? 'threadCore' : 'threadForm', { name: gap.name });
