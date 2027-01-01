@@ -9,6 +9,37 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm format:check
+      - run: pnpm --filter @coal/shared test
+      - run: pnpm --filter @coal/web build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+
+  # The backend's tests, in three parts side by side: those that build parts with real threads take as long as
+  # all the others. A new file belongs to the last part by itself.
+  backend:
+    name: backend, ${{ matrix.part }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: threads
+            files: test/threads.test.ts
+          - part: parts and drawings
+            files: test/builder.test.ts test/drawing-threads.test.ts
+          - part: all others
+            files: --exclude test/threads.test.ts --exclude test/builder.test.ts --exclude test/drawing-threads.test.ts
     services:
       postgres:
         image: postgres:18
@@ -38,17 +69,11 @@ jobs:
       - name: Start the PDF service
         run: docker run -d --name gotenberg -p 3100:3000 gotenberg/gotenberg:8
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm typecheck
-      - run: pnpm format:check
       - name: Wait for file storage
         run: timeout 60 sh -c 'until curl -fs http://localhost:9000/minio/health/live; do sleep 1; done'
       - name: Wait for the PDF service
         run: timeout 60 sh -c 'until curl -fs http://localhost:3100/health; do sleep 1; done'
-      - run: pnpm test
-      - run: pnpm --filter @coal/web build
-        env:
-          NEXT_TELEMETRY_DISABLED: '1'
+      - run: pnpm --filter @coal/backend test ${{ matrix.files }}
 
   # The SolidWorks add-in (solidworks/README.md): its tests, and that it compiles against
   # SolidWorks' definitions. Running it needs a Windows PC with SolidWorks.
