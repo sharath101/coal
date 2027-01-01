@@ -15,6 +15,26 @@ namespace Coal.Design
         /// <summary>For a round edge: the middle of its circle.</summary>
         public P3 Middle;
         public P3 Start, End;
+        /// <summary>A place half way along one that isn't straight, where it is known: two halves of one circle have the same ends.</summary>
+        public P3? Half;
+
+        private static bool Near(P3 a, P3 b) => a.DistanceTo(b) < 1e-3;
+        /// <summary>A round edge that goes all the way round.</summary>
+        public bool IsWhole => Diameter > 0 && Near(Start, End);
+        private bool HasTheCircleOf(EdgeInfo other) => Diameter > 0 && Math.Abs(Diameter - other.Diameter) < 1e-3 && Near(Middle, other.Middle);
+
+        /// <summary>Whether it is where another one is. Only places stay: SolidWorks has other edges each time the part is made again.</summary>
+        public bool IsAt(EdgeInfo other)
+        {
+            if (IsLine != other.IsLine || Diameter > 0 != other.Diameter > 0) return false;
+            if (Diameter > 0 && !HasTheCircleOf(other)) return false;
+            if (IsWhole && other.IsWhole) return true;
+            bool hasItsEnds = (Near(Start, other.Start) && Near(End, other.End)) || (Near(Start, other.End) && Near(End, other.Start));
+            return hasItsEnds && (Half == null || other.Half == null || Near(Half.Value, other.Half.Value));
+        }
+
+        /// <summary>The same edge among those the part has now. Of a round one, of which a thread leaves only pieces, the whole one where that is there.</summary>
+        public EdgeInfo? Among(IReadOnlyList<EdgeInfo> edges) => edges.FirstOrDefault(IsAt) ?? edges.FirstOrDefault(e => e.IsWhole && e.HasTheCircleOf(this));
     }
 
     /// <summary>A flat face, and which of the part's six directions it looks in, if any.</summary>
@@ -40,7 +60,7 @@ namespace Coal.Design
             IEnumerable<EdgePick> picks,
             IReadOnlyList<FaceInfo> faces,
             IReadOnlyList<EdgeInfo> edges,
-            IReadOnlyList<object> selected)
+            Func<IReadOnlyList<object>> selected)
         {
             var found = new List<object>();
             foreach (var pick in picks)
@@ -62,10 +82,10 @@ namespace Coal.Design
                         found.AddRange(edges.Where(e => Math.Abs(e.Diameter - pick.Diameter) < 1e-3).Select(e => e.Handle));
                         break;
                     case "selected":
-                        found.AddRange(selected);
+                        found.AddRange(selected());
                         break;
                     default:
-                        throw new DesignException($"This add-in can't find edges by “{pick.Pick}”. It may need an update.");
+                        throw new TooOldException($"edges by {pick.Pick}");
                 }
             }
             return found.Distinct().ToList();

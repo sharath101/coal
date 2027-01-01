@@ -8,7 +8,7 @@ import { writtenSizes } from './picture-sizes';
 import { costOf } from './pricing';
 import { PICTURE_PROMPT_VERSION, PICTURE_READER, PICTURE_REVIEW } from './prompts/picture';
 import type { AiProvider, ModelImage, TurnOutcome } from './provider';
-import { logRequest, plainText, type MessageRow } from './service';
+import { logRequest, ownWords, type MessageRow } from './service';
 
 /**
  * Making a part from a designer's picture (docs/designs.md#working-from-a-picture). Two looks by the
@@ -174,7 +174,7 @@ export async function pictureInHand(
     const pictures = first ? await earlierImages(who.deps, who.ctx, who.actor, [first]) : [];
     if (pictures.length === 0) return null;
     const since = recent.slice(from).filter((m) => m.sender === 'user');
-    const asked = [...since.map((m) => plainText(m.parts)), now.text];
+    const asked = [...since.map((m) => ownWords(m.parts)), now.text];
     return { pictures, reading, fresh: false, asked, done: [] };
   }
   return null;
@@ -189,7 +189,7 @@ export const pictureText = ({ reading, fresh }: PictureInHand): string =>
     // and the designer waited for one more draft.
     ...(fresh && reading && writtenSizes(reading).length > 0
       ? [
-          '[Every SIZE line above is held to: before you send the part, see that it has each one, for exactly what its line says, or name it in “leftOut” with its number, such as those of a thread’s own profile.]',
+          '[Every SIZE line above is held to: before you send the part, see that it has each one, for exactly what its line says, or name it in “leftOut” with its number.]',
         ]
       : []),
   ].join('\n');
@@ -208,6 +208,8 @@ export function readReview(text: string): PictureReview | null {
 export interface OurPicture {
   image: ModelImage;
   look: DesignLook;
+  /** Its threads that are only marked: nobody sees them on the drawing. */
+  plain: string[];
 }
 
 const SEEN = ['You see most of its', 'then its', 'then its'];
@@ -228,7 +230,7 @@ export async function reviewPart(
   const text = await look(
     who,
     PICTURE_REVIEW,
-    `What the designer asked for, in their own words, oldest first:\n${asWritten(asked)}\n\nWhat the reader wrote about the designer's picture, before ours was drawn:\n\n${reading}\n\nOurs is the last picture. ${sidesOf(ours.look)}\n\nWhat is wrong in ours?`,
+    `What the designer asked for, in their own words, oldest first:\n${asWritten(asked)}\n\nWhat the reader wrote about the designer's picture, before ours was drawn:\n\n${reading}\n\nOurs is the last picture. ${sidesOf(ours.look)}${ours.plain.length > 0 ? ` Threads of ours that are only marked, so that they look plain: ${ours.plain.join('; ')}.` : ''}\n\nWhat is wrong in ours?`,
     [
       ...pictures.map((picture) => ({ ...picture, name: 'the designer’s' })),
       { ...ours.image, name: 'ours' },

@@ -1,16 +1,29 @@
-import type { BuiltFacts, DesignFacts } from './compare';
+import { threadsCut, type BuiltFacts, type DesignFacts } from './compare';
+import { SAMPLE_THREADS, type ChangedPart } from './sample-threads';
 import { DesignRecipe } from './steps';
 
+export type { ChangedPart };
+
 /**
- * Made-up parts, no company's design (AGENTS rule 4). Between them they use every kind of step, so
- * the tests build them, and the add-in's self-test builds them in SolidWorks and compares.
+ * Made-up parts, no company's design (AGENTS rule 4). Between them they use every kind of step, and have
+ * threads of every kind: so the tests build them, and the add-in's self-test builds them in SolidWorks
+ * and compares.
  */
 export interface SampleDesign {
   key: string;
   name: string;
   recipe: DesignRecipe;
   /** What COAL's own build measures (checked by the builder's test): SolidWorks must agree. */
-  facts: BuiltFacts & Pick<DesignFacts, 'volumes' | 'centres'>;
+  facts: BuiltFacts & Pick<DesignFacts, 'volumes' | 'centres' | 'threads'>;
+  /** The self-test tries every way of cutting its threads in SolidWorks, and not only the first that is right. */
+  everyWay?: true;
+  /**
+   * Sizes that the self-test changes in the finished part, one at a time, with what COAL's own build of
+   * that part holds and where its middle is: whether its steps and its threads follow them. By so much that one
+   * that stays behind is noticed, since a thousandth of the part and half a percent of its threads are let pass,
+   * and what that moves its middle. The add-in's rehearsal of the self-test holds each of them to that.
+   */
+  changes?: ({ size: string; to: number } & ChangedPart)[];
 }
 
 const given = (name: string, value: number, unit: 'mm' | 'deg' | 'count' = 'mm') => ({
@@ -29,16 +42,42 @@ const sample = (
   /** Where: the middle of it. */
   centres: ([number, number, number] | null)[],
   recipe: unknown,
-): SampleDesign => ({
-  key,
-  name,
-  recipe: DesignRecipe.parse(recipe),
-  facts: {
-    sizeMm: { x, y, z },
-    volumeMm3: volumes.reduce((sum, v) => sum + v, 0),
-    volumes,
-    centres,
-  },
+  /** What the self-test does beside building it: try every way of cutting its threads, and change these sizes. */
+  test: { everyWay?: true; changes?: readonly (readonly [size: string, to: number])[] } = {},
+): SampleDesign => {
+  // Its threads, and what it holds with a size changed, are as COAL's own build has them: that is long.
+  const { threads, changed } = SAMPLE_THREADS[key] ?? {};
+  const cut = threadsCut({ threads }).reduce((sum, t) => sum + t.volume, 0);
+  const changes = (test.changes ?? []).map(([size, to]) => ({
+    size,
+    to,
+    ...(changed?.[`${size} ${to}`] ?? { volumeMm3: 0, middle: [0, 0, 0] }),
+  }));
+  return {
+    key,
+    name,
+    recipe: DesignRecipe.parse(recipe),
+    facts: {
+      sizeMm: { x, y, z },
+      volumeMm3: volumes.reduce((sum, v) => sum + v, cut),
+      volumes,
+      centres,
+      ...(threads && { threads }),
+    },
+    ...(test.everyWay && { everyWay: true }),
+    ...(changes.length > 0 && { changes }),
+  };
+};
+
+/** The form of a bone thread, by the sizes that each screw here has for it. */
+const boneForm = (steepFaces: string) => ({
+  core: '=Core',
+  crest: '=Crest',
+  slanted: '=Slanted side',
+  steep: '=Steep side',
+  steepFaces,
+  slantedRound: '=Root radius',
+  steepRound: '=Steep radius',
 });
 
 export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
@@ -155,6 +194,7 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
         given('End radius', 5),
         given('Hole', 4),
         given('Countersink', 7),
+        given('Cone angle', 90, 'deg'),
         given('Edge distance', 8),
         given('Slot length', 12),
         given('Slot width', 4),
@@ -182,7 +222,7 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
           from: '=Thickness',
           to: 0,
           diameter: '=Hole',
-          countersink: { diameter: '=Countersink', angle: 90 },
+          countersink: { diameter: '=Countersink', angle: '=Cone angle' },
         },
         { do: 'mirror', name: 'Other end', of: ['End hole'], plane: 'YZ' },
         {
@@ -201,18 +241,22 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
         },
       ],
     },
+    // Narrower: a wider cone ends inside its hole however deep it goes, and nobody could tell whether its depth went along.
+    { changes: [['Cone angle', 60]] },
   ),
   sample(
     'knob',
     'Knob with a hub',
     [30, 30, 18],
-    [7068.58, 904.78, -614.97, -70.69, -353.43, -182.21, -11.53],
+    [7068.583, 904.779, -614.967, -70.686, -353.429, -31.416, -62.832, -182.212, -11.528],
     [
       [0, 0, 5],
       [0, 0, 14],
       [0, 0, 7.71],
       [11, 0, 5],
       [-2.2, 0, 5],
+      [0, 8, 5],
+      [-5.86, -2.43, 5],
       [0, 0, 5],
       [0, 0, 17.73],
     ],
@@ -226,6 +270,10 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
         given('Rim hole', 3),
         given('Rim holes', 6, 'count'),
         given('Rim circle', 22),
+        given('Stop hole', 2),
+        given('Stops', 3, 'count'),
+        given('Stop circle', 16),
+        given('Stop angle', 150, 'deg'),
         given('Bolt head', 9),
         given('Bolt head depth', 3),
         given('Groove depth', 1),
@@ -269,6 +317,24 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
           diameter: '=Rim hole',
         },
         { do: 'repeat_circle', name: 'Rim', of: 'Rim hole', axis: 'Z', count: '=Rim holes' },
+        // Over a part of the circle SolidWorks counts from one to the next, and not all of the angle as it does all round.
+        {
+          do: 'hole',
+          name: 'Stop hole',
+          plane: 'XY',
+          at: [[0, '=Stop circle/2']],
+          from: 0,
+          to: '=Knob height',
+          diameter: '=Stop hole',
+        },
+        {
+          do: 'repeat_circle',
+          name: 'Stops',
+          of: 'Stop hole',
+          axis: 'Z',
+          count: '=Stops',
+          angle: '=Stop angle',
+        },
         {
           do: 'groove',
           name: 'Grip',
@@ -289,6 +355,7 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
         },
       ],
     },
+    { changes: [['Stops', 5]] },
   ),
   sample(
     'bracket',
@@ -570,6 +637,9 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
         },
       ],
     },
+    // The middle of its ball stands straight under the place that the ball goes through. SolidWorks was asked for that by a name
+    // once that it doesn't know: the ball stays as it is then, whatever its size says.
+    { changes: [['Ball', 12]] },
   ),
   // A round part with every kind of size a drawing can give one: its drawing is the self-test's too.
   sample(
@@ -638,4 +708,491 @@ export const SAMPLE_DESIGNS: readonly SampleDesign[] = [
       ],
     },
   ),
+  // A bone thread of the standard (HA 4.5 of ISO 5835): it runs out over a bevelled tip, and stops before the head.
+  sample(
+    'bone-screw',
+    'Short bone screw',
+    [14, 8, 8],
+    [150.796, 174.947, -1.636, 0],
+    [[1.5, 0, 0], [8.5, 0, 0], [13.83, 0, 0], null],
+    {
+      sizes: [
+        given('Length', 14),
+        given('Head', 8),
+        given('Head height', 3),
+        given('Outside', 4.5),
+        given('Core', 3),
+        given('Pitch', 1.75),
+        given('Crest', 0.1),
+        given('Slanted side', 35, 'deg'),
+        given('Steep side', 3, 'deg'),
+        given('Root radius', 1),
+        given('Steep radius', 0.3),
+        given('Thread length', 9.5),
+        given('Tip bevel', 0.5),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Head',
+          plane: 'YZ',
+          outline: { shape: 'circle', diameter: '=Head' },
+          from: 0,
+          to: '=Head height',
+        },
+        {
+          do: 'pull',
+          name: 'Shaft',
+          plane: 'YZ',
+          outline: { shape: 'circle', diameter: '=Outside' },
+          from: '=Head height',
+          to: '=Length',
+        },
+        {
+          do: 'bevel',
+          name: 'Tip',
+          edges: [{ pick: 'face', face: '+X', which: 'outside' }],
+          size: '=Tip bevel',
+        },
+        {
+          do: 'thread',
+          name: 'Bone thread',
+          face: '+X',
+          diameter: '=Outside',
+          pitch: '=Pitch',
+          length: '=Thread length',
+          form: boneForm('-X'),
+        },
+      ],
+    },
+    {
+      everyWay: true,
+      changes: [
+        ['Length', 19],
+        ['Pitch', 1.925],
+        // So fine that the root radii have to give way: their equations hold `exp` and `log`.
+        ['Pitch', 1.35],
+        ['Core', 2.7],
+        ['Slanted side', 30],
+      ],
+    },
+  ),
+  // A tapped hole from below, beside the middle, whose thread stops inside.
+  sample(
+    'tapped-block',
+    'Block with a tapped hole',
+    [12, 9, 10],
+    [1080, -68.424],
+    [
+      [0, 0, 5],
+      [-3, 1.5, 4],
+    ],
+    {
+      sizes: [
+        given('Length', 12),
+        given('Width', 9),
+        given('Height', 10),
+        given('Thread', 4),
+        given('Thread pitch', 0.7),
+        given('Drill', 3.3),
+        given('Hole depth', 8),
+        given('Thread depth', 5),
+        given('Hole place', 3),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Block',
+          plane: 'XY',
+          outline: { shape: 'rectangle', length: '=Length', width: '=Width' },
+          from: 0,
+          to: '=Height',
+        },
+        {
+          do: 'hole',
+          name: 'Hole',
+          plane: 'XY',
+          at: [['=-Hole place', '=Hole place/2']],
+          from: 0,
+          to: '=Hole depth',
+          diameter: '=Drill',
+          thread: { diameter: '=Thread', pitch: '=Thread pitch', depth: '=Thread depth' },
+        },
+      ],
+    },
+    {
+      everyWay: true,
+      changes: [
+        ['Thread depth', 7],
+        ['Hole place', 2],
+      ],
+    },
+  ),
+  // Two starts, left-handed, in the middle of a shaft along Y: they stop inside at both ends.
+  sample(
+    'lead-pin',
+    'Pin with a left-handed double thread',
+    [6, 20, 6],
+    [565.487, 0],
+    [[0, 10, 0], null],
+    {
+      sizes: [
+        given('Length', 20),
+        given('Diameter', 6),
+        given('Pitch', 1),
+        given('Starts', 2, 'count'),
+        given('Plain end', 5),
+        given('Thread length', 9),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Pin',
+          plane: 'XZ',
+          outline: { shape: 'circle', diameter: '=Diameter' },
+          from: 0,
+          to: '=Length',
+        },
+        {
+          do: 'thread',
+          name: 'Double thread',
+          face: '+Y',
+          skip: '=Plain end',
+          diameter: '=Diameter',
+          pitch: '=Pitch',
+          length: '=Thread length',
+          starts: '=Starts',
+          left: true,
+        },
+      ],
+    },
+    { everyWay: true },
+  ),
+  // A row of tapped holes right through, and its mirror image: every thread of it is right-handed. It is drawn as well, seen
+  // from above. They are tapped from below: so the place that a size up to a hole's middle is held at is one that the thread
+  // has cut out of the hole's round edge, and SolidWorks has to find what is left of that.
+  sample(
+    'tapped-plate',
+    'Plate with six tapped holes',
+    [36, 20, 4],
+    [2880, -19.635, -39.27, -58.905],
+    [
+      [0, 0, 2],
+      [-10, 5, 2],
+      [5, 5, 2],
+      [0, -5, 2],
+    ],
+    {
+      sizes: [
+        given('Length', 36),
+        given('Width', 20),
+        given('Thickness', 4),
+        given('Thread', 3),
+        given('Thread pitch', 0.5),
+        given('Drill', 2.5),
+        given('Spacing', 10),
+        given('Holes', 3, 'count'),
+        given('Side', 5),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Body',
+          plane: 'XY',
+          outline: { shape: 'rectangle', length: '=Length', width: '=Width' },
+          from: 0,
+          to: '=Thickness',
+        },
+        {
+          do: 'hole',
+          name: 'First hole',
+          plane: 'XY',
+          at: [['=-Spacing', '=Side']],
+          from: 0,
+          to: '=Thickness',
+          diameter: '=Drill',
+          thread: { diameter: '=Thread', pitch: '=Thread pitch' },
+        },
+        {
+          do: 'repeat_row',
+          name: 'Holes',
+          of: 'First hole',
+          axis: 'X',
+          spacing: '=Spacing',
+          count: '=Holes',
+        },
+        { do: 'mirror', name: 'Other side', of: ['Holes'], plane: 'XZ' },
+      ],
+    },
+  ),
+  // For spongy bone (HB 4.0), with a bore right through: the shank behind its thread is thicker than the core and thinner than
+  // the thread. What puts it back behind the groove has to leave the bore open.
+  sample(
+    'lag-screw',
+    'Partly threaded screw',
+    [4, 4, 22],
+    [53.093, 150.796, -3.485, -20.907, 0],
+    [[0, 0, 5], [0, 0, 16], [0, 0, 21.723], [0, 0, 11], null],
+    {
+      sizes: [
+        given('Length', 22),
+        given('Outside', 4),
+        given('Core', 1.9),
+        given('Pitch', 1.75),
+        given('Crest', 0.1),
+        given('Slanted side', 25, 'deg'),
+        given('Steep side', 5, 'deg'),
+        given('Root radius', 0.8),
+        given('Steep radius', 0.3),
+        given('Shank', 2.6),
+        given('Thread length', 12),
+        given('Tip bevel', 0.8),
+        given('Bore', 1.1),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Shank',
+          plane: 'XY',
+          outline: { shape: 'circle', diameter: '=Shank' },
+          from: 0,
+          to: '=Length - Thread length',
+        },
+        {
+          do: 'pull',
+          name: 'Threaded end',
+          plane: 'XY',
+          outline: { shape: 'circle', diameter: '=Outside' },
+          from: '=Length - Thread length',
+          to: '=Length',
+        },
+        {
+          do: 'bevel',
+          name: 'Tip',
+          edges: [{ pick: 'face', face: '+Z', which: 'outside' }],
+          size: '=Tip bevel',
+        },
+        {
+          do: 'hole',
+          name: 'Bore',
+          plane: 'XY',
+          at: [[0, 0]],
+          from: 0,
+          to: '=Length',
+          diameter: '=Bore',
+        },
+        {
+          do: 'thread',
+          name: 'Lag thread',
+          face: '+Z',
+          diameter: '=Outside',
+          pitch: '=Pitch',
+          length: '=Thread length',
+          form: boneForm('-Z'),
+        },
+      ],
+    },
+    {
+      changes: [
+        ['Length', 26],
+        ['Shank', 3.2],
+        ['Bore', 1.3],
+      ],
+    },
+  ),
+  // Not round about its line: a thread that begins on another side of it takes 2 to 4 % more or less, so both programs have to begin on the same one.
+  sample(
+    'flat-pin',
+    'Threaded pin with a flat',
+    [5.5, 5, 8],
+    [276.46, -94.693, 0],
+    [[2.75, 0, 0], [2.75, 2.25, 0], null],
+    {
+      sizes: [given('Length', 5.5), given('Thread', 8), given('Pitch', 1.25), given('Flat', 1)],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Pin',
+          plane: 'YZ',
+          outline: { shape: 'circle', diameter: '=Thread' },
+          from: 0,
+          to: '=Length',
+        },
+        {
+          do: 'cut',
+          name: 'Flat side',
+          plane: 'XY',
+          outline: {
+            shape: 'points',
+            points: [
+              ['=-Length', '=Flat'],
+              ['=2 * Length', '=Flat'],
+              ['=2 * Length', '=Thread'],
+              ['=-Length', '=Thread'],
+            ],
+          },
+          from: '=-Thread',
+          to: '=Thread',
+        },
+        {
+          do: 'thread',
+          name: 'Pin thread',
+          face: '+X',
+          diameter: '=Thread',
+          pitch: '=Pitch',
+          length: '=Length',
+        },
+      ],
+    },
+  ),
+  // How far this thread goes is told by the outline of the window, which its hole runs along. The window gets shorter: into a
+  // longer one a thread that stays behind would only go on in the air, and nobody could tell. Its hole has a name as the
+  // assistant gives one: with a point in it, by which SolidWorks may find none of its numbers.
+  sample(
+    'tapped-cage',
+    'Cage with a tapped hole into its window',
+    [26, 10, 8],
+    [2080, -560, -51.318],
+    [
+      [0, 0, 0],
+      [0, 0, 0],
+      [10, 0, 0],
+    ],
+    {
+      sizes: [
+        given('Length', 26),
+        given('Width', 10),
+        given('Height', 8),
+        given('Window length', 14),
+        given('Window width', 5),
+        given('Thread', 4),
+        given('Thread pitch', 0.7),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Body',
+          plane: 'XY',
+          outline: { shape: 'rectangle', length: '=Length', width: '=Width' },
+          from: '=-Height/2',
+          to: '=Height/2',
+        },
+        {
+          do: 'cut',
+          name: 'Window',
+          plane: 'XY',
+          outline: { shape: 'rectangle', length: '=Window length', width: '=Window width' },
+          from: '=Height',
+          to: '=-Height',
+        },
+        {
+          do: 'hole',
+          name: 'M4 x 0.7 hole',
+          plane: 'YZ',
+          at: [[0, 0]],
+          from: '=Length/2',
+          to: 0,
+          diameter: '=Thread - Thread pitch',
+          thread: { diameter: '=Thread', pitch: '=Thread pitch' },
+        },
+      ],
+    },
+    {
+      changes: [
+        ['Window length', 8],
+        ['Length', 32],
+      ],
+    },
+  ),
+  // The plane that its winding begins on is half a millimetre to one side of the part's own. With a longer rod it goes over to
+  // the other side: nobody knows yet what SolidWorks makes of a plane whose distance falls below nothing. With a shorter one it
+  // stays on its side: so it shows whether it is that, should the longer one come out wrong.
+  sample(
+    'middle-rod',
+    'Rod threaded from its middle on',
+    [40, 8, 8],
+    [2010.619, 0],
+    [[0, 0, 0], null],
+    {
+      sizes: [
+        given('Length', 40),
+        given('Thread', 8),
+        given('Pitch', 1.25),
+        given('Plain end', 20),
+        given('Thread length', 15),
+      ],
+      steps: [
+        {
+          do: 'pull',
+          name: 'Rod',
+          plane: 'YZ',
+          outline: { shape: 'circle', diameter: '=Thread' },
+          from: '=-Length/2',
+          to: '=Length/2',
+        },
+        {
+          do: 'thread',
+          name: 'Half thread',
+          face: '-X',
+          skip: '=Plain end',
+          diameter: '=Thread',
+          pitch: '=Pitch',
+          length: '=Thread length',
+        },
+      ],
+    },
+    {
+      changes: [
+        ['Length', 42],
+        ['Length', 38],
+      ],
+    },
+  ),
+  // Last, since SolidWorks could hang on it: its neck is exactly as wide as its core. It is long too, for how long that takes.
+  sample('long-screw', 'Long screw with a neck', [45, 9, 9], [955.044, 0], [[19.874, 0, 0], null], {
+    sizes: [
+      given('Length', 45),
+      given('Outside', 5),
+      given('Core', 3.5),
+      given('Pitch', 1.75),
+      given('Crest', 0.1),
+      given('Slanted side', 35, 'deg'),
+      given('Steep side', 3, 'deg'),
+      given('Root radius', 1),
+      given('Steep radius', 0.3),
+      given('Neck length', 4),
+      given('Head', 9),
+      given('Head height', 3),
+      given('Tip', 3),
+      given('Tip length', 3),
+    ],
+    steps: [
+      {
+        do: 'spin',
+        name: 'Screw',
+        plane: 'XY',
+        axis: 'X',
+        points: [
+          [0, 0],
+          [0, '=Head/2'],
+          ['=Head height', '=Head/2'],
+          ['=Head height', '=Core/2'],
+          ['=Head height + Neck length', '=Core/2'],
+          ['=Head height + Neck length', '=Outside/2'],
+          ['=Length - Tip length', '=Outside/2'],
+          ['=Length', '=Tip/2'],
+          ['=Length', 0],
+        ],
+      },
+      {
+        do: 'thread',
+        name: 'Long thread',
+        face: '+X',
+        diameter: '=Outside',
+        pitch: '=Pitch',
+        length: '=Length - Head height - Neck length',
+        form: boneForm('-X'),
+      },
+    ],
+  }),
 ];

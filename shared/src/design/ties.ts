@@ -1,14 +1,23 @@
-import { asEquation, workOut } from './formula';
+import { asEquation, OWN_TOO, sizesIn, workOut } from './formula';
 import {
   circleOf,
   guidesOf,
+  middleOfBend,
   piecesOf,
   turnedOutline,
+  waysOfBend,
   type Guide,
   type Place,
   type ValueOf,
 } from './outline';
-import { PLANE_AXES, type DesignSize, type DesignStep, type OutlinePiece } from './steps';
+import {
+  PLANE_AXES,
+  type DesignSize,
+  type DesignStep,
+  type OutlinePiece,
+  type Plane,
+} from './steps';
+import { divided, half, less, scaled, sum, sumOf, tangent, written, type Sum } from './sums';
 
 /**
  * What holds a sketch in place in SolidWorks (docs/designs.md#tied-down): the relations between its
@@ -65,8 +74,9 @@ const same = (a: readonly number[], b: readonly number[]) =>
 function variants(sizes: readonly DesignSize[]): Values[] {
   return Array.from({ length: TRIES + 1 }, (_, k) => {
     const nudged = sizes.map((s, i): [string, number | null] => {
-      // Never the same share twice: two sizes that are equal today must not look like one.
-      const share = ((i + 1) * (k + 1) * 0.6180339887) % 1;
+      // Never the same share twice: two sizes that are equal today must not look like one. Nor do the shares grow evenly with the
+      // places in the list: where a size is twice another and gets half its share, what is between them would never change.
+      const share = ((i + 1) ** (k + 1) * 0.6180339887) % 1;
       return [s.name, s.value === null || k === 0 ? s.value : s.value * (1 + 0.004 * share)];
     });
     return new Map(nudged);
@@ -77,48 +87,135 @@ const valueIn =
   (sizes: Values): ValueOf =>
   (raw) => {
     if (typeof raw === 'number') return raw;
-    const r = workOut(raw, sizes);
+    // A step's own formulas have passed the check by now, and COAL's may hold more.
+    const r = workOut(raw, sizes, undefined, undefined, OWN_TOO);
     if (!r.ok) throw new Error(r.reason);
     return r.value;
   };
 
-/** Finds the formula that gives a number, whatever the sizes are: a size itself first, then the step's own formulas. */
-function finder(sizes: readonly DesignSize[], tries: readonly Values[], told: readonly string[]) {
-  const worth = (text: string): number[] | null => {
+const worthIn =
+  (tries: readonly Values[]) =>
+  (text: string): number[] | null => {
     try {
       return tries.map((t) => valueIn(t)(`=${text}`));
     } catch {
       return null;
     }
   };
-  const list = (texts: string[]) =>
+type Worth = (text: string) => number[] | null;
+/** Every step of a part asks for the same sizes, their halves and more: each is worked out once. */
+const worths = new WeakMap<readonly DesignSize[], Worth>();
+/**
+ * What a formula comes to with the sizes as they are, and then with each slightly changed. Two that
+ * give the same all along are one. Null for one that gives no number.
+ */
+export function worthOf(sizes: readonly DesignSize[]): Worth {
+  const before = worths.get(sizes);
+  if (before) return before;
+  const worth = worthIn(variants(sizes));
+  const known = new Map<string, number[] | null>();
+  const own: Worth = (text) => {
+    if (!known.has(text)) known.set(text, worth(text));
+    return known.get(text)!;
+  };
+  worths.set(sizes, own);
+  return own;
+}
+
+/** The sizes that these numbers go by: with a little more of one of them alone they are others, or there are none. */
+function movedBy(
+  sizes: readonly DesignSize[],
+  told: readonly string[],
+  of: (value: ValueOf) => number[] | null,
+): string[] {
+  /** `more`: the one that is a little larger. */
+  const numbers = (more?: string) => {
+    const values = sizes.map((s) => [s.name, s.name === more && s.value !== null ? s.value * 1.004 : s.value] as const); // prettier-ignore
+    try {
+      return of(valueIn(new Map(values)));
+    } catch {
+      return null;
+    }
+  };
+  const now = numbers();
+  return [...new Set(told.flatMap(sizesIn))].filter((name) => {
+    const is = numbers(name);
+    return !now || !is || !same(is, now);
+  });
+}
+
+/**
+ * SolidWorks takes no longer equation ⚠. One that comes near is written without the spaces between its parts: the name of
+ * what it drives stands in front of it there.
+ */
+const LONGEST = 250;
+function equationOf(text: string): string {
+  const whole = asEquation(text);
+  if (whole.length <= LONGEST - 50) return whole;
+  return whole.split('"').map((part, i) => (i % 2 ? part : part.replaceAll(' ', ''))).join('"'); // prettier-ignore
+}
+export const isTooLong = (text: string): boolean => equationOf(text).length > LONGEST;
+
+/**
+ * Finds the formula that gives a number, whatever the sizes are: a size itself first, then the step's own
+ * formulas. Of a small outline (`isWhole`) those come first: they say more than is seen of them today.
+ */
+function finder(sizes: readonly DesignSize[], told: readonly string[], isWhole = false) {
+  const worth = worthOf(sizes);
+  const list = (texts: readonly string[]) =>
     [...new Set(texts)].flatMap((text) => {
       const values = worth(text);
       return values ? [{ text, values }] : [];
     });
   const names = sizes.filter((s) => s.value !== null).map((s) => s.name);
   const own = list(names);
-  const written = list(told.map((t) => t.trim().replace(/^=/, '').trim()));
-  const near = [...own, ...list(names.map((n) => `${n} / 2`)), ...written];
+  const halves = list(names.map((n) => `${n} / 2`));
+  const steps = list(told.map((t) => t.trim().replace(/^=/, '').trim()));
+  const near = isWhole ? [...steps, ...own, ...halves] : [...own, ...halves, ...steps];
+  const alone = (values: number[], all: typeof near): Link | null => {
+    const back = values.map((v) => -v);
+    for (const c of all) {
+      const isSize = names.includes(c.text);
+      if (same(c.values, values)) return { ...(isSize && { name: c.text }), equation: equationOf(c.text) }; // prettier-ignore
+      if (same(c.values, back)) return { equation: equationOf(`-(${c.text})`) };
+    }
+    return null;
+  };
+
+  // By how large each is today. With a hundred places in a step, all of them with all others take seconds.
+  const bySize = near.map(({ values }, i) => ({ at: values[0]!, i })).sort((a, b) => a.at - b.at);
+  /** Those that come to as much as this today, or as good as, by where they stand in `near`. */
+  const like = (value: number, within: number): number[] => {
+    let [low, high] = [0, bySize.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (bySize[middle]!.at < value - within) low = middle + 1;
+      else high = middle;
+    }
+    const found: number[] = [];
+    for (let k = low; k < bySize.length && bySize[k]!.at <= value + within; k += 1) found.push(bySize[k]!.i); // prettier-ignore
+    return found;
+  };
+  /** The first two of them that give it when they are added up, or one taken from the other. */
+  const together = (values: number[]): Link | null => {
+    const [now, within] = [values[0]!, 2 * SAME * Math.max(1, Math.abs(values[0]!))];
+    for (const a of near) {
+      const first = (sign: 1 | -1) =>
+        Math.min(...like(sign * (now - a.values[0]!), within).filter((i) => same(a.values.map((v, k) => v + sign * near[i]!.values[k]!), values))); // prettier-ignore
+      const [plus, minus] = [first(1), first(-1)];
+      const b = near[Math.min(plus, minus)];
+      if (b) return { equation: equationOf(`(${a.text}) ${plus <= minus ? '+' : '-'} (${b.text})`) }; // prettier-ignore
+    }
+    return null;
+  };
   return {
     names: own,
-    /** Null when no formula of these gives it: it is then a plain number. */
-    link(values: number[]): Link | null {
-      const size = own.find((c) => same(c.values, values));
-      if (size) return { name: size.text, equation: asEquation(size.text) };
-      const back = values.map((v) => -v);
-      for (const c of near) {
-        if (same(c.values, values)) return { equation: asEquation(c.text) };
-        if (same(c.values, back)) return { equation: asEquation(`-(${c.text})`) };
-      }
-      for (const a of near) {
-        for (const b of near) {
-          if (same(a.values.map((v, i) => v + b.values[i]!), values)) return { equation: asEquation(`(${a.text}) + (${b.text})`) }; // prettier-ignore
-          if (same(a.values.map((v, i) => v - b.values[i]!), values)) return { equation: asEquation(`(${a.text}) - (${b.text})`) }; // prettier-ignore
-        }
-      }
-      return null;
-    },
+    /**
+     * Null when no formula gives it: it is then a plain number. `last`: some that the step doesn't write out itself,
+     * looked at when none of its own does.
+     */
+    link: (values: number[], last: readonly string[] = []): Link | null =>
+      alone(values, near) ?? (isWhole ? null : together(values)) ?? alone(values, list(last)),
   };
 }
 
@@ -131,15 +228,29 @@ interface Shot {
 
 const apart = (p: Place, q: Place) => Math.hypot(q[0] - p[0], q[1] - p[1]);
 
+interface Holding {
+  /**
+   * A small outline that lies anywhere on the part, as the groove of a thread does. Each of its places is among
+   * `told`, and how far any two are apart. So none is looked for as the sum of two, for two that have nothing to do with it
+   * can add up to one, and only one of its places is measured from the middle of the part.
+   */
+  isWhole?: boolean;
+  /** Where its lines are, in formulas that the step doesn't write out itself: for what nothing else gives. */
+  last?: readonly string[];
+  /** Gets the sizes that should move something of it and don't, because no formula says how. */
+  loose?: Set<string>;
+}
+
 /**
  * Ties a sketch down. Each relation and each dimension that would hold is tried in turn, the ones a
  * designer would choose first, and kept only if it pins something that was still free: so there is
- * never one too many, and in the end nothing is loose.
+ * never one too many, and in the end nothing is loose. `told`: the formulas its numbers come from.
  */
-function tie(
+export function tieDown(
   draw: (value: ValueOf) => { pieces: OutlinePiece[]; guides: Guide[]; centre: boolean },
   sizes: readonly DesignSize[],
   told: readonly string[],
+  { isWhole = false, last = [], loose }: Holding = {},
 ): Sketch {
   const tries = variants(sizes);
   const [first, ...others] = tries.map((t) => {
@@ -150,33 +261,33 @@ function tie(
     }
   });
   const base = first!;
+  type Drawn = typeof base;
   const kind = (p: OutlinePiece) => Object.keys(p)[0];
+  const isAlike = (d: Drawn | null): d is Drawn =>
+    d?.pieces.length === base.pieces.length &&
+    d.guides.length === base.guides.length &&
+    d.pieces.every((p, i) => kind(p) === kind(base.pieces[i]!));
   // A shape that turns into another one when a size changes a little is tied by plain numbers.
-  const steady = others.every(
-    (d) =>
-      d?.pieces.length === base.pieces.length &&
-      d.guides.length === base.guides.length &&
-      d.pieces.every((p, i) => kind(p) === kind(base.pieces[i]!)),
-  );
-  const drawings = steady ? [base, ...others.map((d) => d!)] : [base];
-  const find = finder(sizes, steady ? tries : tries.slice(0, 1), told);
+  const steady = others.every(isAlike);
+  const drawings = steady ? [base, ...others] : [base];
+  const find = finder(sizes, told, isWhole);
+  /** The measures that no formula gives: each stays what it is today. */
+  const plain: ((d: Drawn) => number)[] = [];
 
   // The points, told apart by where they are in the drawing as it is.
   const points: SketchPoint[] = [];
-  const pick: ((d: (typeof drawings)[number]) => Place)[] = [];
-  const add = (p: SketchPoint, where: (d: (typeof drawings)[number]) => Place) => {
+  const pick: ((d: Drawn) => Place)[] = [];
+  const add = (p: SketchPoint, where: (d: Drawn) => Place) => {
     points.push(p);
     pick.push(where);
     return points.length - 1;
   };
-  const endAt = (at: Place, where: (d: (typeof drawings)[number]) => Place) => {
+  const endAt = (at: Place, where: (d: Drawn) => Place) => {
     const known = points.findIndex((p) => p.is === 'end' && apart(p.at, at) < SAME);
     return known >= 0 ? known : add({ at, is: 'end' }, where);
   };
-  const lineOf = (d: (typeof drawings)[number], i: number) =>
-    (d.pieces[i] as { line: [Place, Place] }).line;
-  const arcOf = (d: (typeof drawings)[number], i: number) =>
-    (d.pieces[i] as { arc: [Place, Place, Place] }).arc;
+  const lineOf = (d: Drawn, i: number) => (d.pieces[i] as { line: [Place, Place] }).line;
+  const arcOf = (d: Drawn, i: number) => (d.pieces[i] as { arc: [Place, Place, Place] }).arc;
   /** Each piece by the points it hangs on: a line's ends, an arc's ends and middle, a circle's middle. */
   const hangs = base.pieces.map((p, i) => {
     if ('line' in p) {
@@ -186,11 +297,11 @@ function tie(
       };
     }
     if ('arc' in p) {
-      const middle = (d: (typeof drawings)[number]) => circleOf(arcOf(d, i)).middle;
+      const middle = (d: Drawn) => circleOf(arcOf(d, i)).middle;
       const ends = [0, 2].map((k) => endAt(p.arc[k]!, (d) => arcOf(d, i)[k as 0 | 2]));
       return { ends, middle: add({ at: middle(base), is: 'middle', of: i }, middle) };
     }
-    const middle = (d: (typeof drawings)[number]) => (d.pieces[i] as { circle: Place }).circle;
+    const middle = (d: Drawn) => (d.pieces[i] as { circle: Place }).circle;
     return { ends: [], middle: add({ at: middle(base), is: 'middle', of: i }, middle) };
   });
   const level = (i: number, way: 0 | 1) =>
@@ -212,68 +323,118 @@ function tie(
 
   // What is free: two numbers for each point, one for each whole circle. What pins it: a number
   // that must stay 0. Each is a direction in the space of what is free, and pins something new
-  // only when it is not made of the ones already there.
+  // only when it goes some way along what no other has pinned yet.
   const now = shots[0]!;
-  const free = points.length * 2 + circles.length;
   const state = [...now.at.flat(), ...now.radii];
-  const pinned: number[][] = [];
+  /**
+   * The directions that are still free, each of length 1 and square to all others, and to everything that is pinned. A pin
+   * looks at two to eight of hundreds of numbers, so whether it says anything new is seen at once.
+   */
+  let free = state.map((_, i) => new Float64Array(state.length).fill(1, i, i + 1));
   type Pin = (x: readonly number[]) => number;
+  /** Which numbers a pin looked at. */
+  const seen = new Set<number>();
+  const at = (x: readonly number[], i: number) => {
+    seen.add(i);
+    return x[i]!;
+  };
   const spot = (x: readonly number[], p: number | null): Place =>
-    p === null ? [0, 0] : [x[2 * p]!, x[2 * p + 1]!];
-  const directionOf = (pin: Pin): number[] => {
-    const step = 1e-4;
+    p === null ? [0, 0] : [at(x, 2 * p), at(x, 2 * p + 1)];
+  /** Where a pin points: the numbers it goes by, and how much by each. */
+  const directionOf = (pin: Pin): { on: number[]; by: number[] } => {
+    // Much less than the smallest arc is round.
+    const step = 1e-5;
     const x = [...state];
-    const way = state.map((v, i) => {
-      x[i] = v + step;
+    seen.clear();
+    pin(x);
+    const on = [...seen];
+    const by = on.map((i) => {
+      x[i] = state[i]! + step;
       const up = pin(x);
-      x[i] = v - step;
+      x[i] = state[i]! - step;
       const down = pin(x);
-      x[i] = v;
+      x[i] = state[i]!;
       return (up - down) / (2 * step);
     });
-    const size = Math.hypot(...way);
-    return size < 1e-9 ? way.map(() => 0) : way.map((v) => v / size);
+    const size = Math.hypot(...by);
+    return { on, by: by.map((v) => (size < 1e-9 ? 0 : v / size)) };
   };
   /** Takes these pins if every one of them pins something new. */
   const hold = (...pins: Pin[]): boolean => {
-    const fresh: number[][] = [];
+    const before = free;
     for (const pin of pins) {
-      const rest = directionOf(pin);
-      let left = 0;
-      // Twice, so the last digits don't add up to a direction that isn't there. Plain loops: a long
-      // outline has thousands of pins to try, and nearly all of its time goes here.
-      for (let turn = 0; turn < 2; turn += 1) {
-        for (const p of [...pinned, ...fresh]) {
-          let share = 0;
-          for (let i = 0; i < free; i += 1) share += rest[i]! * p[i]!;
-          for (let i = 0; i < free; i += 1) rest[i]! -= share * p[i]!;
-        }
-        left = Math.hypot(...rest);
-        if (left < 1e-5) return false;
+      const { on, by } = directionOf(pin);
+      // How far it goes along each that is free. Plain loops: a long outline has thousands of pins to try.
+      const along = new Float64Array(free.length);
+      let most = 0;
+      for (let k = 0; k < free.length; k += 1) {
+        let share = 0;
+        for (let j = 0; j < on.length; j += 1) share += free[k]![on[j]!]! * by[j]!;
+        if (Math.abs(share) > 1e-14) along[k] = share;
+        if (Math.abs(share) > Math.abs(along[most]!)) most = k;
       }
-      fresh.push(rest.map((v) => v / left));
+      const fresh = Math.hypot(...along);
+      if (fresh < 1e-5) {
+        free = before;
+        return false;
+      }
+      // Those it goes along are turned, all together, until only one of them lies along it: that one is pinned.
+      along[most]! += Math.sign(along[most]!) * fresh;
+      const turned = new Float64Array(state.length);
+      const add = (to: Float64Array, own: Float64Array, times: number) => {
+        for (let i = 0; i < to.length; i += 1) to[i]! += own[i]! * times;
+      };
+      free.forEach((own, k) => along[k] !== 0 && add(turned, own, along[k]!));
+      const share = -1 / (fresh * Math.abs(along[most]!));
+      free = free.map((own, k) => {
+        if (along[k] === 0) return own;
+        const next = own.slice();
+        add(next, turned, along[k]! * share);
+        return next;
+      });
+      free.splice(most, 1);
     }
-    pinned.push(...fresh);
     return true;
   };
 
-  const radius = (x: readonly number[], i: number) => {
-    const c = circles.indexOf(i);
-    if (c >= 0) return x[points.length * 2 + c]!;
-    return apart(spot(x, hangs[i]!.ends[0]!), spot(x, hangs[i]!.middle));
+  const circleAt = new Map(circles.map((i, c) => [i, points.length * 2 + c]));
+  const radius = (x: readonly number[], i: number) =>
+    circleAt.has(i)
+      ? at(x, circleAt.get(i)!)
+      : apart(spot(x, hangs[i]!.ends[0]!), spot(x, hangs[i]!.middle));
+  const radiusIn = (d: Pick<Drawn, 'pieces'>, i: number) => {
+    const p = d.pieces[i]!;
+    return 'circle' in p
+      ? p.diameter / 2
+      : circleOf((p as { arc: [Place, Place, Place] }).arc).radius;
   };
-  const radiusOf = (i: number) =>
-    shots.map((s) => {
-      const p = s.pieces[i]!;
-      return 'circle' in p
-        ? p.diameter / 2
-        : circleOf((p as { arc: [Place, Place, Place] }).arc).radius;
-    });
-  const place = (p: number | null, way: 0 | 1) =>
-    shots.map((s) => (p === null ? 0 : s.at[p]![way]));
+  const radii = base.pieces.map((p, i) => ('line' in p ? [] : shots.map((s) => radiusIn(s, i))));
+  const radiusOf = (i: number) => radii[i]!;
+  const zero = shots.map(() => 0);
+  const places = ([0, 1] as const).map((way) => points.map((_, p) => shots.map((s) => s.at[p]![way]))); // prettier-ignore
+  const place = (p: number | null, way: 0 | 1) => (p === null ? zero : places[way]![p]!);
   const always = (a: number[], b: number[]) => steady && same(a, b);
   const round = base.pieces.flatMap((p, i) => ('line' in p ? [] : [i]));
   const ties: Tie[] = [];
+  /**
+   * Tries every two of these that are alike, but for two that are tied to one third already: a hundred holes are five
+   * thousand pairs, and all but a hundred of them say nothing new.
+   */
+  const pairs = (
+    all: readonly number[],
+    isAlike: (a: number, b: number) => boolean,
+    tie: (a: number, b: number) => void,
+  ) => {
+    const first = new Map<number, number>();
+    const firstOf = (i: number) => first.get(i) ?? i;
+    all.forEach((a, k) => {
+      for (const b of all.slice(k + 1)) {
+        if (firstOf(a) === firstOf(b) || !isAlike(a, b)) continue;
+        tie(a, b);
+        first.set(b, firstOf(a));
+      }
+    });
+  };
 
   // An arc's two ends are as far from its middle: that is what an arc is, and needs no relation.
   for (const [i, p] of base.pieces.entries()) {
@@ -292,13 +453,19 @@ function tie(
         if (hold((x) => spot(x, a)[1 - way]! - spot(x, b)[1 - way]!)) ties.push({ tie: 'level', piece: i }); // prettier-ignore
       }
     }
-    round.forEach((i, k) => {
-      for (const j of round.slice(k + 1)) {
-        const [a, b] = [hangs[i]!.middle, hangs[j]!.middle];
-        if (!always(place(a, 0), place(b, 0)) || !always(place(a, 1), place(b, 1))) continue;
-        if (hold((x) => spot(x, a)[0] - spot(x, b)[0], (x) => spot(x, a)[1] - spot(x, b)[1])) ties.push({ tie: 'concentric', pieces: [i, j] }); // prettier-ignore
-      }
-    });
+    const middle = (i: number) => hangs[i]!.middle;
+    const isOver = (a: number, b: number, way: 0 | 1) => always(place(a, way), place(b, way));
+    pairs(
+      round,
+      (i, j) => ([0, 1] as const).every((way) => isOver(middle(i), middle(j), way)),
+      (i, j) => {
+        const beside =
+          (way: 0 | 1): Pin =>
+          (x) =>
+            spot(x, middle(i))[way] - spot(x, middle(j))[way];
+        if (hold(beside(0), beside(1))) ties.push({ tie: 'concentric', pieces: [i, j] });
+      },
+    );
     // The line an outline is turned round comes first, and is no side of it.
     const start = base.centre ? 1 : 0;
     base.pieces.forEach((p, i) => {
@@ -323,12 +490,13 @@ function tie(
       if (!shots.every((s) => Math.abs(kink((n) => s.at[n]!)) < 1e-5)) return;
       if (hold((x) => kink((n) => spot(x, n)))) ties.push({ tie: 'tangent', pieces: [i, j] });
     });
-    round.forEach((i, k) => {
-      for (const j of round.slice(k + 1)) {
-        if (!always(radiusOf(i), radiusOf(j))) continue;
+    pairs(
+      round,
+      (i, j) => always(radiusOf(i), radiusOf(j)),
+      (i, j) => {
         if (hold((x) => radius(x, i) - radius(x, j))) ties.push({ tie: 'equal', pieces: [i, j] });
-      }
-    });
+      },
+    );
     /** How far a point is from a straight side, or from where it would run on. */
     const offLine = (at: (n: number) => Place, i: number, point: number) => {
       const [p, u, v] = [at(point), at(line(i)[0]), at(line(i)[1])];
@@ -354,7 +522,6 @@ function tie(
         }
       }
     }
-    const zero = shots.map(() => 0);
     for (const p of points.keys()) {
       const on = ([0, 1] as const).filter((way) => always(place(p, way), zero));
       if (
@@ -372,12 +539,13 @@ function tie(
       }
     }
     for (const way of [0, 1] as const) {
-      for (const p of points.keys()) {
-        for (let q = p + 1; q < points.length; q += 1) {
-          if (!always(place(p, way), place(q, way))) continue;
+      pairs(
+        [...points.keys()],
+        (p, q) => isOver(p, q, way),
+        (p, q) => {
           if (hold((x) => spot(x, p)[way] - spot(x, q)[way])) ties.push({ tie: 'aligned', points: [p, q], way }); // prettier-ignore
-        }
-      }
+        },
+      );
     }
   }
 
@@ -402,53 +570,88 @@ function tie(
   };
   const distance = (p: number, q: number | null, way: 0 | 1, link: Link | null) => {
     const m = measure(p, q, way);
-    if (hold(m.pin)) ties.push({ tie: 'distance', points: [p, q], way, value: m.values[0]!, ...link }); // prettier-ignore
+    if (!hold(m.pin)) return;
+    ties.push({ tie: 'distance', points: [p, q], way, value: m.values[0]!, ...link });
+    if (!link) plain.push((d) => pick[p]!(d)[way] - (q === null ? 0 : pick[q]!(d)[way]));
   };
   const size = (i: number, link: Link | null) => {
     const whole = 'circle' in base.pieces[i]!;
-    if (hold((x) => radius(x, i))) {
-      const value = radiusOf(i)[0]! * (whole ? 2 : 1);
-      ties.push({ tie: whole ? 'diameter' : 'radius', piece: i, value, ...link });
-    }
+    if (!hold((x) => radius(x, i))) return;
+    const value = radiusOf(i)[0]! * (whole ? 2 : 1);
+    ties.push({ tie: whole ? 'diameter' : 'radius', piece: i, value, ...link });
+    if (!link) plain.push((d) => radiusIn(d, i));
   };
   const across = (i: number) => radiusOf(i).map((r) => ('circle' in base.pieces[i]! ? 2 * r : r));
-  if (steady) {
+  if (steady && !isWhole) {
+    const wide = round.map((i) => [i, across(i)] as const);
+    const today = stops.map((list, way) => list.map((p) => place(p, way as 0 | 1)[0]!));
     for (const s of find.names) {
       const link = find.link(s.values);
-      for (const i of round) if (same(across(i), s.values)) size(i, link);
+      for (const [i, values] of wide) if (same(values, s.values)) size(i, link);
+      const own = s.values[0]!;
+      const within = 2 * SAME * Math.max(1, Math.abs(own));
       for (const way of [0, 1] as const) {
-        const list = stops[way]!;
-        list.forEach((q, k) => {
-          for (const p of list.slice(k + 1)) {
-            if (same(measure(p!, q, way).values, s.values)) distance(p!, q, way, link);
+        const [list, at] = [stops[way]!, today[way]!];
+        for (const [k, q] of list.entries()) {
+          for (let l = k + 1; l < list.length; l += 1) {
+            // As they are today first: that costs nothing, and hardly any two are so far apart.
+            if (Math.abs(Math.abs(at[l]! - at[k]!) - own) > within) continue;
+            if (same(measure(list[l]!, q, way).values, s.values)) distance(list[l]!, q, way, link);
           }
-        });
+        }
       }
     }
   }
+  /**
+   * What the places are measured from, each way: the part's origin. The middle of the part may run right through a small
+   * outline. A place of it that is there today would then be tied to it for good, and one beside it would cross it when a
+   * size changes. So of such an outline one place is measured from the origin, the furthest from it that a size
+   * drives. All others are measured from that one, or from each other where a size drives only that.
+   */
+  const furthest = ([0, 1] as const).map((way): number | null => {
+    if (!isWhole || !steady) return null;
+    const off = (p: number) => Math.abs(place(p, way)[0]!);
+    const driven = (stops[way]!.slice(1) as number[]).filter((p) => find.link(place(p, way)));
+    return driven.sort((p, q) => off(q) - off(p))[0] ?? null;
+  });
   for (const linked of steady ? [true, false] : [false]) {
     for (const i of round) {
-      const link = linked ? find.link(across(i)) : null;
+      const link = linked ? find.link(across(i), last) : null;
       if (link || !linked) size(i, link);
     }
     for (const way of [0, 1] as const) {
-      for (const p of linked ? stops[way]!.slice(1) : points.keys()) {
-        if (Math.abs(place(p, way)[0]!) < SAME) continue;
-        const link = linked ? find.link(measure(p!, null, way).values) : null;
-        if (link || !linked) distance(p!, null, way, link);
+      const far = furthest[way]!;
+      const all = linked ? (stops[way]!.slice(1) as number[]) : [...points.keys()];
+      for (const p of far === null ? all : [far, ...all]) {
+        const from = far === null || p === far ? [null] : linked ? [far, ...all] : [far];
+        for (const q of from) {
+          const { values } = measure(p, q, way);
+          if (Math.abs(values[0]!) < SAME) continue;
+          const link = linked ? find.link(values, last) : null;
+          if (!link && linked) continue;
+          distance(p, q, way, link);
+          break;
+        }
       }
     }
   }
-  // What is left is at the origin by chance only, in a shape that is not steady.
+  // What is left is at the origin by chance only: there is no distance that a size could drive.
   for (const way of [0, 1] as const) {
     for (const p of points.keys()) {
       if (Math.abs(place(p, way)[0]!) < SAME && hold((x) => spot(x, p)[way])) {
         ties.push({ tie: 'aligned', points: [p, null], way });
+        plain.push((d) => pick[p]!(d)[way]);
       }
     }
   }
-  if (pinned.length !== free)
-    throw new Error(`A sketch is left loose: ${pinned.length} of ${free}`);
+  if (free.length > 0) throw new Error(`A sketch is left loose: ${free.length} of ${state.length}`);
+  if (loose && plain.length > 0) {
+    const measured = (value: ValueOf) => {
+      const d = draw(value);
+      return isAlike(d) ? plain.map((of) => of(d)) : null;
+    };
+    for (const name of movedBy(sizes, told, measured)) loose.add(name);
+  }
   return {
     pieces: base.pieces.map((p, i) => (base.centre && i === 0 ? { ...p, centre: true } : p)),
     points,
@@ -458,15 +661,15 @@ function tie(
 
 type Outline = Extract<DesignStep, { do: 'pull' }>['outline'];
 
-/** Every formula written in a part of a step. */
-const formulasIn = (part: unknown): string[] =>
+/** Every text in a part of a step, or of what is made of one. */
+export const textsIn = (part: unknown): string[] =>
   typeof part === 'string'
-    ? part.trim().startsWith('=')
-      ? [part]
-      : []
+    ? [part]
     : part && typeof part === 'object'
-      ? Object.values(part).flatMap(formulasIn)
+      ? Object.values(part).flatMap(textsIn)
       : [];
+/** Every formula written in a part of a step. */
+export const formulasIn = (part: unknown): string[] => textsIn(part).filter((t) => t.trim().startsWith('=')); // prettier-ignore
 
 const bare = (raw: number | string | undefined): string =>
   raw === undefined ? '0' : String(raw).trim().replace(/^=/, '');
@@ -529,42 +732,95 @@ export interface Tied {
   sketch?: Sketch;
   /** The wider mouth of a hole: a sketch of its own. */
   top?: Sketch;
-  /** What drives the numbers of the feature itself, by what they are. */
+  /**
+   * What drives the numbers of the feature itself, by what they are. Of a countersink `topDepth` is how deep its cone
+   * goes, and `topAngle` half its angle, in degrees: how far a cut narrows. `angle`: the part of a circle that copies are
+   * spread over; a whole circle has none.
+   */
   links: Record<string, Link>;
+  /** The designer's sizes that something of it should follow and doesn't: they are told so. */
+  loose?: string[];
+}
+
+/** What drives the numbers of a feature itself. `told`: the formulas they come from. Whether anything does is what `link` answers. */
+export function linker(sizes: readonly DesignSize[], told: readonly string[]) {
+  const tries = variants(sizes);
+  const find = finder(sizes, told);
+  const links: Record<string, Link> = {};
+  const link = (key: string, of: (value: ValueOf) => number, last?: readonly string[]): boolean => {
+    const values = tries.map((t) => of(valueIn(t)));
+    const found = find.link(values, last);
+    if (found) links[key] = found;
+    return !!found;
+  };
+  return { links, link };
+}
+
+/** Every size that a step names, but for those of its thread: what that follows is told by itself. */
+export const sizesNamedIn = (step: DesignStep): string[] => {
+  const own = step.do === 'thread' ? null : step.do === 'hole' ? { ...step, thread: undefined } : step; // prettier-ignore
+  return [...new Set(formulasIn(own).flatMap(sizesIn))];
+};
+
+/** Where the sides of a rectangle or a slot lie, and the middles of a slot's round ends: each comes of three numbers. */
+function ofBox(o: Outline, plane: Plane): Sum[] {
+  if (o.shape !== 'rectangle' && o.shape !== 'slot') return [];
+  const [u, v] = (o.at ?? [0, 0]).map(sumOf) as [Sum, Sum];
+  const [length, width] = [half(o.length), half(o.width)];
+  const along = o.shape === 'slot' ? less(length, width) : length;
+  const isAcross = o.shape === 'slot' && o.along !== PLANE_AXES[plane].first;
+  const [first, second] = isAcross ? [width, along] : [along, width];
+  return [sum(u, first), less(u, first), sum(v, second), less(v, second)];
 }
 
 /** How a step is tied to the sizes. Only for a design that passed every check. */
 export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
-  const tries = variants(sizes);
   const told = formulasIn(step);
-  const links: Record<string, Link> = {};
-  const link = (key: string, of: (value: ValueOf) => number) => {
-    const values = tries.map((t) => of(valueIn(t)));
-    const found = finder(sizes, tries, told).link(values);
-    if (found) links[key] = found;
+  const { links, link } = linker(sizes, told);
+  const loose = new Set<string>();
+  /** A number that nothing drives, or that SolidWorks doesn't have: whatever size moves it is told. */
+  const stays = (of: (value: ValueOf) => number) =>
+    movedBy(sizes, told, (value) => [of(value)]).forEach((name) => loose.add(name));
+  const today = valueIn(new Map(sizes.map((s) => [s.name, s.value])));
+  /** As a step would write them, had it to: each as a length, and so not below 0. One without a size drives nothing. */
+  const writtenOut = (all: readonly Sum[]) =>
+    all.filter((of) => sizesIn(written(of)).length > 0).map((of) => written(today(`=${written(of)}`) < 0 ? scaled(of, -1) : of)); // prettier-ignore
+  /** `own`: a formula of it that the step doesn't write out itself. */
+  const drive = (key: string, of: (value: ValueOf) => number, own?: Sum) => {
+    if (!link(key, of, writtenOut(own ? [own] : []))) stays(of);
   };
   const reach = (s: { from: number | string; to: number | string }) => {
-    link('depth', (v) => Math.abs(v(s.to) - v(s.from)));
-    if (s.from !== 0) link('level', (v) => Math.abs(v(s.from)));
+    // It may be told from a plain number outside the part: then no two formulas give it.
+    drive('depth', (v) => Math.abs(v(s.to) - v(s.from)), less(sumOf(s.to), sumOf(s.from)));
+    const level = (v: ValueOf) => Math.abs(v(s.from));
+    // At the part's own middle there is no plane, and so no number that could follow.
+    if (level(today) < 1e-6) stays(level);
+    else drive('level', level);
   };
-  const outline = (o: Outline, plane: Parameters<typeof piecesOf>[0]) =>
-    tie(
+  const outline = (o: Outline, plane: Plane) =>
+    tieDown(
       (value) => ({ pieces: piecesOf(plane, o, value), guides: guidesOf(o, value), centre: false }),
       sizes,
       [...told, ...ofBand(o)],
+      { last: writtenOut(ofBox(o, plane)), loose },
     );
+  const tied = (own: Pick<Tied, 'sketch' | 'top'> = {}): Tied => ({
+    ...own,
+    links,
+    ...(loose.size > 0 && { loose: sizes.flatMap((s) => (loose.has(s.name) ? [s.name] : [])) }),
+  });
   switch (step.do) {
     case 'pull':
     case 'cut':
       reach(step);
-      return { sketch: outline(step.outline, step.plane), links };
+      return tied({ sketch: outline(step.outline, step.plane) });
     case 'spin':
     case 'groove':
-      return { sketch: tie((value) => turnedDrawing(step, value), sizes, told), links };
+      return tied({ sketch: tieDown((value) => turnedDrawing(step, value), sizes, told, { loose }) }); // prettier-ignore
     case 'hole': {
       reach(step);
       const holes = (diameter: number | string) =>
-        tie(
+        tieDown(
           (value) => ({
             pieces: step.at.map((p) => ({
               circle: [value(p[0]!), value(p[1]!)] as Place,
@@ -575,36 +831,55 @@ export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
           }),
           sizes,
           told,
+          { loose },
         );
       const wide = step.countersink ?? step.counterbore;
       if (step.counterbore) {
         const { depth } = step.counterbore;
-        link('topDepth', (v) => v(depth));
+        drive('topDepth', (v) => v(depth));
       }
-      return { sketch: holes(step.diameter), ...(wide && { top: holes(wide.diameter) }), links };
+      if (step.countersink) {
+        const { diameter, angle } = step.countersink;
+        const deep = divided(less(half(diameter), half(step.diameter)), tangent(half(angle)));
+        drive('topDepth', (v) => v(`=${written(deep)}`), deep);
+        drive('topAngle', (v) => v(angle) / 2, half(angle));
+      }
+      return tied({ sketch: holes(step.diameter), ...(wide && { top: holes(wide.diameter) }) });
     }
     case 'repeat_row':
-      link('spacing', (v) => Math.abs(v(step.spacing)));
-      link('count', (v) => v(step.count));
-      return { links };
-    case 'repeat_circle':
-    case 'repeat_curve':
-      link('count', (v) => v(step.count));
-      if (step.do === 'repeat_curve') {
-        link('radius', (v) => v(step.radius));
-        // From one to the next, in degrees round the bend.
-        told.push(`=(${bare(step.spacing)}) / (${bare(step.radius)}) * ${180 / Math.PI}`);
-        link('turn', (v) => (v(step.spacing) / v(step.radius)) * (180 / Math.PI));
+      drive('spacing', (v) => Math.abs(v(step.spacing)));
+      drive('count', (v) => v(step.count));
+      return tied();
+    case 'repeat_circle': {
+      drive('count', (v) => v(step.count));
+      const spread = (v: ValueOf) => v(step.angle);
+      if (spread(today) === 360) stays(spread);
+      else drive('angle', spread);
+      return tied();
+    }
+    case 'repeat_curve': {
+      drive('count', (v) => v(step.count));
+      // Two planes hold its middle, and one of them goes by the radius: where the bend itself is at the part's own middle.
+      const { out } = waysOfBend(step.plane, step.bulges)!;
+      const at = step.at ?? [0, 0];
+      for (const way of [0, 1] as const) {
+        const isRadius = out[way] !== 0 && sumOf(at[way]).length === 0;
+        if (isRadius) drive('radius', (v) => v(step.radius));
+        else stays((v) => middleOfBend([v(at[0]!), v(at[1]!)], v(step.radius), out)[way]);
       }
-      return { links };
+      // From one to the next, in degrees round the bend.
+      const turn = `(${bare(step.spacing)}) / (${bare(step.radius)}) * ${180 / Math.PI}`;
+      drive('turn', (v) => v(`=${turn}`), [[turn, 1]]);
+      return tied();
+    }
     case 'round':
-      link('radius', (v) => v(step.radius));
-      return { links };
+      drive('radius', (v) => v(step.radius));
+      return tied();
     case 'bevel':
-      link('size', (v) => v(step.size));
-      return { links };
+      drive('size', (v) => v(step.size));
+      return tied();
     case 'mirror':
     case 'thread':
-      return { links };
+      return tied();
   }
 }

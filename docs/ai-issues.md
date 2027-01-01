@@ -220,8 +220,8 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Asked** | For a screw; then “yes”, “ok”, and the sizes once more |
 | **What went wrong** | The same part was sent five times in twenty minutes, each time as if it were new, and with a new claim that the sizes were confirmed now. The designer never built it |
 | **Why** | Nothing told the assistant that what it sent was what stood already. It asked the designer to confirm its sizes in the chat, and has no way to keep that they did: only a button does it |
-| **Fixed by** | COAL sees that the part it is sent is the one that stands, and says so to the assistant: nothing is saved, and there is no new number. A size the designer has meanwhile written becomes theirs. The instructions say what “yes” means, and that only the button under the sizes keeps that they were checked |
-| **Guarded by** | `yes-means-go-on`, `test/design-answers.test.ts` |
+| **Fixed by** | COAL sees that the part it is sent is the one that stands, and says so to the assistant: nothing is saved, and there is no new number. A size the designer has meanwhile written becomes theirs. Only the shape of the two and their formulas are compared: after an update, a bent cage that was the same came back as a new part once. A part with a thread that COAL had no time for, or did not get right, is tried again, and has a new number only when more of its threads are cut. The instructions say what “yes” means, and that only the button under the sizes keeps that they were checked |
+| **Guarded by** | `yes-means-go-on`, `test/design-answers.test.ts`, `test/designs.test.ts` |
 | **Status** | fixed |
 
 ### R16 · It kept saying “press Build” where Build could not work
@@ -232,7 +232,7 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Asked** | For a screw and a cage with threads, in a SolidWorks with an old version of COAL |
 | **What went wrong** | Every answer ended with “press Build”. The button was greyed out, because that version could not make threads. The designer went on answering “yes” for forty minutes |
 | **Why** | The page knew what the button could do, and the assistant did not |
-| **Fixed by** | The page tells which version of COAL is in the SolidWorks it is shown in, and the assistant is told, with each message and with each part, whether Build works there, needs an update, or isn’t there at all |
+| **Fixed by** | The page tells which version of COAL is in the SolidWorks it is shown in, and the assistant is told, with each message and with each part, whether Build works there, needs an update, or isn’t there at all, and whether SolidWorks could not make the part the last time |
 | **Guarded by** | `build-is-greyed-out`, `test/design-answers.test.ts` |
 | **Status** | fixed |
 
@@ -306,4 +306,52 @@ Each entry: what was asked, in general words; what went wrong; why; what fixed i
 | **Why** | A 12/14 taper goes from 12 to 14 mm over 20 mm of length ([sources](./designs.md#where-the-list-comes-from)), so a bore of 14 mm narrows to 12.6. The check of sources found 12 and 14 in what the designer had written, and let them pass |
 | **Fixed by** | The name of a taper is no source for a size. The assistant knows the slope, marks what it takes from it as proposed, and asks the designer to check it, for every maker has a taper of their own |
 | **Guarded by** | `hip-head`, `test/design-notices.test.ts` |
+| **Status** | fixed |
+
+### R23 · Asked for a real thread, it sent the same part again
+
+| | |
+|---|---|
+| **Found** | 30 Dec 2026, by a designer trying the SolidWorks beta |
+| **Asked** | For a bone screw; then why it has no thread, and to make a real one |
+| **What went wrong** | The screw had a plain shaft with a mark where its thread should be. Asked for the thread, the assistant sent the same part once more, and the designer went round in circles |
+| **Why** | COAL could only mark a thread, and refused a pitch as coarse as a bone screw’s. Nothing told the assistant whether a thread was cut or only marked, so it spoke of a thread where there was none. And a part sent again with the same steps counts as the same part |
+| **Fixed by** | COAL [cuts threads](./threads.md), in its own build and in SolidWorks ([P189](./decisions.md)). The assistant is told what became of each one in both, with why and what helps, and may not call one real that isn’t cut. A part from before is made anew when it is sent again, and a bone screw then gets a bone thread, not the machine thread of its mark. A mark in place of a thread that nobody seems to want is held up once. The real assistant was asked on 31 December 2026 and 1 January 2027 ([the results](./designs.md#the-design-exam)): a pin and a bone screw from before came back with real threads, and a cortical screw with the thread of its standard |
+| **Guarded by** | `make-it-real`, `make-the-screw-real`, `cortical-screw`, `test/design-threads.test.ts`, `test/design-exam.test.ts` |
+| **Status** | fixed |
+
+### R24 · A locking plate got straight threads in its holes
+
+| | |
+|---|---|
+| **Found** | 31 Dec 2026, by us, with the design exam |
+| **Asked** | A locking plate with threaded holes, for screws of a given width |
+| **What went wrong** | Each hole had a straight thread, and the part was called a plate with threaded holes for those screws. It looks right, and no locking screw holds in it. The next day COAL asked about it once. The assistant sent the straight threads again, and COAL took them |
+| **Why** | A locking screw holds in a thread that stands on a cone, and COAL can’t make that one. The instructions said never to put a straight one in its place, but “threaded holes” counted for more. And what is only asked about once gets through by being sent again |
+| **Fixed by** | COAL never takes a straight thread in a hole that is called a locking one, however often it is sent, and says what to make in its place: the plain cone, with the thread named as left out. Of any other hole in such a plate it asks once. Plates by another name, such as variable-angle, count as locking. A thread that the designer asked for by its name, or as an ordinary one, stays theirs ([all of it](./threads.md#what-the-assistant-is-told)). The design exam asks for a locking plate and for a variable-angle one: asked again, both had plain cones, and the answer said that their thread is left out |
+| **Guarded by** | `locking-holes`, `variable-angle-holes`, `test/design-guards.test.ts`, `test/design-exam.test.ts` |
+| **Status** | fixed |
+
+### R25 · A pedicle screw got the thin core of another screw
+
+| | |
+|---|---|
+| **Found** | 31 Dec 2026, by us, with the design exam |
+| **Asked** | A pedicle screw with a double lead, with no word on its core |
+| **What went wrong** | Its core was that of the standard’s cancellous screw as wide: less than half of its width, which makes it weak. The answer asked the designer to check it, and didn’t say that it is thin |
+| **Why** | The assistant had just been given the standards’ numbers, for a screw whose standard is named. No standard has a pedicle screw, so it took those of the nearest one in width |
+| **Fixed by** | COAL holds up a core of the assistant’s own that is less than two thirds of the width, once in a reply, and says which one it would propose. A standard counts as named by the screw they asked for last, and only where no other kind is named with it: a cancellous screw earlier in the chat doesn’t lend its core to the next one, also when they had checked it there. Nor is the core of the screw they have doubted because they write “make screw longer” ([all of it](./threads.md#what-the-assistant-is-told)). Asked again, by itself and right after a cancellous screw, it had two thirds, and the answer asked to check it |
+| **Guarded by** | `pedicle-screw`, `cancellous-then-pedicle`, `test/design-guards.test.ts`, `test/design-exam.test.ts` |
+| **Status** | fixed |
+
+### R26 · It put back a size that the designer had changed meanwhile
+
+| | |
+|---|---|
+| **Found** | 1 Jan 2027, by us, in the last look at real threads |
+| **Asked** | For another radius. While the assistant was at it, the designer typed another length in the panel |
+| **What went wrong** | The assistant sent the whole part as it had read it, with the new radius, and the part had its old length again. The answer spoke of the radius only |
+| **Why** | The assistant was held to what came while COAL was building, and not to what came while it was thinking, which is the longer time |
+| **Fixed by** | COAL counts the last part that a reply has seen. Where another one stands, the assistant’s isn’t kept: it reads the design again, and makes its change on the part that stands ([how](./designs.md#the-assistant)) |
+| **Guarded by** | `test/design-trouble.test.ts` |
 | **Status** | fixed |

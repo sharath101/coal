@@ -1172,6 +1172,48 @@
         "flipped": false
       },
       {
+        "what": "cut",
+        "name": "Stop hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                8.0
+              ],
+              "diameter": 2.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "turn",
+        "name": "Stops",
+        "of": [
+          6
+        ],
+        "plane": "XY",
+        "axis": "Z",
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 150.0,
+        "count": 3,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
         "what": "groove",
         "name": "Grip",
         "plane": "XZ",
@@ -1432,6 +1474,65 @@
                 -9.526279
               ],
               "diameter": 3.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Stop hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                8.0
+              ],
+              "diameter": 2.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Stops",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -7.727407,
+                2.070552
+              ],
+              "diameter": 2.0
+            }
+          ],
+          [
+            {
+              "circle": [
+                -4.0,
+                -6.928203
+              ],
+              "diameter": 2.0
             }
           ]
         ]
@@ -2128,21 +2229,6 @@
         "flipped": false
       },
       {
-        "what": "thread",
-        "name": "Outside thread",
-        "of": [],
-        "plane": null,
-        "axis": null,
-        "about": [
-          0.0,
-          0.0
-        ],
-        "by": 18.0,
-        "count": 0,
-        "bothWays": false,
-        "flipped": false
-      },
-      {
         "what": "cut",
         "name": "Tapped hole",
         "plane": "YZ",
@@ -2168,19 +2254,156 @@
         ]
       },
       {
-        "what": "thread",
+        "what": "thread cut",
+        "name": "Outside thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "-X",
+        "about": 0.0,
+        "from": 30.4875,
+        "lead": 1.0,
+        "long": 18.05,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                30.925,
+                3.05
+              ],
+              "to": [
+                30.925,
+                3.0
+              ]
+            },
+            {
+              "from": [
+                30.925,
+                3.0
+              ],
+              "to": [
+                30.6125,
+                2.458734
+              ]
+            },
+            {
+              "from": [
+                30.6125,
+                2.458734
+              ],
+              "to": [
+                30.3625,
+                2.458734
+              ]
+            },
+            {
+              "from": [
+                30.3625,
+                2.458734
+              ],
+              "to": [
+                30.05,
+                3.0
+              ]
+            },
+            {
+              "from": [
+                30.05,
+                3.0
+              ],
+              "to": [
+                30.05,
+                3.05
+              ]
+            },
+            {
+              "from": [
+                30.05,
+                3.05
+              ],
+              "to": [
+                30.925,
+                3.05
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
         "name": "Tapped hole thread",
-        "of": [],
-        "plane": null,
-        "axis": null,
-        "about": [
-          0.0,
-          0.0
-        ],
-        "by": 6.0,
-        "count": 0,
-        "bothWays": false,
-        "flipped": false
+        "plane": "XY",
+        "level": 0.0,
+        "way": "+X",
+        "about": 0.0,
+        "from": -0.200588,
+        "lead": 0.5,
+        "long": 6.025,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                -0.376176,
+                1.2
+              ],
+              "to": [
+                -0.376176,
+                1.25
+              ]
+            },
+            {
+              "from": [
+                -0.376176,
+                1.25
+              ],
+              "to": [
+                -0.231838,
+                1.5
+              ]
+            },
+            {
+              "from": [
+                -0.231838,
+                1.5
+              ],
+              "to": [
+                -0.169338,
+                1.5
+              ]
+            },
+            {
+              "from": [
+                -0.169338,
+                1.5
+              ],
+              "to": [
+                -0.025,
+                1.25
+              ]
+            },
+            {
+              "from": [
+                -0.025,
+                1.25
+              ],
+              "to": [
+                -0.025,
+                1.2
+              ]
+            },
+            {
+              "from": [
+                -0.025,
+                1.2
+              ],
+              "to": [
+                -0.376176,
+                1.2
+              ]
+            }
+          ]
+        ]
       }
     ]
   },
@@ -2938,6 +3161,2769 @@
           0.0
         ],
         "by": 0.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "bone-screw",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Head",
+        "plane": "YZ",
+        "level": 0.0,
+        "depth": 3.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "pull",
+        "name": "Shaft",
+        "plane": "YZ",
+        "level": 3.0,
+        "depth": 11.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 4.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "bevel",
+        "name": "Tip",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread cut",
+        "name": "Bone thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "-X",
+        "about": 0.0,
+        "from": 14.9125,
+        "lead": 1.75,
+        "long": 9.5875,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                15.7375,
+                2.3
+              ],
+              "to": [
+                15.7375,
+                2.25
+              ]
+            },
+            {
+              "from": [
+                15.7375,
+                2.25
+              ],
+              "to": [
+                15.713094,
+                1.784299
+              ]
+            },
+            {
+              "from": [
+                15.713094,
+                1.784299
+              ],
+              "through": [
+                15.620011,
+                1.582388
+              ],
+              "to": [
+                15.413505,
+                1.5
+              ]
+            },
+            {
+              "from": [
+                15.413505,
+                1.5
+              ],
+              "to": [
+                15.133223,
+                1.5
+              ]
+            },
+            {
+              "from": [
+                15.133223,
+                1.5
+              ],
+              "through": [
+                14.671474,
+                1.612989
+              ],
+              "to": [
+                14.314071,
+                1.926424
+              ]
+            },
+            {
+              "from": [
+                14.314071,
+                1.926424
+              ],
+              "to": [
+                14.0875,
+                2.25
+              ]
+            },
+            {
+              "from": [
+                14.0875,
+                2.25
+              ],
+              "to": [
+                14.0875,
+                2.3
+              ]
+            },
+            {
+              "from": [
+                14.0875,
+                2.3
+              ],
+              "to": [
+                15.7375,
+                2.3
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "bone-screw",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Head",
+        "plane": "YZ",
+        "level": 0.0,
+        "depth": 3.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "pull",
+        "name": "Shaft",
+        "plane": "YZ",
+        "level": 3.0,
+        "depth": 11.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 4.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "bevel",
+        "name": "Tip",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread",
+        "name": "Bone thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 9.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "tapped-block",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Block",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -6.0,
+                -4.5
+              ],
+              "to": [
+                6.0,
+                -4.5
+              ]
+            },
+            {
+              "from": [
+                6.0,
+                -4.5
+              ],
+              "to": [
+                6.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                6.0,
+                4.5
+              ],
+              "to": [
+                -6.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                -6.0,
+                4.5
+              ],
+              "to": [
+                -6.0,
+                -4.5
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 8.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -3.0,
+                1.5
+              ],
+              "diameter": 3.3
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "Hole thread",
+        "plane": "XZ",
+        "level": 1.5,
+        "way": "+Z",
+        "about": -3.0,
+        "from": -0.280823,
+        "lead": 0.7,
+        "long": 5.035,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                -1.4,
+                -0.526646
+              ],
+              "to": [
+                -1.35,
+                -0.526646
+              ]
+            },
+            {
+              "from": [
+                -1.35,
+                -0.526646
+              ],
+              "to": [
+                -1.0,
+                -0.324573
+              ]
+            },
+            {
+              "from": [
+                -1.0,
+                -0.324573
+              ],
+              "to": [
+                -1.0,
+                -0.237073
+              ]
+            },
+            {
+              "from": [
+                -1.0,
+                -0.237073
+              ],
+              "to": [
+                -1.35,
+                -0.035
+              ]
+            },
+            {
+              "from": [
+                -1.35,
+                -0.035
+              ],
+              "to": [
+                -1.4,
+                -0.035
+              ]
+            },
+            {
+              "from": [
+                -1.4,
+                -0.035
+              ],
+              "to": [
+                -1.4,
+                -0.526646
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "tapped-block",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Block",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -6.0,
+                -4.5
+              ],
+              "to": [
+                6.0,
+                -4.5
+              ]
+            },
+            {
+              "from": [
+                6.0,
+                -4.5
+              ],
+              "to": [
+                6.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                6.0,
+                4.5
+              ],
+              "to": [
+                -6.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                -6.0,
+                4.5
+              ],
+              "to": [
+                -6.0,
+                -4.5
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 8.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -3.0,
+                1.5
+              ],
+              "diameter": 3.3
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Hole thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 5.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "lead-pin",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Pin",
+        "plane": "XZ",
+        "level": 0.0,
+        "depth": 20.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 6.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "Double thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "-Y",
+        "about": 0.0,
+        "from": 14.5625,
+        "lead": 2.0,
+        "long": 8.125,
+        "left": true,
+        "outlines": [
+          [
+            {
+              "from": [
+                3.05,
+                15.0
+              ],
+              "to": [
+                3.0,
+                15.0
+              ]
+            },
+            {
+              "from": [
+                3.0,
+                15.0
+              ],
+              "to": [
+                2.458734,
+                14.6875
+              ]
+            },
+            {
+              "from": [
+                2.458734,
+                14.6875
+              ],
+              "to": [
+                2.458734,
+                14.4375
+              ]
+            },
+            {
+              "from": [
+                2.458734,
+                14.4375
+              ],
+              "to": [
+                3.0,
+                14.125
+              ]
+            },
+            {
+              "from": [
+                3.0,
+                14.125
+              ],
+              "to": [
+                3.05,
+                14.125
+              ]
+            },
+            {
+              "from": [
+                3.05,
+                14.125
+              ],
+              "to": [
+                3.05,
+                15.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "turn",
+        "name": "Double thread starts",
+        "of": [
+          1
+        ],
+        "plane": "XZ",
+        "axis": "Y",
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 360.0,
+        "count": 2,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "lead-pin",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Pin",
+        "plane": "XZ",
+        "level": 0.0,
+        "depth": 20.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 6.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Double thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 14.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "tapped-plate",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -18.0,
+                -10.0
+              ],
+              "to": [
+                18.0,
+                -10.0
+              ]
+            },
+            {
+              "from": [
+                18.0,
+                -10.0
+              ],
+              "to": [
+                18.0,
+                10.0
+              ]
+            },
+            {
+              "from": [
+                18.0,
+                10.0
+              ],
+              "to": [
+                -18.0,
+                10.0
+              ]
+            },
+            {
+              "from": [
+                -18.0,
+                10.0
+              ],
+              "to": [
+                -18.0,
+                -10.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "First hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -10.0,
+                5.0
+              ],
+              "diameter": 2.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "row",
+        "name": "Holes",
+        "of": [
+          1
+        ],
+        "plane": null,
+        "axis": "X",
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 10.0,
+        "count": 3,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "mirror",
+        "name": "Other side",
+        "of": [
+          1,
+          2
+        ],
+        "plane": "XZ",
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread cut",
+        "name": "First hole thread",
+        "plane": "XZ",
+        "level": 5.0,
+        "way": "+Z",
+        "about": -10.0,
+        "from": -0.200588,
+        "lead": 0.5,
+        "long": 4.401175,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                -8.8,
+                -0.376176
+              ],
+              "to": [
+                -8.75,
+                -0.376176
+              ]
+            },
+            {
+              "from": [
+                -8.75,
+                -0.376176
+              ],
+              "to": [
+                -8.5,
+                -0.231838
+              ]
+            },
+            {
+              "from": [
+                -8.5,
+                -0.231838
+              ],
+              "to": [
+                -8.5,
+                -0.169338
+              ]
+            },
+            {
+              "from": [
+                -8.5,
+                -0.169338
+              ],
+              "to": [
+                -8.75,
+                -0.025
+              ]
+            },
+            {
+              "from": [
+                -8.75,
+                -0.025
+              ],
+              "to": [
+                -8.8,
+                -0.025
+              ]
+            },
+            {
+              "from": [
+                -8.8,
+                -0.025
+              ],
+              "to": [
+                -8.8,
+                -0.376176
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "row",
+        "name": "Holes threads",
+        "of": [
+          4
+        ],
+        "plane": null,
+        "axis": "X",
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 10.0,
+        "count": 3,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread cut",
+        "name": "Other side thread",
+        "plane": "XZ",
+        "level": -5.0,
+        "way": "+Z",
+        "about": -10.0,
+        "from": -0.200588,
+        "lead": 0.5,
+        "long": 4.401175,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                -8.8,
+                -0.376176
+              ],
+              "to": [
+                -8.75,
+                -0.376176
+              ]
+            },
+            {
+              "from": [
+                -8.75,
+                -0.376176
+              ],
+              "to": [
+                -8.5,
+                -0.231838
+              ]
+            },
+            {
+              "from": [
+                -8.5,
+                -0.231838
+              ],
+              "to": [
+                -8.5,
+                -0.169338
+              ]
+            },
+            {
+              "from": [
+                -8.5,
+                -0.169338
+              ],
+              "to": [
+                -8.75,
+                -0.025
+              ]
+            },
+            {
+              "from": [
+                -8.75,
+                -0.025
+              ],
+              "to": [
+                -8.8,
+                -0.025
+              ]
+            },
+            {
+              "from": [
+                -8.8,
+                -0.025
+              ],
+              "to": [
+                -8.8,
+                -0.376176
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "row",
+        "name": "Other side threads",
+        "of": [
+          6
+        ],
+        "plane": null,
+        "axis": "X",
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 10.0,
+        "count": 3,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "tapped-plate",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -18.0,
+                -10.0
+              ],
+              "to": [
+                18.0,
+                -10.0
+              ]
+            },
+            {
+              "from": [
+                18.0,
+                -10.0
+              ],
+              "to": [
+                18.0,
+                10.0
+              ]
+            },
+            {
+              "from": [
+                18.0,
+                10.0
+              ],
+              "to": [
+                -18.0,
+                10.0
+              ]
+            },
+            {
+              "from": [
+                -18.0,
+                10.0
+              ],
+              "to": [
+                -18.0,
+                -10.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "First hole",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -10.0,
+                5.0
+              ],
+              "diameter": 2.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "First hole thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 4.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "cut",
+        "name": "Holes",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                5.0
+              ],
+              "diameter": 2.5
+            }
+          ],
+          [
+            {
+              "circle": [
+                10.0,
+                5.0
+              ],
+              "diameter": 2.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Holes thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 4.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread",
+        "name": "Holes thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 4.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "cut",
+        "name": "Other side",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 4.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                -10.0,
+                -5.0
+              ],
+              "diameter": 2.5
+            }
+          ],
+          [
+            {
+              "circle": [
+                0.0,
+                -5.0
+              ],
+              "diameter": 2.5
+            }
+          ],
+          [
+            {
+              "circle": [
+                10.0,
+                -5.0
+              ],
+              "diameter": 2.5
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Other side thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 4.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread",
+        "name": "Other side thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 4.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "thread",
+        "name": "Other side thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 4.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "lag-screw",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Shank",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 2.6
+            }
+          ]
+        ]
+      },
+      {
+        "what": "pull",
+        "name": "Threaded end",
+        "plane": "XY",
+        "level": 10.0,
+        "depth": 12.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 4.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "bevel",
+        "name": "Tip",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.8,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "cut",
+        "name": "Bore",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 22.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 1.1
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "Lag thread",
+        "plane": "XZ",
+        "level": 0.0,
+        "way": "-Z",
+        "about": 0.0,
+        "from": 22.9125,
+        "lead": 1.75,
+        "long": 13.825,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                2.05,
+                23.7375
+              ],
+              "to": [
+                2.0,
+                23.7375
+              ]
+            },
+            {
+              "from": [
+                2.0,
+                23.7375
+              ],
+              "to": [
+                1.223853,
+                23.669596
+              ]
+            },
+            {
+              "from": [
+                1.223853,
+                23.669596
+              ],
+              "through": [
+                1.028817,
+                23.573415
+              ],
+              "to": [
+                0.95,
+                23.370738
+              ]
+            },
+            {
+              "from": [
+                0.95,
+                23.370738
+              ],
+              "to": [
+                0.95,
+                23.086779
+              ]
+            },
+            {
+              "from": [
+                0.95,
+                23.086779
+              ],
+              "through": [
+                1.075287,
+                22.65694
+              ],
+              "to": [
+                1.411905,
+                22.361733
+              ]
+            },
+            {
+              "from": [
+                1.411905,
+                22.361733
+              ],
+              "to": [
+                2.0,
+                22.0875
+              ]
+            },
+            {
+              "from": [
+                2.0,
+                22.0875
+              ],
+              "to": [
+                2.05,
+                22.0875
+              ]
+            },
+            {
+              "from": [
+                2.05,
+                22.0875
+              ],
+              "to": [
+                2.05,
+                23.7375
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "pull",
+        "name": "Lag thread neck",
+        "plane": "XY",
+        "level": 10.0,
+        "depth": 1.825,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 2.6
+            },
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 1.85
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "lag-screw",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Shank",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 10.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 2.6
+            }
+          ]
+        ]
+      },
+      {
+        "what": "pull",
+        "name": "Threaded end",
+        "plane": "XY",
+        "level": 10.0,
+        "depth": 12.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 4.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "bevel",
+        "name": "Tip",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 0.8,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      },
+      {
+        "what": "cut",
+        "name": "Bore",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 22.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 1.1
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Lag thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 12.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "flat-pin",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Pin",
+        "plane": "YZ",
+        "level": 0.0,
+        "depth": 5.5,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Flat side",
+        "plane": "XY",
+        "level": -8.0,
+        "depth": 16.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -5.5,
+                1.0
+              ],
+              "to": [
+                11.0,
+                1.0
+              ]
+            },
+            {
+              "from": [
+                11.0,
+                1.0
+              ],
+              "to": [
+                11.0,
+                8.0
+              ]
+            },
+            {
+              "from": [
+                11.0,
+                8.0
+              ],
+              "to": [
+                -5.5,
+                8.0
+              ]
+            },
+            {
+              "from": [
+                -5.5,
+                8.0
+              ],
+              "to": [
+                -5.5,
+                1.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "Pin thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "-X",
+        "about": 0.0,
+        "from": 6.109375,
+        "lead": 1.25,
+        "long": 6.71875,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                6.65625,
+                4.05
+              ],
+              "to": [
+                6.65625,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                6.65625,
+                4.0
+              ],
+              "to": [
+                6.265625,
+                3.323418
+              ]
+            },
+            {
+              "from": [
+                6.265625,
+                3.323418
+              ],
+              "to": [
+                5.953125,
+                3.323418
+              ]
+            },
+            {
+              "from": [
+                5.953125,
+                3.323418
+              ],
+              "to": [
+                5.5625,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                5.5625,
+                4.0
+              ],
+              "to": [
+                5.5625,
+                4.05
+              ]
+            },
+            {
+              "from": [
+                5.5625,
+                4.05
+              ],
+              "to": [
+                6.65625,
+                4.05
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "flat-pin",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Pin",
+        "plane": "YZ",
+        "level": 0.0,
+        "depth": 5.5,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Flat side",
+        "plane": "XY",
+        "level": -8.0,
+        "depth": 16.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -5.5,
+                1.0
+              ],
+              "to": [
+                11.0,
+                1.0
+              ]
+            },
+            {
+              "from": [
+                11.0,
+                1.0
+              ],
+              "to": [
+                11.0,
+                8.0
+              ]
+            },
+            {
+              "from": [
+                11.0,
+                8.0
+              ],
+              "to": [
+                -5.5,
+                8.0
+              ]
+            },
+            {
+              "from": [
+                -5.5,
+                8.0
+              ],
+              "to": [
+                -5.5,
+                1.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Pin thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 5.5,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "tapped-cage",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "level": -4.0,
+        "depth": 8.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -13.0,
+                -5.0
+              ],
+              "to": [
+                13.0,
+                -5.0
+              ]
+            },
+            {
+              "from": [
+                13.0,
+                -5.0
+              ],
+              "to": [
+                13.0,
+                5.0
+              ]
+            },
+            {
+              "from": [
+                13.0,
+                5.0
+              ],
+              "to": [
+                -13.0,
+                5.0
+              ]
+            },
+            {
+              "from": [
+                -13.0,
+                5.0
+              ],
+              "to": [
+                -13.0,
+                -5.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Window",
+        "plane": "XY",
+        "level": 8.0,
+        "depth": 16.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -7.0,
+                -2.5
+              ],
+              "to": [
+                7.0,
+                -2.5
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                -2.5
+              ],
+              "to": [
+                7.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                2.5
+              ],
+              "to": [
+                -7.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                -7.0,
+                2.5
+              ],
+              "to": [
+                -7.0,
+                -2.5
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "M4 x 0.7 hole",
+        "plane": "YZ",
+        "level": 13.0,
+        "depth": 13.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 3.3
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "M4 x 0.7 hole thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "-X",
+        "about": 0.0,
+        "from": 13.280823,
+        "lead": 0.7,
+        "long": 6.561645,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                13.526646,
+                1.6
+              ],
+              "to": [
+                13.526646,
+                1.65
+              ]
+            },
+            {
+              "from": [
+                13.526646,
+                1.65
+              ],
+              "to": [
+                13.324573,
+                2.0
+              ]
+            },
+            {
+              "from": [
+                13.324573,
+                2.0
+              ],
+              "to": [
+                13.237073,
+                2.0
+              ]
+            },
+            {
+              "from": [
+                13.237073,
+                2.0
+              ],
+              "to": [
+                13.035,
+                1.65
+              ]
+            },
+            {
+              "from": [
+                13.035,
+                1.65
+              ],
+              "to": [
+                13.035,
+                1.6
+              ]
+            },
+            {
+              "from": [
+                13.035,
+                1.6
+              ],
+              "to": [
+                13.526646,
+                1.6
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "tapped-cage",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "level": -4.0,
+        "depth": 8.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -13.0,
+                -5.0
+              ],
+              "to": [
+                13.0,
+                -5.0
+              ]
+            },
+            {
+              "from": [
+                13.0,
+                -5.0
+              ],
+              "to": [
+                13.0,
+                5.0
+              ]
+            },
+            {
+              "from": [
+                13.0,
+                5.0
+              ],
+              "to": [
+                -13.0,
+                5.0
+              ]
+            },
+            {
+              "from": [
+                -13.0,
+                5.0
+              ],
+              "to": [
+                -13.0,
+                -5.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "Window",
+        "plane": "XY",
+        "level": 8.0,
+        "depth": 16.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "from": [
+                -7.0,
+                -2.5
+              ],
+              "to": [
+                7.0,
+                -2.5
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                -2.5
+              ],
+              "to": [
+                7.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                2.5
+              ],
+              "to": [
+                -7.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                -7.0,
+                2.5
+              ],
+              "to": [
+                -7.0,
+                -2.5
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "cut",
+        "name": "M4 x 0.7 hole",
+        "plane": "YZ",
+        "level": 13.0,
+        "depth": 13.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 3.3
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "M4 x 0.7 hole thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 13.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "middle-rod",
+    "drawn": false,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Rod",
+        "plane": "YZ",
+        "level": -20.0,
+        "depth": 40.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "Half thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "+X",
+        "about": 0.0,
+        "from": 0.546875,
+        "lead": 1.25,
+        "long": 13.90625,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                0.0,
+                4.05
+              ],
+              "to": [
+                0.0,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                0.0,
+                4.0
+              ],
+              "to": [
+                0.390625,
+                3.323418
+              ]
+            },
+            {
+              "from": [
+                0.390625,
+                3.323418
+              ],
+              "to": [
+                0.703125,
+                3.323418
+              ]
+            },
+            {
+              "from": [
+                0.703125,
+                3.323418
+              ],
+              "to": [
+                1.09375,
+                4.0
+              ]
+            },
+            {
+              "from": [
+                1.09375,
+                4.0
+              ],
+              "to": [
+                1.09375,
+                4.05
+              ]
+            },
+            {
+              "from": [
+                1.09375,
+                4.05
+              ],
+              "to": [
+                0.0,
+                4.05
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "middle-rod",
+    "drawn": true,
+    "made": [
+      {
+        "what": "pull",
+        "name": "Rod",
+        "plane": "YZ",
+        "level": -20.0,
+        "depth": 40.0,
+        "narrows": 0.0,
+        "up": true,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": null,
+        "outlines": [
+          [
+            {
+              "circle": [
+                0.0,
+                0.0
+              ],
+              "diameter": 8.0
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Half thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 35.0,
+        "count": 0,
+        "bothWays": false,
+        "flipped": false
+      }
+    ]
+  },
+  {
+    "key": "long-screw",
+    "drawn": false,
+    "made": [
+      {
+        "what": "spin",
+        "name": "Screw",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 0.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": "X",
+        "outlines": [
+          [
+            {
+              "from": [
+                0.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                0.0,
+                4.5
+              ],
+              "to": [
+                3.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                3.0,
+                4.5
+              ],
+              "to": [
+                3.0,
+                1.75
+              ]
+            },
+            {
+              "from": [
+                3.0,
+                1.75
+              ],
+              "to": [
+                7.0,
+                1.75
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                1.75
+              ],
+              "to": [
+                7.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                2.5
+              ],
+              "to": [
+                42.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                42.0,
+                2.5
+              ],
+              "to": [
+                45.0,
+                1.5
+              ]
+            },
+            {
+              "from": [
+                45.0,
+                1.5
+              ],
+              "to": [
+                45.0,
+                0.0
+              ]
+            },
+            {
+              "from": [
+                45.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread cut",
+        "name": "Long thread",
+        "plane": "XY",
+        "level": 0.0,
+        "way": "-X",
+        "about": 0.0,
+        "from": 45.1625,
+        "lead": 1.75,
+        "long": 37.1625,
+        "left": false,
+        "outlines": [
+          [
+            {
+              "from": [
+                45.9875,
+                2.55
+              ],
+              "to": [
+                45.9875,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                45.9875,
+                2.5
+              ],
+              "to": [
+                45.963094,
+                2.034299
+              ]
+            },
+            {
+              "from": [
+                45.963094,
+                2.034299
+              ],
+              "through": [
+                45.870011,
+                1.832388
+              ],
+              "to": [
+                45.663505,
+                1.75
+              ]
+            },
+            {
+              "from": [
+                45.663505,
+                1.75
+              ],
+              "to": [
+                45.383223,
+                1.75
+              ]
+            },
+            {
+              "from": [
+                45.383223,
+                1.75
+              ],
+              "through": [
+                44.921474,
+                1.862989
+              ],
+              "to": [
+                44.564071,
+                2.176424
+              ]
+            },
+            {
+              "from": [
+                44.564071,
+                2.176424
+              ],
+              "to": [
+                44.3375,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                44.3375,
+                2.5
+              ],
+              "to": [
+                44.3375,
+                2.55
+              ]
+            },
+            {
+              "from": [
+                44.3375,
+                2.55
+              ],
+              "to": [
+                45.9875,
+                2.55
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  },
+  {
+    "key": "long-screw",
+    "drawn": true,
+    "made": [
+      {
+        "what": "spin",
+        "name": "Screw",
+        "plane": "XY",
+        "level": 0.0,
+        "depth": 0.0,
+        "narrows": 0.0,
+        "up": false,
+        "axisPoint": [
+          0.0,
+          0.0
+        ],
+        "axis": "X",
+        "outlines": [
+          [
+            {
+              "from": [
+                0.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                0.0,
+                4.5
+              ],
+              "to": [
+                3.0,
+                4.5
+              ]
+            },
+            {
+              "from": [
+                3.0,
+                4.5
+              ],
+              "to": [
+                3.0,
+                1.75
+              ]
+            },
+            {
+              "from": [
+                3.0,
+                1.75
+              ],
+              "to": [
+                7.0,
+                1.75
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                1.75
+              ],
+              "to": [
+                7.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                7.0,
+                2.5
+              ],
+              "to": [
+                42.0,
+                2.5
+              ]
+            },
+            {
+              "from": [
+                42.0,
+                2.5
+              ],
+              "to": [
+                45.0,
+                1.5
+              ]
+            },
+            {
+              "from": [
+                45.0,
+                1.5
+              ],
+              "to": [
+                45.0,
+                0.0
+              ]
+            },
+            {
+              "from": [
+                45.0,
+                0.0
+              ],
+              "to": [
+                0.0,
+                0.0
+              ]
+            }
+          ]
+        ]
+      },
+      {
+        "what": "thread",
+        "name": "Long thread",
+        "of": [],
+        "plane": null,
+        "axis": null,
+        "about": [
+          0.0,
+          0.0
+        ],
+        "by": 38.0,
         "count": 0,
         "bothWays": false,
         "flipped": false

@@ -2,33 +2,38 @@
 
 import {
   bridgeFor,
+  buildWaits,
   confirmDesignSizes,
+  cutsThreads,
   getProposalLinks,
   justMissed,
   mm,
   needsConfirming,
-  proposeDesign,
-  reportDesignBuild,
-  reportDesignRefusal,
-  sizesToBuild,
-  titleWithoutSizes,
+  threadNotices,
+  threadsAt,
+  withTyped,
+  type BridgeProgress,
   type Design,
   type DesignProposal,
 } from '@coal/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useTranslations } from 'next-intl';
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { BuiltLines } from '@/components/design/built-lines';
 import { DrawingButton } from '@/components/design/drawing-dialog';
+import { NotMade } from '@/components/design/not-made';
 import { SizeTable } from '@/components/design/size-table';
+import { ThreadLines } from '@/components/design/thread-lines';
+import { useDoing, Working } from '@/components/design/working';
 import { ModelFrame } from '@/components/model-frame';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { api } from '@/lib/api';
-import { useRefreshDesign } from '@/lib/designs';
-import { useReadAhead } from '@/lib/drawings';
+import { useBuilding } from '@/lib/building';
+import { useRefreshDesign, useTyped, useUpdatePart } from '@/lib/designs';
 import { useOpenLink } from '@/lib/open-link';
-import { askSolidWorks, SolidWorksError, useSolidWorks } from '@/lib/solidworks';
+import { AT_ONCE, errorFrom, useSolidWorks } from '@/lib/solidworks';
 
 /**
  * Build a proposal in SolidWorks. A whole part opens in a new window and is held to COAL's own
@@ -39,104 +44,102 @@ export function BuildButton({
   design,
   proposal,
   onAsk,
+  isBeside = false,
 }: {
   design: Design;
   proposal: DesignProposal;
   /** Sends a message in the design's chat. */
   onAsk: (text: string) => void;
+  /** The part stands beside it, with a button of its own: what came of it is said there. */
+  isBeside?: boolean;
 }) {
   const t = useTranslations('panel.build');
+  const tPanel = useTranslations('panel');
   const solidworks = useSolidWorks();
-  const refresh = useRefreshDesign(design);
-  const readAhead = useReadAhead(design);
-  const [undone, setUndone] = useState(false);
-  const params = { id: design.id, n: proposal.number };
-  const build = useMutation({
-    mutationFn: async () => {
-      setUndone(false);
-      if (proposal.kind === 'change') {
-        await askSolidWorks('change', { steps: proposal.solid, dimensions: proposal.dimensions });
-        return [];
-      }
-      const { facts, notes } = await askSolidWorks('build', {
-        name: design.name,
-        designId: design.id,
-        proposal: proposal.number,
-        steps: proposal.solid,
-        volumes: proposal.facts?.volumes ?? [],
-        centres: proposal.facts?.centres ?? [],
-        sizes: sizesToBuild(proposal.sizes),
-      });
-      await api(reportDesignBuild, { params, body: { facts } });
-      await refresh();
-      return notes;
-    },
-    // Its drawing is asked for next, as often as not: the part is read for it in the meantime.
-    onSuccess: () => (proposal.kind === 'part' ? readAhead() : undefined),
-    onError: async (error) => {
-      if (!(error instanceof SolidWorksError) || error.reason !== 'failed' || !error.message)
-        return;
-      // The designer reads it either way: that it couldn't be kept is no second problem for them.
-      await api(reportDesignRefusal, { params, body: { what: error.message.slice(0, 600) } })
-        .then(refresh)
-        .catch(() => undefined);
-    },
-  });
-  const undo = useMutation({
-    mutationFn: () => askSolidWorks('undo', {}),
-    onSuccess: () => {
-      setUndone(true);
-      build.reset();
-    },
-  });
-  if (!design.can.write || !solidworks.ready) return null;
+  const { at, outcome, unfit, build, undo, tellAgain } = useBuilding(design, proposal);
+  const { notes, undone, untold, error } = outcome;
+  const { update } = useUpdatePart(design);
+  const { typed } = useTyped(design);
+  const doing = useDoing();
+  if (!design.can.write) return null;
+  // SolidWorks is at one long step, and the page was loaded again meanwhile.
+  if (solidworks.waiting) return <p className="text-sm">{tPanel('waiting')}</p>;
+  if (!solidworks.ready) return null;
   const change = proposal.kind === 'change';
   const needsNewer = bridgeFor(proposal.solid) > solidworks.bridge;
+  const waits = buildWaits(proposal.kind, {
+    isBusy: !!at || solidworks.busy,
+    isMaking: !!update?.busy,
+    isTyped: withTyped(design.part?.sizes ?? [], typed).isChanged,
+  });
   // Also when it was refused before this page was opened.
-  const refused = build.isPending || build.isSuccess ? null : proposal.refused;
+  const kept = at || notes || error ? null : proposal.refused;
+  const refused = kept && errorFrom({ error: kept.what });
+  const inWords = (part: DesignProposal, progress: BridgeProgress) => {
+    // Its threads are made when all the steps are.
+    const nth = progress.done - part.solid.length;
+    if (nth < 0) return doing(progress);
+    const { line, ...which } = threadsAt(part, nth);
+    return t(line, which);
+  };
   return (
     <div className="grid gap-2">
       <div className="flex flex-wrap gap-2">
         <Button
           className="flex-1"
-          disabled={build.isPending || needsNewer}
-          onClick={() => build.mutate()}
+          variant={untold ? 'outline' : 'default'}
+          disabled={waits !== null || needsNewer}
+          onClick={() => void build()}
         >
-          {build.isPending
+          {at && !notes
             ? t('building')
             : change
               ? t('doIt')
-              : proposal.built
+              : proposal.built || notes || unfit
                 ? t('again')
                 : t('build')}
         </Button>
-        {change && build.isSuccess && (
-          <Button variant="outline" disabled={undo.isPending} onClick={() => undo.mutate()}>
+        {change && notes && (
+          <Button variant="outline" disabled={waits !== null} onClick={() => void undo()}>
             {t('undo')}
           </Button>
         )}
       </div>
+      {/* Why it can't be pressed is said at each of the two: the other can be out of view. */}
       {needsNewer && <p className="text-sm text-bad-foreground">{t('needsNewer')}</p>}
-      {change && build.isSuccess && <p className="text-xs text-good-foreground">{t('done')}</p>}
-      {build.data?.map((note) => (
-        <p key={note} className="text-xs text-muted-foreground">
-          {note}
-        </p>
-      ))}
-      {undone && <p className="text-xs text-muted-foreground">{t('undone')}</p>}
-      <ProblemMessage
-        error={build.error ?? undo.error ?? (refused && new SolidWorksError(refused.what))}
-      />
-      {refused && (
-        <Button
-          variant="outline"
-          onClick={() => {
-            build.reset();
-            onAsk(t('fixIt', { what: refused.what }));
-          }}
-        >
-          {t('askToFix')}
-        </Button>
+      {waits && !at && <p className="text-sm">{t(waits)}</p>}
+      {!isBeside && (
+        <>
+          {at?.isChecking && <Working text={t('checking')} />}
+          {at?.progress && (
+            <>
+              <Working at={at.progress} text={inWords(at.proposal, at.progress)} />
+              <p className="text-xs text-muted-foreground">{t('leaveIt')}</p>
+            </>
+          )}
+          {at && at.proposal.number < proposal.number && <p className="text-sm">{t('atOlder')}</p>}
+          {change && notes && <p className="text-xs text-good-foreground">{t('done')}</p>}
+          {change &&
+            notes?.map((note) => (
+              <p key={note} className="text-xs text-muted-foreground">
+                {note}
+              </p>
+            ))}
+          {undone && <p className="text-xs text-muted-foreground">{t('undone')}</p>}
+          <ProblemMessage error={error ?? refused} />
+          {refused?.reason === 'failed' && (
+            // The assistant reads what SolidWorks said where COAL keeps it: those are no words of the designer's.
+            <Button variant="outline" onClick={() => onAsk(t('fixIt'))}>
+              {t('askToFix')}
+            </Button>
+          )}
+          {untold && (
+            <>
+              <p className="text-sm">{t('untold')}</p>
+              <Button onClick={() => void tellAgain()}>{t('checkNow')}</Button>
+            </>
+          )}
+        </>
       )}
     </div>
   );
@@ -145,6 +148,7 @@ export function BuildButton({
 /** The steps in words, for a designer who wants to see how it is made. */
 function StepsDialog({ proposal }: { proposal: DesignProposal }) {
   const t = useTranslations('panel.steps');
+  const { bridge } = useSolidWorks();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -155,7 +159,7 @@ function StepsDialog({ proposal }: { proposal: DesignProposal }) {
         <DialogContent>
           <DialogTitle className="text-xl font-bold">{t('title')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
-            {t('text')}
+            {t(cutsThreads(proposal.facts, bridge) ? 'textThreads' : 'text')}
           </DialogDescription>
           <ol className="grid list-decimal gap-2 pl-5 text-sm">
             {proposal.words.map((words, i) => (
@@ -168,37 +172,40 @@ function StepsDialog({ proposal }: { proposal: DesignProposal }) {
   );
 }
 
+/** The keyboard was at the sizes of a part when the next one took its place. */
+let wasAtSizes = false;
+/**
+ * The heading of the sizes takes the keyboard when the button that was pressed goes away: from there it is one step to
+ * the first of them, and not a way from the top of the page. It stays there when the part is made anew from them.
+ */
+function useSizesHeading() {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const goThere = () => heading.current?.focus({ preventScroll: true });
+  useLayoutEffect(() => {
+    const own = heading.current;
+    if (wasAtSizes) own?.focus({ preventScroll: true });
+    wasAtSizes = false;
+    return () => {
+      wasAtSizes = !!own && own === document.activeElement;
+      // That is for the one which takes its place now, and for none that is opened later.
+      queueMicrotask(() => (wasAtSizes = false));
+    };
+  }, []);
+  return { heading, goThere };
+}
+
 /** What the assistant proposed last: the part in 3D, its sizes to change or confirm, and Build. */
 export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: string) => void }) {
   const t = useTranslations('panel.part');
   const refresh = useRefreshDesign(design);
   const proposal = design.part;
-  const [typed, setTyped] = useState<Record<string, string>>({});
+  const { typed, type, forgetTyped } = useTyped(design);
   const { open: openLink, pending: opening, error: openError } = useOpenLink();
 
-  const update = useMutation({
-    mutationFn: async (p: DesignProposal) => {
-      const sizes = p.sizes.map((s) =>
-        typed[s.name] === undefined ? s : { ...s, value: Number(typed[s.name]!.replace(',', '.')) },
-      );
-      return api(proposeDesign, {
-        params: { id: design.id },
-        body: {
-          kind: 'part',
-          title: titleWithoutSizes(p.title, design.name),
-          sizes,
-          steps: p.steps,
-          leftOut: p.leftOut,
-        },
-      });
-    },
-    onSuccess: async (result) => {
-      if (!result.proposal) return;
-      setTyped({});
-      await refresh();
-    },
-  });
+  const { update, make, forget } = useUpdatePart(design);
+  const { heading, goThere } = useSizesHeading();
   const confirm = useMutation({
+    ...AT_ONCE,
     mutationFn: (p: DesignProposal) =>
       api(confirmDesignSizes, {
         params: { id: design.id, n: p.number },
@@ -216,16 +223,10 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
       </div>
     );
   }
-  const changed = proposal.sizes.some(
-    (s) => typed[s.name] !== undefined && typed[s.name] !== String(s.value ?? ''),
-  );
-  const unreadable = Object.values(typed).some(
-    (v) => !v.trim() || !Number.isFinite(Number(v.replace(',', '.'))),
-  );
+  const { isChanged, sizes, noNumbers } = withTyped(proposal.sizes, typed);
   const open = proposal.sizes.filter(needsConfirming).length;
-  const built = proposal.built;
   return (
-    <div className="grid gap-4 p-4">
+    <div className="grid grid-cols-1 gap-4 p-4">
       <div>
         <h2 className="font-semibold">{proposal.title}</h2>
         {proposal.facts && (
@@ -238,9 +239,14 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
           </p>
         )}
         {proposal.facts &&
-          justMissed(proposal.sizes, proposal.facts).map((m) => (
-            <p key={m.name} className="text-sm text-warning-foreground">
-              {t('justMissed', { name: m.name, value: mm(m.value), is: mm(m.is) })}
+          [
+            ...justMissed(proposal.sizes, proposal.facts, proposal.solid).map((m) =>
+              t('justMissed', { name: m.name, value: mm(m.value), is: mm(m.is) }),
+            ),
+            ...threadNotices(proposal.sizes, proposal.solid, proposal.facts),
+          ].map((words) => (
+            <p key={words} className="text-sm text-warning-foreground">
+              {words}
             </p>
           ))}
       </div>
@@ -254,28 +260,9 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
         }
         className="h-80"
       />
-      <BuildButton
-        key={`build-${proposal.number}`}
-        design={design}
-        proposal={proposal}
-        onAsk={onAsk}
-      />
-      {built && (
-        <div className="grid gap-1 text-sm">
-          {built.differences.length === 0 ? (
-            <p className="text-good-foreground">{t('agrees')}</p>
-          ) : (
-            <>
-              <p className="font-semibold text-bad-foreground">{t('differs')}</p>
-              <ul className="list-disc pl-5 text-bad-foreground">
-                {built.differences.map((d) => (
-                  <li key={d}>{d}</li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      )}
+      <BuildButton design={design} proposal={proposal} onAsk={onAsk} />
+      <BuiltLines design={design} proposal={proposal} />
+      <ThreadLines design={design} proposal={proposal} onAsk={onAsk} />
       <DrawingButton design={design} />
       {proposal.leftOut.length > 0 && (
         <div className="well grid gap-1 p-3 text-sm">
@@ -287,30 +274,51 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
           </ul>
         </div>
       )}
-      <section className="surface grid gap-3 p-4">
-        <h3 className="section-title">{t('sizes')}</h3>
+      <section className="surface grid grid-cols-1 gap-3 p-4">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="section-title justify-self-start rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/30"
+        >
+          {t('sizes')}
+        </h3>
         <SizeTable
           sizes={proposal.sizes}
-          {...(design.can.write && {
-            values: typed,
-            onChange: (name: string, value: string) =>
-              setTyped((all) => ({ ...all, [name]: value })),
-          })}
+          cores={proposal.solid.flatMap((s) => s.names['form.core'] ?? [])}
+          {...(design.can.write && { typed, noNumbers, isLocked: !!update?.busy, onChange: type })}
         />
-        {changed && (
-          <Button disabled={update.isPending || unreadable} onClick={() => update.mutate(proposal)}>
-            {update.isPending ? t('updating') : t('update')}
-          </Button>
+        {isChanged && (
+          <div className="flex flex-wrap gap-2">
+            <Button
+              className="flex-1"
+              disabled={!!update?.busy || !sizes}
+              onClick={() => {
+                if (sizes) void make(proposal, sizes);
+                goThere();
+              }}
+            >
+              {update?.busy && update.sizes ? t('updating') : t('update')}
+            </Button>
+            <Button
+              variant="outline"
+              disabled={!!update?.busy}
+              onClick={() => {
+                forgetTyped();
+                if (update?.sizes) forget();
+                goThere();
+              }}
+            >
+              {t('cancel')}
+            </Button>
+          </div>
         )}
-        {unreadable && changed && <p className="text-sm text-destructive">{t('notANumber')}</p>}
-        {update.data && !update.data.proposal && (
-          <ul role="alert" className="list-disc pl-5 text-sm text-destructive">
-            {update.data.problems.map((p) => (
-              <li key={p.detail}>{p.step ? `${p.step}: ${p.detail}` : p.detail}</li>
-            ))}
-          </ul>
+        {noNumbers.length > 0 && (
+          <p className="text-sm text-destructive">
+            {t('notANumber', { count: noNumbers.length, names: noNumbers.join('”, “') })}
+          </p>
         )}
-        {open > 0 && !changed && design.can.write && (
+        <NotMade design={design} of="sizes" onAsk={onAsk} />
+        {open > 0 && !isChanged && design.can.write && (
           <Button
             variant="outline"
             disabled={confirm.isPending}
@@ -319,7 +327,7 @@ export function ProposalView({ design, onAsk }: { design: Design; onAsk: (text: 
             {t('confirm', { count: open })}
           </Button>
         )}
-        <ProblemMessage error={update.error ?? confirm.error} />
+        <ProblemMessage error={confirm.error} />
       </section>
       <div className="flex flex-wrap gap-2">
         <StepsDialog proposal={proposal} />

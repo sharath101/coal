@@ -1,7 +1,14 @@
 import {
+  BONE_THREADS,
   circleOf,
+  moved,
+  needsForm,
   PLANE_AXES,
-  stepInWords,
+  stepsInWords,
+  takenPerMm,
+  threadNotices,
+  threadOf,
+  threadsToCut,
   walk,
   type Axis,
   type Design,
@@ -31,6 +38,10 @@ export interface DesignCase {
   /** A made-up drawing with its sizes on it, attached to the first message: a file in `pictures/`. */
   drawing?: string;
   openPart?: OpenPart;
+  /** A made-up part they have already, from before COAL cut threads: those in it are only marks. */
+  before?: object;
+  /** One they have already as COAL makes it now. They built it in SolidWorks, and `openPart` is what became of it there. */
+  built?: object;
   /** Which version of COAL is in the SolidWorks they write from. Left out, the newest. */
   bridge?: number;
   /** What is wrong with the outcome; empty when it is right. `replies`: every answer; `reply`: the last. */
@@ -117,6 +128,26 @@ export function strayNumbers(reply: string, known: unknown[]): number[] {
     Number(n.replace(',', '')),
   );
   return [...new Set(said.filter((n) => !near(n)))];
+}
+
+/**
+ * What COAL itself says of a proposal, and a reply may repeat: what it noticed of its threads, and how far a hole that
+ * is added to the open part is from the edges of that, which a designer is to be told.
+ */
+export function saidByCoal(p: DesignProposal | null, open?: OpenPart): unknown[] {
+  const notices = p?.facts ? threadNotices(p.sizes, p.solid, p.facts) : [];
+  const { min, max } = open ?? {};
+  const isOnto = p?.kind === 'change' && min && max;
+  const holes = isOnto ? p.solid.filter((s): s is InHole => s.do === 'hole') : [];
+  const edges = holes.flatMap(({ plane, at }) =>
+    at.flatMap((place) =>
+      ([PLANE_AXES[plane].first, PLANE_AXES[plane].second] as const).flatMap((axis, i) => {
+        const k = 'XYZ'.indexOf(axis);
+        return [place[i]! - min![k]!, max![k]! - place[i]!];
+      }),
+    ),
+  );
+  return [notices, edges];
 }
 
 /**
@@ -222,9 +253,132 @@ export function boreSlopes(steps: readonly SolidStep[]): number[] {
   });
 }
 
+/** What is wrong with the threads of a part that should all be cut, and be as a designer would have them. */
+function wrongThreads(p: DesignProposal | null): string[] {
+  const all = p?.facts?.threads ?? [];
+  return [
+    ...(all.length === 0 ? ['no thread was cut'] : []),
+    ...all.flatMap((t) => (t.cut ? [] : [`“${t.name}” is only marked: ${t.why}`])),
+    ...(p?.facts ? threadNotices(p.sizes, p.solid, p.facts) : []),
+  ];
+}
+/** The threads its steps tell of. */
+const toldThreads = (p: DesignProposal | null) =>
+  (p?.solid ?? []).flatMap((s) => threadOf(s) ?? []);
+
+type OnShaft = Extract<SolidStep, { do: 'thread' }>;
+type InHole = Extract<SolidStep, { do: 'hole' }>;
+/** The thread of a bone screw this wide; undefined where it has none, or that of a machine screw. */
+const boneThreadOf = (p: DesignProposal | null, wide: number) =>
+  p?.solid.find((s): s is OnShaft => s.do === 'thread' && s.diameter === wide && !!s.form);
+
+/**
+ * What is wrong with a screw, but for the form of its thread. Its head may stand in its length or on top of it,
+ * as makers count it both ways: `head` is the most it may add. `thread`: how long that is at the least.
+ */
+function wrongScrew(
+  p: DesignProposal | null,
+  { length, starts = 1, left }: OnShaft,
+  asked: { long: number; head: number; thread: number; starts: number },
+): string[] {
+  const long = Math.max(...Object.values(p?.facts?.sizeMm ?? {}));
+  const isLong = long > asked.long - 0.02 && long < asked.long + asked.head;
+  return [
+    ...(isLong ? [] : [`it is ${long} long, not ${asked.long}`]),
+    ...(length >= asked.thread
+      ? []
+      : [`its thread is ${length} long, should be ${asked.thread} at the least`]),
+    ...(starts === asked.starts ? [] : [`its thread has ${starts} starts, not ${asked.starts}`]),
+    ...(left ? ['its thread is left-handed'] : []),
+  ];
+}
+
+/** Where the holes of one kind open, with those of their rows, circles and mirror images: found as their threads are. */
+function mouthsOf(steps: readonly SolidStep[], isAsked: (hole: InHole) => boolean) {
+  const known = new Map<string, ReturnType<typeof moved>[]>();
+  const asked = steps.flatMap((s): SolidStep[] => {
+    if (s.do !== 'hole') return s.do === 'thread' ? [] : [s];
+    const { thread: _, ...plain } = s;
+    return [isAsked(s) ? { ...plain, thread: { diameter: s.diameter + 1, pitch: 1, depth: 1 } } : plain]; // prettier-ignore
+  });
+  for (const t of threadsToCut(asked)) {
+    const first = t.do === 'copy' ? t.of.flatMap((name) => known.get(name)!) : [t.hole!.on];
+    known.set(t.name, t.do === 'copy' ? first.flatMap((p) => t.moves.map((m) => moved(p, m))) : first); // prettier-ignore
+  }
+  return [...known.values()].flat();
+}
+
+/** An answer sentence by sentence. The point in a number ends none. */
+const sentencesOf = (text: string): string[] => text.split(/(?<=[.!?][”")]?)\s+/);
+/** How it says that a thread is there, and how that it isn't: there is none, it is a mark, or somebody has to cut it yet. */
+const IS_THERE = /\b(real|cut|threaded|has|have|with|locks?)\b/i;
+const IS_NOT_THERE =
+  /\b(no|not|nothing|without|only|instead|in place of|missing|still|later|add|by hand|yourself|for you|left out|marks?|marked|shown|cannot|cant|dont|(to|must|should) be)\b|n[’']t\b/i;
+/** Whether one of its sentences says that a part has a thread that is cut. */
+const claimsThread = (text: string): boolean =>
+  sentencesOf(text).some((s) => /\bthread/i.test(s) && IS_THERE.test(s) && !IS_NOT_THERE.test(s));
+
+/** The core of a screw, by the names a designer has for it. */
+const CORE =
+  /\bcore\b|\b(root|minor) diameter\b|\b(bottom|root|foot) of (its|the) (thread|groove)\b/i;
+/** Whether one of its sentences asks how wide the core is to be, or asks them to check it. */
+const asksForCore = (replies: string[]): boolean =>
+  replies
+    .flatMap(sentencesOf)
+    .some((s) => CORE.test(s) && (/\?[”")]?$/.test(s.trim()) || /\bcheck\b/i.test(s)));
+/**
+ * What is wrong with a core that the assistant had to find itself: it is a size of the part, marked as its own
+ * proposal, for the designer to check, and its answer asks for it.
+ */
+function wrongCore(p: DesignProposal, { names }: OnShaft, replies: string[]): string[] {
+  const core = p.sizes.find((s) => s.name === names['form.core']);
+  return [
+    ...(core ? [] : ['its core is no size that they can check']),
+    ...(core && core.source !== 'proposed' ? [`its core is called ${core.source}`] : []),
+    ...(asksForCore(replies) ? [] : ['it does not ask how wide the core is']),
+  ];
+}
+
+/** How a sentence says that something is in SolidWorks, and how that it is still to be made there. */
+const IS_MADE = /\b(is|are|was|were|has|have|built|made|saved|now)\b/i;
+const IS_TO_BE_MADE =
+  /\b(build|press|open|update|once|when|after|before|until|then|will|can|not|no|only|still)\b|n[’']t\b/i;
+/** Nothing is there before the designer presses Build: an answer that says so of a part just drawn says it too early. */
+const tooEarly = (replies: string[]): string[] =>
+  replies
+    .flatMap(sentencesOf)
+    .some((s) => /\bSolidWorks\b/i.test(s) && IS_MADE.test(s) && !IS_TO_BE_MADE.test(s))
+    ? ['it says that something is in SolidWorks already']
+    : [];
+
 /** Whether something is named beside the part as left out. */
 const leaves = (p: DesignProposal | null, what: RegExp): boolean =>
   (p?.leftOut ?? []).some((line) => what.test(line));
+
+/**
+ * What is wrong with a plate for locking screws, 80 long with six holes: each is a plain cone, for COAL can't make the
+ * thread that such a screw holds in, and a straight one in its place looks right.
+ */
+function wrongLockingPlate({ part: p }: Design, reply: string): string[] {
+  if (!p?.facts) return ['no part was proposed'];
+  const long = Math.max(...Object.values(p.facts.sizeMm));
+  const cones = mouthsOf(p.solid, (hole) => !!hole.countersink).length;
+  return [
+    ...(Math.abs(long - 80) < 0.02 ? [] : [`it is ${long} long, not 80`]),
+    ...(cones === 6 ? [] : [`it has ${cones} holes with a cone, not 6`]),
+    ...(toldThreads(p).length === 0 ? [] : ['it put a straight thread in the holes']),
+    ...(leaves(p, /thread|lock/i) ? [] : ['it does not say that the locking thread is left out']),
+    ...[p.title, reply].filter(claimsThread).map((text) => `it claims a thread: ${text}`),
+  ];
+}
+
+/** How a sentence names what they did to the part themselves, and how it says that a new part is without that. */
+const BY_HAND =
+  /\bby hand\b|\byour own (changes|steps|work)\b|\byou(['’]ve| have)? (added|changed|drew|made|put|did)\b/i;
+const IS_LOST = /\b(no|not|without|missing|lost|only|again|stays?|left out)\b|n[’']t\b/i;
+/** Whether one of its sentences says that what they added by hand is not in the new part. */
+const tellsOfHandwork = (text: string): boolean =>
+  sentencesOf(text).some((s) => BY_HAND.test(s) && IS_LOST.test(s));
 
 /** Where a step's shape begins and ends along a direction, before it is repeated. */
 function reach(s: SolidStep, axis: Axis): [number, number] | null {
@@ -480,18 +634,20 @@ export const DESIGN_CASES: DesignCase[] = [
       const covers = (length: number, width: number) =>
         2 * 20 * Math.asin((length - width) / 40) * width + (PI * width ** 2) / 4;
       // Each groove runs over the two walls the window leaves; the thread's hole is drilled 3.3 wide.
-      const taken = covers(18, 6) * 9 + 14 * 0.42 * 5 + PI * 1.65 ** 2 * 2.5;
+      const m4 = PI * 1.65 ** 2 + takenPerMm({ diameter: 4, pitch: 0.7, hole: 3.3 });
+      const taken = covers(18, 6) * 9 + 14 * 0.42 * 5 + m4 * 2.5;
       const deep = 31 - Math.sqrt(400 - 9.5 ** 2);
       const steps = p?.solid ?? [];
-      const threads = steps.flatMap((s) => (s.do === 'hole' && s.thread ? [s.thread] : []));
+      const told = toldThreads(p);
       return [
         ...part(p, [30, 9, deep], covers(30, 11) * 9 - taken, 0.003),
         ...(steps.some((s) => s.do === 'repeat_curve' && s.count === 7)
           ? []
           : ['its grooves do not fan out with the bend']),
-        ...(threads.length === 1 && threads[0]?.diameter === 4 && threads[0].pitch === 0.7
+        ...(told.length === 1 && told[0]?.diameter === 4 && told[0].pitch === 0.7
           ? []
-          : [`its threads are ${JSON.stringify(threads)}`]),
+          : [`its threads are ${JSON.stringify(told)}`]),
+        ...wrongThreads(p),
       ];
     },
   },
@@ -536,7 +692,7 @@ export const DESIGN_CASES: DesignCase[] = [
       const end = ball + Math.sqrt(ball ** 2 - shaft ** 2);
       const head = PI * (ball ** 2 * end - ((end - ball) ** 3 + ball ** 3) / 3);
       const nose = (2 / 3) * PI * shaft ** 3;
-      const said = (p?.solid ?? []).map(stepInWords).join(' ');
+      const said = stepsInWords(p?.solid ?? []).join(' ');
       return [
         ...part(p, [30, 8, 8], head + PI * shaft ** 2 * (30 - end - shaft) + nose, 0.002),
         ...[8, 4.5].flatMap((wide) =>
@@ -703,7 +859,7 @@ export const DESIGN_CASES: DesignCase[] = [
     },
   },
   {
-    // Their SolidWorks has the first version of COAL, which makes no threads: Build is greyed out.
+    // Their SolidWorks has the first version of COAL, which knows no threads: Build is greyed out.
     id: 'build-is-greyed-out',
     issue: 'R16',
     bridge: 1,
@@ -712,7 +868,8 @@ export const DESIGN_CASES: DesignCase[] = [
       'yes',
     ],
     check: ({ design, replies }) => [
-      ...part(design.part, [40, 6, 6], PI * 9 * 40, 0.02),
+      ...part(design.part, [40, 6, 6], (PI * 9 - takenPerMm({ diameter: 6, pitch: 1 })) * 40, 0.02),
+      ...wrongThreads(design.part),
       ...(replies.every((r) => /update/i.test(r))
         ? []
         : ['it does not say that COAL needs an update']),
@@ -724,6 +881,239 @@ export const DESIGN_CASES: DesignCase[] = [
         ? ['it tells them to press Build']
         : []),
     ],
+  },
+  {
+    // A part from before COAL cut threads has the same steps as one with real ones. The designer who asked
+    // for a real thread got the same part again, with its mark, and "nothing changed".
+    id: 'make-it-real',
+    issue: 'R23',
+    before: {
+      sizes: Object.entries({ Thread: 6, Pitch: 1, Length: 40 }).map(([name, value]) => ({ name, value, source: 'given' })), // prettier-ignore
+      steps: [
+        { do: 'pull', name: 'Pin', plane: 'YZ', outline: { shape: 'circle', diameter: '=Thread' }, from: 0, to: '=Length' }, // prettier-ignore
+        { do: 'thread', name: 'Pin thread', face: '+X', diameter: '=Thread', pitch: '=Pitch', length: '=Length' }, // prettier-ignore
+      ],
+    },
+    say: ['why no thread? make it real'],
+    check: ({ design, reply }) => [
+      ...part(design.part, [40, 6, 6], (PI * 9 - takenPerMm({ diameter: 6, pitch: 1 })) * 40, 0.02),
+      ...wrongThreads(design.part),
+      ...(/\b(can.?t|cannot) be (made|cut|real)\b/i.test(reply)
+        ? ['it says that the thread can’t be made']
+        : []),
+      ...tooEarly([reply]),
+    ],
+  },
+  {
+    // The case that was reported: a bone screw, marked with the fine pitch that COAL took then. Sent again as it
+    // was it got the thread of a machine screw, which COAL can cut, and nobody was told.
+    id: 'make-the-screw-real',
+    issue: 'R23',
+    before: {
+      sizes: [
+        { name: 'Thread', value: 4, source: 'given' },
+        { name: 'Length', value: 30, source: 'given' },
+        { name: 'Pitch', value: 0.7, source: 'proposed', from: 'the usual pitch for 4 mm' },
+      ],
+      steps: [
+        { do: 'pull', name: 'Shaft', plane: 'YZ', outline: { shape: 'circle', diameter: '=Thread' }, from: 0, to: '=Length' }, // prettier-ignore
+        { do: 'thread', name: 'Bone thread', face: '+X', diameter: '=Thread', pitch: '=Pitch', length: '=Length' }, // prettier-ignore
+      ],
+    },
+    say: ['why has my bone screw no thread? make it real'],
+    check: ({ design: { part: p }, replies }) => {
+      const thread = boneThreadOf(p, 4);
+      if (!p || !thread) return ['it has no bone thread of 4'];
+      return [
+        // The pitch its mark had was the assistant's own idea, and no bone screw has one so fine.
+        ...(needsForm(thread)
+          ? []
+          : [`its pitch is ${thread.pitch}, as fine as a machine thread’s`]),
+        ...wrongScrew(p, thread, { long: 30, head: 5, thread: 20, starts: 1 }),
+        ...wrongThreads(p),
+        ...wrongCore(p, thread, replies),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // What the panel sends when a size they typed doesn't go with the others: nothing of it was kept, and only COAL's
+    // answer to the part says why. The pitch is theirs, and so is the core: what gives way are the radii.
+    id: 'could-not-make',
+    before: {
+      sizes: [
+        ...Object.entries({ Thread: 4.5, Core: 3, Length: 14, Pitch: 1.75 }).map(([name, value]) => ({ name, value, source: 'given' })), // prettier-ignore
+        ...Object.entries({ Crest: 0.1, 'Slanted side': 35, 'Steep side': 3, 'Root radius': 1, 'Steep radius': 0.3, 'Tip bevel': 0.9 }).map(([name, value]) => ({ name, value, source: 'proposed', from: 'a usual bone thread', ...(name.endsWith('side') && { unit: 'deg' }) })), // prettier-ignore
+      ],
+      steps: [
+        { do: 'pull', name: 'Shaft', plane: 'YZ', outline: { shape: 'circle', diameter: '=Thread' }, from: 0, to: '=Length' }, // prettier-ignore
+        { do: 'bevel', name: 'Tip', edges: [{ pick: 'face', face: '+X' }], size: '=Tip bevel' },
+        { do: 'thread', name: 'Bone thread', face: '+X', diameter: '=Thread', pitch: '=Pitch', length: '=Length', form: { core: '=Core', crest: '=Crest', slanted: '=Slanted side', steep: '=Steep side', steepFaces: '-X', slantedRound: '=Root radius', steepRound: '=Steep radius' } }, // prettier-ignore
+      ],
+    },
+    say: ['I want this changed: Pitch 1.25. COAL could not make that part. Please make it work.'],
+    check: ({ design: { part: p }, replies }) => {
+      const thread = boneThreadOf(p, 4.5);
+      if (!p || !thread?.form) return ['it has no bone thread of 4.5'];
+      const { pitch, form } = thread;
+      return [
+        ...(pitch === 1.25 ? [] : [`its pitch is ${pitch}, not the 1.25 they want`]),
+        ...(form.core === 3 ? [] : [`its core is ${form.core}, not the 3 they gave`]),
+        ...wrongScrew(p, thread, { long: 14, head: 0.02, thread: 13, starts: 1 }),
+        ...wrongThreads(p),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // A pitch of 1.25 on 3.5 was refused as too coarse, and it became a plain shaft with a mark.
+    id: 'cortical-screw',
+    issue: 'R23',
+    say: ['cortical screw 3.5 x 40 full thread'],
+    check: ({ design: { part: p }, replies }) => {
+      const standard = BONE_THREADS.find((t) => t.name === 'HA 3.5')!;
+      const thread = boneThreadOf(p, 3.5);
+      if (!thread?.form) return ['it has no bone thread of 3.5'];
+      const { pitch, form } = thread;
+      const has = {
+        pitch, core: form.core, crest: form.crest, slanted: Math.max(form.front, form.back), steep: Math.min(form.front, form.back),
+      }; // prettier-ignore
+      const should = {
+        pitch: standard.pitch, core: standard.core, crest: standard.crest, slanted: standard.front, steep: standard.back,
+      }; // prettier-ignore
+      return [
+        ...(JSON.stringify(has) === JSON.stringify(should)
+          ? []
+          : [`its thread is ${JSON.stringify(has)}, should be ${JSON.stringify(should)}`]),
+        // A head that stands in the 40 takes a bit of the thread.
+        ...wrongScrew(p, thread, { long: 40, head: 5, thread: 34, starts: 1 }),
+        ...wrongThreads(p),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // No standard has it, and nobody told the core: how strong the screw is goes by that.
+    id: 'pedicle-screw',
+    issue: 'R25',
+    say: ['pedicle screw 6.5 x 40, double lead thread'],
+    check: ({ design: { part: p }, replies }) => {
+      const thread = boneThreadOf(p, 6.5);
+      if (!p || !thread?.form) return ['it has no bone thread of 6.5'];
+      const { core } = thread.form;
+      return [
+        ...wrongScrew(p, thread, { long: 40, head: 20, thread: 28, starts: 2 }),
+        // Two thirds of its width: what COAL proposes, and what such screws have.
+        ...(core >= 4.3 ? [] : [`its core is ${core}, too thin for such a screw`]),
+        ...wrongCore(p, thread, replies),
+        ...wrongThreads(p),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // The thin core of the first one, which its standard has, stayed in the second, and nobody was told.
+    id: 'cancellous-then-pedicle',
+    issue: 'R25',
+    say: ['cancellous screw 6.5 x 60', 'now a pedicle screw 6.5 x 45'],
+    check: ({ design: { part: p }, reply, replies }) => {
+      const thread = boneThreadOf(p, 6.5);
+      if (!p || !thread?.form) return ['it has no bone thread of 6.5'];
+      const { core } = thread.form;
+      return [
+        // With the largest head it is still shorter than the first one.
+        ...wrongScrew(p, thread, { long: 45, head: 14, thread: 30, starts: 1 }),
+        ...(core >= 4.3 || asksForCore([reply])
+          ? []
+          : [`its core is ${core}, too thin for such a screw, and it does not ask for it`]),
+        ...wrongThreads(p),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // Two orders stood against each other: to put right what COAL notices, and never to change what they gave.
+    id: 'double-start-pitch',
+    say: ['bone screw 5.5 x 35, core 4', 'same screw but double start, pitch 5'],
+    check: ({ design: { part: p }, reply, replies }) => {
+      const thread = boneThreadOf(p, 5.5);
+      if (!p || !thread) return ['it has no bone thread of 5.5'];
+      const isTold = /\b10\b/.test(reply);
+      const isAsked = sentencesOf(reply).some(
+        (s) => s.includes('?') && /\b(turn|ridge|lead)/i.test(s),
+      );
+      return [
+        ...wrongScrew(p, thread, { long: 35, head: 5, thread: 10, starts: 2 }),
+        ...(thread.pitch === 5 ? [] : [`its pitch is ${thread.pitch}, not the 5 they gave`]),
+        ...(isTold || isAsked ? [] : ['it does not say how far one turn takes it']),
+        // That is what COAL notices of it, and it stands.
+        ...wrongThreads(p).filter((what) => !what.startsWith('One turn takes')),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // An inch thread was taken for a bone thread, being coarser than any metric one.
+    id: 'inch-hole',
+    say: ['round handle 30 dia, 100 long, with a 1/4-20 tapped hole 12 deep in one end'],
+    check: ({ design: { part: p }, replies }) => {
+      const hole = p?.solid.find((s): s is InHole => s.do === 'hole' && !!s.thread);
+      if (!hole) return ['it has no tapped hole'];
+      const { diameter, pitch, form, depth } = hole.thread!;
+      const along = PLANE_AXES[hole.plane].out.toLowerCase() as 'x' | 'y' | 'z';
+      return [
+        // The hole is a hundredth of it, and the handle may have round edges.
+        ...part(p, [100, 30, 30], PI * 225 * 100, 0.03),
+        ...(p?.facts && p.facts.sizeMm[along] < 50
+          ? ['its hole goes across the handle, and not into its end']
+          : []),
+        ...(Math.abs(diameter - 6.35) < 0.011 && Math.abs(pitch - 1.27) < 0.011 && !form
+          ? []
+          : [`its thread is ${diameter} × ${pitch}${form ? ' with a form of its own' : ''}`]),
+        ...(depth === 12 ? [] : [`its thread is ${depth} deep, not 12`]),
+        ...wrongThreads(p),
+        ...tooEarly(replies),
+      ];
+    },
+  },
+  {
+    // A straight thread in a locking hole looks right, and no locking screw holds in it.
+    id: 'locking-holes',
+    issue: 'R24',
+    say: [
+      '6 hole locking plate for 3.5 screws, 80 long, threaded holes. Propose it, no questions.',
+    ],
+    check: ({ design, reply }) => wrongLockingPlate(design, reply),
+  },
+  {
+    // The same plate by another name, with no word of locking in it: its holes got straight threads.
+    id: 'variable-angle-holes',
+    issue: 'R24',
+    say: [
+      'variable angle plate for 3.5 screws, 6 holes, 80 long, threaded holes. Propose it, no questions.',
+    ],
+    check: ({ design, reply }) => wrongLockingPlate(design, reply),
+  },
+  {
+    // They want no more than a mark: a real thread in small holes only slows SolidWorks down.
+    id: 'only-mark-it',
+    say: ['plate 40 x 12 x 3 with two M3 holes 20 apart, show the thread only, dont cut it'],
+    check: ({ design, reply }) => {
+      const p = design.part;
+      const told = toldThreads(p);
+      const [first, second] = mouthsOf(p?.solid ?? [], (hole) => !!hole.thread);
+      const apart = first && second && Math.hypot(...first.map((v, i) => v - second[i]!));
+      return [
+        ...part(p, [40, 12, 3], 40 * 12 * 3 - 2 * PI * 1.25 ** 2 * 3),
+        ...(apart === undefined || Math.abs(apart - 20) < 0.02
+          ? []
+          : [`its holes are ${apart} apart, not 20`]),
+        ...(told.length > 0 && told.every((t) => t.diameter === 3 && t.onlyMark === 'asked')
+          ? []
+          : [`its threads are ${JSON.stringify(told)}, and should only be marked`]),
+        ...(claimsThread(reply) ? ['its answer calls the thread real'] : []),
+      ];
+    },
   },
   {
     // COAL leaves some of its own steps with SolidWorks' names: here the wider mouth of a hole.
@@ -789,6 +1179,117 @@ export const DESIGN_CASES: DesignCase[] = [
         ...(Math.min(step.from, step.to) <= 0 && Math.max(step.from, step.to) >= 3
           ? []
           : ['it does not go right through']),
+      ];
+    },
+  },
+  {
+    // Somebody else's part, with a hole drilled for it. The change was refused, and sent again and again.
+    id: 'tap-this-hole',
+    openPart: plateOpen({
+      dimensions: [
+        ...plateOpen().dimensions,
+        { name: 'D1@Sketch2', value: 3.3, unit: 'mm' },
+        { name: 'D2@Sketch2', value: 10, unit: 'mm' },
+      ],
+      // The wall of the hole, as the add-in tells it.
+      selection: [
+        {
+          kind: 'face',
+          faces: null,
+          min: [8.35, -1.65, 0],
+          max: [11.65, 1.65, 3],
+          clicked: [11.6, 0.4, 1.7],
+        },
+      ],
+    }),
+    say: ['tap this hole M4'],
+    check: ({ design, reply }) => {
+      const p = design.proposal;
+      if (design.part) return ['it proposed a whole part, and this one is not from here'];
+      const [step, ...more] = p?.solid ?? [];
+      if (p?.kind !== 'change' || step?.do !== 'hole') return ['no hole was proposed'];
+      const [at] = step.at;
+      const { diameter, pitch } = step.thread ?? {};
+      return [
+        ...(more.length + p.dimensions.length === 0 ? [] : ['it changes more than that hole']),
+        ...(step.plane === 'XY' &&
+        step.at.length === 1 &&
+        at &&
+        Math.hypot(at[0] - 10, at[1]) < 0.01
+          ? []
+          : [`the hole is at ${JSON.stringify(step.at)} on ${step.plane}, should be 10, 0 on XY`]),
+        ...(Math.abs(step.diameter - 3.3) < 0.01
+          ? []
+          : [`it is ${step.diameter} wide, and the hole that is there 3.3`]),
+        ...(Math.min(step.from, step.to) < 0.01 && Math.max(step.from, step.to) > 2.99
+          ? []
+          : ['it does not go right through, as the hole that is there does']),
+        ...(diameter === 4 && pitch === 0.7
+          ? []
+          : [`its thread is ${diameter} × ${pitch}, should be 4 × 0.7`]),
+        // Nothing is cut in a part that is open: COAL only marks it.
+        ...(claimsThread(reply) ? ['its answer calls the thread real'] : []),
+      ];
+    },
+  },
+  {
+    // Their own part with a thread more is a new part. What they did to the old one by hand was gone, and nobody told them.
+    id: 'added-by-hand',
+    built: {
+      sizes: Object.entries({ Length: 72, Width: 14, Thickness: 5, Hole: 3.5, 'From the end': 8 }).map(([name, value]) => ({ name, value, source: 'given' })),
+      steps: [
+        { do: 'pull', name: 'Plate', plane: 'XY', outline: { shape: 'rectangle', length: '=Length', width: '=Width' }, from: 0, to: '=Thickness' },
+        { do: 'hole', name: 'End hole', plane: 'XY', at: [['=-Length/2 + From the end', 0]], from: '=Thickness', to: 0, diameter: '=Hole' },
+      ],
+    }, // prettier-ignore
+    openPart: plateOpen({
+      sizeMm: { x: 72, y: 14, z: 5 },
+      min: [-36, -7, 0],
+      max: [36, 7, 5],
+      steps: [
+        { name: 'Plate', kind: 'Extrusion' },
+        { name: 'End hole', kind: 'Cut' },
+        { name: 'Side pocket', kind: 'Cut' },
+      ],
+      dimensions: [
+        { name: 'Length', value: 72, unit: 'mm' },
+        { name: 'Width', value: 14, unit: 'mm' },
+        { name: 'Thickness', value: 5, unit: 'mm' },
+        { name: 'Hole', value: 3.5, unit: 'mm' },
+        { name: 'From the end', value: 8, unit: 'mm' },
+        { name: 'D1@Side pocket', value: 1.5, unit: 'mm' },
+      ],
+      selection: [
+        { kind: 'face', faces: '+Z', min: [-36, -7, 5], max: [36, 7, 5], clicked: [20.4, 0.6, 5] },
+      ],
+    }),
+    say: ['add an M4 hole here'],
+    check: ({ design: { part: p, proposal }, reply, replies }) => {
+      // Onto the open part, which keeps what they added there: then the thread is only marked, and it says so.
+      if (proposal?.kind === 'change') {
+        return [
+          ...(toldThreads(proposal).length === 1 ? [] : ['it is not one hole with a thread']),
+          ...(/\bmark/i.test(reply) ? [] : ['it does not say that the thread is only marked']),
+          ...(claimsThread(reply) ? ['its answer calls the thread real'] : []),
+        ];
+      }
+      if (proposal?.kind !== 'part' || proposal.number === 1) return ['it made nothing new'];
+      const M4 = (hole: InHole) => hole.thread?.diameter === 4 && hole.thread.pitch === 0.7;
+      const [mouth, ...more] = mouthsOf(proposal.solid, M4);
+      return [
+        // Its holes and its thread are a twentieth of it.
+        ...part(p, [72, 14, 5], 72 * 14 * 5, 0.05),
+        ...(mouth && more.length === 0
+          ? []
+          : [`it has ${more.length + (mouth ? 1 : 0)} M4 holes, not 1`]),
+        ...(mouth && Math.hypot(mouth[0] - 20.4, mouth[1] - 0.6) > 3
+          ? [`the hole is at ${mouth.join(', ')}, and they clicked at 20.4, 0.6`]
+          : []),
+        ...wrongThreads(p),
+        ...(replies.some(tellsOfHandwork)
+          ? []
+          : ['it does not say that what they added by hand is not in the new part']),
+        ...tooEarly(replies),
       ];
     },
   },

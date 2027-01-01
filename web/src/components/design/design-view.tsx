@@ -6,12 +6,15 @@ import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Conversation, type Asked } from '@/components/chat/conversation';
 import { BriefDialog } from '@/components/design/brief-dialog';
+import { PartInShort } from '@/components/design/part-in-short';
 import { BuildButton, ProposalView } from '@/components/design/proposal-view';
+import { ThreadLines } from '@/components/design/thread-lines';
 import { VersionPanel } from '@/components/design/version-panel';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useDesign, useDesignChat, useRefreshDesign } from '@/lib/designs';
+import { refusedInView, saidInView } from '@/lib/in-view';
 import { askSolidWorks, useSolidWorks } from '@/lib/solidworks';
 import { useWide } from '@/lib/use-wide';
 import { cn } from '@/lib/utils';
@@ -29,17 +32,30 @@ function LastProposal({
   const t = useTranslations('panel');
   const { proposal } = design;
   if (!proposal) return null;
+  const isPart = proposal.kind === 'part';
+  const isBeside = isPart && !onShow;
   return (
-    <div className="mx-4 mb-2 grid grid-cols-[minmax(0,1fr)] gap-2 rounded-xl bg-info p-3 text-sm">
+    // As high as what it says, for as long as there is room left to read the assistant (`Conversation`): then it is this
+    // one that gives way, and scrolls. What COAL or SolidWorks refuses can be long.
+    <div
+      ref={saidInView}
+      className="mx-4 mb-2 grid min-h-16 shrink-999 grid-cols-[minmax(0,1fr)] content-start gap-2 overflow-y-auto rounded-xl bg-info p-3 text-sm"
+    >
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate font-semibold">{proposal.title}</p>
-        {proposal.kind === 'part' && onShow && (
+        {isPart && onShow && (
           <Button size="sm" variant="outline" onClick={onShow}>
             {t('look')}
           </Button>
         )}
       </div>
-      <BuildButton key={proposal.number} design={design} proposal={proposal} onAsk={onAsk} />
+      <BuildButton design={design} proposal={proposal} onAsk={onAsk} isBeside={isBeside} />
+      {!isBeside &&
+        (isPart ? (
+          <PartInShort design={design} proposal={proposal} onAsk={onAsk} />
+        ) : (
+          <ThreadLines design={design} proposal={proposal} onAsk={onAsk} />
+        ))}
     </div>
   );
 }
@@ -73,13 +89,23 @@ function Assistant({
         onSelectMessage={() => undefined}
         onShowSources={() => undefined}
         ask={ask}
-        above={<LastProposal design={design} onShow={onShow} onAsk={onAsk} />}
+        above={
+          // Of another proposal the card begins at its top again.
+          <LastProposal
+            key={design.proposal?.number}
+            design={design}
+            onShow={onShow}
+            onAsk={onAsk}
+          />
+        }
         onReplied={() => void refresh()}
         bridge={solidworks.told}
-        {...(solidworks.ready && {
-          // What is open and selected goes with each message, so "a hole here" means something.
-          openPart: async () => (await askSolidWorks('openPart', {})).part ?? undefined,
-        })}
+        // What is open and selected goes with each message, so "a hole here" means something. While SolidWorks is
+        // at a part it can't say, and the message goes without.
+        {...(solidworks.ready &&
+          !solidworks.busy && {
+            openPart: async () => (await askSolidWorks('openPart', {})).part ?? undefined,
+          })}
       />
     </div>
   );
@@ -150,13 +176,14 @@ export function DesignView({ id, onBack }: { id: string; onBack: () => void }) {
           >
             <Assistant
               design={data}
-              onShow={wide ? undefined : () => setPicked('part')}
+              onShow={wide && tab === 'part' ? undefined : () => setPicked('part')}
               ask={ask}
               onAsk={onAsk}
             />
           </section>
           {tab !== 'assistant' && (
             <section
+              ref={refusedInView}
               aria-label={t(tab === 'versions' ? 'tabs.versions' : 'tabs.part')}
               className={cn('min-h-0 flex-1 overflow-y-auto', wide && 'col-start-2 row-start-2')}
             >

@@ -2,8 +2,10 @@
 
 import { getDesignVersionLinks, type Design, type DesignVersion } from '@coal/shared';
 import { useMutation } from '@tanstack/react-query';
+import { Loader2 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
+import { DoubtOfPart } from '@/components/design/built-lines';
 import { ModelFrame } from '@/components/model-frame';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
@@ -11,31 +13,29 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
-import { openVersion, saveOpenPart, useRefreshDesign } from '@/lib/designs';
+import { openVersion } from '@/lib/designs';
 import { formatSize, formatTime } from '@/lib/format';
 import { useOpenLink } from '@/lib/open-link';
-import { useSolidWorks } from '@/lib/solidworks';
+import { useSaving } from '@/lib/saving';
+import { AT_ONCE, useSolidWorks } from '@/lib/solidworks';
 
-/** Saves the open part as a new version, with a line on why. Nothing is handed in. */
+/**
+ * Saves the open part as a new version, with a line on why. Nothing is handed in. The button says that it goes on
+ * while the box is closed, and that it came to nothing.
+ */
 function SaveToCoal({ design }: { design: Design }) {
   const t = useTranslations('panel.save');
-  const refresh = useRefreshDesign(design);
-  const [open, setOpen] = useState(false);
-  const [note, setNote] = useState('');
-  const [step, setStep] = useState<{ done: number; of: number } | null>(null);
-  const save = useMutation({
-    mutationFn: () => saveOpenPart(design, note, (done, of) => setStep({ done, of })),
-    onSuccess: async () => {
-      await refresh();
-      setOpen(false);
-      setNote('');
-    },
-    onSettled: () => setStep(null),
-  });
+  const { saving, save, write, open, close } = useSaving(design);
+  const { isOpen = false, note, busy = false, step, doubt, error } = saving;
+  const doing = step ? t('sending', { n: step.done + 1, of: step.of }) : t('preparing');
   return (
     <>
-      <Button onClick={() => setOpen(true)}>{t('button')}</Button>
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Button onClick={open}>
+        {busy && !isOpen && <Loader2 className="animate-spin" aria-hidden />}
+        {busy && !isOpen ? doing : t('button')}
+      </Button>
+      {!isOpen && <ProblemMessage error={error} />}
+      <Dialog open={isOpen} onOpenChange={(next) => !next && close()}>
         <DialogContent>
           <DialogTitle className="text-xl font-bold">{t('title')}</DialogTitle>
           <DialogDescription className="text-sm text-muted-foreground">
@@ -49,16 +49,14 @@ function SaveToCoal({ design }: { design: Design }) {
               value={note}
               maxLength={500}
               placeholder={t('placeholder')}
-              onChange={(event) => setNote(event.target.value)}
+              disabled={busy}
+              onChange={(event) => write(event.target.value)}
             />
           </div>
-          <ProblemMessage error={save.error} />
-          <Button disabled={save.isPending} onClick={() => save.mutate()}>
-            {!save.isPending
-              ? t('button')
-              : step
-                ? t('sending', { n: step.done + 1, of: step.of })
-                : t('preparing')}
+          <DoubtOfPart doubt={doubt} />
+          <ProblemMessage error={error} />
+          <Button disabled={busy} onClick={() => void save()}>
+            {busy ? doing : t(doubt ? 'allTheSame' : 'button')}
           </Button>
         </DialogContent>
       </Dialog>
@@ -82,13 +80,15 @@ function VersionDialog({
   const links = () =>
     api(getDesignVersionLinks, { params: { id: design.id, n: version.versionNo } });
   const show = useMutation({
+    ...AT_ONCE,
     mutationFn: () => openVersion(design, version.versionNo),
     onSuccess: onClose,
   });
   const native = version.files.some((f) => f.role === 'native');
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
+      {/* No wider than the box: a long name of a file is cut off, and its buttons stay in view. */}
+      <DialogContent className="grid-cols-1">
         <DialogTitle className="text-xl font-bold">
           {t('title', { n: version.versionNo })}
         </DialogTitle>
@@ -105,7 +105,7 @@ function VersionDialog({
         ) : version.model?.status === 'waiting' ? (
           <p className="empty-note">{t('viewComing')}</p>
         ) : null}
-        <ul className="grid gap-1.5">
+        <ul className="grid grid-cols-1 gap-1.5">
           {version.files
             .filter((f) => f.role !== 'native' || design.can.openFiles)
             .map((f) => (

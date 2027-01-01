@@ -20,10 +20,10 @@ namespace Coal.AddIn
 
         public static Uri PanelAddress()
         {
-            if (!File.Exists(Settings)) throw new DesignException($"There is no {Settings}: install the add-in with install.ps1.");
+            if (!File.Exists(Settings)) throw new DesignException($"COAL in SolidWorks isn’t set up right: {Settings} is missing. Please tell us.");
             var address = new Uri((string?)JObject.Parse(File.ReadAllText(Settings))["address"] ?? "", UriKind.Absolute);
             bool here = address.IsLoopback;
-            if (address.Scheme != "https" && !here) throw new DesignException("COAL's address must start with https.");
+            if (address.Scheme != "https" && !here) throw new DesignException($"COAL in SolidWorks isn’t set up right: the address in {Settings} doesn’t start with https. Please tell us.");
             return address;
         }
 
@@ -32,20 +32,57 @@ namespace Coal.AddIn
             try
             {
                 Directory.CreateDirectory(Own);
-                if (File.Exists(LogFile) && new FileInfo(LogFile).Length > LogBytes)
-                {
-                    File.Copy(LogFile, LogFile + ".old", true);
-                    File.Delete(LogFile);
-                }
                 File.AppendAllText(LogFile, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss}  {words}{Environment.NewLine}");
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
         }
 
-        /// <summary>The end of the log: enough to see what happened last.</summary>
-        public static string LogEnd() =>
-            File.Exists(LogFile) ? string.Join(Environment.NewLine, File.ReadLines(LogFile).Reverse().Take(400).Reverse()) : "";
+        /// <summary>
+        /// Puts a log that is full aside. Only for where a piece of work begins: turned over in the middle of one, what a designer
+        /// sends us would have nothing of how it began.
+        /// </summary>
+        public static void TurnOver()
+        {
+            try
+            {
+                if (!File.Exists(LogFile) || new FileInfo(LogFile).Length <= LogBytes) return;
+                File.Copy(LogFile, LogFile + ".old", true);
+                File.Delete(LogFile);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+
+        public const string SelfTestStarts = "=== Self-test of";
+        private const int LastLines = 400, MostLines = 3000;
+
+        /// <summary>The end of the log: enough to see what happened last, and all of a self-test when that was it.</summary>
+        public static string LogEnd()
+        {
+            if (!File.Exists(LogFile)) return "";
+            var lines = File.ReadLines(LogFile).ToList();
+            int test = lines.FindLastIndex(l => l.Contains(SelfTestStarts));
+            int from = Math.Max(lines.Count - MostLines, test < 0 ? lines.Count - LastLines : Math.Min(test, lines.Count - LastLines));
+            return string.Join(Environment.NewLine, lines.Skip(Math.Max(0, from)));
+        }
+
+        /// <summary>How Windows is asked to delete one. A test has it refuse that.</summary>
+        internal static Action<string> Delete = path =>
+        {
+            if (Directory.Exists(path)) Directory.Delete(path, true);
+            else File.Delete(path);
+        };
+
+        /// <summary>
+        /// Throws a file or a whole folder of COAL's own away. SolidWorks may still hold some of it, and Windows says so with either
+        /// of two errors. Then it stays: nobody's answer is worth less for it.
+        /// </summary>
+        public static void Drop(string path)
+        {
+            try { Delete(path); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { Log($"  ({path} is still there: {e.Message})"); }
+        }
 
         /// <summary>`Documents\COAL\project\design`, made when it is needed.</summary>
         public static string DesignFolder(string project, string design)

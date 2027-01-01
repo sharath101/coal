@@ -1,20 +1,32 @@
 // Builds one part from its steps, in a process of its own (see builder.ts). It is started with the
-// names of the steps' file, of the 3D view and of the STEP file it writes, and, when a picture is
-// asked for, with that file's name and the side to draw it from. It answers once with what it
-// measured or what went wrong, and ends. Plain JavaScript, so it needs no loader to start.
+// name of the folder that holds the steps' file, and writes the part's STEP file and 3D view beside
+// it; and, when a picture is asked for, with the side to draw that from. It answers with what it
+// measured or what went wrong. Plain JavaScript, so it needs no loader to start.
 //
 // The steps are worked out and checked before they come here (`solveDesign` in shared/): this only
 // builds. What each kind of step means is written in shared/src/design/steps.ts, and the add-in
 // builds the same steps in SolidWorks: a change here is a change there. With them come the cuts told
 // with numbers nobody named (`reaches`), each a second time with those numbers a tenth smaller.
+//
+// And the part's `threads`, which are only marks in its steps. Then it answers more than once, and goes on each
+// time it is asked to (`next` says with what): first with the part and its threads marked, which stands
+// whatever comes next; then with where they are on it (`find`); and then with the part with its threads cut
+// (`cut`, threads.mjs), before that perhaps with only some of them (`more`). `faults`: what went wrong with
+// those that failed, for the server's log.
 import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { Document, NodeIO } from '@gltf-transform/core';
 import initOpenCascade from 'replicad-opencascadejs';
 import * as cad from 'replicad';
 import { drawPart } from './draw.mjs';
-import { shownWhole, surfaceOf } from './surface.mjs';
+import { fromSurface, isSound, listOf, stepFileOf } from './library.mjs';
+import { circleThrough } from './read-shape.mjs';
+import { boundsOf, SHOWN, shownWhole, surfaceOf } from './surface.mjs';
+import { ThreadProblem } from './thread-places.mjs';
+import { cuttingThreads, findThreads, onlyMarked } from './threads.mjs';
 
-const [stepsPath, glbPath, stepPath, picturePath, look] = process.argv.slice(2);
+const [folder, look] = process.argv.slice(2);
+const pathOf = (name) => join(folder, name);
 
 const GREY = [0.72, 0.74, 0.78];
 const NEAR = 1e-4;
@@ -100,7 +112,7 @@ let inHalves = false;
 function halves(piece, across) {
   if (!piece.arc) return [piece];
   const [from, through, to] = piece.arc;
-  const { middle, radius } = circleThrough(from, through, to);
+  const { middle, radius } = circleOf(piece.arc);
   const angle = (p) => Math.atan2(p[1] - middle[1], p[0] - middle[0]);
   const round = (a) => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
   const way = round(angle(through) - angle(from)) < round(angle(to) - angle(from)) ? 1 : -1;
@@ -117,26 +129,46 @@ function halves(piece, across) {
     .map((stop, i) => ({ arc: [at(stops[i]), on(angle(from) + (way * (stops[i] + stop)) / 2), at(stop)] })); // prettier-ignore
 }
 
-function circleThrough([ax, ay], [bx, by], [cx, cy]) {
-  const [a, b, c] = [ax * ax + ay * ay, bx * bx + by * by, cx * cx + cy * cy];
-  const d = 2 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-  const middle = [
-    (a * (by - cy) + b * (cy - ay) + c * (ay - by)) / d,
-    (a * (cx - bx) + b * (ax - cx) + c * (bx - ax)) / d,
-  ];
-  return { middle, radius: Math.hypot(ax - middle[0], ay - middle[1]) };
-}
+/** The circle that an arc of an outline is a piece of. */
+const circleOf = (arc) => circleThrough(...arc.map((p) => [...p, 0]));
 
 /** Which of the outline's two numbers says how far from the axis a place is. */
 const acrossOf = (step) => (step.axis === PLANES[step.plane].first ? 1 : 0);
 
+/**
+ * Whether an arc ends on the axis it is turned round, and has its middle beside that: a pointed nose, or a dimple.
+ * That of a ball has its middle on the axis.
+ */
+const isPointed = ({ arc }, across) =>
+  !!arc &&
+  [arc[0], arc[2]].some((p) => Math.abs(p[across]) < NEAR) &&
+  Math.abs(circleOf(arc).middle[across]) > NEAR;
+
+/**
+ * A flat face with this outline, its pointed arcs as splines. As a piece of a circle such an arc is written into the
+ * STEP file with the whole of that circle, turned round. Nobody who reads it can tell where on it the tip is: a nose
+ * was missing.
+ */
+function faceWithSplines(plane, pieces, across) {
+  const oc = cad.getOC();
+  const place = (p) => placeOn(plane, p, 0);
+  const edges = pieces.map((p) => {
+    if (p.line) return cad.makeLine(...p.line.map(place));
+    if (!isPointed(p, across)) return cad.makeThreePointArc(...p.arc.map(place));
+    const arc = new oc.GC_MakeArcOfCircle(...p.arc.map((q) => new oc.gp_Pnt(...place(q)))).Value();
+    const spline = oc.GeomConvert.CurveToBSplineCurve(arc, oc.Convert_ParameterisationType.Convert_QuasiAngular); // prettier-ignore
+    return cad.cast(new oc.BRepBuilderAPI_MakeEdge(spline).Edge());
+  });
+  return cad.makeFace(cad.assembleWire(edges));
+}
+
 function spun(step) {
-  const outline = !step.pieces
-    ? { shape: 'points', points: step.points }
-    : inHalves
-      ? { pieces: step.pieces.flatMap((p) => halves(p, acrossOf(step))) }
-      : step;
-  return drawingOf(step.plane, outline)
+  const across = acrossOf(step);
+  const pieces = inHalves ? step.pieces?.flatMap((p) => halves(p, across)) : step.pieces;
+  if (pieces?.some((p) => isPointed(p, across))) {
+    return cad.revolution(faceWithSplines(step.plane, pieces, across), [0, 0, 0], DIRECTION[step.axis]); // prettier-ignore
+  }
+  return drawingOf(step.plane, pieces ? { pieces } : { shape: 'points', points: step.points })
     .sketchOnPlane(planeAt(step.plane, 0))
     .revolve(DIRECTION[step.axis]);
 }
@@ -280,47 +312,12 @@ const summedUp = (shape) => {
 };
 
 /**
- * The same, from the part's surface: for a part whose edges have been rounded or bevelled. Where two
- * such edges meet at a corner the library's sum can be off by more than the rounding took away, and
- * by another amount for each way the part lies. So the surface is taken in flat pieces, and each
- * piece is given its bulge: how far the surface stands out over the middle of a side follows from
- * how much it turns between that side's ends. One coarse pass is then good to a millionth.
- */
-function fromSurface(shape) {
-  const pieces = surfaceOf(shape, { tolerance: 0.08, angularTolerance: 0.1 });
-  const { vertices: at, normals: facing, triangles } = pieces;
-  const vector = (of, i) => [of[i], of[i + 1], of[i + 2]];
-  const minus = (p, q) => p.map((v, k) => v - q[k]);
-  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
-  const cross = ([a, b, c], [d, e, f]) => [b * f - c * e, c * d - a * f, a * e - b * d];
-  const sum = [0, 0, 0, 0];
-  for (let i = 0; i < triangles.length; i += 3) {
-    const corners = [0, 1, 2].map((k) => triangles[i + k] * 3);
-    const [a, b, c] = corners.map((k) => vector(at, k));
-    const [u, v, w] = corners.map((k) => vector(facing, k));
-    const area = Math.hypot(...cross(minus(b, a), minus(c, a))) / 2;
-    const turned =
-      dot(minus(b, a), minus(v, u)) + dot(minus(c, b), minus(w, v)) + dot(minus(a, c), minus(u, w));
-    // What lies between the piece and the part's origin, and the bulge on it, each with its middle.
-    const [inside, bulge] = [dot(a, cross(b, c)) / 6, (area * turned) / 24];
-    sum[0] += inside + bulge;
-    for (const k of [0, 1, 2]) sum[k + 1] += (a[k] + b[k] + c[k]) * (inside / 4 + bulge / 3);
-  }
-  return sum;
-}
-
-/**
  * The part with all of these bodies added or taken away in one go, and which of them left a mark on
  * it. Teeth are many cuts into a face with many edges: one after the other, each has to look at all
  * the edges the ones before it made, and half a cage's build went into that.
  */
 function combined(part, tools, adds) {
   const oc = cad.getOC();
-  const listOf = (shapes) => {
-    const list = new oc.NCollection_List_TopoDS_Shape();
-    for (const shape of shapes) list.Append(shape.wrapped);
-    return list;
-  };
   const work = adds ? new oc.BRepAlgoAPI_Fuse() : new oc.BRepAlgoAPI_Cut();
   work.SetArguments(listOf([part]));
   work.SetTools(listOf(tools));
@@ -334,17 +331,9 @@ function combined(part, tools, adds) {
   return { shape: isSound(joined) ? joined : inPieces, marked };
 }
 
-/** Whether the library finds every face of a body whole: its edges closed, and each where it belongs. */
-function isSound(shape) {
-  const check = new (cad.getOC().BRepCheck_Analyzer)(shape.wrapped, true, false);
-  const sound = check.IsValid();
-  check.delete();
-  return sound;
-}
-
 /** What the assistant is told of a part COAL can't trust its own build of. It is never shown (R19). */
 const NOT_SOUND =
-  'COAL’s own build of it came out broken: its surface has gaps, or a cut added material. Nobody would see that, so it is not shown. Make the same shape in other steps or in another order, such as the openings before the face is curved. If that fails too, leave that part of it out and name it in “leftOut”.';
+  'COAL’s own build of it came out broken: its surface has gaps, a cut added material, or its STEP file holds another part. Nobody would see that, so it is not shown. Make the same shape in other steps or in another order, such as the openings before the face is curved. If that fails too, leave that part of it out and name it in “leftOut”.';
 
 /** Whether a cut leaves as much of the part when the numbers nobody named are a tenth smaller: then they shape nothing. */
 function reachesPast(part, smaller, volume) {
@@ -356,11 +345,22 @@ function reachesPast(part, smaller, volume) {
   }
 }
 
+/** Whether a step turns an arc round an axis. */
+const hasTurnedArc = (step) =>
+  (step.do === 'spin' || step.do === 'groove') && !!step.pieces?.some((p) => p.arc);
+
 function build({ steps, reaches = [] }) {
   let part = null;
   /** The material so far. A step is told from two measures of the same kind, so what either misses cancels. */
   let total = [0, 0, 0, 0];
   let measure = summedUp;
+  /** From here on it is measured by its surface, where the library's own sum may go wrong (`fromSurface`). */
+  const lookAtSurface = () => {
+    if (measure === fromSurface) return;
+    measure = fromSurface;
+    total = measure(part);
+  };
+  let isTurnedFromArc = false;
   /** The library's own sum for the part as it is: enough to see whether a body changed anything. */
   let sum = 0;
   /** What each step added or took away, for the ones that repeat or mirror it. */
@@ -372,11 +372,13 @@ function build({ steps, reaches = [] }) {
   /** Adds or takes away a step's bodies, and notices one that misses the part. */
   const apply = (step, adds, tools, what) => {
     bodies.set(step.name, { adds, tools });
+    isTurnedFromArc ||= hasTurnedArc(step);
     if (!part) {
       part = tools[0].clone();
       sum = volumeOf(part);
       return;
     }
+    if (isTurnedFromArc) lookAtSurface();
     const { shape, marked } = combined(part, tools, adds);
     const after = shape.faces.length > 0 ? volumeOf(shape) : 0;
     // A body in one plane with a face of the part leaves its mark there and may still change nothing.
@@ -493,10 +495,7 @@ function build({ steps, reaches = [] }) {
           if (edges.length === 0) {
             throw new Problem('no_edges', 'The part has no such edges at this point.');
           }
-          if (measure !== fromSurface) {
-            measure = fromSurface;
-            total = measure(part);
-          }
+          lookAtSurface();
           const size = step.do === 'round' ? step.radius : step.size;
           const pick = (finder) => finder.inList(edges);
           const next = step.do === 'round' ? part.fillet(size, pick) : part.chamfer(size, pick);
@@ -543,7 +542,7 @@ function build({ steps, reaches = [] }) {
   return { ok: true, part, report, rounded, volume: total[0] };
 }
 
-async function writeView(mesh) {
+async function writeView(mesh, path) {
   const doc = new Document();
   const buffer = doc.createBuffer();
   const scene = doc.createScene();
@@ -562,14 +561,14 @@ async function writeView(mesh) {
     .setIndices(accessor('SCALAR', Uint32Array.from(mesh.triangles)))
     .setMaterial(material(GREY));
   scene.addChild(doc.createNode('part').setMesh(doc.createMesh().addPrimitive(solid)));
-  await writeFile(glbPath, await new NodeIO().writeBinary(doc));
+  await writeFile(path, await new NodeIO().writeBinary(doc));
 }
 
 /** The picture is a help, not the part: when it can't be drawn, the part stands without it. */
-async function writePicture(mesh) {
-  if (!picturePath) return false;
+async function writePicture(mesh, path) {
+  if (!look) return false;
   try {
-    await writeFile(picturePath, drawPart(mesh, JSON.parse(look)));
+    await writeFile(path, drawPart(mesh, JSON.parse(look)));
     return true;
   } catch {
     return false;
@@ -578,19 +577,20 @@ async function writePicture(mesh) {
 
 const round = (n, digits) => Math.round(n * 10 ** digits) / 10 ** digits;
 
-/** The part with the surface it is shown by, or what is wrong. */
+/** The part with its STEP file and the surface it is shown by, or what is wrong. */
 function shaped(input) {
   const built = build(input);
   if (!built.ok) return built;
-  const mesh = surfaceOf(built.part, { tolerance: 0.02, angularTolerance: 0.2 });
-  return shownWhole(mesh, built.volume)
-    ? { ...built, mesh }
+  const mesh = surfaceOf(built.part, SHOWN);
+  const { file, back } = stepFileOf(built.part);
+  return back && shownWhole(mesh, built.volume)
+    ? { ...built, mesh, file }
     : { ok: false, problem: { step: null, code: 'not_sound', detail: NOT_SOUND } };
 }
 
 /** Whether some arc of a turned outline turns back on its way, so that its face curves two ways. */
 const curvesTwoWays = ({ steps }) =>
-  steps.some((s) => s.pieces?.some((p) => (s.do === 'spin' || s.do === 'groove') && halves(p, acrossOf(s)).length > 1)); // prettier-ignore
+  steps.some((s) => hasTurnedArc(s) && s.pieces.some((p) => halves(p, acrossOf(s)).length > 1));
 
 /**
  * A face that is turned from an arc, a ring's, is where the library goes wrong: it can lose a hole
@@ -608,40 +608,109 @@ function made(input) {
   return again.ok ? again : whole;
 }
 
+/** A part's files, all by one name. */
+async function writeFiles(files, { file, mesh }) {
+  await writeView(mesh, pathOf(`${files}.glb`));
+  await writeFile(pathOf(`${files}.step`), file);
+  return { files, drawn: await writePicture(mesh, pathOf(`${files}.png`)) };
+}
+
+/** The threads as they are told, before anybody has looked where they are. */
+const asTold = (threads, why) =>
+  threads.map((t) => ({ ...t, of: t.name, places: [], why: t.onlyMark ?? why }));
+
+/** `mb`: the most memory it has taken so far. */
+const say = (answer, then) =>
+  process.send?.({ ...answer, mb: Math.round(process.resourceUsage().maxRSS / 1024) }, then);
+const end = () => process.exit(0);
+const fail = (error) => say({ ok: false, error: String(error?.stack ?? error).slice(0, 500) }, end);
+/** Tells how far it is, and waits until it is asked to go on. */
+const goOnAfter = (answer) =>
+  new Promise((asked) => {
+    process.once('message', asked);
+    say(answer);
+  });
+
 async function run() {
   cad.setOC(await initOpenCascade());
-  const built = made(JSON.parse(await readFile(stepsPath, 'utf8')));
-  if (!built.ok) return built;
-  const { mesh } = built;
-  await writeView(mesh);
-  const drawn = await writePicture(mesh);
-  await writeFile(stepPath, Buffer.from(await built.part.blobSTEP().arrayBuffer()));
-  const [min, max] = built.part.boundingBox.bounds;
-  return {
+  const input = JSON.parse(await readFile(pathOf('steps.json'), 'utf8'));
+  const built = made(input);
+  if (!built.ok) return say(built, end);
+  const { part, mesh, volume } = built;
+  const files = await writeFiles('part', built);
+  const [min, max] = boundsOf(part, mesh);
+  const facts = {
+    sizeMm: {
+      x: round(max[0] - min[0], 3),
+      y: round(max[1] - min[1], 3),
+      z: round(max[2] - min[2], 3),
+    },
+    volumeMm3: round(volume, 2),
+    volumes: built.report.map(([own]) => round(own, 3)),
+    centres: built.report.map(([own, ...at]) =>
+      Math.abs(own) < 0.001 ? null : at.map((v) => round(v / own, 3)),
+    ),
+    // `made` has read it back.
+    isFileSound: true,
+    triangles: mesh.triangles.length / 3,
+  };
+  const { steps, threads: told = [], mostTurns } = input;
+  const answer = (threads, next, faults) => ({
     ok: true,
-    drawn,
+    ...files,
     rounded: built.rounded.map(({ step, at }) => ({
       step,
       at: at.map((place) => place.map((v) => round(v, 3))),
     })),
-    facts: {
-      sizeMm: {
-        x: round(max[0] - min[0], 3),
-        y: round(max[1] - min[1], 3),
-        z: round(max[2] - min[2], 3),
-      },
-      volumeMm3: round(built.volume, 2),
-      volumes: built.report.map(([volume]) => round(volume, 3)),
-      centres: built.report.map(([volume, ...at]) =>
-        Math.abs(volume) < 0.001 ? null : at.map((v) => round(v / volume, 3)),
-      ),
-      triangles: mesh.triangles.length / 3,
-    },
-  };
+    facts: { ...facts, threads: threads.map(onlyMarked) },
+    ...{ next, faults },
+  });
+  if (told.length === 0) return say(answer([], null), end);
+  await goOnAfter(answer(asTold(told), 'find'));
+  let threads;
+  try {
+    threads = findThreads(part, told, { taken: steps.map((s) => s.name), mostTurns });
+  } catch (error) {
+    if (error instanceof ThreadProblem) throw error;
+    return say(answer(asTold(told, 'failed'), null, [`They were not found: ${error}`]), end);
+  }
+  if (threads.every((t) => t.why)) return say(answer(threads, null), end);
+  const found = answer(threads, 'cut');
+  const { withinMs } = await goOnAfter(found);
+  const cuts = cuttingThreads(part, threads, withinMs);
+  let cut = cuts.next();
+  for (let n = 1; !cut.done; n += 1) {
+    const some = await withThreads(`threaded-${n}`, found.facts, volume, cut.value);
+    if (some.files) await goOnAfter({ ...found, ...some, next: 'more' });
+    cut = cuts.next();
+  }
+  say({ ...found, ...(await withThreads('threaded', found.facts, volume, cut.value)), next: null }, end); // prettier-ignore
 }
 
-run()
-  .catch((error) => ({ ok: false, error: String(error?.stack ?? error).slice(0, 500) }))
-  .then((answer) => {
-    process.send?.(answer, () => process.exit(0));
-  });
+/**
+ * What the part is with these of its threads really cut, or what it was when none could be. It is only shown when
+ * its surface is whole and its STEP file right, like any other part. The library can leave a sliver open at one
+ * fineness and not at another, so it is asked twice; and then once more, of the part as it comes back from its
+ * STEP file.
+ */
+async function withThreads(files, facts, volume, { part, facts: threads, faults }) {
+  if (!threads.some((t) => t.cut)) return { facts: { ...facts, threads }, faults };
+  const left = threads.reduce((sum, t) => sum + (t.volume ?? 0), volume);
+  const { file, back } = stepFileOf(part);
+  const tries = back ? [[part, 1], [part, 2], [back, 1]] : []; // prettier-ignore
+  for (const [shape, finer] of tries) {
+    cad.getOC().BRepTools.Clean(shape.wrapped, true);
+    const mesh = surfaceOf(shape, { ...SHOWN, tolerance: SHOWN.tolerance / finer });
+    if (!shownWhole(mesh, left)) continue;
+    const own = { volumeMm3: round(left, 2), threads, triangles: mesh.triangles.length / 3 };
+    return { ...(await writeFiles(files, { file, mesh })), facts: { ...facts, ...own }, faults };
+  }
+  const failed = threads.map(({ name, of, step, mark, ...t }) => ({ name, of, step, mark, ...(t.cut ? { cut: false, why: 'failed' } : t) })); // prettier-ignore
+  const fault = back ? 'the surface isn’t whole' : 'the STEP file comes back broken';
+  return { facts: { ...facts, threads: failed }, faults: [...faults, fault] };
+}
+
+run().catch((error) => {
+  if (error instanceof ThreadProblem) say({ ok: false, problem: error.problem }, end);
+  else fail(error);
+});

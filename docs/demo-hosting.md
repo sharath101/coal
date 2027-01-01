@@ -42,7 +42,7 @@ Set in Railway (`railway variable list --service …`), never in the repository.
 | | `S3_FORCE_PATH_STYLE`, `S3_CREATE_BUCKET` | `false`, `false` |
 | | `GOTENBERG_URL` | `http://${{gotenberg.RAILWAY_PRIVATE_DOMAIN}}:3000` |
 | | `MODEL_CONVERT_MAX_MB`, `MODEL_CONVERT_TIMEOUT_MS` | Optional (50, and 3 minutes). The largest STEP file COAL makes a 3D view of. A 23 MB model takes about half a gigabyte of memory for half a minute, beside the API: lower the limit if the service has little memory ([the 3D view](./documents-and-signing.md#the-3d-view-of-a-model)) |
-| | `DESIGN_BUILD_TIMEOUT_MS` | Optional (2 minutes). How long COAL's own build of a design may take ([designs.md](./designs.md#coals-own-build)). Two run at once, each with a few hundred megabytes: for a second or two for a plate, and up to half a minute for a cage covered in teeth |
+| | `DESIGN_BUILD_TIMEOUT_MS` | Optional (2 minutes). How long COAL's own build of a design may take ([designs.md](./designs.md#coals-own-build)). Two run at once, each with about half a gigabyte: for a second or two for a plate, and up to half a minute for a cage covered in teeth. The part's threads come on top, in a time of their own, and take a gigabyte for a part with many, which then runs alone ([what threads cost](./threads.md#what-threads-cost)). ⚠ Not measured on this server yet. Should the build's process die over them, the part stands with its threads only marked. When a thread went wrong or had no time left, the log has one line that begins *threads of a part COAL built*, with why, how long it took and how much memory. A longer time here needs a longer one in the website too, which gives up after five minutes (`proxyTimeout` in `web/next.config.ts`) |
 | | `COOKIE_SECURE` | `true` |
 | | `AI_PROVIDER`, `ANTHROPIC_API_KEY`, `ANTHROPIC_WORKSPACE_ID` | `anthropic`, and the key. Leave the workspace out unless the key needs one: it must belong to the key's own account, or every call fails. Change the two together. Never the Copilot stand-in ([D19](./decisions.md)) |
 | | `NCBI_API_KEY`, `OPENALEX_API_KEY`, `RESEARCH_CONTACT_EMAIL` | Optional, for research ([research.md](./research.md#where-it-searches)): NCBI's free key raises its limit, OpenAlex (engineering papers) is searched only with its free key, and NCBI and Crossref ask for a contact address. Research works without them, only on `anthropic` |
@@ -78,7 +78,7 @@ It only reads. It writes `private/ai-reports/ai-reports-<date>.md` and `.json`, 
 
 ## Updating it
 
-**Push to `main`.** When CI passes, Railway rebuilds `backend` and `web` ("Wait for CI" is on), and the backend migrates the database as it starts. To roll back, redeploy an earlier deployment in Railway.
+**Push to `main`.** When all of CI passes, Railway rebuilds `backend` and `web` ("Wait for CI" is on), and the backend migrates the database as it starts. CI runs in parts, side by side ([architecture.md § Stack](./architecture.md#stack)): one that fails keeps the whole deployment back. To roll back, redeploy an earlier deployment in Railway.
 
 - **Route files.** A loaded route version is never changed ([architecture.md](./architecture.md#the-process-engine)). If a loaded route file is edited in place, the backend refuses to start: change the route on the [route page](./route-page.md), or [start again](#starting-again). Once the route has been changed on the page, its files are not loaded again. Starting again gives back the route in the files, without the changes made on the page.
 - **Logs:** `railway logs --service backend` (add `--build` for the build).

@@ -1,6 +1,6 @@
 import { SAMPLE_DESIGNS } from '@coal/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { ScriptedAi } from './fakes';
+import { pdf, ScriptedAi } from './fakes';
 import { createTestApp, type TestApp } from './helpers';
 import { createWorld, type World } from './world';
 
@@ -18,7 +18,8 @@ const ai = new ScriptedAi();
 
 const call = (...args: Parameters<World['call']>) => w.call(...args);
 const ok = (res: Promise<{ status: number; body: any }>) => w.ok(res);
-const send = (text: string) => ok(call('POST', `/ai/chats/${chat}/messages`, 'designer', { text }));
+const send = (text: string, more: object = {}) =>
+  ok(call('POST', `/ai/chats/${chat}/messages`, 'designer', { text, ...more }));
 const read = () => ok(call('GET', `/designs/${design}`, 'designer'));
 const told = (result: string) => JSON.parse(result).result;
 const answer = () => told(ai.results.at(-1) ?? '{}');
@@ -119,7 +120,11 @@ describe('a size the part just misses (R21)', () => {
     expect(answer().noticed).toEqual([
       'Along X the part measures 60.7 mm from end to end, and “Length” says 60. Something reaches past it, such as an arc that bulges out beyond the corners it goes through.',
     ]);
-    expect(answer().next).toMatch(/^First see “noticed”/);
+    expect(answer().next).toMatch(
+      /^First see “noticed”: put it right and send the whole part again/,
+    );
+    // The outline is put right, and the 60 they gave stays.
+    expect(answer().next).toContain('never by changing a size they gave');
   });
 
   it('is nothing to tell where the size was their own idea, or the part is right', async () => {
@@ -136,6 +141,66 @@ describe('a size the part just misses (R21)', () => {
   });
 });
 
+describe('what COAL notices of a part made from a picture', () => {
+  // The smallest real picture: a white dot.
+  const dot = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/5+hHgAHggJ/PchI7wAAAABJRU5ErkJggg==', 'base64'); // prettier-ignore
+  /** The plate they gave a length of 60, which comes out longer, corrected so often. */
+  const drawn = (width: number, corrects?: string) =>
+    propose(
+      'plate',
+      { Length: { source: 'given', from: '' }, Width: { value: width } },
+      { fromPicture: { inView: ['+Z', '-Y'], up: '+Y', ...(corrects && { corrects }) } },
+    );
+  const ask = async (looks: string[], ...steps: Parameters<ScriptedAi['reply']>) => {
+    const picture = await w.upload('designer', 'like-this.png', dot, 'outside');
+    const from = ai.results.length;
+    ai.look('OUTLINE: a flat plate.', ...looks).reply(...steps, { say: 'The plate is ready.' });
+    await send('Make this one, 60 long', { fileIds: [picture] });
+    return ai.results.slice(from).map(told);
+  };
+  afterEach(() => {
+    t.designs.measures = { x: 60, y: 12, z: 3 };
+    t.designs.rounded = [];
+  });
+
+  it('is told before anything else, though the part has the shape of the picture: it may be put right', async () => {
+    t.designs.measures = { x: 60.7, y: 12, z: 3 };
+    const [first] = await ask(['SAME'], drawn(12));
+    expect(first).toMatchObject({
+      saved: true,
+      noticed: [expect.stringContaining('measures 60.7 mm')],
+      comparedWithTheirPicture: { wrong: [], couldBeCloser: [] },
+    });
+    // “Do not send it again” took back what it is told to do with that.
+    expect(first.next).toMatch(/^First see “noticed”: put it right and send the whole part again.*your part has its shape.*You may correct it 2 more times.*three short sentences/); // prettier-ignore
+    expect(first.next).not.toContain('Do not send it again');
+  });
+
+  it('is told with what is wrong beside the picture, and where nobody could compare the two', async () => {
+    t.designs.measures = { x: 60.7, y: 12, z: 3 };
+    const [wrong, unread] = await ask(['WRONG: a hole is missing', 'I can’t compare these.'], drawn(12), drawn(12.1, 'a hole was missing')); // prettier-ignore
+    expect(wrong.next).toMatch(/^First see “noticed”.*Put right everything under “wrong”/);
+    // What the designer can do with it, and how to answer, is not lost with the comparison.
+    expect(unread.next).toMatch(/^First see “noticed”.*Compare it with the designer’s picture yourself.*Otherwise answer the designer\. The designer sees it now.*three short sentences/); // prettier-ignore
+  });
+
+  it('is said, and no longer put right, once the part was corrected as often as it may be', async () => {
+    t.designs.measures = { x: 60.7, y: 12, z: 3 };
+    t.designs.rounded = [{ step: 'Blend', at: [[0, -60, 0]] }];
+    const looks = ['WRONG: a', 'WRONG: b', 'SAME'];
+    const answers = await ask(looks, drawn(12), drawn(12.1, 'a'), drawn(12.2, 'b'));
+    const { next } = answers[2];
+    expect(next).toMatch(/“noticed” stays: say it in one sentence, with its numbers/);
+    expect(next).toContain('Do not send it again');
+    expect(next).not.toMatch(/send the whole part again/);
+  });
+
+  it('is nothing to speak of where there is nothing', async () => {
+    const [first] = await ask(['SAME'], drawn(12));
+    expect(first.next).toMatch(/^Compared with the designer’s picture, your part has its shape\. Do not send it again\./); // prettier-ignore
+  });
+});
+
 describe('the name of a taper (R22)', () => {
   it('is no size they gave: what is taken for it is proposed', async () => {
     const taper = (source: string) => propose('plate', { Length: { value: 14, source } });
@@ -146,5 +211,30 @@ describe('the name of a taper (R22)', () => {
     expect(first.problems[0].detail).toContain('12/14 is the name of a taper');
     expect(second.problems[0].detail).toContain('mark what you took as “proposed”');
     expect(third.saved).toBe(true);
+  });
+});
+
+describe('the name of a file they attached', () => {
+  it('is no word of theirs: no number in it is given by them, and nothing in it asks for a mark', async () => {
+    const file = await w.upload('designer', 'schematic of plate 9.75.pdf', pdf(['Made-up plate.']), 'outside'); // prettier-ignore
+    ai.reply({ say: 'What is it for?' });
+    await send('see this', { fileIds: [file] });
+    // The assistant is told its id with its name, and there are numbers in that as well.
+    const inId = Number(/-(7\d*)/.exec(file)![1]);
+    const given = (value: number) => ({ value, source: 'given', from: '' });
+    const steps = recipeOf('stud').steps.map((s) =>
+      s.do === 'hole' ? { ...s, thread: { ...s.thread!, onlyMark: true as const } } : s,
+    );
+    ai.queue(
+      propose('plate', { Width: given(9.75), Length: given(inId) }),
+      propose('stud', {}, { steps }),
+      { say: 'It is ready.' },
+    );
+    await send('a stud with a tapped hole in its end');
+    const [numbers, mark] = ai.results.slice(-2);
+    const said = told(numbers!).problems?.map((p: { detail: string }) => p.detail);
+    expect(said).toContainEqual(expect.stringContaining('they never wrote 9.75'));
+    expect(said).toContainEqual(expect.stringContaining(`they never wrote ${inId}`));
+    expect(mark).toContain('“Tapped hole” has “onlyMark”');
   });
 });

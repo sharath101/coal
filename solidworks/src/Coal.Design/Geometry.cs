@@ -49,7 +49,7 @@ namespace Coal.Design
             "XY" => XY,
             "XZ" => XZ,
             "YZ" => YZ,
-            _ => throw new DesignException($"This add-in knows no plane “{name}”. It may need an update."),
+            _ => throw new TooOldException($"the plane {name}"),
         };
 
         /// <summary>The place in the part of a point drawn on this plane at a level.</summary>
@@ -123,7 +123,7 @@ namespace Coal.Design
                         ? Rounded(at, o.Length, o.Width, o.Width / 2)
                         : Rounded(at, o.Width, o.Length, o.Width / 2);
                 default:
-                    throw new DesignException($"This add-in knows no outline “{o.Shape}”. It may need an update.");
+                    throw new TooOldException($"the outline {o.Shape}");
             }
         }
 

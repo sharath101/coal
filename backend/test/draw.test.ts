@@ -1,8 +1,8 @@
 import { inflateSync } from 'node:zlib';
 import { SAMPLE_DESIGNS, solveDesign, viewFrom, type Face } from '@coal/shared';
 import { describe, expect, it } from 'vitest';
-import { CadBuilder } from '../src/modules/designs/builder';
 import { drawPart, type PartMesh } from '../src/modules/designs/draw.mjs';
+import { PATIENT, patientBuilder } from './patient-builder';
 
 /**
  * A part as a picture, which the assistant compares with the designer's own
@@ -175,8 +175,8 @@ describe('a part drawn as a picture', () => {
   });
 });
 
-describe('COAL’s own build', () => {
-  const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+describe('COAL’s own build', { timeout: PATIENT }, () => {
+  const builder = patientBuilder();
   const plate = solveDesign(SAMPLE_DESIGNS.find((s) => s.key === 'plate')!.recipe);
   if (!plate.ok) throw new Error('the sample is not right');
 

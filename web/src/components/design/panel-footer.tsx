@@ -1,6 +1,6 @@
 'use client';
 
-import { signOut } from '@coal/shared';
+import { FILES_FROM, signOut } from '@coal/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -39,11 +39,15 @@ export function PanelFooter() {
               addIn: solidworks.version?.addIn ?? '',
             })}
           </p>
-          {solidworks.older && <p className="font-semibold text-foreground">{t('older')}</p>}
+          {solidworks.older && (
+            <p className="font-semibold text-foreground">
+              {t(solidworks.bridge < FILES_FROM ? 'older.files' : 'older.threads')}
+            </p>
+          )}
           <SelfTestDialog />
         </>
       ) : (
-        <p>{t('notInSolidWorks')}</p>
+        <p>{t(solidworks.waiting ? 'waiting' : 'notInSolidWorks')}</p>
       )}
       <p className="flex flex-wrap items-center gap-x-2">
         {t('signedInAs', { name: me.data?.name ?? '' })}

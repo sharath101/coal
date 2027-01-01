@@ -51,8 +51,8 @@ export const designs = pgTable(
 
 /**
  * What the assistant or a person proposed the part to be: sizes and steps, and COAL's own build of
- * them. Its shape never changes: only a size's confirmation, and what SolidWorks measured or
- * refused, are added.
+ * them. Its shape never changes: only a size's confirmation, what SolidWorks measured or refused, and
+ * why its threads can't be cut, are added.
  */
 export const designProposals = pgTable(
   'design_proposals',
@@ -75,13 +75,25 @@ export const designProposals = pgTable(
     facts: jsonb('facts').$type<DesignFacts>(),
     viewFileId: uuid('view_file_id').references(() => files.id),
     stepFileId: uuid('step_file_id').references(() => files.id),
-    built: jsonb('built').$type<{ at: string; by: string; facts: BuiltFacts }>(),
+    /** The part as it was before its threads were cut, for its 2D drawing. None where no thread was. */
+    plainStepFileId: uuid('plain_step_file_id').references(() => files.id),
+    /** `threads`: those SolidWorks really cut, by their names, and `bridge`: which COAL there built it. `untried` and `notes`: what else it said. Left out from before. */
+    built: jsonb('built').$type<{
+      at: string;
+      by: string;
+      facts: BuiltFacts;
+      threads?: string[];
+      bridge?: number;
+      untried?: string[];
+      notes?: string[];
+    }>(),
     /** What the add-in said when SolidWorks could not make it. Gone once it could. */
     refused: jsonb('refused').$type<{ at: string; by: string; what: string }>(),
     viaAi: boolean('via_ai').notNull(),
     createdBy: uuid('created_by')
       .notNull()
       .references(() => users.id),
+    /** When it was asked for: building it takes a while. */
     createdAt: timestamptz('created_at').notNull().defaultNow(),
   },
   (t) => [unique('design_proposals_number').on(t.designId, t.number)],

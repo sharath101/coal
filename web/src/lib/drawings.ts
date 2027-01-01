@@ -2,17 +2,24 @@ import {
   DRAWS_FROM,
   forOlderAddIn,
   keepDrawingNotes,
+  partInFront,
   PLAIN_SHEET,
   readForDrawing,
   SAMPLE_FORM,
   SheetForm,
+  sheetIn,
+  sheetOf,
   SHEETS_FROM,
+  withSheet,
+  type BridgeAnswer,
   type BridgeProgress,
   type Design,
   type DrawingNotes,
   type DrawingPlan,
   type DrawingTitle,
   type EndpointOutput,
+  type MissingThread,
+  type OpenPart,
 } from '@coal/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useMemo, useSyncExternalStore } from 'react';
@@ -20,7 +27,8 @@ import { api } from './api';
 import { designKeys, folderOf, sendFile } from './designs';
 import { todayIst } from './format';
 import { useMe } from './queries';
-import { askSolidWorks, SolidWorksError, useSolidWorks } from './solidworks';
+import { useRemembered } from './remembered';
+import { askInTurn, askSolidWorks, AT_ONCE, doneSoFar, SolidWorksError, useSolidWorks } from './solidworks'; // prettier-ignore
 
 /**
  * A part's 2D drawing on the page (docs/drawings.md#from-the-button-to-the-sheet). COAL reads the part
@@ -30,9 +38,21 @@ import { askSolidWorks, SolidWorksError, useSolidWorks } from './solidworks';
 export type PartReading = EndpointOutput<typeof readForDrawing> & {
   /** It is the part as COAL built it: an older add-in couldn't send the open one. */
   asBuilt?: true;
+  /** What a drawing calls each thread that is neither cut nor marked in the open part. */
+  missing?: MissingThread[];
+  /**
+   * What COAL built the open part from (`partInFront`): it can be another one than the panel shows. Left out where
+   * SolidWorks couldn't tell.
+   */
+  from?: OpenPart['builtFrom'];
 };
 /** What is being done while a part is read: each of them can take a second or two. */
 export type ReadingStep = 'part' | 'sending' | 'reading';
+/** How far a reading is, and how much SolidWorks had made when it got its part from there (`doneSoFar`). */
+interface ReadingAt {
+  step: ReadingStep;
+  made: number;
+}
 
 const keys = {
   /** The reading of a part COAL built, or of the one open in SolidWorks. */
@@ -53,23 +73,38 @@ interface Known {
  * has that part itself, and the drawing is worked out from there. The add-in puts every size on the open
  * part all the same, and names what it doesn't find: what the designer changed since is never drawn wrong.
  */
-async function asBuilt(design: Design): Promise<PartReading | null> {
-  const { part } = await askSolidWorks('openPart', {});
-  const from = part?.builtFrom;
-  if (from?.designId !== design.id) return null;
-  const body = { proposal: from.proposal };
+async function asBuilt(design: Design, number: number | null): Promise<PartReading | null> {
+  if (number === null) return null;
+  const body = { proposal: number };
   // A proposal that only changed a part is none that COAL has as a whole.
   const reading = await api(readForDrawing, { params: { id: design.id }, body }).catch(() => null);
   return reading && { ...reading, asBuilt: true };
 }
 
+/** Counts the readings: only the newest says how far it is. */
+let newest = 0;
+
 async function readOpenPart(queryClient: QueryClient, design: Design): Promise<PartReading> {
-  const say = (step: ReadingStep | null) => queryClient.setQueryData(keys.step(design), step);
+  const own = (newest += 1);
+  let made = 0;
+  // One that was dropped for a newer one still ends, and says nothing any more.
+  const say = (step: ReadingStep | null) => {
+    const at: ReadingAt | null = step && { step, made };
+    if (own === newest) queryClient.setQueryData(keys.step(design), at);
+  };
   const known = queryClient.getQueryData<Known>(keys.known(design));
   try {
     say('part');
-    const part = await askSolidWorks('shape', known ? { known: known.stamp } : {});
+    // What is drawn is the part in front there, whatever the panel shows: the designer is told which one that is. When
+    // SolidWorks can't tell, that part is drawn all the same, and nothing is said of it.
+    const front = await askInTurn('openPart', {}).then(
+      ({ part }) => ({ from: part?.builtFrom ?? null }),
+      () => null,
+    );
+    const number = front && partInFront(design, front.from).number;
+    const part = await askInTurn('shape', known ? { known: known.stamp } : {});
     if ('same' in part) return known!.reading;
+    made = doneSoFar();
     say('sending');
     let fileId: string;
     try {
@@ -77,16 +112,18 @@ async function readOpenPart(queryClient: QueryClient, design: Design): Promise<P
     } catch (error) {
       say('reading');
       const isOld = error instanceof SolidWorksError && error.reason === 'old';
-      const reading = isOld ? await asBuilt(design) : null;
-      if (reading) return reading;
+      const reading = isOld ? await asBuilt(design, number) : null;
+      if (reading) return { ...reading, ...front };
       throw error;
     }
     say('reading');
-    const reading = await api(readForDrawing, {
+    const { threads, missing } = part;
+    const read = await api(readForDrawing, {
       params: { id: design.id },
-      body: { fileId, threads: part.threads },
+      body: { fileId, threads, ...(number !== null && { builtFrom: number }) },
     });
-    if (part.stamp) {
+    const reading = { ...read, missing, ...front };
+    if (part.stamp && own === newest) {
       queryClient.setQueryData<Known>(keys.known(design), { stamp: part.stamp, reading });
     }
     return reading;
@@ -95,18 +132,34 @@ async function readOpenPart(queryClient: QueryClient, design: Design): Promise<P
   }
 }
 
+/**
+ * Drops the reading that is under way where it is of no use: it has its part already, and SolidWorks made something
+ * since. One that still waits its turn gets the part as it is by then, and any other is the one that is wanted: each
+ * costs SolidWorks a STEP file.
+ */
+async function dropBehind(queryClient: QueryClient, design: Design): Promise<void> {
+  const at = queryClient.getQueryData<ReadingAt | null>(keys.step(design));
+  const isBehind = !!at && at.step !== 'part' && at.made !== doneSoFar();
+  if (isBehind) await queryClient.cancelQueries({ queryKey: keys.reading(design, 'open') });
+}
+
 const openPart = (queryClient: QueryClient, design: Design) => ({
+  ...AT_ONCE,
   queryKey: keys.reading(design, 'open'),
   queryFn: () => readOpenPart(queryClient, design),
   retry: false,
+  // Read again, a part that didn't change is the same reading: by that its drawing is known (`useMakeDrawing`).
+  gcTime: Infinity,
 });
 
 /** Reads the open part ahead, in the background: right after a build, the drawing is asked for next. */
 export function useReadAhead(design: Design) {
   const queryClient = useQueryClient();
   const { bridge } = useSolidWorks();
-  return () => {
-    if (bridge >= DRAWS_FROM) void queryClient.prefetchQuery(openPart(queryClient, design));
+  return async () => {
+    if (bridge < DRAWS_FROM) return;
+    await dropBehind(queryClient, design);
+    await queryClient.prefetchQuery(openPart(queryClient, design));
   };
 }
 
@@ -116,11 +169,13 @@ export function useReadAhead(design: Design) {
  */
 export function usePartReading(design: Design) {
   const queryClient = useQueryClient();
-  const { bridge } = useSolidWorks();
-  const isOpenPart = bridge >= DRAWS_FROM;
+  const { bridge, waiting } = useSolidWorks();
+  // While SolidWorks hasn't answered yet it is the open part too: that is read when it has.
+  const isOpenPart = waiting || bridge >= DRAWS_FROM;
   const number = design.part?.number ?? 0;
   const open = useQuery({ ...openPart(queryClient, design), enabled: false });
   const built = useQuery({
+    ...AT_ONCE,
     queryKey: keys.reading(design, number),
     queryFn: (): Promise<PartReading> =>
       api(readForDrawing, { params: { id: design.id }, body: { proposal: number } }),
@@ -128,7 +183,7 @@ export function usePartReading(design: Design) {
     staleTime: Infinity,
     retry: false,
   });
-  const step = useQuery<ReadingStep | null>({
+  const step = useQuery<ReadingAt | null>({
     queryKey: keys.step(design),
     queryFn: () => null,
     enabled: false,
@@ -141,8 +196,12 @@ export function usePartReading(design: Design) {
     reading: isFetching ? undefined : data,
     error: isFetching ? null : error,
     busy: isFetching,
-    step: isOpenPart ? (step.data ?? 'part') : ('reading' as const),
-    look: () => void (isOpenPart || error ? refetch() : undefined),
+    step: isOpenPart ? (step.data?.step ?? 'part') : ('reading' as const),
+    /** Looks at it anew. */
+    look: async () => {
+      if (isOpenPart) await dropBehind(queryClient, design);
+      if (isOpenPart || error) await refetch({ cancelRefetch: false });
+    },
   };
 }
 
@@ -181,7 +240,7 @@ async function readSheet(name: string, changed: string): Promise<SheetForm> {
   const place = `${STORED}${name} ${changed}`;
   const before = SheetForm.safeParse(JSON.parse(stored(place) ?? 'null'));
   if (before.success) return before.data;
-  const { form } = await askSolidWorks('sheet', { name });
+  const { form } = await askInTurn('sheet', { name });
   store(place, JSON.stringify(form));
   return form;
 }
@@ -197,20 +256,24 @@ export function useSheet(design: Design, picked: string | null | undefined) {
   const hasSheets = bridge >= SHEETS_FROM;
   const last = useStored(LAST_SHEET);
   const list = useQuery({
+    ...AT_ONCE,
     queryKey: keys.sheets,
-    queryFn: async () => (await askSolidWorks('sheets', {})).sheets,
+    queryFn: async () => (await askInTurn('sheets', {})).sheets,
     enabled: hasSheets,
     staleTime: 5 * 60_000,
     retry: false,
   });
-  const names = hasSheets ? (list.data ?? []).map((s) => s.name) : ready ? [] : [SAMPLE_FORM.name];
+  const own = list.data?.map((s) => s.name) ?? null;
+  const names = hasSheets ? (own ?? []) : ready ? [] : [SAMPLE_FORM.name];
+  // This computer keeps the last one by its name, and a plain one has none.
+  const choices = [picked, sheetIn(design.drawing), last === null ? undefined : last || null];
+  const chosen = choices.find((s) => s !== undefined);
+  const sheet = sheetOf(chosen, hasSheets ? own : names);
   // Outside SolidWorks a company's sheet can't be read: the made-up one stands for it.
-  const kept = design.drawing ? design.drawing.sheet : last || null;
-  const wanted = picked === undefined ? kept : picked;
-  const isThere = wanted !== null && names.includes(wanted);
-  const name = isThere ? wanted : wanted !== null && !ready ? SAMPLE_FORM.name : null;
+  const name = sheet.missing !== null && !ready ? SAMPLE_FORM.name : sheet.name;
   const changed = list.data?.find((s) => s.name === name)?.changed ?? '';
   const read = useQuery({
+    ...AT_ONCE,
     queryKey: [...keys.sheets, name, changed],
     queryFn: () => readSheet(name!, changed),
     enabled: hasSheets && name !== null,
@@ -224,8 +287,10 @@ export function useSheet(design: Design, picked: string | null | undefined) {
     names,
     name,
     form,
+    /** What stays with the design: the one that was chosen, if any was, also where it isn't on this computer. */
+    kept: sheet.kept,
     /** One that was chosen for this design, and is not on this computer. */
-    missing: hasSheets && list.isSuccess && wanted !== null && !isThere ? wanted : null,
+    missing: hasSheets ? sheet.missing : null,
     busy: list.isFetching || read.isFetching,
     error: list.error ?? read.error,
     remember: (chosen: string | null) => store(LAST_SHEET, chosen ?? ''),
@@ -234,7 +299,7 @@ export function useSheet(design: Design, picked: string | null | undefined) {
 
 // ----- What the designer says
 
-const NOTHING: DrawingNotes = { sheet: null, title: {}, marks: [] };
+const NOTHING: DrawingNotes = { sheet: null, isSheetOpen: true, title: {}, marks: [] };
 
 /** What the title block says where the designer typed nothing: what COAL knows by itself. */
 export function useTitle(design: Design): { own: DrawingTitle; title: DrawingTitle } {
@@ -268,23 +333,45 @@ export function useDrawingNotes(design: Design) {
   return {
     notes,
     error: save.error,
-    say: (change: Partial<DrawingNotes>) => save.mutate({ ...notes, ...change }),
+    /** `sheet`: the one it is on, where that is known; undefined while nobody has chosen any. */
+    say: (change: Pick<Partial<DrawingNotes>, 'title' | 'marks'>, ...sheet: [(string | null)?]) =>
+      save.mutate(withSheet({ ...notes, ...change }, sheet.length > 0 ? sheet[0] : sheetIn(notes))),
   };
 }
 
 // ----- Making it in SolidWorks
 
-/** Makes the drawing in SolidWorks. It goes on when the box is closed, and says how far it is. */
-export function useMakeDrawing(design: Design, onProgress: (at: BridgeProgress) => void) {
+/** A drawing that SolidWorks is at, or was. */
+interface Drawn {
+  /** The part it is of. */
+  of: PartReading | undefined;
+  busy?: true;
+  /** How far it is. */
+  at?: BridgeProgress;
+  /** How many sizes SolidWorks took, and what the designer should know of it. */
+  done?: BridgeAnswer<'draw'>;
+  error?: unknown;
+}
+
+/**
+ * Makes the drawing of a part in SolidWorks. It goes on when the box is closed or another tab is looked at, and
+ * what came of it is still told then, such as a size that SolidWorks refused. Another part has none yet.
+ */
+export function useMakeDrawing(design: Design, of: PartReading | undefined) {
   const { bridge } = useSolidWorks();
-  return useMutation({
-    mutationFn: (plan: DrawingPlan) =>
-      askSolidWorks(
-        'draw',
-        { ...folderOf(design), plan: bridge >= SHEETS_FROM ? plan : forOlderAddIn(plan).plan },
-        onProgress,
-      ),
-  });
+  const [drawn, remember] = useRemembered<Drawn | null>(`drawing ${design.id}`, null);
+  const make = (plan: DrawingPlan) => {
+    remember(() => ({ of, busy: true }));
+    return askSolidWorks(
+      'draw',
+      { ...folderOf(design), plan: bridge >= SHEETS_FROM ? plan : forOlderAddIn(plan).plan },
+      (at) => remember(() => ({ of, busy: true, at })),
+    ).then(
+      (done) => remember(() => ({ of, done })),
+      (error: unknown) => remember(() => ({ of, error })),
+    );
+  };
+  return { drawn: drawn?.of === of ? drawn : null, make };
 }
 
 export { PLAIN_SHEET };

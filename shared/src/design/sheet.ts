@@ -77,10 +77,22 @@ export type DrawingTitle = z.infer<typeof DrawingTitle>;
 export const DrawingNotes = z.object({
   /** The company's sheet, by the name of its file; null for a plain one. */
   sheet: z.string().min(1).max(120).nullable(),
+  /** Nobody has chosen a sheet yet, so the null is no choice. A page from before reads past this word. */
+  isSheetOpen: z.literal(true).optional(),
   title: DrawingTitle,
   marks: z.array(SizeMark).max(300),
 });
 export type DrawingNotes = z.infer<typeof DrawingNotes>;
+
+/** The sheet that was chosen for a design: null for a plain one, and undefined while nobody has chosen any. */
+export const sheetIn = (notes: DrawingNotes | null): string | null | undefined =>
+  !notes || notes.isSheetOpen ? undefined : notes.sheet;
+/** The same notes with this sheet. */
+export const withSheet = (
+  { isSheetOpen: _, ...notes }: DrawingNotes,
+  sheet: string | null | undefined,
+): DrawingNotes =>
+  sheet === undefined ? { ...notes, sheet: null, isSheetOpen: true } : { ...notes, sheet };
 
 /** What the cells of a title block are called, in the ways drawings name them. */
 const LABELS: Readonly<Record<TitleField, RegExp>> = {

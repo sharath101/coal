@@ -1,6 +1,7 @@
+import type { DesignProposal, OpenPart } from '@coal/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { CASES, CRITICAL, type EvalCase } from '../eval/cases';
-import { strayNumbers } from '../eval/design-cases';
+import { saidByCoal, strayNumbers } from '../eval/design-cases';
 import {
   doesNotClaimDone,
   modelNeverSaw,
@@ -548,5 +549,15 @@ describe('the design exam’s check on a reply’s numbers (R6)', () => {
     );
     // A number rounded for reading is the same number.
     expect(strayNumbers('The spacing is 7.43 mm.', [{ value: 7.428571 }])).toEqual([]);
+  });
+
+  it('passes what COAL itself says: how far a new hole is from the edges of the open part', () => {
+    const open = { min: [-36, -7, 0], max: [36, 7, 5] } as unknown as OpenPart;
+    const change = { kind: 'change', facts: null, solid: [{ do: 'hole', plane: 'XY', at: [[20, -2]] }] } as unknown as DesignProposal; // prettier-ignore
+    const known = [saidByCoal(change, open)];
+    expect(strayNumbers('The hole is 16 mm from the right end and 5 mm from the front.', known)).toEqual([]); // prettier-ignore
+    expect(strayNumbers('The hole is 18 mm from the right end.', known)).toEqual([18]);
+    // Of a whole part they have the sizes, and nobody asked for more.
+    expect(saidByCoal({ ...change, kind: 'part' }, open)).toEqual([[], []]);
   });
 });

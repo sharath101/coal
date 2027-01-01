@@ -27,10 +27,13 @@ namespace Coal.AddIn
         private readonly IModelDoc2 part;
         private readonly DrawingPlan plan;
         private readonly Action<string> log;
+        private readonly Comfort comfort;
         private readonly bool everyWay;
         private readonly Tell? tell;
         private readonly IMathUtility maths;
         private readonly List<IEdge> edges;
+        /// <summary>The round ones among them.</summary>
+        private readonly List<(IEdge Own, EdgeInfo Is)> rounds = new List<(IEdge, EdgeInfo)>();
 
         /// <summary>Null until there is one.</summary>
         private IModelDoc2 sheet = null!;
@@ -42,9 +45,10 @@ namespace Coal.AddIn
         private readonly HashSet<DrawnSize> refused = new HashSet<DrawnSize>(), written = new HashSet<DrawnSize>();
 
         /// <summary>`everyWay`: the self-test tries each way of every size, so that its log says what this SolidWorks takes.</summary>
-        public Drafter(ISldWorks app, IModelDoc2 part, DrawingPlan plan, Action<string> log, bool everyWay = false, Tell? tell = null)
+        public Drafter(ISldWorks app, IModelDoc2 part, DrawingPlan plan, Action<string> log, Comfort comfort, bool everyWay = false, Tell? tell = null)
         {
             this.tell = tell;
+            this.comfort = comfort;
             this.app = app;
             this.part = part;
             this.plan = plan;
@@ -62,22 +66,23 @@ namespace Coal.AddIn
         public async Task<(IModelDoc2 Drawing, int Sizes, IReadOnlyList<string> Notes)> Make()
         {
             log($"=== Drawing of “{part.GetTitle()}”{(plan.Sheet.Form == null ? "" : $" on “{plan.Sheet.Form}”")}: {plan.Views.Length} views, {plan.Sizes.Length} sizes");
-            using (new Unasked(app, (swUserPreferenceToggle_e.swAutomaticScaling3ViewDrawings, false)))
-            using (var bar = new StatusBar(app, "COAL is making the drawing", plan.Views.Length + plan.Sizes.Length + 2, log))
+            ReadRounds();
+            StoppedException Closed() => new StoppedException("the drawing was closed before it was finished. Press Make it in SolidWorks again.", isMeant: false);
+            using (new Unasked(app, comfort, (swUserPreferenceToggle_e.swAutomaticScaling3ViewDrawings, false)))
+            using (var bar = new StatusBar(app, "COAL is making the drawing", plan.Views.Length + plan.Sizes.Length + 2, comfort))
             {
                 async Task Next(string doing, int done, int of)
                 {
-                    if (!bar.Next()) throw new DesignException("you stopped it, so the unfinished drawing was closed again.");
+                    if (!bar.Next()) throw new StoppedException("you stopped it, so the unfinished drawing was closed again.");
                     if (tell == null) return;
                     await tell(doing, done, of);
                     // The designer can click elsewhere meanwhile: what is picked next has to be in this drawing.
-                    if (sheet != null && !Windows.IsInFront(app, sheet) && !Windows.BringForward(app, sheet))
-                        throw new DesignException("the drawing was closed before it was finished. Press Make it in SolidWorks again.");
+                    if (sheet != null && (Windows.IsGone(sheet) || !comfort.Ask("which window is in front", true, () => Windows.IsInFront(app, sheet) || Windows.BringForward(app, sheet)))) throw Closed();
                 }
                 try
                 {
                     await Next("sheet", 0, 1);
-                    sheet = plan.Sheet.Form == null ? Blank.Drawing(app, log, plan.Sheet.Width / Metre, plan.Sheet.Height / Metre) : Sheets.New(app, log, plan.Sheet.Form);
+                    sheet = plan.Sheet.Form == null ? Blank.Drawing(app, log, comfort, plan.Sheet.Width / Metre, plan.Sheet.Height / Metre) : Sheets.New(app, log, comfort, plan.Sheet.Form);
                     drawing = (IDrawingDoc)sheet;
                     SetUp();
                     for (int i = 0; i < plan.Views.Length; i++)
@@ -86,7 +91,7 @@ namespace Coal.AddIn
                         Place(plan.Views[i]);
                     }
                     sheet.EditRebuild3();
-                    sheet.ViewZoomtofit2();
+                    Show();
                     for (int i = 0; i < plan.Sizes.Length; i++)
                     {
                         await Next("sizes", i, plan.Sizes.Length);
@@ -99,11 +104,16 @@ namespace Coal.AddIn
                     sheet.EditRebuild3();
                     foreach (var (size, shown) in placed)
                         if (((IAnnotation)shown.GetAnnotation()).IsDangling()) refused.Add(size);
-                    sheet.ViewZoomtofit2();
+                    Show();
+                }
+                catch (Exception e) when (sheet != null && !(e is StoppedException) && Windows.IsGone(sheet))
+                {
+                    log($"  (the window of the drawing is gone: {e})");
+                    throw Closed();
                 }
                 catch
                 {
-                    if (sheet != null) app.CloseDoc(sheet.GetTitle());
+                    if (sheet != null) comfort.Do("closing the drawing that is not finished", () => Windows.Close(app, sheet));
                     throw;
                 }
             }
@@ -111,6 +121,8 @@ namespace Coal.AddIn
             log($"=== Drawn, with {sizes} of {plan.Sizes.Length} sizes");
             return (sheet, sizes, Notes());
         }
+
+        private void Show() => comfort.Do("showing all of a drawing", () => sheet.ViewZoomtofit2());
 
         private IReadOnlyList<string> Notes()
         {
@@ -155,12 +167,12 @@ namespace Coal.AddIn
                 "named" => Named(v.Make.Name, x, y),
                 "beside" => Beside(v, x, y),
                 "cut" => Cut(v, x, y),
-                _ => throw new DesignException("This add-in doesn't know that kind of view. It may need an update."),
+                _ => throw new TooOldException($"a view made by {v.Make.How}", "one of the views"),
             };
             if (made == null)
             {
-                if (views.Count == 0) throw new DesignException("SolidWorks placed no view of the part. Has the part been saved?");
-                notes.Add(v.Make.How == "cut" ? "SolidWorks made no cut through the part. Add it by hand." : "SolidWorks left one view out. Add it by hand.");
+                if (views.Count == 0) throw new DesignException("SolidWorks placed no view of the part. Save the part, and try again.");
+                notes.Add(v.Make.How == "cut" ? "SolidWorks made no section view of the part. Add it by hand." : "SolidWorks left one view out. Add it by hand.");
                 return;
             }
             views[v.Key] = made;
@@ -168,7 +180,7 @@ namespace Coal.AddIn
             var scale = ScaleOf(v);
             if (Math.Abs(made.ScaleDecimal - scale[0] / scale[1]) > 1e-9) made.ScaleRatio = new[] { scale[0], scale[1] };
             // As on COAL's own picture of it: no hidden lines, and the part from its corner as a picture.
-            made.SetDisplayMode4(false, (int)(v.Shaded ? swDisplayMode_e.swSHADED : swDisplayMode_e.swHIDDEN), false, v.Shaded, true);
+            comfort.Do("whether a view shows hidden lines", () => made.SetDisplayMode4(false, (int)(v.Shaded ? swDisplayMode_e.swSHADED : swDisplayMode_e.swHIDDEN), false, v.Shaded, true));
             sheet.EditRebuild3();
             if (!Lies(v, made))
             {
@@ -334,7 +346,7 @@ namespace Coal.AddIn
                 "circle" => (swDimensionType_e.swDiameterDimension, () => sheet.AddDiameterDimension2(x, y, 0)),
                 "radius" => (swDimensionType_e.swRadialDimension, () => sheet.AddRadialDimension2(x, y, 0)),
                 "bevel" => (swDimensionType_e.swChamferDimension, () => drawing.AddChamferDim(x, y, 0)),
-                _ => throw new DesignException("This add-in doesn't know that kind of size. It may need an update."),
+                _ => throw new TooOldException($"a size put on as {way.As}", $"the size “{size.Text}”"),
             };
             return new (string, Func<object?>)[]
             {
@@ -360,7 +372,9 @@ namespace Coal.AddIn
         /// <summary>The part's own edge or corner, selected in the view.</summary>
         private bool Itself(IView view, DrawnPick pick, bool more)
         {
-            var own = pick.Ring != null ? RingAt(pick.Ring, pick.Radius, null) : pick.Arc != null ? RingAt(pick.Arc, pick.Radius, pick.By) : CornerAt(DrawnPick.Place(pick.Corner!));
+            // A thread that is cut through the edge of its hole leaves only some of it, and mostly not the place that COAL tells. To the middle any piece of it is as good.
+            IEdge? Arc() => RingAt(pick.Arc!, pick.Radius, pick.By) ?? (pick.To == "middle" ? RingAt(pick.Arc!, pick.Radius, null) : null);
+            var own = pick.Ring != null ? RingAt(pick.Ring, pick.Radius, null) : pick.Arc != null ? Arc() : CornerAt(DrawnPick.Place(pick.Corner!));
             return own != null && (view.SelectEntity(own, more)
                 || (view.GetCorrespondingEntity(own) is IEntity there && there.Select4(more, null)));
         }
@@ -374,15 +388,26 @@ namespace Coal.AddIn
                 || by.SelectByID2("", "SILHOUETTE", x, y, 0, more, 0, null, 0);
         }
 
-        /// <summary>The round edge with this middle. Of several arcs round one middle, the one that goes through `by`.</summary>
-        private IEdge? RingAt(double[] middle, double radius, double[]? by) => edges.FirstOrDefault(e =>
+        /// <summary>Of an edge that winds, as those of a thread, SolidWorks need not tell the curve. No size is on it, and it keeps none from being found.</summary>
+        private void ReadRounds()
         {
-            var edge = SolidWorksCad.Edge(e);
-            if (edge.Diameter <= 0 || Math.Abs(edge.Diameter / 2 - radius) >= Same || edge.Middle.DistanceTo(DrawnPick.Place(middle)) >= Same) return false;
+            int unread = 0;
+            foreach (var edge in edges)
+            {
+                try { if (SolidWorksCad.Edge(edge) is var e && e.Diameter > 0) rounds.Add((edge, e)); }
+                catch (Exception) { unread++; }
+            }
+            if (unread > 0) log($"  ({unread} of {edges.Count} edges could not be read)");
+        }
+
+        /// <summary>The round edge with this middle. Of several arcs round one middle, the one that goes through `by`.</summary>
+        private IEdge? RingAt(double[] middle, double radius, double[]? by) => rounds.FirstOrDefault(e =>
+        {
+            if (Math.Abs(e.Is.Diameter / 2 - radius) >= Same || e.Is.Middle.DistanceTo(DrawnPick.Place(middle)) >= Same) return false;
             if (by == null) return true;
-            var near = (double[])e.GetClosestPointOn(by[0] / Metre, by[1] / Metre, by[2] / Metre);
+            var near = (double[])e.Own.GetClosestPointOn(by[0] / Metre, by[1] / Metre, by[2] / Metre);
             return new P3(near[0] * Metre, near[1] * Metre, near[2] * Metre).DistanceTo(DrawnPick.Place(by)) < 0.01;
-        });
+        }).Own;
 
         private object? CornerAt(P3 place) => edges.SelectMany(e => new[] { e.GetStartVertex(), e.GetEndVertex() }).OfType<IVertex>().FirstOrDefault(v =>
         {
@@ -555,7 +580,7 @@ namespace Coal.AddIn
         private void MiddleLines()
         {
             var ring = plan.Sizes.Where(s => s.What == "diameter").SelectMany(s => s.Ways).SelectMany(w => w.On).FirstOrDefault(p => p.Ring != null);
-            var face = ring == null ? null : (RingAt(ring.Ring!, ring.Radius, null)?.GetTwoAdjacentFaces2() as object[])?.OfType<IFace2>().FirstOrDefault(f => ((ISurface)f.GetSurface()).IsCylinder());
+            var face = ring == null ? null : comfort.Ask<IFace2?>("which face a middle line goes through", null, () => (RingAt(ring.Ring!, ring.Radius, null)?.GetTwoAdjacentFaces2() as object[])?.OfType<IFace2>().FirstOrDefault(f => ((ISurface)f.GetSurface()).IsCylinder()));
             void Attempt(string key, Func<IView, bool> has, Func<IView, bool> make)
             {
                 if (!views.TryGetValue(key, out var view)) return;

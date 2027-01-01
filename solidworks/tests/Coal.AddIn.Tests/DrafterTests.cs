@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Coal.Design;
 using Newtonsoft.Json.Linq;
@@ -12,8 +13,8 @@ namespace Coal.AddIn.Tests
 {
     /// <summary>
     /// The add-in's own calls for a 2D drawing, on the made-up SolidWorks. The drawings are worked out by
-    /// COAL (drawings.json): of a round part and of a plate on a plain sheet, and of the round part on a
-    /// company's sheet, with everything a designer can say.
+    /// COAL (drawings.json): of a round part, of a plate and of one with cut threads on a plain sheet, and of the
+    /// round part on a company's sheet, with everything a designer can say.
     /// </summary>
     public class DrafterTests
     {
@@ -46,7 +47,7 @@ namespace Coal.AddIn.Tests
             sw.PartPath = "/made-up/part.SLDPRT";
             sw.Finish(shape);
             if (plan.Sheet.Form != null) GiveSheets(sw);
-            var (_, sizes, notes) = new Drafter(sw.App, sw.Part, plan, log.Add, everyWay, tell).Make().GetAwaiter().GetResult();
+            var (_, sizes, notes) = new Drafter(sw.App, sw.Part, plan, log.Add, new Comfort(log.Add), everyWay, tell).Make().GetAwaiter().GetResult();
             return (sw.Drawings.Single(), sizes, notes, plan);
         }
 
@@ -71,6 +72,7 @@ namespace Coal.AddIn.Tests
         [Theory]
         [InlineData("grip", "named beside cut")]
         [InlineData("sunk-plate", "named beside named")]
+        [InlineData("tapped-plate", "named beside named")]
         public void Draws_a_part_as_COAL_planned_it(string key, string views)
         {
             var (drawing, sizes, notes, plan) = Draw(key);
@@ -129,6 +131,67 @@ namespace Coal.AddIn.Tests
             var lines = log.Where(l => l.Contains(" view by ")).ToLookup(l => written != null && l.StartsWith($"  {written}, "));
             Assert.All(lines[false], l => Assert.EndsWith(names.Any(n => l.StartsWith($"  {n}, ")) ? "by a note: right" : "by its kind: right", l));
             if (written != null) Assert.EndsWith("by a note: right", lines[true].Last());
+        }
+
+        [Fact]
+        public void Draws_a_part_though_SolidWorks_tells_no_curve_of_its_threads()
+        {
+            // No size is on one of those edges, and one that can't be read hides none of the others.
+            sw.HasNoCurve = _ => true;
+            var (drawing, sizes, notes, plan) = Draw("a screw with a hex socket, its thread really cut");
+            Assert.Empty(notes);
+            Assert.Equal(plan.Sizes.Length, sizes);
+            IsAsPlanned(drawing, plan);
+            Assert.Contains(drawing.Views, v => v.Lines > 0);
+            Assert.Contains(log, l => Regex.IsMatch(l, @"^  \([1-9]\d* of \d+ edges could not be read\)$"));
+        }
+
+        [Theory]
+        // Tapped holes and threaded posts, and what is measured to their middles.
+        [InlineData("a plate with holes for screw heads")]
+        [InlineData("a plate with two studs, and a pin right through it")]
+        [InlineData("sunk-plate")]
+        public async Task Measures_to_the_middle_of_a_round_edge_of_which_a_thread_has_left_only_a_piece(string key)
+        {
+            var (shape, plan) = Get(key);
+            var middles = plan.Sizes.SelectMany(s => s.Ways).SelectMany(w => w.On).Where(p => p.To == "middle").ToList();
+            Assert.NotEmpty(middles);
+            foreach (var pick in middles)
+            {
+                // COAL tells one place on it, so that no other arc round the same middle is taken for it. Mostly that is where the thread went through: here a
+                // quarter is left on the other side, at both ends of a hole or a post.
+                P3 middle = DrawnPick.Place(pick.Arc!), way = MadeUpShape.Minus(DrawnPick.Place(pick.By!), middle);
+                for (int i = 0; i < shape.Rings.Count; i++)
+                {
+                    var ring = shape.Rings[i];
+                    var off = MadeUpShape.Minus(ring.Middle, middle);
+                    if (Math.Abs(ring.R - pick.Radius) > 1e-3 || MadeUpShape.Length(MadeUpShape.Cross(off, ring.Along)) > 1e-3 || Math.Abs(MadeUpShape.Dot(way, ring.Along)) > 1e-3) continue;
+                    P3 Back(double degrees)
+                    {
+                        double turn = (180 + degrees) * Math.PI / 180;
+                        return MadeUpShape.Plus(ring.Middle, MadeUpShape.Plus(MadeUpShape.Times(way, Math.Cos(turn)), MadeUpShape.Times(MadeUpShape.Cross(ring.Along, way), Math.Sin(turn))));
+                    }
+                    shape.Rings[i] = ring with { From = Back(-45), By = Back(0), To = Back(45) };
+                }
+            }
+            sw.PartPath = "/made-up/part.SLDPRT";
+            sw.Finish(shape);
+            var (_, sizes, notes) = await new Drafter(sw.App, sw.Part, plan, log.Add, new Comfort(log.Add)).Make();
+            Assert.Empty(notes);
+            Assert.Equal(plan.Sizes.Length, sizes);
+            Assert.All(log.Where(l => l.Contains(" view by ")), l => Assert.EndsWith("by its kind: right", l));
+        }
+
+        [Fact]
+        public void Needs_a_newer_COAL_for_a_view_or_a_size_it_has_never_heard_of()
+        {
+            string Says(Action<DrawingPlan> but) => Assert.Throws<TooOldException>(() => Draw(but: but)).Message;
+            string Needs(string what) => $"COAL in SolidWorks needs an update for this: it doesn’t know {what} yet. Ask us for it.";
+            Assert.Equal(Needs("one of the views"), Says(p => p.Views[1].Make.How = "broken out"));
+            string which = Get("grip").Plan.Sizes[2].Text;
+            Assert.Equal(Needs($"the size “{which}”"), Says(p => p.Sizes[2].Ways[0].As = "spiral"));
+            // Nothing of it stays open.
+            Assert.Same(sw.Part, Assert.Single(sw.Windows));
         }
 
         [Fact]
@@ -231,7 +294,8 @@ namespace Coal.AddIn.Tests
         public void Names_a_thread_in_words_on_the_shaft_it_is_on()
         {
             var (drawing, _, notes, _) = Draw("grip on a sheet");
-            Assert.Equal("M24 X 2 THREAD X 10.00 LONG", Assert.Single(drawing.Notes).Text);
+            // Its mark is 10 long from the round edge it is on. A drawing counts from the end of the shaft, with the bevel there.
+            Assert.Equal("M24 X 2 THREAD X 10.50 LONG", Assert.Single(drawing.Notes).Text);
             // That is no size that failed.
             Assert.DoesNotContain(notes, n => n.StartsWith("Written as text"));
         }
@@ -279,7 +343,7 @@ namespace Coal.AddIn.Tests
         public void Stops_when_the_designer_presses_Esc_and_closes_what_is_unfinished()
         {
             sw.Bar.StopAt = 6;
-            var e = Assert.Throws<DesignException>(() => Draw());
+            var e = Assert.Throws<StoppedException>(() => Draw());
             Assert.Equal("you stopped it, so the unfinished drawing was closed again.", e.Message);
             Assert.Same(sw.Part, Assert.Single(sw.Windows));
             Assert.False(sw.Bar.Open);
@@ -293,7 +357,7 @@ namespace Coal.AddIn.Tests
                 if (doing == "sizes" && done == 3) sw.App.CloseDoc(sw.Drawings.Single().GetTitle());
                 return Task.CompletedTask;
             }
-            Assert.StartsWith("the drawing was closed before it was finished.", Assert.Throws<DesignException>(() => Draw(tell: Tell)).Message);
+            Assert.StartsWith("the drawing was closed before it was finished.", Assert.Throws<StoppedException>(() => Draw(tell: Tell)).Message);
         }
 
         [Theory]
@@ -309,7 +373,7 @@ namespace Coal.AddIn.Tests
             var front = plan.Views[0];
             (front.Make.Turned, front.Right, front.Up) = (-90, new double[] { 0, 1, 0 }, new double[] { -1, 0, 0 });
             (plan.Views, plan.Sizes) = (new[] { front }, Array.Empty<DrawnSize>());
-            var (_, _, notes) = await new Drafter(sw.App, sw.Part, plan, log.Add).Make();
+            var (_, _, notes) = await new Drafter(sw.App, sw.Part, plan, log.Add, new Comfort(log.Add)).Make();
             Assert.Empty(notes);
             IsAsPlanned(sw.Drawings.Single(), plan);
         }
@@ -386,7 +450,7 @@ namespace Coal.AddIn.Tests
             sw.Refuses.Add("CreateSectionViewAt5");
             var (drawing, _, notes, _) = Draw();
             Assert.Equal(new[] { "named", "beside" }, drawing.Views.Select(v => v.Kind));
-            Assert.Equal("SolidWorks made no cut through the part. Add it by hand.", notes[0]);
+            Assert.Equal("SolidWorks made no section view of the part. Add it by hand.", notes[0]);
             Assert.Contains("“15.00”", notes[1]);
             Assert.DoesNotContain("Ø28.00", notes[1]);
         }
@@ -415,7 +479,7 @@ namespace Coal.AddIn.Tests
         {
             sw.Refuses.Add("CreateDrawViewFromModelView3");
             var e = Assert.Throws<DesignException>(() => Draw());
-            Assert.StartsWith("SolidWorks placed no view of the part.", e.Message);
+            Assert.Equal("SolidWorks placed no view of the part. Save the part, and try again.", e.Message);
             Assert.Same(sw.Part, Assert.Single(sw.Windows));
         }
 

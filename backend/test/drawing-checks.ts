@@ -1,6 +1,7 @@
 import {
   crowdedMarks,
   drawingOf,
+  linesIn,
   marksOfSize,
   placesOf,
   roundPartOf,
@@ -10,8 +11,10 @@ import {
   untoldFaces,
   viewsToDraw,
   withoutThreads,
+  type DrawingGap,
   type DrawingPlan,
   type PartShape,
+  type PartThread,
   type SeenView,
 } from '@coal/shared';
 import { expect } from 'vitest';
@@ -71,7 +74,7 @@ export function notMissed(plan: DrawingPlan, shape: PartShape): string[] {
   return plan.sizes.flatMap((s) => {
     const others = plan.sizes.filter((o) => o !== s);
     // The name of a thread is no part of the shape, and how an edge goes is said with how round it is.
-    const [after] = (s.after ?? '').replace(' ALL ROUND', '').split(/, [^,]* THREAD/);
+    const [after] = (s.after ?? '').replace(' ALL ROUND', '').split(/, (?:M|Ø[\d.]+ X [\d.]+ PITCH|\d+[/-]).* THREAD/); // prettier-ignore
     return [
       ...(isMissed(others) ? [] : [textOf(s)]),
       ...(!after || isMissed([...others, { ...s, after: undefined }]) ? [] : [`${textOf(s)}, without what comes after`]), // prettier-ignore
@@ -79,24 +82,42 @@ export function notMissed(plan: DrawingPlan, shape: PartShape): string[] {
   });
 }
 
+interface Also {
+  /** What the drawing leaves unsaid all the same, and says so. */
+  gaps?: DrawingGap[];
+  /** By how much a number is changed that can't be larger. */
+  by?: Record<string, number>;
+  /** The threads that are told beside the shape, which doesn't show them. */
+  threads?: (numbers: Record<string, number>, shape: PartShape) => PartThread[];
+}
+
 /** Every number of the part is on its drawing, drawn as large as it says, on what can be seen, and nothing is in anything's way. */
-export function saysEveryNumber({ numbers, make }: CutPart, round: boolean): DrawingPlan {
+export function saysEveryNumber(
+  { numbers, make }: CutPart,
+  round: boolean,
+  { gaps = [], by = {}, threads = () => [] }: Also = {},
+): DrawingPlan {
   const part = make(numbers);
   const shape = shapeOf(part);
   expect(isRound(shape)).toBe(round);
   const seen = viewsOf(part, shape);
-  const plan = drawingOf(shape, { seen });
-  expect(plan).toMatchObject({ proven: true, gaps: [] });
+  const plan = drawingOf(shape, { seen, threads: threads(numbers, shape) });
+  expect(plan).toMatchObject({ proven: gaps.length === 0, gaps });
   expect(crowdedMarks(plan)).toEqual([]);
   expect(unseen(plan, shape, seen)).toEqual([]);
+  // Nothing is said to be nowhere or nothing wide, and no view stands empty in the panel.
+  expect(plan.sizes.filter((s) => s.value < 5e-3).map(textOf)).toEqual([]);
+  expect(plan.views.filter((v) => linesIn(v, seen).lines.length === 0)).toEqual([]);
   for (const s of plan.sizes.filter((o) => ['across', 'up'].includes(o.ways[0]!.as))) {
     expect(drawnWide(plan, s), textOf(s)).toBeCloseTo(s.value, 3);
   }
 
-  const plain = textsOf(drawingOf(shape));
+  const plain = textsOf(drawingOf(shape, { threads: threads(numbers, shape) }));
   const unsaid = Object.keys(numbers).filter((name) => {
-    const changed = shapeOf(make({ ...numbers, [name]: numbers[name]! + 0.35 }));
-    return JSON.stringify(textsOf(drawingOf(changed))) === JSON.stringify(plain);
+    const others = { ...numbers, [name]: numbers[name]! + (by[name] ?? 0.35) };
+    const changed = shapeOf(make(others));
+    const texts = textsOf(drawingOf(changed, { threads: threads(others, changed) }));
+    return JSON.stringify(texts) === JSON.stringify(plain);
   });
   expect(unsaid).toEqual([]);
   if (!round) expect(notMissed(plan, withoutThreads(shape).shape)).toEqual([]);

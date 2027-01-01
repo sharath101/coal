@@ -1,34 +1,51 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
   buildDifferences,
+  circleOf,
   SAMPLE_DESIGNS,
   solveDesign,
   DesignRecipe,
+  threadsCut,
+  type ChangedPart,
   type DesignFacts,
   type SolidStep,
+  type ThreadFacts,
 } from '@coal/shared';
-import { describe, expect, it } from 'vitest';
-import { CadBuilder } from '../src/modules/designs/builder';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { loadConfig } from '../src/core/config';
+import { runInProcess } from '../src/core/worker-process';
+import { CadBuilder, type BuildResult } from '../src/modules/designs/builder';
 import { shownWhole } from '../src/modules/designs/surface.mjs';
+import { PATIENT, patientBuilder } from './patient-builder';
+import { SAMPLES_BY_HAND, sizesOf, stepsDid, withSize } from './thread-parts';
 
 /**
  * COAL's own build of a design (docs/solidworks.md#the-loop), for real, on made-up parts. The
  * volumes are worked out by hand from the sizes, and the plate's and the sleeve's are what
  * SolidWorks measured at the trial. It needs no outside service, so it always runs.
  */
-const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+const builder = patientBuilder();
+vi.setConfig({ testTimeout: PATIENT });
 
-const stepsOf = (recipe: DesignRecipe): SolidStep[] => {
+const solved = (recipe: DesignRecipe) => {
   const r = solveDesign(recipe);
   if (!r.ok) throw new Error(JSON.stringify(r.problems));
-  return r.steps;
+  return r;
 };
-const sample = (key: string) => stepsOf(SAMPLE_DESIGNS.find((s) => s.key === key)!.recipe);
+const stepsOf = (recipe: DesignRecipe): SolidStep[] => solved(recipe).steps;
+const sampleOf = (key: string) => SAMPLE_DESIGNS.find((s) => s.key === key)!;
+const sample = (key: string) => stepsOf(sampleOf(key).recipe);
 
-const built = async (steps: SolidStep[]): Promise<DesignFacts> => {
-  const r = await builder.build(steps);
+const factsOf = (r: BuildResult): DesignFacts => {
   if (!r.ok) throw new Error(r.problem?.detail ?? (r as { detail: string }).detail);
   return r.facts;
 };
+const built = async (steps: SolidStep[]) => factsOf(await builder.build(steps));
+/** With its threads really cut, as a designer's part is built. */
+const builtWhole = async ({ steps, reaches, threads }: ReturnType<typeof solved>) =>
+  factsOf(await builder.build(steps, undefined, reaches, threads));
 const refused = async (steps: SolidStep[]) => {
   const r = await builder.build(steps);
   return r.ok ? null : r.problem;
@@ -56,9 +73,62 @@ const neckOf = (half: number, thin: number, radius: number) => {
 /** What rounding the edge of an end takes away: a quarter circle's waste, round the middle of itself. */
 const roundedEnd = (radius: number, by: number) =>
   2 * PI * (radius - (by * (10 - 3 * PI)) / (12 - 3 * PI)) * (1 - PI / 4) * by * by;
+/** And what bevelling it does: a triangle, turned round. */
+const bevelledEnd = (radius: number, by: number) => PI * (radius - by / 3) * by * by;
+
+/** What COAL's build of a sample should say of its steps and its threads, summed up by hand (thread-parts.ts). A sample without threads has none. */
+function byHandOf(key: string, recipe: DesignRecipe, { threads }: ReturnType<typeof solved>) {
+  const known = SAMPLES_BY_HAND[key]?.(sizesOf(recipe));
+  const told = threads.filter((t) => t.do === 'cut');
+  return {
+    ...stepsDid(known?.did ?? []),
+    threads: known?.threads(told, known.round) ?? [],
+  };
+}
+/** The same, with each number in it good to half a hundredth: two builds of a part differ by less. */
+function near(value: unknown): unknown {
+  if (typeof value === 'number') return expect.closeTo(value, 2);
+  if (Array.isArray(value)) return value.map(near);
+  if (!value || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, own]) => [key, near(own)]));
+}
+
+/** How much a part holds and where its middle is, by what each of its steps and its threads did. */
+function whole({ volumes, centres = [], threads }: Told): ChangedPart {
+  const did = [
+    ...volumes.map((volume, i) => ({ volume, middle: centres[i] ?? [0, 0, 0] })),
+    ...threadsCut({ threads }),
+  ];
+  const volumeMm3 = did.reduce((sum, { volume }) => sum + volume, 0);
+  const middle = [0, 1, 2].map((k) => did.reduce((sum, own) => sum + own.volume * own.middle[k]!, 0) / volumeMm3); // prettier-ignore
+  return { volumeMm3, middle: middle.map((v) => Math.round(v * 1e4) / 1e4 + 0) };
+}
+type Told = Pick<DesignFacts, 'volumes' | 'centres' | 'threads'>;
+
+/** What was written down of COAL's build of the samples' threads: with COAL_WRITE_SAMPLES=1 it is written anew. */
+const isWriting = process.env.COAL_WRITE_SAMPLES === '1';
+const written = new Map<string, { threads: ThreadFacts[]; changed: Record<string, ChangedPart> }>(
+  SAMPLE_DESIGNS.map(({ key, facts: { threads = [] }, changes = [] }) => {
+    const changed = Object.fromEntries(changes.map(({ size, to, ...own }) => [`${size} ${to}`, own])); // prettier-ignore
+    return [key, { threads, changed }];
+  }),
+);
+/** `pnpm format` puts the file in order. */
+function writeThreads() {
+  const file = new URL('../../shared/src/design/sample-threads.ts', import.meta.url);
+  const text = readFileSync(file, 'utf8');
+  const all = [...written].flatMap(([key, { threads, changed }]) =>
+    threads.length + Object.keys(changed).length > 0
+      ? [[key, { ...(threads.length > 0 && { threads }), changed }] as const]
+      : [],
+  );
+  const start = text.indexOf('= {') + 2;
+  writeFileSync(file, `${text.slice(0, start)}${JSON.stringify(Object.fromEntries(all))};\n`);
+}
 
 describe('COAL builds a part from its steps', () => {
-  it.each([
+  /** Each sample's size and volume by hand, with its threads only marked, and how far off the volume may be. */
+  const byHand = [
     ['plate', { x: 60, y: 12, z: 3 }, 2044.55, 0.01],
     ['sleeve', { x: 14, y: 14, z: 40 }, 2035.7, 0.1],
     [
@@ -78,6 +148,8 @@ describe('COAL builds a part from its steps', () => {
         PI * 9 * 18 -
         PI * (4.5 ** 2 - 9) * 3 -
         6 * PI * 1.5 ** 2 * 10 -
+        // And the three that go round a part of it.
+        3 * PI * 10 -
         PI * (225 - 196) * 2 -
         // The bevel: a triangle turned round the hub's rim.
         ((0.8 * 0.8) / 2) * 2 * PI * (6 - 0.8 / 3),
@@ -132,22 +204,100 @@ describe('COAL builds a part from its steps', () => {
         2 * PI * 0.125 * (12 - 0.5 / 3 + 4 + 0.5 / 3),
       0.01,
     ],
-  ] as const)('the made-up %s, to its size and volume', async (key, size, volume, within) => {
-    const facts = await built(sample(key));
-    expect(facts.sizeMm.x).toBeCloseTo(size.x, 2);
-    expect(facts.sizeMm.y).toBeCloseTo(size.y, 2);
-    expect(facts.sizeMm.z).toBeCloseTo(size.z, 2);
-    expect(Math.abs(facts.volumeMm3 - volume)).toBeLessThan(within);
-    // What the add-in's self-test holds SolidWorks to is this same build, step by step.
-    const told = SAMPLE_DESIGNS.find((x) => x.key === key)!.facts;
-    expect(buildDifferences(facts, told)).toEqual([]);
-    facts.volumes.forEach((v, i) => expect(Math.abs(v - told.volumes[i]!)).toBeLessThan(0.01));
-    facts.centres!.forEach((c, i) =>
-      c
-        ? c.forEach((v, k) => expect(Math.abs(v - told.centres![i]![k]!)).toBeLessThan(0.01))
-        : expect(told.centres![i]).toBeNull(),
-    );
+    [
+      'bone-screw',
+      { x: 14, y: 8, z: 8 },
+      PI * 16 * 3 + PI * 2.25 ** 2 * 11 - bevelledEnd(2.25, 0.5),
+      0.01,
+    ],
+    ['tapped-block', { x: 12, y: 9, z: 10 }, 12 * 9 * 10 - PI * 1.65 ** 2 * 8, 0.01],
+    ['lead-pin', { x: 6, y: 20, z: 6 }, PI * 9 * 20, 0.01],
+    ['tapped-plate', { x: 36, y: 20, z: 4 }, 36 * 20 * 4 - 6 * PI * 1.25 ** 2 * 4, 0.01],
+    [
+      'lag-screw',
+      { x: 4, y: 4, z: 22 },
+      PI * 1.3 ** 2 * 10 + PI * 4 * 12 - bevelledEnd(2, 0.8) - PI * 0.55 ** 2 * 22,
+      0.01,
+    ],
+    [
+      'flat-pin',
+      { x: 5.5, y: 5, z: 8 },
+      // The bar, less what is cut off a circle 1 from its middle.
+      5.5 * (PI * 16 - (16 * Math.acos(1 / 4) - Math.sqrt(16 - 1))),
+      0.01,
+    ],
+    [
+      'tapped-cage',
+      { x: 26, y: 10, z: 8 },
+      // Its hole is only there where the window isn't.
+      26 * 10 * 8 - 14 * 5 * 8 - PI * 1.65 ** 2 * 6,
+      0.01,
+    ],
+    ['middle-rod', { x: 40, y: 8, z: 8 }, PI * 16 * 40, 0.01],
+    [
+      'long-screw',
+      { x: 45, y: 9, z: 9 },
+      // The head, the neck, the shaft and the cone of its tip.
+      PI * (4.5 ** 2 * 3 + 1.75 ** 2 * 4 + 2.5 ** 2 * 35 + 2.5 ** 2 + 2.5 * 1.5 + 1.5 ** 2),
+      0.01,
+    ],
+  ] as const;
+
+  it('which are all the samples there are', () => {
+    expect(byHand.map(([key]) => key)).toEqual(SAMPLE_DESIGNS.map((s) => s.key));
   });
+
+  // Two are built at a time.
+  it.concurrent.each(byHand)(
+    'the made-up %s, to its size and volume, and each of its threads',
+    async (key, size, volume, within) => {
+      const { recipe } = sampleOf(key);
+      const design = solved(recipe);
+      const facts = await builtWhole(design);
+      expect(facts.sizeMm.x).toBeCloseTo(size.x, 2);
+      expect(facts.sizeMm.y).toBeCloseTo(size.y, 2);
+      expect(facts.sizeMm.z).toBeCloseTo(size.z, 2);
+      const { threads: cut } = byHandOf(key, recipe, design);
+      expect(facts.threads).toEqual(near(cut));
+      const taken = threadsCut({ threads: cut }).reduce((sum, t) => sum + t.volume, 0);
+      expect(Math.abs(facts.volumeMm3 - volume - taken)).toBeLessThan(within);
+      // What the add-in's self-test holds SolidWorks to is this same build, step by step.
+      const told = sampleOf(key).facts;
+      facts.volumes.forEach((v, i) => expect(Math.abs(v - told.volumes[i]!)).toBeLessThan(0.01));
+      facts.centres!.forEach((c, i) =>
+        c
+          ? c.forEach((v, k) => expect(Math.abs(v - told.centres![i]![k]!)).toBeLessThan(0.01))
+          : expect(told.centres![i]).toBeNull(),
+      );
+      if (isWriting) written.get(key)!.threads = facts.threads!;
+      expect(written.get(key)!.threads).toEqual(near(facts.threads));
+      if (!isWriting) expect(buildDifferences(facts, told)).toEqual([]);
+    },
+  );
+
+  it.concurrent.each(
+    SAMPLE_DESIGNS.flatMap(({ key, changes = [] }) =>
+      changes.map(({ size, to }) => [key, size, to] as const),
+    ),
+  )('the made-up %s with a %s of %d, to what SolidWorks is held to then', async (key, name, to) => {
+    const recipe = withSize(sampleOf(key).recipe, name, to);
+    const design = solved(recipe);
+    const facts = await builtWhole(design);
+    const should = byHandOf(key, recipe, design);
+    const { volumes, centres, threads } = facts;
+    expect({ volumes, centres, threads }).toEqual(near(should));
+    const own = { ...whole(facts), volumeMm3: facts.volumeMm3 };
+    const close = ({ volumeMm3, middle }: ChangedPart) => ({
+      volumeMm3: expect.closeTo(volumeMm3, 1),
+      middle: middle.map((v) => expect.closeTo(v, 3)),
+    });
+    expect(own).toEqual(close(whole(should)));
+    const { changed } = written.get(key)!;
+    if (isWriting) changed[`${name} ${to}`] = own;
+    expect(changed[`${name} ${to}`]).toEqual(close(own));
+  });
+
+  if (isWriting) afterAll(writeThreads);
 
   it('gives a STEP file and a 3D view', async () => {
     const r = await builder.build(sample('plate'));
@@ -155,6 +305,36 @@ describe('COAL builds a part from its steps', () => {
     expect(r.step.subarray(0, 12).toString('latin1')).toBe('ISO-10303-21');
     expect(r.view.subarray(0, 4).toString('latin1')).toBe('glTF');
     expect(r.facts.triangles).toBeGreaterThan(50);
+    expect(r.facts.isFileSound).toBe(true);
+  });
+
+  it('gives every STEP file in the newest form of the standard, the first one too', async () => {
+    const { steps, reaches, threads } = solved(sampleOf('stud').recipe);
+    const [plate, stud] = await Promise.all([builder.build(sample('plate')), builder.build(steps, undefined, reaches, threads)]); // prettier-ignore
+    if (!plate.ok || !stud.ok) throw new Error('not built');
+    // The stud's marked one is written first, and then the one with its threads.
+    const forms = [plate.step, stud.plain!, stud.step].map((file) => /FILE_SCHEMA\(\(\s*'(\w+)/.exec(file.toString('latin1'))?.[1]); // prettier-ignore
+    expect(forms).toEqual(Array(3).fill('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));
+    expect(stud.facts.isFileSound).toBe(true);
+  });
+});
+
+describe('the STEP file of a part is read back before it is given', () => {
+  it('and written in another way, where that shows it broken: a bore that just reaches the middle of a hole', async () => {
+    const sizes = Object.entries({ Length: 12, Width: 10, Hole: 2.5, Level: 4.1, Bore: 3.5, 'Bore level': 5.85, Aside: 1.9 }).map(([name, value]) => ({ name, value, unit: 'mm', source: 'given' })); // prettier-ignore
+    const steps = [
+      { do: 'pull', name: 'Block', plane: 'XY', outline: { shape: 'rectangle', length: '=Length', width: '=Width' }, from: 0, to: '=Width' }, // prettier-ignore
+      { do: 'cut', name: 'Bore', plane: 'YZ', outline: { shape: 'circle', at: ['=Aside', '=Bore level'], diameter: '=Bore' }, from: '=-Length', to: '=Length' }, // prettier-ignore
+      { do: 'hole', name: 'Hole', plane: 'XZ', at: [[0, '=Level']], from: '=Width', to: '=-Width', diameter: '=Hole' }, // prettier-ignore
+    ];
+    const r = await builder.build(stepsOf(DesignRecipe.parse({ sizes, steps })));
+    if (!r.ok) throw new Error('not built');
+    // Each edge comes with its curve on both its surfaces. Without those the same part is read rightly.
+    const plate = await builder.build(sample('plate'));
+    const hasCurves = (own: BuildResult) => own.ok && own.step.includes('PCURVE');
+    expect([plate, r].map(hasCurves)).toEqual([true, false]);
+    const { shape } = (await builder.read(r.step, () => []))!;
+    expect(shape.volumeMm3).toBeCloseTo(r.facts.volumeMm3, 1);
   });
 });
 
@@ -437,6 +617,116 @@ describe('outlines that turn smoothly', () => {
       facts.volumes.forEach((v, i) => expect(Math.abs(v - should[i]!)).toBeLessThan(0.02));
       expect(Math.abs(facts.volumeMm3 - should.reduce((sum, v) => sum + v))).toBeLessThan(0.02);
     }
+  });
+
+  it('a ball and a barrel are as large as they still are where a hole took their furthest place away, for a drawing too', async () => {
+    const own = Object.entries({ Radius: 9.9, Hole: 5, Deep: 6, End: 8, Middle: 13, Long: 75, Beside: 2 }).map(([name, value]) => size(name, value)); // prettier-ignore
+    const part = async (...steps: object[]) => {
+      const r = await builder.build(stepsOf(DesignRecipe.parse({ sizes: own, steps })));
+      if (!r.ok) throw new Error('not built');
+      const { shape } = (await builder.read(r.step, () => []))!;
+      const { x, y, z } = r.facts.sizeMm;
+      [x, y, z].forEach((v, k) => expect(shape.max[k]! - shape.min[k]!).toBeCloseTo(v, 2));
+      return r.facts;
+    };
+    const across = (plane: string, at: unknown[], from: string) => ({ do: 'hole', name: 'Hole', plane, at: [at], from: `=-${from}`, to: `=Deep - ${from}`, diameter: '=Hole' }); // prettier-ignore
+    const ball = { do: 'spin', name: 'Ball', plane: 'XZ', axis: 'Z', points: [[0, '=-Radius'], { through: ['=Radius', 0] }, [0, '=Radius']] }; // prettier-ignore
+    const barrel = { do: 'spin', name: 'Barrel', plane: 'XY', axis: 'X', points: [[0, 0], [0, '=End'], { through: ['=Long/2', '=Middle'] }, ['=Long', '=End'], ['=Long', 0]] }; // prettier-ignore
+    const [knob, aside, handle, whole] = await Promise.all([
+      part(ball, across('YZ', [0, 0], 'Radius')),
+      part(ball, across('YZ', ['=Beside', 0], 'Radius')),
+      part(barrel, across('XY', ['=Long/2', 0], 'Middle')),
+      part(ball),
+    ]);
+    // What is left ends at the edge of the hole, which is 2.5 from its middle.
+    expect(knob.sizeMm.x).toBeCloseTo(9.9 + Math.sqrt(9.9 ** 2 - 2.5 ** 2), 3);
+    // Beside the middle it is the near side of the edge that reaches furthest.
+    expect(aside.sizeMm.x).toBeCloseTo(9.9 + Math.sqrt(9.9 ** 2 - 0.5 ** 2), 3);
+    const { middle: [x, y], radius } = circleOf([[0, 8], [37.5, 13], [75, 8]]); // prettier-ignore
+    /** How high the barrel is, so far on from its middle and so far to its side. */
+    const high = (on: number, side: number) => Math.sqrt((y + Math.sqrt(radius ** 2 - (37.5 + on - x) ** 2)) ** 2 - side ** 2); // prettier-ignore
+    const edge = Array.from({ length: 721 }, (_, i) => (i * PI) / 1440).map((a) => high(2.5 * Math.cos(a), 2.5 * Math.sin(a))); // prettier-ignore
+    expect(handle.sizeMm.z).toBeCloseTo(13 + Math.max(...edge), 2);
+    expect([knob, aside, handle].map((f) => f.sizeMm.y)).toEqual([19.8, 19.8, 26]);
+    expect(whole.sizeMm).toEqual({ x: 19.8, y: 19.8, z: 19.8 });
+  });
+
+  it('a nose and a dimple that one arc brings to a point, whole in the STEP file too', async () => {
+    type P2 = [number, number];
+    /** What lies between the axis and an arc through three places, turned round it, by a fine sum along that. */
+    const under = (arc: [P2, P2, P2]) => {
+      const { middle: [x, y], radius } = circleOf(arc); // prettier-ignore
+      const [from, by, to] = arc.map((p) => Math.atan2(p[1] - y, p[0] - x)) as [number, number, number]; // prettier-ignore
+      const less = (angle: number) => angle - 2 * PI * Math.round(angle / (2 * PI));
+      const [slices, turned] = [20_000, less(by - from) + less(to - by)];
+      const sines = Array.from({ length: slices }, (_, i) => Math.sin(from + ((i + 0.5) * turned) / slices)); // prettier-ignore
+      return Math.abs(sines.reduce((sum, sine) => sum + (PI * (y + radius * sine) ** 2 * radius * sine * turned) / slices, 0)); // prettier-ignore
+    };
+    const [nose, dimple, knob]: [P2, P2, P2][] = [[[20, 3], [24, 2.3], [27, 0]], [[0, 0], [1.6, 1.4], [2.5, 2]], [[2, 3], [7.5, 6.5], [13.5, 0]]]; // prettier-ignore
+    const own = Object.entries({ Radius: 3, Nose: 20, Long: 27, 'Through': 24, High: 2.3, Deep: 2.5, 'Half way': 1.6, Low: 1.4, Mouth: 2, Neck: 2, Middle: 7.5, Wide: 6.5, Knob: 13.5 }).map(([name, value]) => size(name, value)); // prettier-ignore
+    const pin = (points: unknown[], ...more: object[]) =>
+      stepsOf(DesignRecipe.parse({ sizes: own, steps: [{ do: 'spin', name: 'Pin', plane: 'XY', axis: 'X', points }, ...more] })); // prettier-ignore
+    const pointed = [[0, 0], [0, '=Radius'], ['=Nose', '=Radius'], { through: ['=Through', '=High'] }, ['=Long', 0]]; // prettier-ignore
+    const hollow = { do: 'groove', name: 'Dimple', plane: 'XY', axis: 'X', points: [['=Deep', 0], { through: ['=Deep - Half way', '=Low'] }, [0, '=Mouth'], ['=-Mouth', '=Mouth'], ['=-Mouth', 0]] }; // prettier-ignore
+    const whole = PI * 9 * 20 + under(nose!);
+    // Drawn from its tip on, and from its mouth: it is the same nose. And with an edge that comes after it.
+    const edge = {
+      do: 'bevel',
+      name: 'Edge',
+      edges: [{ pick: 'face', face: '-X' }],
+      size: '=Deep/5',
+    };
+    // Most of a ball on its neck, but not a true one: a spline that goes so far round is easily summed up wrongly.
+    const ball = [[0, 0], [0, '=Radius'], ['=Neck', '=Radius'], { through: ['=Middle', '=Wide'] }, ['=Knob', 0]]; // prettier-ignore
+    const { middle: [x], radius } = circleOf(knob!); // prettier-ignore
+    const furthest = Math.round((x + radius) * 1000) / 1000;
+    const cases: [SolidStep[], number, number?][] = [
+      [pin(pointed), whole],
+      [pin([...pointed].reverse()), whole],
+      [pin(pointed, edge), whole - bevelledEnd(3, 0.5)],
+      [pin(pointed, hollow), whole - under(dimple!)],
+      [pin(ball), PI * 9 * 2 + under(knob!), furthest],
+    ];
+    for (const [steps, should, long = 27] of cases) {
+      const r = await builder.build(steps);
+      if (!r.ok) throw new Error('not built');
+      expect(r.facts.sizeMm.x).toBeCloseTo(long, 3);
+      expect(Math.abs(r.facts.volumeMm3 - should)).toBeLessThan(0.02);
+      // As one piece of a circle the nose was missing from the file, and nobody noticed.
+      const { shape } = (await builder.read(r.step, () => []))!;
+      expect([shape.min[0], shape.max[0]].map((v) => Math.round(v * 1000) / 1000)).toEqual([0, long]); // prettier-ignore
+      expect(Math.abs(shape.volumeMm3 - should)).toBeLessThan(0.02);
+      expect(shape.rounds.some((f) => f.kind === 'ring' && f.outside && f.ends.some(([, at]) => at < 1e-3))).toBe(true); // prettier-ignore
+    }
+  });
+
+  it('a barrel with grips along it, which the library’s own sum makes too large', async () => {
+    const own = Object.entries({ End: 8, Middle: 13, Long: 75, Grip: 12, Beside: 15, Grips: 6 }).map(([name, value]) => size(name, value, name === 'Grips' ? 'count' : 'mm')); // prettier-ignore
+    const facts = await built(
+      stepsOf(
+        DesignRecipe.parse({
+          sizes: own,
+          steps: [
+            { do: 'spin', name: 'Barrel', plane: 'XY', axis: 'X', points: [[0, 0], [0, '=End'], { through: ['=Long/2', '=Middle'] }, ['=Long', '=End'], ['=Long', 0]] }, // prettier-ignore
+            { do: 'cut', name: 'Grip', plane: 'YZ', outline: { shape: 'circle', at: ['=Beside', 0], diameter: '=Grip' }, from: 0, to: '=Long' }, // prettier-ignore
+            { do: 'repeat_circle', name: 'Grips', of: 'Grip', axis: 'X', count: '=Grips', angle: 360 }, // prettier-ignore
+          ],
+        }),
+      ),
+    );
+    const { middle: [x, y], radius } = circleOf([[0, 8], [37.5, 13], [75, 8]]); // prettier-ignore
+    const wideAt = (at: number) => y + Math.sqrt(radius ** 2 - (at - x) ** 2);
+    /** What two circles share, so wide and so far apart. */
+    const shared = (r: number, q: number, apart: number) => {
+      if (apart >= r + q) return 0;
+      const [a, b] = [(apart ** 2 + r * r - q * q) / (2 * apart * r), (apart ** 2 + q * q - r * r) / (2 * apart * q)]; // prettier-ignore
+      return r * r * (Math.acos(a) - a * Math.sqrt(1 - a * a)) + q * q * (Math.acos(b) - b * Math.sqrt(1 - b * b)); // prettier-ignore
+    };
+    const slices = 20_000;
+    const along = (area: (at: number) => number) => Array.from({ length: slices }, (_, i) => (area(((i + 0.5) * 75) / slices) * 75) / slices).reduce((sum, v) => sum + v, 0); // prettier-ignore
+    const grip = along((at) => shared(wideAt(at), 6, 15));
+    const should = [along((at) => PI * wideAt(at) ** 2), -grip, -5 * grip];
+    facts.volumes.forEach((v, i) => expect(Math.abs(v - should[i]!)).toBeLessThan(0.1));
   });
 
   it('a seat that a ball fits in, and grooves with round bottoms, repeated and mirrored', async () => {
@@ -782,5 +1072,57 @@ describe('COAL says which step can’t be built, and why', () => {
   it('gives up on a build that takes too long, without blaming a step', async () => {
     const hurried = new CadBuilder({ buildTimeoutMs: 1 });
     expect(await hurried.build(sample('plate'))).toMatchObject({ ok: false, problem: null });
+  });
+
+  it('and one that is asked to go on has a time of its own for that, longer or shorter than its first', async () => {
+    const folder = mkdtempSync(join(tmpdir(), 'coal-worker-'));
+    const file = join(folder, 'worker.mjs');
+    // It answers at once, and so long after it is asked for more.
+    writeFileSync(
+      file,
+      `process.on('message', () => setTimeout(() => process.send('second'), Number(process.argv[2]))); process.send('first');`,
+    );
+    const asked = (after: number, timeoutMs: number, withinMs?: number) =>
+      runInProcess<string>(file, [String(after)], timeoutMs, (answer) =>
+        answer === 'first' ? { ask: {}, withinMs } : null,
+      );
+    const all = await Promise.all([
+      asked(3_500, 3_000, 60_000),
+      asked(60_000, 60_000, 100),
+      asked(10, 60_000),
+    ]);
+    rmSync(folder, { recursive: true });
+    expect(all).toEqual([
+      { ok: true, answer: 'second' },
+      { ok: false, reason: 'timeout', detail: 'It took too long.' },
+      { ok: true, answer: 'second' },
+    ]);
+  });
+
+  it('in turn: the next is of whoever had none for longest, however many parts somebody else has waiting', async () => {
+    /** Every build gives up at once: only the order they come in counts. One with fifty turns of thread runs alone. */
+    const hurried = new CadBuilder({ buildTimeoutMs: 1 });
+    const [long] = solved(sampleOf('stud').recipe).threads;
+    if (long?.do !== 'cut' || !long.shaft) throw new Error('no thread');
+    const heavy = [{ ...long, shaft: { ...long.shaft, length: 50 * long.pitch } }];
+    const came: string[] = [];
+    const ask = (name: string, who?: string, threads = heavy) =>
+      hurried.build(sample('plate'), undefined, [], threads, who).then(() => came.push(name));
+    const all = [ask('A1', 'A'), ask('A2', 'A'), ask('A3', 'A'), ask('B1', 'B'), ask('nobody’s'), ask('B2', 'B'), ask('nobody’s too')]; // prettier-ignore
+    await Promise.all(all);
+    expect(came).toEqual(['A1', 'B1', 'nobody’s', 'A2', 'B2', 'nobody’s too', 'A3']);
+
+    // Two light ones run at once. Heavy work waits for both, and nobody goes before it when it is its turn.
+    came.length = 0;
+    const light: typeof heavy = [];
+    await Promise.all([ask('light', 'A', light), ask('light', 'A', light), ask('heavy', 'C'), ask('light after it', 'A', light)]); // prettier-ignore
+    expect(came).toEqual(['light', 'light', 'heavy', 'light after it']);
+  });
+
+  it('is waited for by the website for longer than two builds may take, since one can wait for another', () => {
+    const website = readFileSync(new URL('../../web/next.config.ts', import.meta.url), 'utf8');
+    const waits = /proxyTimeout: ([\d_]+)/.exec(website)?.[1]?.replaceAll('_', '');
+    const { designs } = loadConfig({ NODE_ENV: 'test' });
+    expect(Number(waits)).toBeGreaterThan(2 * designs.buildTimeoutMs);
   });
 });

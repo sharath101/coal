@@ -45,6 +45,14 @@ export class UploadTransferError extends Error {
   }
 }
 
+/** The other way round: a file of COAL's did not come from there. */
+export class FileNotFetchedError extends Error {
+  constructor() {
+    super('The file did not come from storage');
+    this.name = 'FileNotFetchedError';
+  }
+}
+
 /** Sends the bytes of a file to storage by a one-time link, with exactly the headers COAL gave. */
 export async function sendBytes(
   to: { url: string; method: string; headers: Record<string, string> },

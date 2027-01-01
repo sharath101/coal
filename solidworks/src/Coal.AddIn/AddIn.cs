@@ -2,6 +2,7 @@ using System;
 using System.ComponentModel;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows.Forms;
 using Coal.Design;
 using Microsoft.Web.WebView2.Core;
@@ -58,18 +59,22 @@ namespace Coal.AddIn
     public class Panel : UserControl
     {
         private readonly WebView2 view = new WebView2 { Dock = DockStyle.Fill };
+        /// <summary>WinForms' own way back to this thread, which is SolidWorks'.</summary>
+        private readonly SynchronizationContext own = new WindowsFormsSynchronizationContext();
 
         public Panel() => Controls.Add(view);
 
         public async void Start(Actions actions)
         {
+            var home = new Home(Bring);
+            SynchronizationContext.SetSynchronizationContext(home);
             try
             {
                 var address = Files.PanelAddress();
                 var environment = await CoreWebView2Environment.CreateAsync(null, Files.BrowserFolder);
                 await view.EnsureCoreWebView2Async(environment);
                 var web = view.CoreWebView2;
-                var bridge = new Bridge(actions, web.PostWebMessageAsJson);
+                var bridge = new Bridge(actions, web.PostWebMessageAsJson, home);
                 web.Settings.AreDevToolsEnabled = false;
                 web.Settings.IsPasswordAutosaveEnabled = false;
                 bool Ours(string uri) =>
@@ -85,14 +90,10 @@ namespace Coal.AddIn
                     e.Handled = true;
                     Outside(e.Uri);
                 };
-                web.WebMessageReceived += async (_, e) =>
+                web.WebMessageReceived += (_, e) =>
                 {
-                    if (!Ours(e.Source))
-                    {
-                        actions.Log($"A message from {e.Source} was not listened to.");
-                        return;
-                    }
-                    web.PostWebMessageAsJson(await bridge.Answer(e.WebMessageAsJson));
+                    if (Ours(e.Source)) _ = bridge.Take(e.WebMessageAsJson);
+                    else actions.Log($"A message from {e.Source} was not listened to.");
                 };
                 web.Navigate(address.ToString());
                 actions.Log($"The panel opened {address.Host}");
@@ -105,8 +106,18 @@ namespace Coal.AddIn
                 {
                     Dock = DockStyle.Fill,
                     Padding = new Padding(12),
-                    Text = "COAL’s panel could not open. The log is in " + Files.LogFile,
+                    Text = e is DesignException ? e.Message : $"COAL’s panel could not open. Close SolidWorks and start it again. If it stays so, please send us this file: {Files.LogFile}",
                 });
+            }
+        }
+
+        /// <summary>Has something done on SolidWorks' own thread, by either of two ways there. When both are gone SolidWorks is closing.</summary>
+        private void Bring(Action work)
+        {
+            foreach (var way in new Action[] { () => own.Post(_ => work(), null), () => BeginInvoke(new MethodInvoker(work)) })
+            {
+                try { way(); return; }
+                catch (InvalidOperationException e) { Files.Log($"One way back to SolidWorks’ own thread is gone: {e.Message}"); }
             }
         }
 

@@ -413,6 +413,8 @@ describe('a part made from a picture (P173)', () => {
     expect(answer().comparedWithTheirPicture.wrong).toEqual(['the holes are too deep']);
     // What they asked for since counts over the picture, or it would be "corrected" back.
     expect(review!.prompt).toMatch(/Make one like this, 60 long[^]*Make the holes larger/);
+    // Only what they wrote is that: not the name of the file they sent with it.
+    expect(review!.prompt).not.toContain('like-this.png');
   });
 
   it('goes on without a reading when the picture shows no part, or can’t be read', async () => {

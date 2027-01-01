@@ -6,6 +6,7 @@ import type {
   DetailLevel,
   DraftRef,
   IdeaRef,
+  StandingPart,
   WebRef,
 } from '@coal/shared';
 import type { AppDeps } from '../../core/deps';
@@ -21,6 +22,7 @@ import {
   aiToolDefs,
   inputSchemaOf,
   type AiToolDef,
+  type AskedOnce,
   type ToolCallEnv,
   type ToolSource,
 } from './tools';
@@ -51,6 +53,10 @@ export interface ToolboxEnv {
   whatsapp?: DetailLevel | null;
   /** The design the chat is about, in COAL's panel in SolidWorks: the tools to design with come with it. */
   designId?: string | undefined;
+  /** Its last whole part, before this reply, by its number, and what they wrote since it was made. */
+  lastPart?: (StandingPart & { number: number }) | null;
+  /** The change that was proposed last, before this reply, where SolidWorks refused it. */
+  refusedChange?: ToolCallEnv['refusedChange'];
   /** The design is a part the admin is trying out: only the tools to design with are offered (P170). */
   testPart?: boolean;
   /** What was done for this reply before its first tool, such as reading the designer's picture. */
@@ -100,6 +106,13 @@ export function buildToolbox(env: ToolboxEnv) {
   let drawn = 0;
   /** A part, or a change to the open one, that this reply made stands. */
   let drew = false;
+  /** What COAL asked about in this reply: sent again, it is taken. The next message begins anew. */
+  const told = new Set<AskedOnce>();
+  /**
+   * The whole part that this reply goes by. The designer can change a size while the assistant is thinking, which would
+   * be put back by its next part, and it wouldn't know.
+   */
+  let seen = env.designId ? (env.lastPart?.number ?? null) : undefined;
   /** The context one tool call runs in: the person's request, marked "via AI", with what the reply knows. */
   const contextFor = (callId: string, tool: string): RequestContext => ({
     ...env.ctx,
@@ -111,6 +124,7 @@ export function buildToolbox(env: ToolboxEnv) {
       ...(state.usedWeb && { usedWeb: true }),
       grounding: {
         said: env.said,
+        ...(env.lastPart && { since: env.lastPart.since }),
         read: () => read.join('\n'),
         answered: env.answered ?? '',
         web: () => webFound.join('\n'),
@@ -170,6 +184,11 @@ export function buildToolbox(env: ToolboxEnv) {
       pictured: !!env.pictured,
       written: env.written ?? [],
       bridge: env.bridge,
+      said: env.said,
+      told: [...told],
+      lastPart: env.lastPart ?? null,
+      seen,
+      refusedChange: env.refusedChange ?? null,
     };
     let label = parsed.success ? def.label(parsed.data as never, callEnv) : def.name;
     env.emit({ type: 'activity', id: callId, tool: def.name, label, state: 'start' });
@@ -198,7 +217,10 @@ export function buildToolbox(env: ToolboxEnv) {
         // One with a label is a step of the work, not something that failed.
         ok = typeof notNow !== 'string';
         text = typeof notNow === 'string' ? notNow : notNow.text;
-        if (typeof notNow !== 'string') label = notNow.label;
+        if (typeof notNow !== 'string') {
+          label = notNow.label;
+          for (const doubt of notNow.asks ?? []) told.add(doubt);
+        }
       } else if (!parsed.success) {
         ok = false;
         text = `The input was not valid: ${parsed.error.issues
@@ -252,6 +274,8 @@ export function buildToolbox(env: ToolboxEnv) {
           await markUsedWeb(env.deps.db, env.chatId);
         }
         if (shaped.stands) drew = true;
+        if (shaped.part !== undefined) seen = shaped.part;
+        for (const doubt of shaped.asks ?? []) told.add(doubt);
         if (shaped.label) label = shaped.label;
         let data = shaped.data;
         if (shaped.picture) {

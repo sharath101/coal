@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { buildDifferences } from './compare';
 import {
   solveDesign,
-  withCounts,
+  withUnits,
   withDrills,
   withPlaces,
   type SolvedDesign,
   type UnnamedReach,
 } from './check';
 import { bridgeFor } from './bridge';
-import { asEquation, workOut } from './formula';
+import { asEquation, sizesIn, workOut } from './formula';
 import { viewFrom } from './look';
 import { justMissed, roundedPlaces } from './noticed';
 import { untrueSources } from './open-part';
@@ -22,7 +22,7 @@ import {
   type DesignStep,
   type SolidStep,
 } from './steps';
-import { stepInWords, titleWithoutSizes } from './words';
+import { stepsInWords, titleWithoutSizes } from './words';
 
 const sizes = new Map<string, number | null>([
   ['Length', 60],
@@ -56,6 +56,15 @@ describe('workOut', () => {
     expect(asEquation('=Length - sqr(Hole spacing * 3)')).toBe(
       '"Length" - sqr ( "Hole spacing" * 3 )',
     );
+  });
+
+  it('takes the tangent of an angle in degrees, as the part’s equations count them', () => {
+    expect(value('=tan(45)')).toBe(1);
+    expect(value('=Length * tan( 30 ) * sqr(3)')).toBe(60);
+    expect(value('=3 * tan(Length / 2) * tan(Length / 2)')).toBe(1);
+    expect(value('=tan')).toBe('unknown_size');
+    expect(asEquation('=Length/2 * tan(Length)')).toBe('"Length" / 2 * tan ( "Length" )');
+    expect(sizesIn('=Length*tan(Hole spacing) + sqr(Length)')).toEqual(['Length', 'Hole spacing']);
   });
 
   it('is only ever a number: anything else is refused, never run', () => {
@@ -95,6 +104,7 @@ describe('workOut', () => {
     // The root of three scales a size, as the sine of 60 degrees does: it is no length.
     expect(bare('=Length/2*sqr(3)/2')).toEqual([]);
     expect(bare('=Length*(sqr(3)/2) - Length*(1/2)')).toEqual([]);
+    expect(bare('=Length*tan(30)')).toEqual([]);
     // One that stands for a length by itself still has no name, and so has one under a root.
     expect(bare('=sqr(100)')).toEqual([10]);
     expect(bare('=Length - (5 + 5)')).toEqual([10]);
@@ -378,6 +388,71 @@ describe('solveDesign', () => {
     expect(withStep(step)).toEqual([code]);
   });
 
+  it('refuses a bevel that is larger than the round end it is on, and says what fits', () => {
+    // A bone screw told with a pitch of 5: the 0.7 of it that is usual for a bevel is more than half the shaft.
+    const all = Object.entries({ Thread: 6, Bevel: 3.5, Length: 35, Head: 9, 'Head height': 4, Bore: 1.6, Flats: 3, Side: 20 }); // prettier-ignore
+    const said = (steps: object[], sizes: object = {}, face = '+X', how = {}) => {
+      const told = { sizes: all.map(([name, value]) => ({ name, value, source: 'given', ...((sizes as Record<string, object>)[name] ?? {}) })), steps: [...steps, { do: 'bevel', name: 'Tip', edges: [{ pick: 'face', face }], size: '=Bevel' }] }; // prettier-ignore
+      const solved = solveDesign(DesignRecipe.parse(told), how);
+      return solved.ok ? [] : solved.problems.map((p) => p.detail);
+    };
+    const pull = (name: string, wide: string, from: unknown, to: unknown) => ({ do: 'pull', name, plane: 'YZ', outline: { shape: 'circle', diameter: wide }, from, to }); // prettier-ignore
+    const shaft = pull('Shaft', '=Thread', 0, '=Length');
+    const head = pull('Head', '=Head', 0, '=-Head height');
+    const TOO_LARGE =
+      'A bevel of 3.5 mm is too large for a round end 6 mm wide: 3 mm is the most, and makes a point of it.';
+    expect(said([shaft, head])).toEqual([TOO_LARGE]);
+    const turned = { do: 'spin', name: 'Screw', plane: 'XY', axis: 'X', points: [['=-Head height', 0], ['=-Head height', '=Head/2'], [0, '=Head/2'], [0, '=Thread/2'], ['=Length', '=Thread/2'], ['=Length', 0]] }; // prettier-ignore
+    expect(said([turned])).toEqual([TOO_LARGE]);
+    // As large as the radius it is built, and a head is wide enough for it.
+    expect(said([shaft, head], { Bevel: { value: 3 } })).toEqual([]);
+    expect(said([shaft, head], {}, '-X')).toEqual([]);
+    expect(said([turned], {}, '-X')).toEqual([]);
+    // Where something else was made there, or before, the build tells: it knows the edges.
+    const bore = { do: 'hole', name: 'Bore', plane: 'YZ', at: [[0, 0]], from: '=Length', to: 0, diameter: '=Bore' }; // prettier-ignore
+    const block = { do: 'pull', name: 'Block', plane: 'YZ', outline: { shape: 'rectangle', length: '=Side', width: '=Side' }, from: 0, to: '=Length' }; // prettier-ignore
+    const across = { ...block, plane: 'XY', from: 0, to: '=Side' };
+    const point = {
+      ...turned,
+      points: [
+        [0, 0],
+        [0, '=Thread/2'],
+        ['=Length', 0],
+      ],
+    };
+    const tube = { ...turned, points: [[0, '=Bore/2'], [0, '=Thread/2'], ['=Length', '=Thread/2'], ['=Length', '=Bore/2']] }; // prettier-ignore
+    for (const steps of [
+      [shaft, bore],
+      [block],
+      [shaft, block],
+      [shaft, across],
+      [point],
+      [tube],
+    ]) {
+      expect(said(steps), JSON.stringify(steps.at(-1))).toEqual([]);
+    }
+    // What is added to an open part may end inside it.
+    expect(said([shaft], {}, '+X', { onOpenPart: true })).toEqual([]);
+  });
+
+  it('tells a wrong number once, by the name of its size, and nothing of what hangs on it', () => {
+    const lines = (key: string, name: string, value: number) => {
+      const { sizes: all, steps } = SAMPLE_DESIGNS.find((s) => s.key === key)!.recipe;
+      const solved = solveDesign({ sizes: all.map((s) => (s.name === name ? { ...s, value } : s)), steps }); // prettier-ignore
+      return solved.ok ? [] : solved.problems.map((p) => p.detail);
+    };
+    const wrong = (name: string, value: number) => `“${name}” is ${value} mm. ${value > 0 ? 'It must be at least 0.05' : 'A size is above 0 and at most 2000 mm'}.`; // prettier-ignore
+    // The width of a plate, how high a turned one is, and how long a bent body is, whose outline is worked out anew.
+    for (const [key, name] of [
+      ['plate', 'Width'],
+      ['curved-cage', 'Length'],
+    ] as const) {
+      for (const value of [0, 0.02]) expect(lines(key, name, value), key).toEqual([wrong(name, value)]); // prettier-ignore
+    }
+    expect(lines('sleeve', 'Height', 0)).toEqual([wrong('Height', 0)]);
+    expect(lines('plate', 'Length', 2500)).toEqual(['“Length” is 2500 mm. A size is above 0 and at most 2000 mm.']); // prettier-ignore
+  });
+
   it('tells every problem at once, each with its step', () => {
     const r = solveDesign(
       plate((x) => {
@@ -442,8 +517,8 @@ describe('a turned outline that curves', () => {
       ]);
     expect(Math.abs(middleOf(end(6.95))[1])).toBeLessThan(1e-8);
     expect(Math.abs(middleOf(end(7))[1])).toBeGreaterThan(0.01);
-    expect(stepInWords(pinOf(end(6.95)))).toContain('a ball 7.29');
-    expect(stepInWords(pinOf(end(7)))).toMatch(/an arc of radius 3\.\d+, not quite a ball: its middle is 0\.0\d+ beside the axis/); // prettier-ignore
+    expect(stepsInWords([pinOf(end(6.95))])[0]).toContain('a ball 7.29');
+    expect(stepsInWords([pinOf(end(7))])[0]).toMatch(/an arc of radius 3\.\d+, not quite a ball: its middle is 0\.0\d+ beside the axis/); // prettier-ignore
   });
 
   it.each([
@@ -499,17 +574,15 @@ describe('a turned outline that curves', () => {
   });
 
   it('is told in words by its balls and its arcs, and a straight one by its corners', () => {
-    const [stud, ring] = solved('ball-stud').map(stepInWords);
+    const [stud, ring] = stepsInWords(solved('ball-stud'));
     expect(stud).toBe('Spin an outline of 3 lines, a ball 10 wide, an arc of radius 2.5 and an arc of radius 1 round the X axis'); // prettier-ignore
     expect(ring).toBe('Cut a groove with an arc of radius 1 all round the X axis');
-    expect(solved('grip').map(stepInWords)[0]).toBe(
-      'Spin an outline of 8 corners round the X axis',
-    );
+    expect(stepsInWords(solved('grip'))[0]).toBe('Spin an outline of 8 corners round the X axis');
     const both = [[0, 0], { at: [0, '=Shaft/2'], round: '=Edge' }, { at: SHAFT[0], round: '=Edge' }, SHAFT[1]]; // prettier-ignore
-    expect(stepInWords(pinOf(solve(both)))).toContain('4 lines and 2 arcs of radius 0.5');
+    expect(stepsInWords([pinOf(solve(both))])[0]).toContain('4 lines and 2 arcs of radius 0.5');
     // A ring that is round all over: beside the axis, so it is no ball.
     const allRound = [['=Edge', '=Ball'], { through: ['=Edge*2', '=Ball + Edge'] }, ['=Edge*3', '=Ball'], { through: ['=Edge*2', '=Ball - Edge'] }]; // prettier-ignore
-    expect(stepInWords(pinOf(solve(allRound)))).toBe('Spin an outline of 2 arcs of radius 0.5 round the X axis'); // prettier-ignore
+    expect(stepsInWords([pinOf(solve(allRound))])[0]).toBe('Spin an outline of 2 arcs of radius 0.5 round the X axis'); // prettier-ignore
   });
 
   it('asks for an add-in that ties its sketches down, and a straight one for none', () => {
@@ -550,11 +623,11 @@ describe('what COAL understands in place of refusing it', () => {
     const [size] = plain.sizes.filter((s) => s.unit === 'count');
     const sizes = plain.sizes.map((s) => (s === size ? { ...s, unit: 'mm' as const } : s));
     expect(solveDesign({ ...plain, sizes }).ok).toBe(false);
-    const told = withCounts({ ...plain, sizes });
+    const told = withUnits({ ...plain, sizes });
     expect(told.sizes.find((s) => s.name === size!.name)?.unit).toBe('count');
     expect(solveDesign(told).ok).toBe(true);
     // What is counted right already, and lengths, stay as they are.
-    expect(withCounts(plain)).toBe(plain);
+    expect(withUnits(plain)).toBe(plain);
   });
 
   it('a hole told as wide as its thread is drilled for it', () => {
@@ -772,6 +845,15 @@ describe('justMissed (R21)', () => {
     expect(justMissed(tray, measured(72, 70.5))).toEqual([]);
   });
 
+  it('never takes how wide a hole is for how high the part is', () => {
+    // A curved plate, 3.9 high in all, with holes of 4.
+    const plate = [...tray, size('Hole', 4)];
+    const hole = { do: 'hole', name: 'Holes', names: { diameter: 'Hole' } } as unknown as SolidStep;
+    expect(justMissed(plate, measured(71.5, 48, 3.9), [hole])).toEqual([
+      { name: 'Length', value: 72, axis: 'x', is: 71.5 },
+    ]);
+  });
+
   it('holds the part to sizes from outside only, until a designer confirms the others', () => {
     const own = size('Length', 72, 'proposed');
     expect(justMissed([own], measured(72.7))).toEqual([]);
@@ -802,9 +884,9 @@ describe('roundedPlaces (R20)', () => {
   });
 });
 
-describe('stepInWords', () => {
+describe('stepsInWords', () => {
   it('says each step with its real numbers', () => {
-    expect(solved('sunk-plate').map(stepInWords)).toEqual([
+    expect(stepsInWords(solved('sunk-plate'))).toEqual([
       'Pull a 50 × 14 rectangle with 5 corners into 4 mm of material',
       'A hole of 4, 4 mm deep, countersunk to 7 at 90° at X 17, Y 0',
       'Mirror “End hole” to the other side',
@@ -844,6 +926,36 @@ describe('titleWithoutSizes', () => {
     expect(title('60 mm plate')).toBe('Test part 1');
     expect(title('Test part 1')).toBe('Test part 1');
   });
+
+  it('leaves no word behind that led on to a size, and nothing of the name of a thread', () => {
+    const titles = {
+      'Plate with eight M4': 'Plate',
+      'Plate with eight M4 holes': 'Plate',
+      'Block with an M4 hole': 'Block',
+      'Threaded stud M6 × 30': 'Threaded stud',
+      'Pin with an M6 × 1 thread, 20 long': 'Pin',
+      'Rod M3': 'Rod',
+      'Stud 1/4-20 × 25': 'Stud',
+      'Locking plate, six M3.5 holes': 'Locking plate',
+      'Drill guide for 2.5 mm drills': 'Drill guide',
+      // What the last words were about came after the size, and is gone.
+      'Block with a blind M4 hole': 'Block',
+      'Plate for the ulna with eight tapped M4 holes, 3 mm thick': 'Plate for the ulna',
+      // Here it is there.
+      'Plate for the distal radius 2.4 mm': 'Plate for the distal radius',
+      'Screw with a hexagonal socket 3.5': 'Screw with a hexagonal socket',
+      'Bone plate with eight holes, 85 × 11': 'Bone plate with eight holes',
+      'A plain plate 60 × 12': 'A plain plate',
+      // Nothing in these can be wrong now, or nothing is left.
+      'Base with two threaded posts': 'Base with two threaded posts',
+      'Plate, version two': 'Plate, version two',
+      'ISO 5835 screw': 'Mine',
+      'The M4 stud': 'Mine',
+      'An M4 stud': 'Mine',
+    };
+    for (const [title, left] of Object.entries(titles))
+      expect(titleWithoutSizes(title, 'Mine'), title).toBe(left);
+  });
 });
 
 describe('buildDifferences', () => {
@@ -853,8 +965,8 @@ describe('buildDifferences', () => {
   });
   it('says which size or volume differs', () => {
     expect(buildDifferences(facts(60, 2044.55), facts(61, 2100))).toEqual([
-      "Along X it is 61 mm in SolidWorks and 60 mm in COAL's build.",
-      "Its volume is 2100 mm³ in SolidWorks and 2044.55 mm³ in COAL's build.",
+      'Along X it is 61 mm in SolidWorks, and 60 mm in COAL.',
+      'Its volume is 2100 mm³ in SolidWorks, and 2044.55 mm³ in COAL.',
     ]);
   });
 });

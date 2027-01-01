@@ -13,6 +13,8 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../thread-samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../thread-ways.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../drawings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

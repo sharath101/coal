@@ -9,18 +9,20 @@ import {
   type ViewKey,
 } from './drawing';
 import { moreAlong, rows, textsAlong, type Room, type Rooms } from './drawing-place';
-import { openThreads, type Thread } from './cut-threads';
-import { depthOf, openingsOf, unit, WAYS, type Mouth, type Opening, type Way } from './openings';
+import { CLOSE, fromItsEnd, isAtEdge, isEdgeOf, isSameThread, pitchByName, radiusByName, type Thread } from './cut-threads'; // prettier-ignore
+import { bossesOf, boxOf, depthOf, openingsOf, unit, WAYS, type Mouth, type Opening, type Way } from './openings'; // prettier-ignore
 import {
   radiusAt,
   type FlatFace,
+  type MissingThread,
   type PartShape,
   type PartThread,
   type ProfileSpot,
   type RoundFace,
   type RoundPart,
 } from './shape';
-import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
+import { isMetric } from './thread-standards';
+import { boxRound, cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * What is cut into a round part besides its own outline (docs/drawings.md#what-a-drawing-has):
@@ -29,6 +31,7 @@ import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './ve
  */
 
 type Placer = (rooms: Rooms, k: number) => void;
+type PartBox = [Place3, Place3];
 
 export interface RoundCuts {
   /** How the part lies, so that most of what is cut across it is seen face on. */
@@ -37,7 +40,10 @@ export interface RoundCuts {
   /** There is nothing but the outline. */
   none: boolean;
   gaps: DrawingGap[];
-  threads: { words: string; at: ProfileSpot[]; outside: boolean }[];
+  /** `boxes`: where each of them is in the part, from where it begins to where it ends. */
+  threads: { words: string; at: ProfileSpot[]; outside: boolean; wide: number; boxes: PartBox[] }[];
+  /** The box of what turns round the middle line from one place along the part to another, so far out from it. */
+  boxAt(from: number, to: number, r?: number): PartBox;
   /** Whether the outline is still there at a place of it, on the side that lies `way`: nothing was cut into it there. */
   isClear(spot: ProfileSpot, way: Place3): boolean;
   /** Whether it is there all the way round: one round edge, and not one in pieces. */
@@ -71,27 +77,200 @@ function mouthWords(m: Mouth, radius: number): string {
     : `C’SINK Ø${two(2 * m.radius)} X ${steep}°`;
 }
 
-/** What is said after a hole's width: how deep it goes, how round its floor's edge is, and the wider mouths it has. */
+/** The end of its hole that a wider mouth is at: the upper one along its way (1), or the lower (-1). */
+const endOf = ({ from, to }: Mouth): 1 | -1 => (from > to ? 1 : -1);
+/** What the wider mouths of a hole are, to tell which holes are alike: one that is sunk from its other side is not. */
+export const mouthsOf = ({ mouths }: Pick<Opening, 'mouths'>): string =>
+  mouths
+    .map((m) => alike(m.kind, m.radius, Math.abs(m.from - m.to), endOf(m)))
+    .sort()
+    .join();
+
+/**
+ * What is said after a hole's width: how deep it goes, how round its floor's edge is, and the wider mouths it has.
+ * `end`: the one it is looked at from. Whoever makes the part sinks a hole there, unless it says otherwise.
+ */
 export function afterHole(
-  o: Pick<Opening, 'mouths' | 'radius' | 'floor'>,
+  o: Pick<Opening, 'mouths' | 'radius' | 'floor' | 'open'>,
   deep: number | null,
+  end: 1 | -1,
 ): string {
-  const mouths = o.mouths.map((m) => mouthWords(m, o.radius));
-  const said = [...new Set(mouths)].map((words) =>
-    mouths.filter((w) => w === words).length > 1 ? `, ${words} BOTH SIDES` : `, ${words}`,
-  );
+  const isThrough = o.open[0] === o.open[1];
+  const wordsOf = (m: Mouth) => mouthWords(m, o.radius);
+  const said = [...new Set(o.mouths.map(wordsOf))].map((words) => {
+    const ends = new Set(o.mouths.filter((m) => wordsOf(m) === words).map(endOf));
+    if (ends.size > 1) return `, ${words} BOTH SIDES`;
+    return `, ${words}${isThrough && !ends.has(end) ? ' FROM THE OTHER SIDE' : ''}`;
+  });
   const floor = o.floor > 0 ? [`, FLOOR R${two(o.floor)}`] : [];
   return [...(deep === null ? [] : [` X ${two(deep)} DEEP`]), ...floor, ...said].join('');
 }
 
-/** How a thread is written on a drawing. */
-export const threadWords = (t: Pick<PartThread, 'name' | 'long'>): string =>
-  `${t.name.replace(/\s*[x×]\s*/i, ' X ')} THREAD${t.long === null ? '' : ` X ${two(t.long)} LONG`}`;
+/**
+ * How a thread is written on a drawing. `skip`: how far from an end it begins. `from`: which end that is, where
+ * nobody would think so.
+ */
+export const threadWords = (
+  { name, long, skip = 0 }: { name: string; long: number | null; skip?: number },
+  from?: string,
+): string =>
+  [
+    `${name.replace(/\s*[x×]\s*/i, ' X ')} THREAD`,
+    long === null ? '' : ` X ${two(long)} LONG`,
+    skip > SAME ? `, ${two(skip)} FROM ${from ?? 'ITS END'}` : from ? ` FROM ${from}` : '',
+  ].join('');
 
-/** Whether a thread is in this hole, or on this boss: it winds round the same line. */
-export const isIn = (t: Pick<PartThread, 'middle'>, o: Opening): boolean =>
-  (o.kind === 'hole' || o.kind === 'boss') &&
-  WAYS.every((k) => k === o.way || near(t.middle[k], o.middle[k]));
+/** Whether a thread is in this hole, or on this boss: it winds round its line, and begins somewhere on it. */
+function isIn({ middle }: Pick<PartThread, 'middle'>, o: Opening): boolean {
+  const ends = [o.from, o.to, ...o.mouths.map((m) => m.from)];
+  const isAlong =
+    middle[o.way] > Math.min(...ends) - SAME && middle[o.way] < Math.max(...ends) + SAME;
+  return (
+    (o.kind === 'hole' || o.kind === 'boss') &&
+    isAlong &&
+    WAYS.every((k) => k === o.way || near(middle[k], o.middle[k]))
+  );
+}
+/**
+ * The threads in a hole, or on a boss. Where a post has a hole in it, a thread is on the one of the two that is
+ * as wide as it. `all`: the holes and the bosses of the part.
+ */
+export const threadsOn = (o: Opening, threads: readonly Thread[], all: readonly Opening[]) =>
+  threads.filter((t) => {
+    const off = (one: Opening) => Math.abs(one.radius - t.radius);
+    return isIn(t, o) && all.every((p) => !isIn(t, p) || off(o) < off(p) + SAME);
+  });
+
+/**
+ * The marks of a part as a COAL in SolidWorks from before `CUTS_FROM` tells them: of a row of holes the first one
+ * alone, and none of those that the pattern took along. So a mark speaks for every hole that is as wide and as deep,
+ * sunk alike and open to the same side, and has none of its own.
+ */
+export function forAllAlike(shape: PartShape, marks: readonly PartThread[]): PartThread[] {
+  const holes = openingsOf(shape).filter((o) => o.kind === 'hole');
+  const things = [...holes, ...bossesOf(shape)];
+  const own = new Map(holes.map((o) => [o, threadsOn(o, marks, things)]));
+  const kind = (o: Opening) => alike(o.way, o.radius, o.size[o.way], o.open.join(), mouthsOf(o));
+  const more = holes.flatMap((o) => {
+    const first = holes.find((h) => kind(h) === kind(o) && own.get(h)!.length > 0);
+    if (!first || own.get(o)!.length > 0) return [];
+    const by = plus(o.middle, times(first.middle, -1));
+    return own.get(first)!.map((t) => ({ ...t, middle: plus(t.middle, by) }));
+  });
+  return [...marks, ...more];
+}
+
+/**
+ * What is said of the threads in a hole, or on a boss, that is looked at from one of its ends: from the upper
+ * one along its way (1), or from the lower (-1). Whoever makes the part takes a thread to begin there, or at
+ * the only end that is open. One that begins elsewhere and stops on its way says so.
+ */
+export function wordsOn(
+  o: Opening,
+  there: readonly Thread[],
+  shape: PartShape,
+  end: 1 | -1,
+): string[] {
+  const threads = there.filter((t) => t.name);
+  const isThrough = o.open[0] === o.open[1];
+  const usual = isThrough ? end : o.open[1] ? 1 : -1;
+  /** From where to where along its way a thread goes that is as long as what it is on. */
+  const onOf = ({ cut, on }: Thread) => ((cut?.on ?? on)?.map((p) => p[o.way]) ?? [o.from, o.to]).sort((a, b) => a - b) as [number, number]; // prettier-ignore
+  const isOpenEnded = (t: Thread) => t.long === null && !t.cut?.stops.length;
+  // A hole through both walls of a tube can have a thread in one of them alone. That says how long it is.
+  const isAlong = (t: Thread, f: RoundFace) => isOpenEnded(t) && onOf(t)[0] < f.min[o.way] + SAME && onOf(t)[1] > f.max[o.way] - SAME; // prettier-ignore
+  const isBare = shape.rounds.some((f) => f.kind === 'cylinder' && o.faces.includes(f.id) && !threads.some((t) => isAlong(t, f))); // prettier-ignore
+  const all = threads.map((t) => {
+    const own = { ...fromItsEnd(shape, t), name: t.name };
+    if (isBare && isOpenEnded(t)) own.long = onOf(t)[1] - onOf(t)[0] + own.tip;
+    const at = t.middle[o.way];
+    const start = Math.abs(at - o.to) < Math.abs(at - o.from) ? 1 : -1;
+    /** How far it goes from where it begins; all the way, or nobody knows, when there is no number. */
+    const goes = own.long === null ? null : at - start * (own.skip + own.long - own.tip);
+    const isWhole = goes === null ? t.cut?.stops.length !== 1 : start > 0 ? goes < o.from + SAME : goes > o.to - SAME; // prettier-ignore
+    return { own, start: isWhole && own.skip < SAME ? 0 : start, plain: threadWords(own) };
+  });
+  const said = all.map(({ own, start, plain }) => {
+    const isTwice = isThrough && start !== 0 && all.some((p) => p.plain === plain && p.start === -start); // prettier-ignore
+    if (isTwice) return `${plain} BOTH SIDES`;
+    if (start === 0 || start === usual) return plain;
+    return threadWords(own, isThrough ? 'THE OTHER SIDE' : 'ITS FOOT');
+  });
+  return [...new Set(said)];
+}
+
+/**
+ * What the threads in a hole or on a boss are, to tell which holes are alike: how far a cut one goes too, which
+ * the drawing lists as missing where it stops on its way, and that there is something else that winds.
+ */
+export const kindOf = (o: Opening, threads: readonly Thread[], shape: PartShape): string =>
+  [
+    ...wordsOn(o, threads, shape, 1),
+    ...threads.map(({ name, long, cut }) => (!name ? 'groove' : long === null && cut?.stops.length ? Math.hypot(...plus(cut.to, times(cut.from, -1))).toFixed(1) : '')), // prettier-ignore
+  ].join();
+
+/**
+ * Whether a thread that SolidWorks could neither cut nor mark is still not there. The designer may have made it
+ * since: then there is one like it at the round edge that it was to start at. Where nobody knows of such an edge, or
+ * the part has none there any more, it counts as made when there is one like it, and no hole and no shaft without a
+ * thread is left that it could have been for.
+ */
+export function isStillMissing(
+  { name, middle, radius }: MissingThread,
+  shape: PartShape,
+  there: readonly Thread[],
+): boolean {
+  const threads = there.filter((t) => t.name);
+  if (middle && radius !== null && shape.rounds.some((f) => isEdgeOf(f, middle, radius))) {
+    // A name of their own, such as HA 8, needn't say how wide it is: there it is as wide as its edge.
+    const isIt = (t: Thread) => isSameThread(t.name, name) || radiusByName(t.name) === null;
+    return !threads.some((t) => isIt(t) && isAtEdge(shape, t, { middle, radius }));
+  }
+  if (!threads.some((t) => isSameThread(t.name, name))) return true;
+  const wide = radiusByName(name) ?? 0;
+  const core = Number(/CORE Ø(\d+(?:\.\d+)?)/.exec(name)?.[1] ?? 0) / 2;
+  // A hole is drilled narrower than its thread, and no narrower than the core of that.
+  const least = (core || wide - 0.62 * pitchByName(name)) - 0.01;
+  const things = [...openingsOf(shape), ...bossesOf(shape)];
+  const fits = ({ kind, radius: r }: Opening) =>
+    kind === 'boss' ? Math.abs(r - wide) < CLOSE * wide : kind === 'hole' && r > least && r < wide;
+  return things.some((o) => fits(o) && threadsOn(o, threads, things).length === 0);
+}
+
+/**
+ * Whether a name tells the form of a thread. Its own numbers don't. Nor does one that looks like a machine
+ * thread's and is none: older ones of COAL in SolidWorks named every thread so.
+ */
+function tellsForm(name: string): boolean {
+  if (/^Ø|CORE/.test(name)) return false;
+  const [, wide, pitch] = /^M(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i.exec(name) ?? [];
+  return !pitch || isMetric({ diameter: Number(wide), pitch: Number(pitch) });
+}
+
+/**
+ * What the sizes don't say of these threads, each thing once: how far one goes that stops somewhere on its
+ * shaft or in its hole, unless that is `measured`; and the form of one that has only numbers for a name, or
+ * another core than its name says.
+ */
+export function threadGaps(
+  there: readonly Thread[],
+  measured: ReadonlySet<Thread> = new Set(),
+): DrawingGap[] {
+  const threads = there.filter((t) => t.name);
+  const namesOf = (all: readonly Thread[]) => [
+    ...new Set(all.map(({ name }) => threadWords({ name, long: null }))),
+  ];
+  const isOpen = (t: Thread) => t.long === null && !!t.cut?.stops.length && !measured.has(t);
+  return [
+    ...namesOf(threads.filter(isOpen)).map((name) => ({ what: 'threadEnd' as const, name })),
+    ...namesOf(threads.filter(({ name }) => !tellsForm(name))).map((name) => ({
+      what: 'threadForm' as const,
+      name,
+      // How strong a screw is hangs on its core: where the name has none, nobody would hear of it.
+      ...(!/CORE/.test(name) && { noCore: true as const }),
+    })),
+  ];
+}
 
 /** Grouped by what they are, in the order they come. */
 function grouped<T>(all: readonly T[], key: (one: T) => string): [T, ...T[]][] {
@@ -109,12 +288,18 @@ const alike = (...values: (number | string | boolean)[]) =>
 export function cutsOf(
   part: RoundPart,
   shape: PartShape,
-  marked: boolean | readonly Thread[],
+  ownThreads: readonly Thread[],
 ): RoundCuts {
   const { right, start, long, bands, walls } = part;
   const main = wayOf(right);
   const stationOf = (p: Place3) => dot(p, right) - dot(start, right);
   const onLine = (at: number) => plus(start, times(right, at));
+  /** `beside`: from the middle line to the one it turns round, where that is another. */
+  const boxAt = (from: number, to: number, r = 0, beside: Place3 = [0, 0, 0]): PartBox => {
+    const out = times(plus(part.up, cross(right, part.up)), r);
+    const ends = [plus(onLine(from), out), plus(onLine(to), times(out, -1))];
+    return boxRound(...ends.map((p) => plus(p, beside)));
+  };
   /** How far a place is from the middle line, the way `way` goes. */
   const offOf = (p: Place3, way: Place3) => dot(p, way) - dot(start, way);
   /** How far out the outside is, at a place along the part. */
@@ -136,7 +321,6 @@ export function cutsOf(
     );
   };
   const hollow = bands.some((b) => !b.outside);
-  const ownThreads = Array.isArray(marked) ? (marked as readonly Thread[]) : [];
   /** Those of the part's own outline, and not of a hole across it. */
   const onOutline = ownThreads.filter((t) =>
     near(Math.hypot(...WAYS.map((k) => (k === main ? 0 : t.middle[k] - start[k]))), 0),
@@ -282,11 +466,12 @@ export function cutsOf(
 
   const told = new Set<number>();
   const named = new Set<Thread>(onOutline);
-  /** What is said of the thread in some of these holes, after how wide they are. */
-  const threadIn = (holes: readonly Opening[]): string => {
-    const mine = ownThreads.filter((t) => holes.some((o) => isIn(t, o)));
-    for (const t of mine) named.add(t);
-    return mine[0] ? `, ${threadWords(mine[0])}` : '';
+  const inHole = (o: Opening) => threadsOn(o, ownThreads, openings);
+  /** What is said of a hole after how wide it is, looked at from where `toViewer` goes. */
+  const behind = (o: Opening, deep: number | null, toViewer: Place3): string => {
+    const end = toViewer[o.way] > 0 ? 1 : -1;
+    const threads = wordsOn(o, inHole(o), shape, end).map((words) => `, ${words}`);
+    return [afterHole(o, deep, end), ...threads].join('');
   };
   const placers: Placer[] = [];
   const needs = { over: false, start: false };
@@ -308,15 +493,20 @@ export function cutsOf(
     return isNew;
   };
 
-  /** Distances along the part, above the view they are seen in: one after the other where they fit. */
+  /**
+   * Distances along the part, above the view they are seen in: one after the other where they fit. `opens`: from
+   * the middle line to where what is measured comes out, for another can be at the same place on another side.
+   */
   const alongThePart = (
     room: Room,
     k: number,
     all: { key: string; from: Spot; to: Spot; count: number }[],
+    opens: Place3 = [0, 0, 0],
   ) => {
     const sized = all.map((one) => {
       const { key, from, to, count } = one;
-      const size = { key, value: Math.abs(to.at - from.at), what: 'length' as const, count };
+      const box = boxRound(plus(onLine(from.at), times(opens, 0.5)), plus(onLine(to.at), opens));
+      const size = { key, value: Math.abs(to.at - from.at), what: 'length' as const, count, at: [box] }; // prettier-ignore
       const ends = [x(from.at, k), x(to.at, k)] as const;
       return { ...one, size, texts: textsAlong(room, ...ends, size), more: moreAlong(room, ...ends, size) }; // prettier-ignore
     });
@@ -440,8 +630,9 @@ export function cutsOf(
   const deepOf = (o: Opening): number | null => {
     const closed = o.open.indexOf(false);
     if (closed < 0) return null;
-    const floor = Math.abs(offOf(times(unit(o.way), closed === 0 ? o.from : o.to), unit(o.way)));
-    return outsideAt(stationOf(o.middle)) - floor;
+    // Counted from the side that it opens to: its floor can lie past the middle line.
+    const floor = offOf(times(unit(o.way), closed === 0 ? o.from : o.to), unit(o.way));
+    return outsideAt(stationOf(o.middle)) - (closed === 0 ? floor : -floor);
   };
 
   /** The same thing cut in from the other side: it is told by the one that is seen. */
@@ -454,7 +645,8 @@ export function cutsOf(
         near(p.radius, o.radius) &&
         near(stationOf(p.middle), stationOf(o.middle)) &&
         near(p.size[main], o.size[main]) &&
-        near(deepOf(p) ?? 0, deepOf(o) ?? 0),
+        near(deepOf(p) ?? 0, deepOf(o) ?? 0) &&
+        kindOf(p, inHole(p), shape) === kindOf(o, inHole(o), shape),
     );
   const seen = openings.flatMap((o) => {
     if (o.way === main) return [];
@@ -462,9 +654,11 @@ export function cutsOf(
     const view = viewOf(o) ?? (twin ? viewOf(twin) : null);
     return view && near(offOf(o.middle, view.up), 0) ? [{ o, ...view }] : [];
   });
+  /** The way from the part to the viewer in one of these views: at what goes in across it. */
+  const lookedAtFrom = (view: ViewKey) => (view === 'side' ? toViewer : view === 'over' ? up : times(up, -1)); // prettier-ignore
   const groups = grouped(seen, ({ o, view }) => {
-    const mouths = o.mouths.map((m) => alike(m.kind, m.radius, Math.abs(m.from - m.to)));
-    return [alike(view, o.kind, o.radius, o.size[main], deepOf(o) ?? 'through'), ...mouths].join();
+    const wide = alike(view, o.kind, o.radius, o.size[main], deepOf(o) ?? 'through');
+    return [wide, mouthsOf(o), kindOf(o, inHole(o), shape)].join();
   });
   for (const group of groups) {
     const { view, up: upright } = group[0];
@@ -477,7 +671,10 @@ export function cutsOf(
     )
       .map(([one]) => one)
       .sort((a, b) => a.at - b.at);
-    for (const { o } of group) for (const id of [...o.faces, ...o.mouths.flatMap((m) => m.faces)]) told.add(id); // prettier-ignore
+    for (const { o } of group) {
+      for (const id of [...o.faces, ...o.mouths.flatMap((m) => m.faces)]) told.add(id);
+      for (const t of inHole(o)) named.add(t);
+    }
     const [{ o }] = all as [(typeof all)[number]];
     const { kind, radius } = o;
     const [halfLong, halfWide] = [o.size[main] / 2, (o.size.reduce((s, v) => s + v, 0) - o.size[main] - o.size[o.way]) / 2]; // prettier-ignore
@@ -547,12 +744,14 @@ export function cutsOf(
           ),
         ];
     const [name, deep, count] = [next('cut'), deepOf(o), group.length];
-    const after = afterHole(o, deep) + threadIn(group.map((g) => g.o));
+    const at = group.map((g) => boxOf(g.o));
+    const mouth = times(unit(o.way), offOf(times(unit(o.way), o.open[1] ? o.to : o.from), unit(o.way))); // prettier-ignore
+    const after = behind(o, deep, lookedAtFrom(view));
     placers.push((rooms, k) => {
       const room = rooms[view]!;
-      alongThePart(room, k, lengths);
+      alongThePart(room, k, lengths, mouth);
       if (isHole) {
-        const size = { key: name, value: 2 * radius, what: 'diameter' as const, count, ...(after && { after }) }; // prettier-ignore
+        const size = { key: name, value: 2 * radius, what: 'diameter' as const, count, at, ...(after && { after }) }; // prettier-ignore
         const spots = line.map((one) => {
           const pick: DrawingPick = {
             arc: middleAt(one.at),
@@ -566,7 +765,7 @@ export function cutsOf(
         withLine(room, size, spots);
         return;
       }
-      const size = { key: name, value: 2 * halfWide, what: 'length' as const, count, ...(after && { after }) }; // prettier-ignore
+      const size = { key: name, value: 2 * halfWide, what: 'length' as const, count, at, ...(after && { after }) }; // prettier-ignore
       acrossThePart(
         room,
         k,
@@ -574,7 +773,7 @@ export function cutsOf(
         line.map((one) => ({ at: one.at, on: [across(one.at, halfWide), across(one.at, -halfWide)] })), // prettier-ignore
       );
       if (kind === 'window' && radius > SAME) {
-        const corner = { key: `${name} corner`, value: radius, what: 'radius' as const, count: 4 * count }; // prettier-ignore
+        const corner = { key: `${name} corner`, value: radius, what: 'radius' as const, count: 4 * count, at }; // prettier-ignore
         const spots = line.map((one) => {
           const by = plus(
             onLine(one.at + halfLong - radius * (1 - Math.SQRT1_2)),
@@ -734,7 +933,8 @@ export function cutsOf(
     // The walls it ends on are where it begins and ends.
     for (const s of steps) if (reach.some((at) => near(stationOf(times(s.looks, s.at)), at))) told.add(s.id); // prettier-ignore
     const [{ on }] = spots as [(typeof spots)[number]];
-    const size = { key: next('across'), value: Math.abs(on[0] - on[1]), what, count: 1 };
+    const at = [what === 'length' ? boxRound(...reach.map((s, i) => plus(onLine(s), times(looks, on[i]!)))) : boxAt(...reach, on[0])]; // prettier-ignore
+    const size = { key: next('across'), value: Math.abs(on[0] - on[1]), what, count: 1, at };
     const own = lengths.map(({ from, to }) => ({ key: next('flat'), from, to, count: 1 }));
     placers.push((rooms, k) => {
       if (own.length > 0) alongThePart(rooms[lengthView]!, k, own);
@@ -798,11 +998,14 @@ export function cutsOf(
     /** Whether a hole is open there. */
     open?: [boolean, boolean];
   };
-  /** Told in the view of an end: how many there are round the part, how wide, and how far apart. */
+  /**
+   * Told in the view of an end: how many there are round the part, how wide, and how far apart. `after`: what
+   * is said of a hole behind that, looked at from there.
+   */
   const roundTheEnd = (
     group: readonly Along[],
     what: 'groove' | 'hole',
-    after: string,
+    after: (toViewer: Place3) => string = () => '',
   ): boolean => {
     const [one] = group as [Along];
     const right2 = times(toViewer, -1);
@@ -813,8 +1016,13 @@ export function cutsOf(
       near(atEnd ? high : low, atEnd ? long : 0) ||
       (!!one.open?.[atEnd ? 1 : 0] &&
         isBare(atEnd ? high : low, atEnd, off - one.radius, off + one.radius));
-    const atRight = comesOut(true);
+    // From the left end, where that is drawn anyway and less has to be said there.
+    const left = times(right, -1);
+    const isBetterThere =
+      needs.start && comesOut(false) && after(left).length < after(right).length;
+    const atRight = comesOut(true) && !isBetterThere;
     if (!atRight && !comesOut(false)) return false;
+    const behind = after(atRight ? right : left);
     const view: ViewKey = atRight ? 'end' : 'start';
     const across = atRight ? right2 : toViewer;
     const face = onLine(atRight ? high : low);
@@ -861,9 +1069,15 @@ export function cutsOf(
       return [{ arc: middle, radius: rim.radius, by: plus(middle, times(way, rim.radius)), to: 'middle' }]; // prettier-ignore
     };
     const [own, between] = [next(what), next('between')];
+    /** From the middle of the part to its own, or to the side of a groove that is nearer to that. */
+    const beside = (a: Along, share = 1) =>
+      times(plus(a.middle, times(onLine(stationOf(a.middle)), -1)), share);
+    const sides = pair.map((a) => beside(a, isGroove ? 1 - a.radius / away[0]! : 1));
+    if (!isPair) sides.push([0, 0, 0]);
+    const at = [boxRound(...sides.flatMap((s) => [one.from, one.to].map((e) => plus(onLine(e), s))))]; // prettier-ignore
     placers.push((rooms, k) => {
       const room = rooms[view]!;
-      const size = { key: between, value: apart, what: 'length' as const, count: 1 };
+      const size = { key: between, value: apart, what: 'length' as const, count: 1, at };
       // From one to the other, or to the middle of the part; of grooves it is what is between them.
       const ends = pair.map((a) => (place(a)[axis]! - (isGroove ? Math.sign(place(a)[axis]!) * a.radius : 0)) * k); // prettier-ignore
       const on = [...middleOfPart(), ...pair.map((a) => pickOf(a, isGroove ? 'near' : 'middle'))];
@@ -873,7 +1087,8 @@ export function cutsOf(
         value: isGroove ? one.radius : 2 * one.radius,
         what: isGroove ? ('radius' as const) : ('diameter' as const),
         count: group.length,
-        ...(after && { after }),
+        at: group.map((a) => boxAt(a.from, a.to, a.radius, beside(a))),
+        ...(behind && { after: behind }),
       };
       withLine(
         room,
@@ -914,18 +1129,19 @@ export function cutsOf(
         };
       }),
       'groove',
-      '',
     );
   }
   /** Where along the part an opening is open, its left end first. */
   const openOf = ({ open: [a, b] }: Opening): [boolean, boolean] =>
     right[main] > 0 ? [a, b] : [b, a];
   const lengthHoles = openings.filter((o) => o.way === main && o.kind === 'hole');
-  for (const group of grouped(lengthHoles, (o) => alike(o.radius, o.size[main], o.open.join()))) {
+  const holeGroups = grouped(lengthHoles, (o) =>
+    alike(o.radius, o.size[main], o.open.join(), mouthsOf(o), kindOf(o, inHole(o), shape)),
+  );
+  const tellHoles = (group: readonly [Opening, ...Opening[]]) => {
     const ends = (o: Opening) =>
       [o.from, o.to].map((at) => stationOf(times(unit(main), at))).sort((a, b) => a - b) as [number, number]; // prettier-ignore
-    const deep = depthOf(group[0]);
-    roundTheEnd(
+    const isTold = roundTheEnd(
       group.map((o) => {
         const [from, to] = ends(o);
         const mouths = o.mouths.map((m) => stationOf(times(unit(main), m.from)));
@@ -940,9 +1156,14 @@ export function cutsOf(
         };
       }),
       'hole',
-      afterHole(group[0], deep) + threadIn(group),
+      (toViewer) => behind(group[0], depthOf(group[0]), toViewer),
     );
-  }
+    if (isTold) for (const o of group) for (const t of inHole(o)) named.add(t);
+  };
+  /** Whether it is sunk at the left end, or a thread in it begins there and stops on its way: that is told best from there. */
+  const isFromLeft = ([o]: readonly [Opening, ...Opening[]]) =>
+    behind(o, null, times(right, -1)).length < behind(o, null, right).length;
+  for (const group of holeGroups) if (!isFromLeft(group)) tellHoles(group);
 
   // ----- Sockets: a hex or a square for a driver, in the middle of an end
 
@@ -977,6 +1198,13 @@ export function cutsOf(
     const offs = sides.map((f) => -(f.at - dot(f.looks, start)));
     const [off] = offs as [number];
     if ((sides.length !== 4 && sides.length !== 6) || offs.some((o) => !near(o, off))) continue;
+    // The middle of each is right across from the middle line. A channel across a bore leaves four flats as far from
+    // that, and three slits in a sleeve leave six: those lie beside it.
+    const isBeside = (f: FlatFace) => {
+      const middle = times(plus(f.min, f.max), 0.5);
+      return !near(offOf(middle, cross(f.looks, right)), 0);
+    };
+    if (sides.some(isBeside)) continue;
     const isSeenFrom = (atEnd: boolean) =>
       open[atEnd ? 1 : 0] && isBare(atEnd ? to : from, atEnd, off, off);
     const atRight = isSeenFrom(true);
@@ -1010,7 +1238,9 @@ export function cutsOf(
       if (!hollow || !end || !low || !high) continue;
       const pick: Spot = { at: end.at, pick: edgeAt({ at: end.at, r: end.radius }, toViewer) };
       const [first, last] = near(end.at, 0) ? [low, high] : [high, low];
-      lengths.push({ key: next('socket place'), from: pick, to: first, count: 1 });
+      // One that begins at that end itself has no place to say.
+      if (!near(first.at, end.at))
+        lengths.push({ key: next('socket place'), from: pick, to: first, count: 1 });
       lengths.push({ key: next('socket long'), from: first, to: last, count: 1 });
     } else if (!isAtEnd) continue;
     if (view === 'start') needs.start = true;
@@ -1022,6 +1252,7 @@ export function cutsOf(
       value: 2 * off,
       what: sides.length === 6 ? ('hex' as const) : ('square' as const),
       count: 1,
+      at: [boxAt(from, to, off)],
       ...(after && { after }),
     };
     const own = next('socket corner');
@@ -1053,27 +1284,32 @@ export function cutsOf(
           const p = plus(onLine(opens), plus(times(across, a! * by), times(endUp, b! * by)));
           return { at: [a! * by * k, b! * by * k] as SheetPoint, ways: [{ as: 'radius' as const, on: [{ line: p }] }] }; // prettier-ignore
         });
-        withLine(room, { key: own, value: corner, what: 'radius', count: 4 }, spots);
+        withLine(room, { key: own, value: corner, what: 'radius', count: 4, at: size.at }, spots);
       }
     });
   }
 
+  // By now it is known whether the view of the left end is drawn.
+  for (const group of holeGroups) if (isFromLeft(group)) tellHoles(group);
+
   // ----- Threads, and what is left without a size
 
-  /** The face a thread is on: it starts at one of its ends. */
-  const faceOf = (t: PartThread) =>
-    bands.find((b) => [b.from, b.to].some((s) => near(s.at, stationOf(t.middle)) && near(s.r, t.radius))); // prettier-ignore
+  /** The face a thread is on: it starts at one of its ends. A bevel there has the same edge. */
+  const faceOf = (t: PartThread) => {
+    const all = bands.filter((b) => [b.from, b.to].some((s) => near(s.at, stationOf(t.middle)) && near(s.r, t.radius))); // prettier-ignore
+    return all.find((b) => b.kind === 'straight') ?? all[0];
+  };
   // Where one stops on its shaft is measured as designers do: to a corner where its groove ends.
   const ended = new Set<Thread>();
   for (const t of onOutline) {
     const face = faceOf(t);
-    if (!t.cut || t.cut.whole || !face?.outside) continue;
+    if (!t.name || !t.cut?.stops.length || t.long !== null || !face?.outside) continue;
     const { cut } = t;
-    const stops = [cut.from, cut.to]
-      .map(stationOf)
-      .filter((at) => Math.abs(at - face.from.at) > cut.lead && Math.abs(at - face.to.at) > cut.lead); // prettier-ignore
+    const [stops, ends] = [cut.stops, [cut.from, cut.to]].map((all) => all.map(stationOf)) as [number[], number[]]; // prettier-ignore
     const lengths = stops.flatMap((at) => {
-      const end = endFor(at, at);
+      // From the end that it comes out at: that is how long it is.
+      const comesOut = stops.length > 1 ? null : ends.some((e) => e < at - SAME) ? left : far;
+      const end = comesOut ?? endFor(at, at);
       const [corner] = cut.corners
         .filter((c) => near(stationOf(c), at) && offOf(c, toViewer) > 0.1 * t.radius)
         .sort((a, b) => dot(b, up) - dot(a, up));
@@ -1085,38 +1321,55 @@ export function cutsOf(
     ended.add(t);
     placers.push((rooms, k) => alongThePart(rooms.side!, k, lengths));
   }
-  const threads = grouped(onOutline, (t) => alike(threadWords(t), t.radius)).map((all) => {
-    const at = all.map((t): ProfileSpot => {
-      const [from, face] = [stationOf(t.middle), faceOf(t)];
-      // On a ridge of it, on the side that is up in the view it is named in.
-      if (t.cut) return { at: stationOf(t.cut.top(face?.outside === false ? toViewer : up)), r: t.radius }; // prettier-ignore
-      if (!face) return { at: from, r: t.radius };
-      const whole = face.to.at - face.from.at;
-      const half = Math.min(t.long ?? whole, whole) / 2;
-      return { at: from + (near(face.from.at, from) ? half : -half), r: t.radius };
-    });
-    return { words: threadWords(all[0]), at, outside: faceOf(all[0])?.outside ?? true };
-  });
+  const toldOf = (t: Thread) => {
+    const [edge, face] = [stationOf(t.middle), faceOf(t)];
+    const outside = face?.outside ?? true;
+    const way = face && near(face.to.at, edge) ? -1 : 1;
+    const own = fromItsEnd(shape, t);
+    const begins = edge + way * (own.skip - own.tip);
+    const from = way > 0 ? begins : long - begins;
+    const words = threadWords({ ...own, name: t.name, skip: own.skip && from }, own.skip ? (way > 0 ? 'THE LEFT END' : 'THE RIGHT END') : undefined); // prettier-ignore
+    const far = (way > 0 ? face?.to.at : face?.from.at) ?? edge;
+    const [first, last] = t.cut
+      ? [stationOf(t.cut.from), stationOf(t.cut.to)]
+      : [begins, own.long === null ? far : begins + way * own.long];
+    const said = { words, outside, box: boxAt(first, last, t.radius) };
+    // On a ridge of it, on the side that is up in the view it is named in.
+    if (t.cut) return { ...said, at: stationOf(t.cut.top(outside ? up : toViewer)) };
+    // Half-way along what it has of the first face it is on: it can begin behind a collar or a ring.
+    const ends = [begins, begins + way * (own.long ?? Infinity)].sort((a, b) => a - b) as [number, number]; // prettier-ignore
+    const [on] = bands
+      .filter((b) => b.kind === 'straight' && b.outside === outside && near(b.from.r, t.radius))
+      .map((b) => [Math.max(b.from.at, ends[0]), Math.min(b.to.at, ends[1])] as const)
+      .filter(([a, b]) => b - a > SAME)
+      .sort(([a], [b]) => way * (a - b));
+    return { ...said, at: on ? (on[0] + on[1]) / 2 : edge };
+  };
+  const threads =
+    grouped(onOutline.filter((t) => t.name).map((t) => ({ ...toldOf(t), r: t.radius })), ({ words, r }) => alike(words, r)) // prettier-ignore
+      .map((all) => ({
+        words: all[0].words,
+        at: all.map(({ at, r }): ProfileSpot => ({ at, r })),
+        outside: all[0].outside,
+        wide: 2 * all[0].r,
+        boxes: all.map((t) => t.box),
+      }));
 
   const lost = openings.filter((o) => o.faces.some((id) => !told.has(id)));
   const inLost = new Set(lost.flatMap((o) => [...o.faces, ...o.mouths.flatMap((m) => m.faces)]));
   const holes = lost.filter((o) => o.kind === 'hole');
   const isLost = (f: { id: number }) => !part.own.has(f.id) && !told.has(f.id) && !inLost.has(f.id);
   const rest = [...shape.flats, ...shape.rounds, ...shape.others].filter(isLost);
+  const isUnsized = lost.length > holes.length || rest.length > 0 || ownThreads.some((t) => !t.name); // prettier-ignore
   const gaps: DrawingGap[] = [
     ...grouped(holes, (o) => alike(o.radius)).map((all) => ({
       what: 'hole' as const,
       diameter: Math.round(all[0].radius * 2000) / 1000,
       count: all.length,
     })),
-    ...(lost.length > holes.length || rest.length > 0 ? [{ what: 'cuts' as const }] : []),
-    ...(marked === true || ownThreads.some((t) => !named.has(t))
-      ? [{ what: 'threads' as const }]
-      : []),
-    ...openThreads([...named].filter((t) => !ended.has(t))).map((t) => ({
-      what: 'threadEnd' as const,
-      name: threadWords(t),
-    })),
+    ...(isUnsized ? [{ what: 'cuts' as const }] : []),
+    ...(ownThreads.some((t) => t.name && !named.has(t)) ? [{ what: 'threads' as const }] : []),
+    ...threadGaps([...named], ended),
   ];
   return {
     up,
@@ -1143,7 +1396,7 @@ export function cutsOf(
     edgeAt,
     ridgesAt(at, r, way) {
       const cut = threadAt(at, r)?.cut;
-      return cut ? [{ line: cut.top(way) }, { line: cut.top(times(way, -1)) }] : null;
+      return cut ? [{ line: cut.top(way, onLine(at)) }, { line: cut.top(times(way, -1), onLine(at)) }] : null; // prettier-ignore
     },
     none:
       shape.flats.every((f: FlatFace) => part.own.has(f.id)) &&
@@ -1153,6 +1406,7 @@ export function cutsOf(
       !ownThreads.some((t) => t.cut),
     gaps,
     threads,
+    boxAt,
     put: (rooms, _, k) => {
       for (const place of placers) place(rooms, k);
     },

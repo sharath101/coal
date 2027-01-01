@@ -82,6 +82,8 @@ namespace Coal.AddIn.Tests
                 Faces.Add(faces[(int)f["id"]!] = new Turned(Minus(on, Times(along, Dot(on, along))), along, (string)f["kind"]!, (bool)f["outside"]!,
                     Place(f["side"]!), (double)f["turn"]!, Spot(f["ends"]![0]!), Spot(f["middle"]!), Spot(f["ends"]![1]!)));
             }
+            // The flanks of a thread, and whatever else winds.
+            var winding = new HashSet<int>(s["others"]!.Where(f => f["winds"] != null).Select(f => (int)f["id"]!));
             foreach (var f in s["flats"]!.Where(f => f["rings"]!.Any()))
                 Walls.Add((Place(f["rings"]![0]!["middle"]!), Place(f["looks"]!), f["rings"]!.Select(r => (double)r["radius"]!).OrderBy(r => r).ToArray()));
             foreach (var seam in s["seams"]!)
@@ -121,7 +123,8 @@ namespace Coal.AddIn.Tests
                 else
                 {
                     Free.Add(new Straight(from, to));
-                    Mouths.AddRange(beside.Where(f => f!.Kind == "cylinder" && !f.Outside)!);
+                    // The edge of a thread in a hole looks round along that too, but it has no middle that a size could be put on.
+                    if (!seam["of"]!.Any(id => winding.Contains((int)id))) Mouths.AddRange(beside.Where(f => f!.Kind == "cylinder" && !f.Outside)!);
                 }
             }
             Views = (seen ?? new JArray()).Select(v => new Seen(Place(v["right"]!), Place(v["up"]!), v["cut"] != null, v["lines"]!.Select(l => l.Select(Spot).ToArray()).ToList())).ToList();

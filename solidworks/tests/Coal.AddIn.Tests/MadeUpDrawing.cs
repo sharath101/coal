@@ -19,9 +19,10 @@ namespace Coal.AddIn.Tests
     /// it is put on; a cut goes along a line that is drawn in the view, through the middle of the part;
     /// and what is printed on a company's sheet is changed only in the sheet's own layer.
     /// </summary>
-    public sealed class MadeUpDrawing
+    public sealed class MadeUpDrawing : IMayBeGone
     {
         private readonly MadeUpSolidWorks sw;
+        bool IMayBeGone.IsGone => !sw.Windows.Contains(Proxy);
         private readonly MadeUpShape? shapeOf;
         private MadeUpShape shape => shapeOf ?? throw Wrong("a drawing of a part the test gave no shape");
         /// <summary>The company's sheet it was started from, if it was.</summary>
@@ -523,6 +524,7 @@ namespace Coal.AddIn.Tests
 
             public bool SelectByID2(string name, string type, double x, double y, double z, bool more, int mark, object? callout, int option)
             {
+                MadeUpSolidWorks.MustBeKind(type);
                 if (type == "DRAWINGVIEW") return d.Views.SingleOrDefault(v => v.Name == name) is View v && d.Select(v, more);
                 if (name != "") throw Wrong($"selecting {name}, a {type}");
                 return d.Nearest(x, y, 0.0005, type, more);

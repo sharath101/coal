@@ -23,6 +23,8 @@ namespace Coal.Design
         public string? SpinAxis;
         /// <summary>What ties down the sketch it is part of. A copy has none.</summary>
         public SketchPlan? Plan;
+        /// <summary>For a hole with a thread in it: the step that tells of that. Every copy of it has one too.</summary>
+        public Step? Tapped;
 
         private Shape With(Func<P2, P2> move, Func<double, double> level)
         {
@@ -36,6 +38,7 @@ namespace Coal.Design
                 Narrows = Narrows,
                 AxisPoint = move(AxisPoint),
                 SpinAxis = SpinAxis,
+                Tapped = Tapped,
             };
         }
 
@@ -45,10 +48,8 @@ namespace Coal.Design
             : With(p => new P2(p.A, p.B + by), l => l);
 
         /// <summary>Turned round the direction its plane faces, as a right-handed screw, about a place on that plane.</summary>
-        public Shape Turned(string axis, double degrees, P2 about = default)
+        public Shape Turned(double degrees, P2 about = default)
         {
-            if (axis != Plane.Out)
-                throw new DesignException($"SolidWorks made no pattern of a shape drawn on {Plane.Name} round {axis}, and it can't be drawn copy by copy.");
             double a = degrees * Plane.Turn * Math.PI / 180, c = Math.Cos(a), s = Math.Sin(a);
             return With(p => new P2(about.A + (p.A - about.A) * c - (p.B - about.B) * s, about.B + (p.A - about.A) * s + (p.B - about.B) * c), l => l);
         }
@@ -67,6 +68,9 @@ namespace Coal.Design
         /// <summary>`earlier`: what an earlier step came to, by its name.</summary>
         public static IReadOnlyList<Shape> Of(Step s, Func<string, IReadOnlyList<Shape>> earlier)
         {
+            // Drawn one by one, copies can only turn on the plane that the first is drawn on.
+            Shape Turned(Shape first, string axis, double degrees, P2 about = default) => axis == first.Plane.Out ? first.Turned(degrees, about)
+                : throw new DesignException($"“{s.Name}”: SolidWorks made no pattern of “{s.Sources()[0]}”. COAL can’t draw the copies one by one either, because “{s.Sources()[0]}” is not drawn on the plane they turn in.");
             switch (s.Do)
             {
                 case "pull":
@@ -97,7 +101,7 @@ namespace Coal.Design
                     var first = earlier(s.Sources()[0]);
                     double turn = Math.Abs(s.Angle - 360) < 1e-9 ? 360.0 / s.Count : s.Angle / (s.Count - 1);
                     return Enumerable.Range(1, s.Count - 1)
-                        .SelectMany(i => first.Select(x => x.Turned(s.Axis!, turn * i))).ToList();
+                        .SelectMany(i => first.Select(x => Turned(x, s.Axis!, turn * i))).ToList();
                 }
                 case "repeat_curve":
                 {
@@ -105,7 +109,7 @@ namespace Coal.Design
                     var first = earlier(s.Sources()[0]);
                     return Enumerable.Range(1, (s.Count - 1) / 2)
                         .SelectMany(i => new[] { i, -i })
-                        .SelectMany(i => first.Select(x => x.Turned(PlaneInfo.Of(s.Plane).Out, s.Turn * i, Point(s.Centre!)))).ToList();
+                        .SelectMany(i => first.Select(x => Turned(x, PlaneInfo.Of(s.Plane).Out, s.Turn * i, Point(s.Centre!)))).ToList();
                 }
                 case "mirror":
                 {
@@ -113,7 +117,7 @@ namespace Coal.Design
                     return s.Sources().SelectMany(earlier).Select(x => x.Mirrored(plane)).ToList();
                 }
                 default:
-                    throw new DesignException($"This add-in doesn't know the step “{s.Do}”. It may need an update.");
+                    throw new TooOldException($"the step {s.Do}");
             }
         }
 
@@ -135,7 +139,9 @@ namespace Coal.Design
                 To = s.From + inwards * depth,
                 Narrows = narrows,
             };
-            yield return Round(s.Diameter, Math.Abs(s.To - s.From), 0, s.Sketch);
+            var hole = Round(s.Diameter, Math.Abs(s.To - s.From), 0, s.Sketch);
+            if (s.Thread != null) hole.Tapped = s;
+            yield return hole;
             if (s.Counterbore != null) yield return Round(s.Counterbore.Diameter, s.Counterbore.Depth, 0, s.Top);
             if (s.Countersink != null)
             {

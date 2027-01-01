@@ -35,6 +35,7 @@ import {
   insertMessage,
   logRequest,
   markOutsideText,
+  ownWords,
   plainText,
   presentMessage,
   recentMessages,
@@ -260,8 +261,9 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
   const papers = designId
     ? await designDocuments(deps, ctx, actor, chat, args.files)
     : { shown: [], words: '', notes: [] };
-  const open = args.openPart ? openPartText(args.openPart) : '';
-  const where = designId ? whereText(await lastProposed(deps.db, designId), args.bridge) : '';
+  const open = args.openPart ? openPartText(args.openPart, designId) : '';
+  const standing = designId ? await lastProposed(deps.db, designId) : null;
+  const where = designId ? whereText(standing, args.bridge) : '';
   const said = [
     args.text,
     ...args.files.map((f) => attachedLine(f.name, f.id)),
@@ -334,6 +336,15 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       (images.length > 0 ? MAX_CORRECTIONS * CORRECTION_MS : 0)
     : ai.turnTimeoutMs + (web ? ai.web.lookupsPerReply * ai.web.timeoutMs : 0);
 
+  /** What they wrote in this chat, or only since then. */
+  const wordsOf = (since = new Date(0)) =>
+    [
+      ...recent
+        .filter((m) => m.sender === 'user' && m.createdAt > since)
+        .map((m) => ownWords(m.parts)),
+      args.text,
+    ].join('\n');
+  const lastPart = standing?.part;
   const toolbox = buildToolbox({
     until: Date.now() + timeoutMs,
     deps,
@@ -348,6 +359,8 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
     web,
     research: mayResearch,
     designId,
+    lastPart: lastPart ? { ...lastPart, since: wordsOf(lastPart.askedAt) } : null,
+    refusedChange: standing?.kind === 'change' && standing.refused ? standing : null,
     testPart,
     before: picture?.done ?? [],
     pictured: !!picture?.fresh && !!picture.reading,
@@ -358,7 +371,7 @@ async function run(args: TurnArgs, ai: AppDeps['config']['ai']) {
       : undefined,
     documents: [papers.words, open].filter(Boolean).join('\n'),
     usedWeb: chat.usedWeb,
-    said: [...history.filter((m) => m.role === 'user').map((m) => m.text), args.text].join('\n'),
+    said: wordsOf(),
     answered: history
       .filter((m) => m.role === 'assistant')
       .map((m) => m.text)

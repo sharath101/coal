@@ -1,6 +1,6 @@
-import { MAX_MESSAGE_LETTERS, SAMPLE_DESIGNS } from '@coal/shared';
+import { BRIDGE_VERSION, MAX_MESSAGE_LETTERS, SAMPLE_DESIGNS } from '@coal/shared';
 import { eq } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { aiRequests } from '../src/modules/ai/tables';
 import { aiToolDefs } from '../src/modules/ai/tools';
 import { ScriptedAi } from './fakes';
@@ -54,6 +54,20 @@ const asProposed = () => ({
     from: 'a usual size for a small plate',
   })),
 });
+
+/** An M6 stud, with other words for some of its sizes. */
+const stud = (change: Record<string, object> = {}, onlyMark?: true) => {
+  const { sizes, steps } = SAMPLE_DESIGNS.find((s) => s.key === 'stud')!.recipe;
+  const own = { source: 'proposed', from: 'a usual size' };
+  return {
+    tool: 'propose_design',
+    input: {
+      title: 'A stud',
+      sizes: sizes.map((s) => ({ ...s, ...own, ...change[s.name] })),
+      steps: steps.map((s) => (s.do === 'thread' ? { ...s, onlyMark } : s)),
+    },
+  };
+};
 
 describe('a reply whose time ran out (R10)', () => {
   const said = (message: { parts: { type: string; text?: string }[] }) =>
@@ -156,9 +170,181 @@ describe('a part SolidWorks could not make (R11)', () => {
     await propose();
     await ok(refuse('designer'));
     ai.queue({ tool: 'read_design' }, { say: 'I’ll round the outline instead.' });
-    await send('Please make it in another way');
+    await send('Please make it in another way', { bridge: BRIDGE_VERSION });
     const { result } = JSON.parse(ai.results.at(-1)!);
     expect(result.part).toMatchObject({ builtInSolidWorks: false, refusedBySolidWorks: WHAT });
+    // With the message itself it hears that there is something to read. It used to hear that Build works.
+    const { prompt } = ai.turns.at(-1)!;
+    expect(prompt).toContain('SolidWorks could not make what was proposed last: read_design tells');
+    expect(prompt).not.toMatch(/Build works|came out wrong/);
+  });
+
+  it('is no word of the designer’s: no number in it is given by them, and no wish for a mark is theirs', async () => {
+    ai.reply(stud(), { say: 'The stud is ready.' });
+    await send('An M6 stud');
+    // As a later step may be called by whoever made it.
+    await ok(refuse('designer', 1, 'It breaks “Wall 33.5, thread only marked”, a later step.'));
+    const before = ai.results.length;
+    const wall = { Length: { value: 33.5, source: 'given', from: '' } };
+    ai.queue({ tool: 'read_design' }, stud(wall), stud({ Length: { value: 33.5 } }, true), {
+      say: 'I made it a little longer.',
+    });
+    await send('SolidWorks could not make it. See what it said, and put it right.');
+    const [seen, given, marked] = ai.results.slice(before);
+    expect(JSON.parse(seen!).result.part.refusedBySolidWorks).toContain('Wall 33.5');
+    expect(JSON.parse(given!).result.problems).toMatchObject([{ code: 'untrue_source' }]);
+    expect(marked).toContain('COAL finds no wish for that');
+  });
+});
+
+describe('a size they typed, and COAL could not make the part with', () => {
+  it('is what they want, and no more: the assistant hears itself what COAL says of it', async () => {
+    ai.reply(stud(), { say: 'The stud is ready.' });
+    await send('An M6 stud');
+    const before = ai.results.length;
+    const bevel = (value: number) => stud({ 'End bevel': { value, source: 'given', from: '' } });
+    ai.queue(bevel(4), bevel(3), stud({ 'End bevel': { value: 3 } }), {
+      say: 'A bevel of 4 is too large for this end, so I made it 3.',
+    });
+    // As the page writes it for them.
+    await send(
+      'I want this changed: End bevel 4. COAL could not make that part. Please make it work.',
+    );
+    const [refused, given, own] = ai.results.slice(before).map((r) => JSON.parse(r).result);
+    expect(refused.problems).toMatchObject([{ code: 'bevel', detail: expect.stringContaining('3 mm') }]); // prettier-ignore
+    // That number is COAL's: sent as theirs, it would stand as if they had settled it.
+    expect(given.problems).toMatchObject([{ code: 'untrue_source' }]);
+    expect(own).toMatchObject({ saved: true, proposal: 2 });
+  });
+});
+
+describe('a part that a newer one took the place of while COAL was making it', () => {
+  it('is told as that, and never as one that can’t be built', async () => {
+    let finish = () => {};
+    t.designs.wait = new Promise<void>((done) => (finish = done));
+    const before = t.designs.asked.length;
+    ai.reply({ tool: 'propose_design', input: asProposed() }, { say: 'Another one was made.' });
+    const reply = send('A plate with four holes');
+    await vi.waitFor(() => expect(t.designs.asked.length).toBe(before + 1));
+    // Beside the chat, by the designer or by a colleague.
+    await ok(call('POST', `/designs/${design}/proposals`, 'designer', { kind: 'part', ...asProposed() })); // prettier-ignore
+    finish();
+    const { message } = await reply;
+    const done = message.parts.flatMap((p: { items?: { label: string }[] }) => p.items ?? []);
+    expect(done).toMatchObject([{ label: 'A newer part was made meanwhile' }]);
+    expect(JSON.parse(ai.results.at(-1)!).result.problems).toMatchObject([{ code: 'overtaken' }]);
+  });
+});
+
+describe('a size that they change while the assistant is still answering', () => {
+  const told = (result: string) => JSON.parse(result).result;
+  /** The plain plate, with other numbers for some of its sizes. */
+  const plateOf = (values: Record<string, number>, more: object = {}) => {
+    const { sizes, ...part } = asProposed();
+    const input = { ...part, sizes: sizes.map((s) => (s.name in values ? { ...s, value: values[s.name] } : s)), ...more }; // prettier-ignore
+    return { tool: 'propose_design', input };
+  };
+  /** They type another number over a size of the part they see, and press Update the part. */
+  const type = async (name: string, value: number) => {
+    const { part } = await read();
+    const sizes = part.sizes.map((s: { name: string }) => (s.name === name ? { ...s, value } : s));
+    const body = { kind: 'part', title: part.title, steps: part.steps, from: part.number, sizes };
+    return ok(call('POST', `/designs/${design}/proposals`, 'designer', body));
+  };
+  /** The number of the part that stands, and these sizes of it. */
+  const stands = async (...names: string[]) => {
+    const { part } = await read();
+    return [part.number, ...names.map((n) => part.sizes.find((s: { name: string }) => s.name === n).value)]; // prettier-ignore
+  };
+  let isFirst = true;
+  /** One reply: what the assistant does first, what they do meanwhile, and what it does then. */
+  const reply = async (
+    first: Parameters<ScriptedAi['reply']>,
+    meanwhile: () => Promise<unknown>,
+    then: Parameters<ScriptedAi['reply']>,
+  ) => {
+    let goOn = () => {};
+    const hold = new Promise<void>((done) => (goOn = done));
+    const [turns, before] = [ai.turns.length, ai.results.length];
+    ai.queue(...first, { hold }, ...then, { say: 'It is ready.' });
+    // The first one gives the chat its title.
+    if (isFirst) ai.queue({ say: 'A plate' });
+    isFirst = false;
+    const answer = send('4 thick');
+    await vi.waitFor(() =>
+      expect([ai.turns.length, ai.results.length]).toEqual([turns + 1, before + first.length]),
+    );
+    await meanwhile();
+    goOn();
+    const { message } = await answer;
+    const labels = message.parts.flatMap((p: { items?: { label: string }[] }) => p.items?.map((i) => i.label) ?? []); // prettier-ignore
+    return { answers: ai.results.slice(before).map(told), labels };
+  };
+  const OVERTAKEN = { saved: false, problems: [{ code: 'overtaken' }] };
+  beforeEach(async () => {
+    isFirst = true;
+    await ok(call('POST', `/designs/${design}/proposals`, 'designer', { kind: 'part', ...asProposed() })); // prettier-ignore
+  });
+
+  it('is not put back: the assistant hears of it, and makes its own change on the part that stands', async () => {
+    // It had read the part, and thought about it for half a minute. What it sent put their length back, and nobody was told.
+    const { answers, labels } = await reply([{ tool: 'read_design' }], () => type('Length', 45), [
+      plateOf({ Thickness: 4 }),
+      { tool: 'read_design' },
+      plateOf({ Thickness: 4, Length: 45 }),
+    ]);
+    const [, refused, seen, made] = answers;
+    expect(refused).toMatchObject(OVERTAKEN);
+    expect(refused.problems[0].help).toMatch(/^Call read_design, and send the whole part as it is now, with your change in it/); // prettier-ignore
+    expect(seen.part.proposal).toBe(2);
+    expect(made).toMatchObject({ saved: true, proposal: 3 });
+    expect(labels).toEqual([
+      'Looked at the design',
+      'A newer part was made meanwhile',
+      'Looked at the design',
+      'Drew “A plain plate”',
+    ]);
+    expect(await stands('Length', 'Thickness')).toEqual([3, 45, 4]);
+  });
+
+  it('is held to the last part that the reply has seen: when it began, or its own', async () => {
+    // It didn't look at the design: then it goes by the one that stood when the message came.
+    const first = await reply([], () => type('Length', 45), [plateOf({ Thickness: 4 })]);
+    expect(first.answers).toMatchObject([OVERTAKEN]);
+    expect(await stands('Length', 'Thickness')).toEqual([2, 45, 3]);
+    // It made two itself, one after the other, and they changed the last one.
+    const thick = (Thickness: number) => plateOf({ Length: 45, Thickness });
+    const second = await reply([thick(4), thick(5)], () => type('Length', 50), [thick(6)]);
+    expect(second.answers).toMatchObject([{ saved: true }, { saved: true, proposal: 4 }, OVERTAKEN]); // prettier-ignore
+    expect(await stands('Length', 'Thickness')).toEqual([5, 50, 5]);
+  });
+
+  it('goes for the first part too: a colleague made one while the assistant was thinking about its own', async () => {
+    design = (await ok(call('POST', `/projects/${project}/designs`, 'designer', { name: 'Knob' }))).id; // prettier-ignore
+    const context = { projectId: project, designId: design };
+    chat = (await ok(call('POST', '/ai/chats', 'designer', { context }))).id;
+    const first = () => ok(call('POST', `/designs/${design}/proposals`, 'lead', { kind: 'part', ...asProposed() })); // prettier-ignore
+    const { answers } = await reply([], first, [plateOf({ Thickness: 4 })]);
+    expect(answers).toMatchObject([OVERTAKEN]);
+  });
+
+  it('holds up no change to the open part, and the model can’t say itself which part it has seen', async () => {
+    const hole = {
+      title: 'A hole',
+      sizes: [{ name: 'Hole', value: 3, source: 'proposed', from: 'a usual size' }],
+      steps: [{ do: 'hole', name: 'New hole', plane: 'XY', at: [[0, 0]], from: '=Hole', to: 0, diameter: '=Hole' }], // prettier-ignore
+    };
+    const change = { tool: 'propose_change', input: hole };
+    const look = { tool: 'read_design' };
+    const { answers } = await reply([look], () => type('Length', 45), [
+      change,
+      plateOf({ Thickness: 4 }, { from: 2, seen: 2 }),
+      look,
+      change,
+      plateOf({ Thickness: 4, Length: 45 }),
+    ]);
+    const saved = (proposal: number) => ({ saved: true, proposal });
+    expect(answers).toMatchObject([{}, saved(3), OVERTAKEN, {}, saved(4), saved(5)]);
   });
 });
 

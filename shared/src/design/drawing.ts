@@ -10,6 +10,9 @@ import { cross, dot, near, type Place3 } from './vectors';
  */
 const OnSheet = z.tuple([z.number(), z.number()]);
 const InPart = z.tuple([z.number(), z.number(), z.number()]);
+/** A box in the part, from its lowest corner to its highest. */
+const PartBox = z.tuple([InPart, InPart]);
+type PartBox = z.infer<typeof PartBox>;
 /** A rectangle on the sheet: from its lower left to its upper right. */
 export const SheetBox = z.tuple([z.number(), z.number(), z.number(), z.number()]);
 export type SheetBox = z.infer<typeof SheetBox>;
@@ -119,15 +122,22 @@ export type Tolerance = z.infer<typeof Tolerance>;
 
 export const DrawingSize = z.object({
   key: z.string(),
-  /** What it must read, in millimetres. */
+  /** What it must read, in millimetres. Of `words`, how wide the thread is. */
   value: z.number(),
   what: z.enum(['length', 'diameter', 'radius', 'bevel', 'square', 'hex', 'words']),
+  /**
+   * Where in the part it is: the box of what it is about, one for each where it is for several. The number in a
+   * key only counts, in the order the faces of the part come in, and every program writes those in its own.
+   */
+  at: z.array(PartBox),
+  /** Another size of the drawing is of the same kind and reads the same: only their places tell them apart. */
+  hasTwin: z.literal(true).optional(),
   /** Of a bevel: how steep it is, in degrees. */
   angle: z.number().optional(),
   /** Of `words`, all there is to say: the name of a thread. */
-  words: z.string().max(80).optional(),
+  words: z.string().max(160).optional(),
   /** What comes after the number: how deep a hole goes. */
-  after: z.string().max(120).optional(),
+  after: z.string().max(200).optional(),
   /** How many places on the part it is for. */
   count: z.number().int(),
   tolerance: Tolerance.optional(),
@@ -140,26 +150,110 @@ export type DrawingSize = z.infer<typeof DrawingSize>;
 
 /**
  * What the designer said of a size: how far it may be off, and whether QC inspects it. It is told by
- * what the size is too, so that it is never put on another one when the part changes.
+ * what the size is and by where it is, so that it is never put on another one: not when the part changes, and
+ * not when another program writes its faces in another order. One from before that was kept has no place.
+ * `among`: how many sizes the drawing had then (`withMark`).
  */
 export const SizeMark = DrawingSize.pick({
   key: true,
   what: true,
   value: true,
+  words: true,
+  at: true,
+  hasTwin: true,
   tolerance: true,
   critical: true,
-});
+})
+  .partial({ at: true })
+  .extend({ among: z.number().int().optional() });
 export type SizeMark = z.infer<typeof SizeMark>;
-export const isMarkOf = (m: SizeMark, s: Pick<DrawingSize, 'key' | 'what' | 'value'>): boolean =>
-  m.key === s.key && m.what === s.what && Math.abs(m.value - s.value) < 5e-4;
+type Placed = Pick<DrawingSize, 'key' | 'what' | 'value' | 'at' | 'hasTwin'>;
+
+/** How far a place may be off and still be the same: programs differ by less, and a designer moves things by more. */
+export const HAIR = 0.02;
+/**
+ * In how many directions of the part something is as large as its size says: what is round or square in two. A small
+ * edge in none, for its size says how far it goes over a corner.
+ */
+const MEASURED: Record<DrawingSize['what'], number> = { length: 1, diameter: 2, square: 2, hex: 2, words: 2, radius: 0, bevel: 0 }; // prettier-ignore
+const ways = [0, 1, 2] as const;
+/** Whether something is as large in a direction as its size says: across a hole, or along a length. */
+const isMeasured = ([min, max]: PartBox, value: number, k: 0 | 1 | 2): boolean =>
+  Math.abs(max[k] - min[k] - value) < HAIR;
+
+/**
+ * Whether what a size is about is at the place of another. In the directions that are measured it is there exactly. In
+ * the others it can have grown, as a hole does in a thicker plate: there the middle of each lies within the other.
+ */
+function isThere(a: PartBox, b: PartBox, { what, value }: Placed): boolean {
+  const isOver = (k: 0 | 1 | 2) => {
+    const [[p, q], [r, s]] = [[a[0][k], a[1][k]], [b[0][k], b[1][k]]] as const; // prettier-ignore
+    return Math.abs(p + q - r - s) / 2 < Math.min(q - p, s - r) / 2 + HAIR;
+  };
+  const isExact = (k: 0 | 1 | 2) =>
+    isMeasured(a, value, k) && isMeasured(b, value, k) && Math.abs(a[0][k] - b[0][k]) < HAIR;
+  return ways.every(isOver) && ways.filter(isExact).length >= MEASURED[what];
+}
+const isAtPlaceOf = (m: SizeMark, s: Placed): boolean =>
+  !!m.at?.some((a) => s.at.some((b) => isThere(a, b, s)));
+
+/** Whether two sizes are of one kind, read the same and go the same way. One that is kept with no place is like none. */
+export function isLike(a: SizeMark, b: SizeMark): boolean {
+  const [box, other] = [a.at?.[0], b.at?.[0]];
+  if (!box || !other || a.key.split(' ')[0] !== b.key.split(' ')[0]) return false;
+  const both = ways.filter((k) => isMeasured(box, a.value, k) && isMeasured(other, b.value, k));
+  return a.what === b.what && Math.abs(a.value - b.value) < 5e-4 && both.length >= MEASURED[a.what];
+}
+
+/**
+ * Whether a mark is of this size. It is the one at its place. Where nothing is there any more it is still the same one
+ * if no other was like it then, and none is now: it moved with the part. One that is kept with no place goes by its key.
+ */
+export function isMarkOf(m: SizeMark, s: Placed): boolean {
+  if (m.at) return isLike(m, s) && (isAtPlaceOf(m, s) || (!m.hasTwin && !s.hasTwin));
+  // Of a thread there was nothing in the value then.
+  const readsSame = m.what === 'words' || Math.abs(m.value - s.value) < 5e-4;
+  return m.key === s.key && m.what === s.what && readsSame;
+}
+
+/** The mark of each size, by the size's key. One that is at its very place comes before one that moved there. */
+export function marksOn(
+  sizes: readonly DrawingSize[],
+  marks: readonly SizeMark[],
+): Map<string, SizeMark> {
+  return new Map(
+    sizes.flatMap((s) => {
+      const mine = marks.filter((m) => isMarkOf(m, s));
+      const own = mine.find((m) => isAtPlaceOf(m, s)) ?? mine[0];
+      return own ? [[s.key, own] as const] : [];
+    }),
+  );
+}
+
+/** The sizes of a drawing, each with whether another one is like it. */
+export const withTwins = (sizes: readonly DrawingSize[]): DrawingSize[] =>
+  sizes.map((s) => (sizes.some((o) => o !== s && isLike(o, s)) ? { ...s, hasTwin: true } : s));
 
 /** What a drawing shows and gives no size: for the designer to add. */
 export const DrawingGap = z.discriminatedUnion('what', [
   z.object({ what: z.literal('hole'), diameter: z.number(), count: z.number().int() }),
+  /** The part is no closed solid: a face of it is missing, or it is a surface alone. */
+  z.object({ what: z.literal('open') }),
   /** Threads the shape doesn't show, and nothing is known of. */
   z.object({ what: z.literal('threads') }),
+  /** One that COAL built the part with, and that SolidWorks has neither cut nor marked. */
+  z.object({ what: z.literal('thread'), name: z.string().max(120) }),
   /** A cut thread that ends somewhere on its shaft or in its hole: how far it goes. */
-  z.object({ what: z.literal('threadEnd'), name: z.string().max(80) }),
+  z.object({ what: z.literal('threadEnd'), name: z.string().max(120) }),
+  /**
+   * A thread that no name tells the form of: how its sides lean, how wide its ridge is, and how round the foot
+   * of it. `noCore`: and how wide it is over the bottom of its groove, which its name doesn't say either.
+   */
+  z.object({
+    what: z.literal('threadForm'),
+    name: z.string().max(120),
+    noCore: z.literal(true).optional(),
+  }),
   /** A length that has no straight edge or flat face at one of its ends. */
   z.object({ what: z.literal('overall'), along: z.enum(['X', 'Y', 'Z']) }),
   /** Steps of the part that there was no room for. */
@@ -281,7 +375,7 @@ const SYMBOLS = { diameter: 'Ø', radius: 'R', square: '□', hex: 'HEX ' } as c
 export function partsOf(s: Said): { text: string; stack?: [string, string]; tail?: string } {
   const own =
     s.what === 'words'
-      ? (s.words ?? '')
+      ? (s.words ?? 'THREAD')
       : [
           s.what in SYMBOLS ? SYMBOLS[s.what as keyof typeof SYMBOLS] : '',
           s.value.toFixed(2),
@@ -674,4 +768,13 @@ export function crowdedMarks(plan: DrawingPlan, border = 5): string[] {
         .flatMap((b) => (inTheWay(a, b) ? [`${nameOf(a)} meets ${nameOf(b)}`] : [])),
     ),
   ];
+}
+
+/** Whether something of a drawing stands outside the paper: a larger sheet has room for it. */
+export function isOffPaper(plan: DrawingPlan): boolean {
+  const { width, height } = plan.sheet;
+  const texts = sheetMarks(plan).flatMap((m) => (m.kind === 'text' ? [textBox(m)] : []));
+  return [...plan.views.map(viewBox), ...texts].some(
+    ([a, b, c, d]) => a < 0 || b < 0 || c > width || d > height,
+  );
 }

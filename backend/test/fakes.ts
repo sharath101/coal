@@ -1,9 +1,15 @@
 import {
   SAMPLE_SHAPE,
+  threadsCut,
+  type DesignProblem,
+  type MarkedWhy,
   type PartShape,
   type RoundedAt,
   type SeenView,
   type SolidStep,
+  type ThreadFacts,
+  type ThreadToCut,
+  type UnnamedReach,
   type ViewFrom,
   type ViewToDraw,
 } from '@coal/shared';
@@ -48,18 +54,36 @@ export class FakeDesignBuilder implements DesignBuilder {
   readonly asked: SolidStep[][] = [];
   /** From where each of those was to be drawn, if it was. */
   readonly looks: (ViewFrom | undefined)[] = [];
+  /** Whose parts it was given, to build and to read. */
+  readonly whose: (string | undefined)[] = [];
   /** What every part measures from end to end, and where its edges were rounded. */
   measures = { x: 60, y: 12, z: 3 };
   rounded: RoundedAt[] = [];
+  /**
+   * The threads it leaves as a mark, by the step each began with, and why, also with what would help: a
+   * hole's thread goes with those of its rows and mirror images. Every other thread is cut.
+   */
+  marked: Record<string, MarkedWhy | { why: MarkedWhy; say: string }> = {};
+  /** Those that start on a round side, by the same steps: there is no edge there for a mark to hang on. */
+  onRoundSide: string[] = [];
+  /** What is wrong with where its threads are told to be: a part with any to cut is sent back, as by the real one. */
+  misplaced: DesignProblem | null = null;
   /** What the next build answers instead of a part. */
   next: Extract<BuildResult, { ok: false }> | null = null;
+  /** What the next build waits for before it answers: one that takes longer than those after it. */
+  wait: Promise<void> | null = null;
   /** The parts it was given to read, as they came. */
   readonly given: string[] = [];
   /** Whether a part can be read. */
   readable = true;
 
-  async read(step: Buffer, viewsOf: (shape: PartShape) => ViewToDraw[]): Promise<PartRead | null> {
+  async read(
+    step: Buffer,
+    viewsOf: (shape: PartShape) => ViewToDraw[],
+    who?: string,
+  ): Promise<PartRead | null> {
     this.given.push(step.toString('utf8'));
+    this.whose.push(who);
     if (!this.readable) return null;
     const seen = viewsOf(SAMPLE_SHAPE).map((view): SeenView => ({
       ...view,
@@ -74,21 +98,76 @@ export class FakeDesignBuilder implements DesignBuilder {
     return { shape: SAMPLE_SHAPE, seen };
   }
 
-  async build(steps: SolidStep[], look?: ViewFrom): Promise<BuildResult> {
+  async build(
+    steps: SolidStep[],
+    look?: ViewFrom,
+    _reaches?: UnnamedReach[],
+    toCut: ThreadToCut[] = [],
+    who?: string,
+  ): Promise<BuildResult> {
     this.asked.push(steps);
     this.looks.push(look);
-    const answer = this.next;
-    this.next = null;
-    return (
-      answer ?? {
-        ok: true,
-        step: Buffer.from(`ISO-10303-21; fake part of ${steps.length} steps`),
-        view: Buffer.from(`glTF fake part of ${steps.length} steps`),
-        facts: { sizeMm: this.measures, volumeMm3: 2044.55, volumes: [], triangles: 620 },
-        rounded: this.rounded,
-        picture: look ? Buffer.from(`PNG fake picture of ${steps.length} steps`) : null,
+    this.whose.push(who);
+    const { next: answer, wait, misplaced } = this;
+    this.next = this.wait = null;
+    await wait;
+    if (answer) return answer;
+    if (misplaced && toCut.length > 0) return { ok: false, problem: misplaced };
+    const part = `fake part of ${steps.length} steps`;
+    const threads = this.whatBecameOf(toCut);
+    const cut = threadsCut({ threads });
+    return {
+      ok: true,
+      step: Buffer.from(`ISO-10303-21; ${part}`),
+      plain: cut.length > 0 ? Buffer.from(`ISO-10303-21; ${part}, its threads only marked`) : null,
+      view: Buffer.from(`glTF ${part}`),
+      facts: {
+        sizeMm: this.measures,
+        volumeMm3: cut.reduce((sum, t) => sum + t.volume, 2044.55),
+        volumes: [],
+        isFileSound: true,
+        threads,
+        triangles: 620,
+      },
+      rounded: this.rounded,
+      picture: look ? Buffer.from(`PNG fake picture of ${steps.length} steps`) : null,
+    };
+  }
+
+  /**
+   * Each thread as the real build tells it: it comes in from the air and stops in the part, and takes about
+   * half of the ring it winds through. Where in the part that is, only the real one knows. A mark stands where
+   * the thread starts, and copies have none of their own.
+   */
+  private whatBecameOf(threads: ThreadToCut[]): ThreadFacts[] {
+    const volumes = new Map<string, number>();
+    return threads.map((t) => {
+      const mark =
+        t.do === 'copy' || this.onRoundSide.includes(t.family)
+          ? null
+          : { at: t.hole?.on ?? [0, 0, 0], long: t.hole?.depth ?? t.shaft!.length };
+      const told = { name: t.name, of: t.name, step: t.step, mark };
+      const stays = t.onlyMark ?? this.marked[t.family];
+      if (stays) {
+        return { ...told, cut: false, ...(typeof stays === 'string' ? { why: stays } : stays) };
       }
-    );
+      const own = { ...told, cut: true as const, middle: [0, 0, 0] };
+      if (t.do === 'copy') {
+        const first = t.of.reduce((sum, name) => sum + volumes.get(name)!, 0);
+        return { ...own, volume: t.moves.length * first, at: null };
+      }
+      const { surface, bottom } = t.groove;
+      const [from, long] = t.hole ? [0, t.hole.depth] : [t.shaft!.skip, t.shaft!.length];
+      const volume = (-Math.PI / 2) * Math.abs(surface ** 2 - bottom ** 2) * long;
+      volumes.set(t.name, volume);
+      const place = { on: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0] };
+      const reach = { from, to: from + long, begins: from, long };
+      return {
+        ...own,
+        volume,
+        at: { ...place, ...reach, ends: ['free', 'shut'], necks: [null, null] },
+      };
+    });
   }
 }
 

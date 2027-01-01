@@ -1,13 +1,6 @@
 'use client';
 
-import {
-  isMarkOf,
-  textOf,
-  type DrawingPlan,
-  type DrawingSize,
-  type SizeMark,
-  type Tolerance,
-} from '@coal/shared';
+import { SizeMark, textOf, type DrawingPlan, type DrawingSize, type Tolerance } from '@coal/shared';
 import { useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -57,9 +50,9 @@ export function SizeDialog({
   const plain = textOf({ ...size, tolerance: undefined, critical: undefined });
   const save = () => {
     if (tolerance === null) return;
-    const { key, what, value } = size;
-    const says = !!tolerance || critical;
-    onSay(says ? { key, what, value, ...(tolerance && { tolerance }), ...(critical && { critical }) } : null); // prettier-ignore
+    // What tells which size it is of goes with it, such as where that is on the part.
+    const mark = { ...size, tolerance, critical: critical || undefined };
+    onSay(tolerance || critical ? SizeMark.parse(mark) : null);
     onClose();
   };
   return (
@@ -179,10 +172,3 @@ export function SizesDialog({
     </Dialog>
   );
 }
-
-/** The marks with what is said of one size put in, or taken out. */
-export const withMark = (
-  marks: readonly SizeMark[],
-  size: DrawingSize,
-  mark: SizeMark | null,
-): SizeMark[] => [...marks.filter((m) => !isMarkOf(m, size)), ...(mark ? [mark] : [])];

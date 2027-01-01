@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
@@ -10,7 +11,7 @@ namespace Coal.Design
     /// shared/src/design/steps.ts, which says what each kind means). They were checked before they
     /// came; what is read here is only that they are steps this add-in knows.
     /// </summary>
-    public sealed class Step
+    public class Step
     {
         [JsonProperty("do", Required = Required.Always)] public string Do = "";
         [JsonProperty("name", Required = Required.Always)] public string Name = "";
@@ -35,16 +36,22 @@ namespace Coal.Design
         /// <summary>For a repeat along a bend: the middle of its circle, and how far each copy is turned from the last.</summary>
         [JsonProperty("centre")] public double[]? Centre;
         [JsonProperty("turn")] public double Turn;
-        /// <summary>A thread in a hole; for a thread on a shaft, `face`, `pitch` and `length` say where it is.</summary>
+        /// <summary>A thread in a hole; for a thread on a shaft, `face`, `at` and `length` say where it is, and the step itself what it is.</summary>
         [JsonProperty("thread")] public ThreadData? Thread;
         [JsonProperty("face")] public string? Face;
         [JsonProperty("pitch")] public double Pitch;
+        /// <summary>How much of the shaft stays plain before the thread begins, and how long the thread is from there.</summary>
+        [JsonProperty("skip")] public double Skip;
         [JsonProperty("length")] public double Length;
+        /// <summary>What its thread is marked with. A page from before COAL told that sends none.</summary>
+        [JsonProperty("mark")] public MarkData? Mark;
         /// <summary>What it draws and what ties that down; `Top` for the wider mouth of a hole. Older proposals have none.</summary>
         [JsonProperty("sketch")] public SketchPlan? Sketch;
         [JsonProperty("top")] public SketchPlan? Top;
         /// <summary>What drives the numbers of the feature itself, such as its `depth`.</summary>
         [JsonProperty("links")] public Dictionary<string, Link> Links = new Dictionary<string, Link>();
+        /// <summary>The designer's sizes that something of it should follow and can't.</summary>
+        [JsonProperty("loose")] public string[] Loose = Array.Empty<string>();
 
         public IReadOnlyList<string> Sources() =>
             Of is JArray many ? many.ToObject<string[]>()!
@@ -82,7 +89,7 @@ namespace Coal.Design
             return Line != null ? Design.Piece.Line(At(Line[0]), At(Line[1]))
                 : Arc != null ? Design.Piece.Arc(At(Arc[0]), At(Arc[1]), At(Arc[2]))
                 : Circle != null ? Design.Piece.Circle(At(Circle), Diameter)
-                : throw new DesignException("This add-in doesn't know a piece of the outline. It may need an update.");
+                : throw new TooOldException("a piece that is no line, arc or circle");
         }
     }
 
@@ -143,6 +150,16 @@ namespace Coal.Design
         [JsonProperty("depth")] public double Depth;
     }
 
+    /// <summary>
+    /// What is written on the mark that stands for a thread, and how wide it is drawn. A drawing takes the thread's name
+    /// from there, and only COAL knows what one is called (`markWords` in shared/src/design/threads.ts).
+    /// </summary>
+    public sealed class MarkData
+    {
+        [JsonProperty("words", Required = Required.Always)] public string Words = "";
+        [JsonProperty("width", Required = Required.Always)] public double Width;
+    }
+
     public sealed class Countersink
     {
         [JsonProperty("diameter")] public double Diameter;
@@ -171,9 +188,37 @@ namespace Coal.Design
     }
 
     /// <summary>Something could not be done, in words for the designer.</summary>
-    public sealed class DesignException : Exception
+    public class DesignException : Exception
     {
         public DesignException(string message) : base(message) { }
-        public DesignException(string message, Exception inner) : base(message, inner) { }
+
+        /// <summary>Under this an error that nobody foresaw has the sentences on what stayed in the designer's own part (`Data`).</summary>
+        public const string Stayed = "stayed";
+
+        /// <summary>
+        /// What went wrong, for the designer. Of what nobody foresaw only its kind is told, the one word of it that helps us; the log has
+        /// all of it. What stayed in their own part stands behind that word: the page shows what is in the brackets.
+        /// </summary>
+        public static string InWords(Exception e) => e is DesignException ? e.Message : $"something unexpected went wrong ({e.GetType().Name}{(e.Data[Stayed] is string stayed ? "." + stayed : "")}). The log says more.";
+    }
+
+    /// <summary>
+    /// The page asks for something that came after this COAL in SolidWorks. `Unknown`: what that is, for the log. The designer
+    /// reads what of theirs it is about, such as the step, by the name they know it by.
+    /// </summary>
+    public sealed class TooOldException : DesignException
+    {
+        public readonly string Unknown;
+        public TooOldException(string unknown, string? about = null) : base(about == null
+            ? "COAL in SolidWorks needs an update before it can do this. Ask us for it."
+            : $"COAL in SolidWorks needs an update for this: it doesn’t know {about} yet. Ask us for it.") => Unknown = unknown;
+    }
+
+    /// <summary>Nothing went wrong: the designer stopped it, or SolidWorks is still at something else. COAL takes that for no refusal of the part.</summary>
+    public sealed class StoppedException : DesignException
+    {
+        /// <summary>Whether they pressed Esc for it. A window that they close, or a click, stops it too.</summary>
+        public readonly bool IsMeant;
+        public StoppedException(string message, bool isMeant = true) : base(message) => IsMeant = isMeant;
     }
 }

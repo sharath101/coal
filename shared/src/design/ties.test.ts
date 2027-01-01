@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { workOut } from './formula';
-import { circleOf, type Place } from './outline';
+import { solveDesign } from './check';
+import { circleOf } from './outline';
 import { SAMPLE_DESIGNS } from './samples';
-import { DesignRecipe, type DesignSize, type DesignStep } from './steps';
-import { tiesOf, type Sketch, type Tie } from './ties';
+import { furthest, HAIR, settle, valueOf } from './settle';
+import { DesignRecipe, type DesignSize, type DesignStep, type SolidStep } from './steps';
+import { tiesOf, tieDown, worthOf } from './ties';
 
 /** Made-up outlines of every kind, each with the sizes a designer would give. */
 const size = (name: string, value: number, unit = 'mm') => ({ name, value, unit, source: 'given' });
@@ -159,137 +160,8 @@ const all: [string, DesignStep, DesignSize[]][] = [
   ),
 ];
 
-const valueOf = (equation: string, sizes: DesignSize[]) => {
-  const r = workOut(`=${equation.replace(/"/g, '')}`, new Map(sizes.map((s) => [s.name, s.value])));
-  if (!r.ok) throw new Error(`${equation}: ${r.reason}`);
-  return r.value;
-};
-
-/**
- * What SolidWorks does with a sketch when a dimension changes: it moves the lines until every
- * relation and every dimension holds again. Newton's way, from where the lines were.
- */
-function settle(sketch: Sketch, valueFor: (tie: Tie & { value: number }) => number): Place[] {
-  const { pieces, points, ties } = sketch;
-  const circles = pieces.flatMap((p, i) => ('circle' in p ? [i] : []));
-  const x = [
-    ...points.flatMap((p) => p.at),
-    ...circles.map((i) => (pieces[i] as { diameter: number }).diameter / 2),
-  ];
-  const find = (at: Place) => points.findIndex((p) => p.is === 'end' && Math.hypot(p.at[0] - at[0], p.at[1] - at[1]) < 1e-5); // prettier-ignore
-  const ends = pieces.map((p) => ('line' in p ? p.line.map(find) : 'arc' in p ? [find(p.arc[0]), find(p.arc[2])] : [])); // prettier-ignore
-  const middle = pieces.map((_, i) => points.findIndex((p) => p.is === 'middle' && p.of === i));
-  const at = (v: number[], p: number | null): Place => (p === null ? [0, 0] : [v[2 * p]!, v[2 * p + 1]!]); // prettier-ignore
-  const far = (a: Place, b: Place) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-  const radius = (v: number[], i: number) =>
-    'circle' in pieces[i]!
-      ? v[2 * points.length + circles.indexOf(i)]!
-      : far(at(v, ends[i]![0]!), at(v, middle[i]!));
-  /** Which way a piece runs at a point of it. */
-  const way = (v: number[], i: number, p: number): Place => {
-    if ('line' in pieces[i]!) {
-      const [a, b] = ends[i]!.map((e) => at(v, e)) as [Place, Place];
-      return [b[0] - a[0], b[1] - a[1]];
-    }
-    const [m, q] = [at(v, middle[i]!), at(v, p)];
-    return [m[1] - q[1], q[0] - m[0]];
-  };
-  // Which side each distance was on stays as it was, as in SolidWorks.
-  const side = (p: number, q: number | null, w: 0 | 1) => Math.sign(at(x, p)[w] - at(x, q)[w]);
-  const rules: ((v: number[]) => number)[] = [];
-  pieces.forEach((p, i) => {
-    if ('arc' in p) rules.push((v) => far(at(v, ends[i]![0]!), at(v, middle[i]!)) - far(at(v, ends[i]![1]!), at(v, middle[i]!))); // prettier-ignore
-  });
-  for (const t of ties) {
-    switch (t.tie) {
-      case 'level': {
-        const [a, b] = ends[t.piece] as [number, number];
-        const w = Math.abs(at(x, a)[0] - at(x, b)[0]) < 1e-5 ? 0 : 1;
-        rules.push((v) => at(v, a)[w] - at(v, b)[w]);
-        break;
-      }
-      case 'concentric':
-        for (const w of [0, 1] as const) rules.push((v) => at(v, middle[t.pieces[0]]!)[w] - at(v, middle[t.pieces[1]]!)[w]); // prettier-ignore
-        break;
-      case 'tangent': {
-        const [i, j] = t.pieces;
-        const shared = ends[i]!.find((e) => ends[j]!.includes(e))!;
-        rules.push((v) => {
-          const [a, b] = [way(v, i, shared), way(v, j, shared)];
-          return (a[0] * b[1] - a[1] * b[0]) / (Math.hypot(...a) * Math.hypot(...b));
-        });
-        break;
-      }
-      case 'equal':
-        rules.push((v) => radius(v, t.pieces[0]) - radius(v, t.pieces[1]));
-        break;
-      case 'on':
-        rules.push((v) => {
-          const p = at(v, t.point);
-          if ('arc' in pieces[t.piece]!)
-            return far(p, at(v, middle[t.piece]!)) - radius(v, t.piece);
-          const [a, b] = ends[t.piece]!.map((e) => at(v, e)) as [Place, Place];
-          return ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / far(a, b);
-        });
-        break;
-      case 'origin':
-        for (const w of [0, 1] as const) rules.push((v) => at(v, t.point)[w]);
-        break;
-      case 'aligned':
-        rules.push((v) => at(v, t.points[0])[t.way] - at(v, t.points[1])[t.way]);
-        break;
-      case 'distance': {
-        const [p, q] = t.points;
-        const sign = side(p, q, t.way);
-        rules.push((v) => (at(v, p)[t.way] - at(v, q)[t.way]) * sign - valueFor(t));
-        break;
-      }
-      case 'radius':
-      case 'diameter':
-        rules.push((v) => radius(v, t.piece) * (t.tie === 'diameter' ? 2 : 1) - valueFor(t));
-        break;
-    }
-  }
-  // As many rules as there are free numbers: none missing, and none too many.
-  expect(rules.length).toBe(x.length);
-  for (let turn = 0; turn < 40; turn += 1) {
-    const off = rules.map((r) => r(x));
-    if (Math.max(...off.map(Math.abs)) < 1e-10) break;
-    const slope = rules.map((r) =>
-      x.map((v, i) => {
-        const [up, down] = [[...x], [...x]];
-        up[i] = v + 1e-6;
-        down[i] = v - 1e-6;
-        return (r(up) - r(down)) / 2e-6;
-      }),
-    );
-    // Gauss, with the largest number first.
-    const m = slope.map((row, i) => [...row, -off[i]!]);
-    for (let c = 0; c < x.length; c += 1) {
-      const best = m.slice(c).reduce((b, row, i) => (Math.abs(row[c]!) > Math.abs(m[b]![c]!) ? c + i : b), c); // prettier-ignore
-      [m[c], m[best]] = [m[best]!, m[c]!];
-      if (Math.abs(m[c]![c]!) < 1e-9) throw new Error('something is still loose');
-      for (let r = 0; r < x.length; r += 1) {
-        if (r === c) continue;
-        const f = m[r]![c]! / m[c]![c]!;
-        for (let k = c; k <= x.length; k += 1) m[r]![k]! -= f * m[c]![k]!;
-      }
-    }
-    m.forEach((row, i) => (x[i]! += row[x.length]! / row[i]!));
-  }
-  return points.map((_, i) => at(x, i));
-}
-
 const changed = (sizes: DesignSize[], by: (s: DesignSize, i: number) => number) =>
   sizes.map((s, i) => ({ ...s, value: s.value! * by(s, i) }));
-/** How far the place that is furthest off is from where it should be. */
-const furthest = (places: Place[], { points }: Sketch): number => {
-  expect(places.length).toBe(points.length);
-  return Math.max(...places.flatMap((p, i) => p.map((v, k) => Math.abs(v - points[i]!.at[k]!))));
-};
-/** In millimetres: what is left of numbers that are worked out to a millionth. */
-const HAIR = 1e-5;
-
 describe('a sketch that is tied down', () => {
   it.each(all)('%s: stays exactly where it was drawn', (_name, step, sizes) => {
     const { sketch, top } = tiesOf(step, sizes);
@@ -339,6 +211,43 @@ describe('a sketch that is tied down', () => {
   });
 });
 
+describe('a small outline that lies anywhere on the part', () => {
+  const sizes = DesignRecipe.parse({ sizes: [size('Place', 2), size('Wide', 4), size('High', 9), size('Up', 1)], steps: [body({ shape: 'circle', diameter: '=Wide' })] }).sizes; // prettier-ignore
+  /** A rectangle. Its left side is at the very middle of the part today, and its lower side is a millimetre above that. */
+  const drawn = (of: DesignSize[]) => {
+    const across = ['Place - Wide/2', 'Place + Wide/2'];
+    const over = ['Up', 'Up + High/3'];
+    const told = [...across, ...over, 'Wide', 'High/3'];
+    const corners = [[0, 0], [1, 0], [1, 1], [0, 1]].map(([i, j]) => [`=${across[i!]}`, `=${over[j!]}`] as const); // prettier-ignore
+    return tieDown(
+      (value) => {
+        const places = corners.map(([a, b]): [number, number] => [value(a), value(b)]);
+        return { pieces: places.map((p, i) => ({ line: [p, places[(i + 1) % 4]!] })), guides: [], centre: false }; // prettier-ignore
+      },
+      of,
+      told,
+      { isWhole: true },
+    );
+  };
+
+  it('is measured from the middle of the part at one place each way, and so goes along when it is there today', () => {
+    const was = drawn(sizes);
+    const distances = was.ties.flatMap((t) => (t.tie === 'distance' ? [t] : []));
+    expect(distances.map((t) => [t.points[1] === null, t.equation])).toEqual([
+      [true, '"Place" + "Wide" / 2'],
+      [false, '"Wide"'],
+      [true, '"Up" + "High" / 3'],
+      [false, '"High" / 3'],
+    ]);
+    // One way and the other, and further than its own width.
+    for (const by of [0.5, 0.9, 1.1, 4]) {
+      const after = sizes.map((s) => (s.name === 'Place' ? { ...s, value: s.value! * by } : s));
+      const settled = settle(was, (t) => valueOf((t as { equation: string }).equation, after));
+      expect(furthest(settled, drawn(after))).toBeLessThan(HAIR);
+    }
+  });
+});
+
 describe('what drives the numbers of a feature', () => {
   const links = (step: unknown) => {
     const r = recipe(step);
@@ -359,9 +268,193 @@ describe('what drives the numbers of a feature', () => {
     expect(links({ do: 'repeat_row', name: 'Row', of: 'First', axis: 'X', spacing: '=-Hole spacing', count: '=Holes' })).toEqual({ spacing: { name: 'Hole spacing', equation: '"Hole spacing"' }, count: { name: 'Holes', equation: '"Holes"' } }); // prettier-ignore
   });
 
+  // To see which formula gives a number each size is changed a little. By shares that grew evenly with its place in the list, twice
+  // as much for the tenth as for the fifth, what is between two such sizes never changed when one was twice the other.
+  it('is none that two of the sizes only happen to come to, whatever their places in the list are', () => {
+    const linksWith = (values: Record<string, number>, step: unknown) => {
+      const sizes = Object.entries(values).map(([name, value]) => size(name, value));
+      const r = DesignRecipe.parse({ sizes, steps: [step] });
+      return tiesOf(r.steps[0]!, r.sizes).links;
+    };
+    // A plate 90 long and 45 wide: made longer, its countersinks would have opened further.
+    const plate = { Thick: 6, Hole: 4.4, Sink: 8.4, Apart: 14, Length: 90, Corner: 3, Edge: 10, Deep: 2, Slot: 12, Width: 45 }; // prettier-ignore
+    const sunk = holeIn({ at: [[0, 0]], countersink: { diameter: '=Sink', angle: 90 } });
+    expect(linksWith(plate, sunk)).toEqual({ depth: expect.anything(), level: expect.anything(), topDepth: expect.anything() }); // prettier-ignore
+    // And a pin as high as two of the sizes together went by a third that is as large today.
+    const pinSizes = { ...plate, Length: 34, Width: 13, Up: 7, Down: 11, Body: 21 };
+    const pin = { do: 'pull', name: 'Pin', plane: 'XY', outline: { shape: 'circle', diameter: '=Hole' }, from: 0, to: '=Width + Body' }; // prettier-ignore
+    expect(linksWith(pinSizes, pin)).toEqual({ depth: { equation: '"Width" + "Body"' } });
+  });
+
   it('turns every sketch of a circle’s centre to a number a machine can hold', () => {
     const arc = circleOf([[1, 0], [0, 1], [-1, 0]]); // prettier-ignore
     expect(arc.middle.map((v) => Math.abs(v))).toEqual([0, 0]);
     expect(arc.radius).toBeCloseTo(1, 9);
+  });
+});
+
+/**
+ * The numbers that COAL in SolidWorks makes a feature with, by the name of what drives each (`NumbersOf` in
+ * SolidWorksCad.cs, `Shapes.cs`). The middle of a bend stands on two planes: `radius` drives one that is so far out.
+ */
+function numbersOf(s: SolidStep): [link: string, value: number][] {
+  switch (s.do) {
+    case 'pull':
+    case 'cut':
+      return [['depth', Math.abs(s.to - s.from)], ['level', Math.abs(s.from)]]; // prettier-ignore
+    case 'hole': {
+      const [sink, bore] = [s.countersink, s.counterbore];
+      const half = (sink?.angle ?? 0) / 2;
+      return [
+        ['depth', Math.abs(s.to - s.from)],
+        ['level', Math.abs(s.from)],
+        ...(sink ? [['topDepth', (sink.diameter - s.diameter) / 2 / Math.tan((half * Math.PI) / 180)], ['topAngle', half]] as [string, number][] : []), // prettier-ignore
+        ...(bore ? [['topDepth', bore.depth] as [string, number]] : []),
+      ];
+    }
+    case 'repeat_row':
+      return [['spacing', Math.abs(s.spacing)], ['count', s.count]]; // prettier-ignore
+    case 'repeat_circle':
+      return [['count', s.count], ['angle', s.angle]]; // prettier-ignore
+    case 'repeat_curve': {
+      const radius = (s.spacing / s.turn) * (180 / Math.PI);
+      const middle = s.centre.map((v): [string, number] => [Math.abs(Math.abs(v) - radius) < 1e-4 ? 'radius' : 'none', Math.abs(v)]); // prettier-ignore
+      return [['count', s.count], ['turn', s.turn], ...middle]; // prettier-ignore
+    }
+    case 'round':
+      return [['radius', s.radius]];
+    case 'bevel':
+      return [['size', s.size]];
+    default:
+      return [];
+  }
+}
+
+const PLATE = [size('Long', 40), size('Wide', 24), size('Thick', 5), size('Hole', 4), size('Sink', 9), size('Cone', 82, 'deg'), size('Aside', 11), size('Up', 6), size('Holes', 4, 'count'), size('Row', 3, 'count'), size('Spread', 150, 'deg'), size('Whole', 360, 'deg'), size('Apart', 7), size('Bend', 50), size('Back', 5), size('Front', 3), size('Deep', 2), size('Beside', 5.002)]; // prettier-ignore
+const plate = body({ shape: 'rectangle', length: '=Long', width: '=Wide' });
+const holeIn = (more: object) => ({ do: 'hole', name: 'Hole', plane: 'XY', at: [['=Aside', 0]], from: '=Thick', to: 0, diameter: '=Hole', ...more }); // prettier-ignore
+const round = (more: object) => ({ do: 'repeat_circle', name: 'Ring', of: 'Hole', axis: 'Z', count: '=Holes', ...more }); // prettier-ignore
+const bent = (at: unknown[]) => ({ do: 'repeat_curve', name: 'Row', of: 'Hole', plane: 'XY', at, radius: '=Bend', bulges: '+Y', spacing: '=Apart', count: '=Row' }); // prettier-ignore
+const pin = (at: unknown[], from: string) => ({ do: 'pull', name: 'Pin', plane: 'XY', outline: { shape: 'circle', at, diameter: '=Hole' }, from, to: '=Long' }); // prettier-ignore
+const windowIn = (outline: object, more: object = {}) => ({ do: 'cut', name: 'Window', plane: 'XY', outline, from: 50, to: -50, ...more }); // prettier-ignore
+/** The last step of each is looked at. `loose`: the sizes that something of it doesn't follow. */
+const LED: Record<string, { steps: unknown[]; loose?: string[] }> = {
+  'a countersink': { steps: [holeIn({ countersink: { diameter: '=Sink', angle: '=Cone' } })] },
+  'a countersink whose angle is a plain number': { steps: [holeIn({ countersink: { diameter: '=Hole + 2*Deep', angle: 90 } })] }, // prettier-ignore
+  'a counterbore': { steps: [holeIn({ counterbore: { diameter: '=Sink', depth: '=Deep' } })] },
+  'holes over a part of a circle': { steps: [holeIn({}), round({ angle: '=Spread' })] },
+  // SolidWorks has no angle for a whole circle.
+  'holes round a whole circle, by a size': { steps: [holeIn({}), round({ angle: '=Whole' })], loose: ['Whole'] }, // prettier-ignore
+  'holes along a bend': { steps: [holeIn({ at: [[0, 0]] }), bent([0, 0])] },
+  'holes along a bend that stands aside': { steps: [holeIn({}), bent(['=Aside', 0])], loose: ['Aside'] }, // prettier-ignore
+  'holes along a bend that stands further up': { steps: [holeIn({ at: [[0, '=Up']] }), bent([0, '=Up'])], loose: ['Up', 'Bend'] }, // prettier-ignore
+  'a hole from outside to a size': { steps: [holeIn({ from: 30, to: '=-Wide/2' })] },
+  // Three sizes and more in one place: no two formulas of the step give it.
+  'a window between two walls': { steps: [windowIn({ shape: 'rectangle', at: ['=Back/2 - Front/2', 0], length: '=Long - Back - Front', width: '=Wide - 2*Front' })] }, // prettier-ignore
+  'one with round ends': { steps: [windowIn({ shape: 'slot', at: ['=Back/2 - Front/2', '=Up'], length: '=Long - Back - Front', width: '=Up', along: 'X' })] }, // prettier-ignore
+  'one that lies across': { steps: [windowIn({ shape: 'slot', at: ['=-(Long/2)', '=Up/3'], length: '=Wide - Back', width: '=0.5*Up', along: 'Y' })] }, // prettier-ignore
+  // Both are 5 today: SolidWorks has no plane there, and no distance.
+  'a pull that begins at the middle today': { steps: [pin(['=Aside', '=Up'], '=Back - Thick')], loose: ['Back', 'Thick'] }, // prettier-ignore
+  'a pull that stands over the middle today': { steps: [pin(['=Back - Thick', '=Up'], '=Deep')], loose: ['Back', 'Thick'] }, // prettier-ignore
+  // 0.002 over it: with hardly any change of either it would be on the other side, and no formula says how far from it both are.
+  'a pull that begins a hair beside the middle': { steps: [pin(['=Aside', '=Up'], '=Beside - Thick')], loose: ['Beside', 'Thick'] }, // prettier-ignore
+  // Another shape as soon as a size changes: it is held by plain numbers.
+  'a window that is a pill today': { steps: [windowIn({ shape: 'rectangle', length: '=Long', width: '=Wide', corner: '=Apart + Back' })], loose: ['Long', 'Wide', 'Apart', 'Back'] }, // prettier-ignore
+};
+
+describe('a step in SolidWorks when a size changes', () => {
+  const recipes: [string, DesignRecipe, string[] | undefined][] = [
+    ...Object.entries(LED).map(([name, { steps, loose }]): [string, DesignRecipe, string[] | undefined] => [name, DesignRecipe.parse({ sizes: [...PLATE, size('Height', 5)], steps: [plate, ...steps] }), loose ?? []]), // prettier-ignore
+    ...SAMPLE_DESIGNS.map((s): [string, DesignRecipe, undefined] => [`the sample ${s.key}`, s.recipe, undefined]), // prettier-ignore
+  ];
+
+  it.each(recipes)('goes along, or that size is told: %s', (_name, { sizes, steps }, told) => {
+    const solve = (now: DesignSize[]) => solveDesign({ sizes: now, steps });
+    const was = solve(sizes);
+    if (!was.ok) throw new Error(JSON.stringify(was.problems));
+    const stays = was.steps.map(() => new Set<string>());
+    for (const s of sizes) {
+      const by = s.unit === 'count' ? [s.value! + 2] : [s.value! * 0.98, s.value! * 1.01];
+      for (const value of by) {
+        const after = sizes.map((o) => (o === s ? { ...s, value } : o));
+        const is = solve(after);
+        if (!is.ok) continue;
+        was.steps.forEach((step, i) => {
+          const { links = {}, sketch, top } = step;
+          const anew = is.steps[i]!;
+          const should = numbersOf(anew);
+          const isLed = numbersOf(step).every(([key, today], n) => {
+            const will = links[key] ? valueOf(links[key].equation, after) : today;
+            return Math.abs(will - should[n]![1]) < 1e-4;
+          });
+          const isDrawn = (
+            [
+              [sketch, anew.sketch],
+              [top, anew.top],
+            ] as const
+          ).every(([before, now]) => {
+            if (!before?.ties.length) return true;
+            const places = settle(before, (t) => ('equation' in t && t.equation ? valueOf(t.equation, after) : t.value)); // prettier-ignore
+            return now!.points.length === places.length && furthest(places, now!) < 1e-4;
+          });
+          if (!isLed || !isDrawn) stays[i]!.add(s.name);
+        });
+      }
+    }
+    was.steps.forEach((step, i) => expect([...(step.loose ?? [])].sort(), step.name).toEqual([...stays[i]!].sort())); // prettier-ignore
+    if (told) expect([...stays.at(-1)!].sort()).toEqual([...told].sort());
+  });
+
+  it('is told how deep a countersink goes, and half its angle: how far SolidWorks narrows a cut', () => {
+    const [, r] = recipes.find(([name]) => name === 'a countersink')!;
+    const { links } = tiesOf(r.steps.at(-1)!, r.sizes);
+    expect(links.topAngle).toEqual({ equation: '"Cone" / 2' });
+    expect(valueOf(links.topDepth!.equation, r.sizes)).toBeCloseTo(2.5 / Math.tan((41 * Math.PI) / 180), 5); // prettier-ignore
+  });
+});
+
+// For the root of a thread COAL writes two things that no step can hold: there they are refused, as they always were.
+it('works out exp and log in what COAL writes itself, and in no step', () => {
+  const own = 'Thick - log(1 + exp(2*Thick))/2';
+  const solve = (to: string, sizes: unknown[] = PLATE) =>
+    solveDesign(DesignRecipe.parse({ sizes, steps: [{ ...plate, from: 0, to }] }));
+  const { sizes } = DesignRecipe.parse({ sizes: PLATE, steps: [plate, holeIn({})] });
+  expect(worthOf(sizes)(own)![0]).toBeCloseTo(5 - Math.log(1 + Math.exp(10)) / 2, 5);
+  const saysOf = (to: string) => {
+    const solved = solve(to);
+    return solved.ok ? 'taken' : solved.problems.map((p) => p.detail).join(' ');
+  };
+  expect(saysOf(`=${own}`)).toContain('“log”');
+  expect(saysOf('=exp(Thick)/20')).toContain('“exp”');
+  // Before a bracket they are asked for. Anywhere else it is a designer's own size, as any other name.
+  expect(solve('=log/2 + Thick', [...PLATE, size('log', 3)])).toMatchObject({
+    steps: [{ to: 6.5 }],
+  });
+});
+
+describe('a step with a hundred places', () => {
+  /** Each hole by two sizes of its own and one of the plate. */
+  const tray = (n: number) => {
+    const many = Array.from({ length: 50 }, (_, i) => [size(`Column ${i}`, 7 + 3.1 * i), size(`Line ${i}`, 5 + 2.3 * ((i * 7) % 50))]).flat(); // prettier-ignore
+    const at = Array.from({ length: n }, (_, i) => [`=Column ${i % 50} - ${i < 50 ? 'Long/2' : 'Wide/3'}`, `=Line ${(i * (i < 50 ? 1 : 3)) % 50} - Wide/2`]); // prettier-ignore
+    return DesignRecipe.parse({ sizes: [...PLATE, ...many], steps: [plate, holeIn({ at, countersink: { diameter: '=Sink', angle: 90 } })] }); // prettier-ignore
+  };
+
+  it('is held by exactly enough, each place by its own sizes', () => {
+    const { sizes, steps } = tray(100);
+    const { sketch, loose } = tiesOf(steps[1]!, sizes);
+    expect(sketch!.points).toHaveLength(100);
+    // A middle has two numbers to hold, and a hole one.
+    expect(sketch!.ties).toHaveLength(300);
+    expect(sketch!.ties.filter((t) => 'value' in t && !t.equation)).toEqual([]);
+    expect(loose).toBeUndefined();
+  });
+
+  // It once took five seconds for one of them, and meanwhile the server answered nobody. The clock is wide: it has a tenth.
+  it('is tied down while nobody notices', () => {
+    const { sizes, steps } = tray(100);
+    const began = performance.now();
+    for (let i = 0; i < 4; i += 1) tiesOf(steps[1]!, sizes);
+    expect(performance.now() - began).toBeLessThan(3000);
   });
 });

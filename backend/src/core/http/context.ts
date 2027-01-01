@@ -34,6 +34,8 @@ export interface RequestContext {
     /** What a draft may rest on: what the person said, and what the tools returned in this reply. */
     grounding?: {
       said: string;
+      /** In a chat about a design: what of it they wrote since its part was made. It is the end of what they said. */
+      since?: string;
       read: () => string;
       /** What the assistant answered earlier in this chat: it may repeat the company's records. */
       answered?: string;

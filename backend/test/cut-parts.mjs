@@ -1,7 +1,12 @@
 // Made-up parts with something cut into them, for drawing.test.ts. Each is a few numbers and a way to
 // build it from them, so that a test can change one number at a time and see whether the drawing
 // says so. Built by COAL's CAD kernel; plain JavaScript, like planned-parts.mjs.
+import { closedGroove, grooveOf, MOST_TURNS, threadsToCut } from '@coal/shared';
 import * as cad from 'replicad';
+import { toWorker } from '../src/modules/designs/builder';
+import { grooveBody, laidAlong } from '../src/modules/designs/groove.mjs';
+import { listOf } from '../src/modules/designs/library.mjs';
+import { cutThreads, findThreads } from '../src/modules/designs/threads.mjs';
 
 const FAR = 200;
 /** Turned round X: the corners of half its outline, how far along and how far out. */
@@ -58,7 +63,18 @@ const slot = (long, wide, at) => {
 const window = (long, wide, corner, at) =>
   (corner > 0 ? cad.drawRoundedRectangle(long, wide, corner) : cad.drawRectangle(long, wide)).translate(...at); // prettier-ignore
 const box = (from, to) => cad.makeBox(from, to);
-const less = (part, ...tools) => tools.reduce((p, t) => p.cut(t), part);
+/** The part with a body cut away as the library's own `cut` does it, but once: that one does all its work twice over. */
+const cutAway = (part, tool) => {
+  const work = new (cad.getOC().BRepAlgoAPI_Cut)();
+  work.SetArguments(listOf([part]));
+  work.SetTools(listOf([tool]));
+  work.Build();
+  work.SimplifyResult(true, true, 1e-3);
+  const left = cad.cast(work.Shape());
+  work.delete();
+  return left;
+};
+const less = (part, ...tools) => tools.reduce(cutAway, part);
 const each = (count) => Array.from({ length: count }, (_, i) => i);
 /** What is outside a square, or a hex, of this width round X: cut away from one place to another. */
 const sides = (count, across, from, to) =>
@@ -117,7 +133,7 @@ const threaded = (part, wide, pitch, [from, to], { free = [1, 1], ...where } = {
   const least = 0.3 * turns * Math.PI * wide * DEPTH * pitch * pitch * 0.55;
   for (const [off, turn] of TRIES) {
     const own = groove(wide, pitch, from - off * pitch * free[0], to + 1.1 * off * pitch * free[1], turn, where); // prettier-ignore
-    const made = part.cut(own);
+    const made = cutAway(part, own);
     if (before - cad.measureVolume(made) > least) return made;
   }
   throw new Error(`The kernel cut no thread of ${wide} x ${pitch}.`);
@@ -227,6 +243,16 @@ export const ROUND_PARTS = {
         punched(slot(n.slot, n.across, [n.first + n.slot / 2, 0]), 'XY', n.wide / 2 - n.deep, FAR),
       ),
   },
+  // Both go in past the middle line, and are as deep as from where they open.
+  'a shaft with a blind hole and a keyway that go in past its middle': {
+    numbers: { long: 52, wide: 17, hole: 4, first: 9, deep: 11.5, slot: 14, across: 5, from: 22, key: 10 }, // prettier-ignore
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        punched(round(n.hole, [n.first, 0]), 'XY', n.wide / 2 - n.deep, FAR),
+        punched(slot(n.slot, n.across, [n.from + n.slot / 2, 0]), 'XY', n.wide / 2 - n.key, FAR),
+      ),
+  },
   'a handle that bulges, with a hole across it': {
     numbers: { long: 80, wide: 22, ends: 14, hole: 4, first: 10 },
     make: (n) =>
@@ -317,6 +343,28 @@ export const ROUND_PARTS = {
         ...each(4).map((i) => punched(round(n.hole, [(n.ring / 2) * Math.cos((i * Math.PI) / 2), (n.ring / 2) * Math.sin((i * Math.PI) / 2)]), 'YZ', -1, FAR)), // prettier-ignore
       ).fillet(n.edge, (e) => e.inPlane('YZ', 0).ofCurveType('CIRCLE').inBox([-1, -n.wide / 2 + 1, -n.wide / 2 + 1], [1, n.wide / 2 - 1, n.wide / 2 - 1])), // prettier-ignore
   },
+  // The end that is drawn is not the one that they are sunk from.
+  'a flange with holes for screw heads, sunk from its left end': {
+    numbers: { long: 14, wide: 44, hole: 5, ring: 30, head: 9, sunk: 5 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        ...[1, -1].flatMap((side) => [
+          punched(round(n.hole, [(side * n.ring) / 2, 0]), 'YZ', -1, FAR),
+          punched(round(n.head, [(side * n.ring) / 2, 0]), 'YZ', -1, n.sunk),
+        ]),
+      ),
+  },
+  // The hex begins at the end that it would be measured from.
+  'a sleeve with a hex that goes on through from the foot of its bore': {
+    numbers: { long: 15, wide: 12, bore: 7, hex: 4, deep: 8 },
+    make: (n) =>
+      less(
+        shafts([[n.long, n.wide]]),
+        punched(round(n.bore, [0, 0]), 'YZ', n.long - n.deep, FAR),
+        punched(hex(n.hex), 'YZ', -1, FAR),
+      ),
+  },
   // Balls, domes and round noses, by themselves and with something cut into them.
   'a shaft with a ball head and a rounded neck': {
     numbers: { ball: 10, shaft: 6, neck: 4, hollow: 4, long: 40 },
@@ -382,6 +430,20 @@ export const ROUND_PARTS = {
   },
 };
 
+/**
+ * A head with a channel across its bore, which parts each side of the channel in two: four flat sides, as far from the
+ * middle as those of a square. A section goes along the channel, so its rim is seen beside where that is cut.
+ */
+export const CHANNELLED = {
+  numbers: { long: 16, wide: 13, bore: 8, deep: 11, channel: 6, down: 9 },
+  make: (n) =>
+    less(
+      shafts([[n.long, n.wide]]),
+      punched(round(n.bore, [0, 0]), 'YZ', n.long - n.deep, FAR),
+      box([n.long - n.down, -FAR, -n.channel / 2], [FAR, FAR, n.channel / 2]),
+    ),
+};
+
 const plate = (n) => box([0, 0, 0], [n.long, n.high, n.thick]);
 /** Every edge of its upper side. */
 const upper = (n) => (e) => e.inPlane('XY', n.thick);
@@ -417,6 +479,18 @@ export const OTHER_PARTS = {
           ];
         }),
       ),
+  },
+  'a plate with two holes for screw heads, one sunk from each side': {
+    numbers: { long: 50, high: 24, thick: 10, hole: 5, head: 10, sunk: 4, left: 13, low: 11, along: 24 }, // prettier-ignore
+    make: (n) => {
+      const [upper, lower] = each(2).map((i) => [n.left + i * n.along, n.low]);
+      return less(
+        plate(n),
+        ...[upper, lower].map((at) => punched(round(n.hole, at), 'XY', -1, FAR)),
+        punched(round(n.head, upper), 'XY', n.thick - n.sunk, FAR),
+        punched(round(n.head, lower), 'XY', -1, n.sunk),
+      );
+    },
   },
   'a cage with two windows and a slot from above': {
     numbers: { long: 36, high: 12, thick: 10, window: 11, up: 7, corner: 1, left: 5, between: 6, low: 2.5, slot: 14, across: 3, side: 9 }, // prettier-ignore
@@ -651,14 +725,340 @@ export const THREADED_OTHER_PARTS = {
   },
 };
 
+/** How much memory the engine holds, in bytes. */
+export const heldByEngine = () => cad.getOC().wasmMemory.buffer.byteLength;
+
+/** A part with the threads of these steps cut into it, as COAL's own build does it (builder.ts). */
+const threadedBy = (part, steps) => {
+  const told = threadsToCut(steps).map(toWorker);
+  const found = findThreads(part, told, { taken: [], mostTurns: MOST_TURNS });
+  // However long it takes: a slow computer is no reason for a thread to be left uncut.
+  const { part: made, facts } = cutThreads(part, found, Infinity);
+  if (facts.some((t) => !t.cut)) throw new Error(`Not cut: ${JSON.stringify(facts)}`);
+  return made;
+};
+const threadOf = (more) => ({ do: 'thread', name: 'Thread', face: '-X', names: {}, ...more });
+/** Tapped holes, drilled as wide as is usual. */
+const holesOf = (size, pitch, { depth, ...more }) => ({ do: 'hole', name: 'Holes', plane: 'XY', diameter: size - pitch, thread: { diameter: size, pitch, depth: depth ?? Math.abs(more.to - more.from) }, names: {}, ...more }); // prettier-ignore
+/**
+ * Parts with threads that COAL itself cuts: the part `before` that, and the `steps` of its threads. So what
+ * is read of the finished part can be held to what it was made from. `ofThread`: the numbers that its thread
+ * hangs on. The forms are those of ISO 5835.
+ */
+export const COAL_THREADED = Object.fromEntries(
+  Object.entries({
+    // Its groove comes out over the cone, and stops on a flat wall before the head.
+    'a bone screw with a cone end': {
+      numbers: { wide: 4.5, core: 3, pitch: 1.75, tip: 1.4, cone: 3.5, thread: 16, long: 25, head: 8, high: 3 }, // prettier-ignore
+      ofThread: ['wide', 'core', 'pitch', 'cone', 'thread'],
+      before: (n) =>
+        spun([0, 0], [0, n.tip / 2], [n.cone, n.wide / 2], [n.long, n.wide / 2], [n.long, n.head / 2], [n.long + n.high, n.head / 2], [n.long + n.high, 0]), // prettier-ignore
+      steps: (n) => [
+        threadOf({ diameter: n.wide, pitch: n.pitch, length: n.thread, form: { core: n.core, crest: 0.1, front: 35, back: 3, frontRound: 1, backRound: 0.3 } }), // prettier-ignore
+      ],
+    },
+    // It goes as far as its shaft does, and is cut off flush where the shank begins.
+    'a bone screw with a thinner shank': {
+      numbers: { wide: 6.5, core: 3, pitch: 2.75, tip: 2, cone: 4, thread: 17, shank: 4.5, long: 30, head: 9 }, // prettier-ignore
+      ofThread: ['wide', 'core', 'pitch', 'thread', 'shank'],
+      before: (n) =>
+        spun([0, 0], [0, n.tip / 2], [n.cone, n.wide / 2], [n.thread, n.wide / 2], [n.thread, n.shank / 2], [n.long, n.shank / 2], [n.long, n.head / 2], [n.long + 4, n.head / 2], [n.long + 4, 0]), // prettier-ignore
+      steps: (n) => [
+        threadOf({ diameter: n.wide, pitch: n.pitch, length: n.thread, form: { core: n.core, crest: 0.2, front: 25, back: 5, frontRound: 1.2, backRound: 0.8 } }), // prettier-ignore
+      ],
+    },
+    'a stud with a left-handed thread of two starts': {
+      numbers: { wide: 6, pitch: 1, edge: 0.8, thread: 12.4, long: 26 },
+      ofThread: ['wide', 'pitch', 'edge', 'thread'],
+      before: (n) =>
+        spun([0, 0], [0, n.wide / 2 - n.edge], [n.edge, n.wide / 2], [n.long, n.wide / 2], [n.long, 0]), // prettier-ignore
+      steps: (n) => [
+        threadOf({ diameter: n.wide, pitch: n.pitch, length: n.thread, starts: 2, left: true }),
+      ],
+    },
+    'a plate with four tapped holes': {
+      numbers: { size: 4, pitch: 0.7, thick: 5, left: 9, along: 22 },
+      ofThread: ['size', 'pitch', 'thick'],
+      before: (n) =>
+        less(
+          box([0, 0, 0], [40, 28, n.thick]),
+          ...tapped(n).map((at) => punched(round(n.size - n.pitch, at), 'XY', -1, FAR)),
+        ),
+      steps: (n) => [holesOf(n.size, n.pitch, { at: tapped(n), from: n.thick, to: 0 })],
+    },
+    // The groove leaves a sliver of its nose, and cuts the rest in pieces.
+    'a bone screw with a round nose': {
+      numbers: { wide: 4.5, core: 3, pitch: 1.75, thread: 17, long: 24, head: 8, high: 3 },
+      ofThread: ['core', 'thread'],
+      before: (n) => {
+        const [r, by] = [n.wide / 2, (n.wide / 2) * (1 - Math.SQRT1_2)];
+        return spun([0, 0], { to: [r, r], by: [by, r * Math.SQRT1_2] }, [n.long, r], [n.long, n.head / 2], [n.long + n.high, n.head / 2], [n.long + n.high, 0]); // prettier-ignore
+      },
+      steps: (n) => [
+        threadOf({ diameter: n.wide, pitch: n.pitch, length: n.thread, form: { core: n.core, crest: 0.1, front: 35, back: 3, frontRound: 1, backRound: 0.3 } }), // prettier-ignore
+      ],
+    },
+    // Where its flat tip cuts the groove off, the engine takes the part for longer than it is.
+    'a screw with a bore and a flat tip': {
+      numbers: { wide: 6.5, core: 4.6, pitch: 2, tip: 4.8, cone: 2, bore: 2.4, thread: 18, long: 32, head: 10 }, // prettier-ignore
+      ofThread: ['thread'],
+      before: (n) =>
+        spun([0, n.bore / 2], [0, n.tip / 2], [n.cone, n.wide / 2], [n.long, n.wide / 2], [n.long, n.head / 2], [n.long + 4, n.head / 2], [n.long + 4, n.bore / 2]), // prettier-ignore
+      steps: (n) => [
+        threadOf({ diameter: n.wide, pitch: n.pitch, length: n.thread, form: { core: n.core, crest: 0.2, front: 25, back: 5, frontRound: 0.4, backRound: 0.2 } }), // prettier-ignore
+      ],
+    },
+    // The small hole is no longer than the groove is wide, and is a hole all the same.
+    'a threaded sleeve with a small hole across it': {
+      numbers: { wide: 10, pitch: 1.5, bore: 6.8, long: 20, vent: 1.2, first: 7.4 },
+      ofThread: ['vent', 'first'],
+      before: (n) =>
+        less(shafts([[n.long, n.wide]], n.bore), punched(round(n.vent, [n.first, 0]), 'XY', -FAR, FAR)), // prettier-ignore
+      steps: (n) => [threadOf({ diameter: n.wide, pitch: n.pitch, length: n.long })],
+    },
+    // Beside the small hole an edge of the thread looks as if it wound round that.
+    'a block with a tapped hole and a small one across it': {
+      numbers: { size: 6, pitch: 1, thick: 14, pin: 1.2, up: 6.3 },
+      ofThread: ['pin', 'up'],
+      before: (n) =>
+        less(
+          box([0, 0, 0], [30, 20, n.thick]),
+          punched(round(n.size - n.pitch, [15, 10]), 'XY', -1, FAR),
+          punched(round(n.pin, [10, n.up]), 'YZ', -1, FAR),
+        ),
+      steps: (n) => [holesOf(n.size, n.pitch, { at: [[15, 10]], from: n.thick, to: 0 })],
+    },
+    'a shaft with two threads that nearly meet': {
+      numbers: { wide: 8, pitch: 1.25, first: 10.3, second: 14.8, long: 26 },
+      ofThread: ['second'],
+      before: (n) => shafts([[n.long, n.wide]]),
+      steps: (n) => [
+        threadOf({ name: 'Left', diameter: n.wide, pitch: n.pitch, length: n.first }),
+        threadOf({ name: 'Right', face: '+X', diameter: n.wide, pitch: n.pitch, length: n.second }),
+      ],
+    },
+    // Less than a turn stays plain before the head, and that is said too.
+    'a screw whose thread stops short of its head': {
+      numbers: { wide: 12, pitch: 1.75, thread: 14.4, long: 16, head: 18 },
+      ofThread: ['thread'],
+      before: (n) => shafts([[n.long, n.wide], [5, n.head]]), // prettier-ignore
+      steps: (n) => [threadOf({ diameter: n.wide, pitch: n.pitch, length: n.thread })],
+    },
+    'a shaft whose thread goes on over a ring': {
+      numbers: { wide: 8, pitch: 1.25, ring: 5.6, from: 9, across: 2, long: 20 },
+      ofThread: ['long'],
+      before: (n) =>
+        shafts([[n.from, n.wide], [n.across, n.ring], [n.long - n.from - n.across, n.wide]]), // prettier-ignore
+      steps: (n) => [threadOf({ diameter: n.wide, pitch: n.pitch, length: n.long })],
+    },
+    'a plate with a tapped hole and a plain one as wide': {
+      numbers: { size: 4, pitch: 0.7, thick: 6, left: 8, along: 24 },
+      ofThread: ['pitch'],
+      before: (n) =>
+        less(
+          box([0, 0, 0], [40, 24, n.thick]),
+          ...each(2).map((i) => punched(round(n.size - n.pitch, [n.left + i * n.along, 11]), 'XY', -1, FAR)), // prettier-ignore
+        ),
+      steps: (n) => [holesOf(n.size, n.pitch, { at: [[n.left, 11]], from: n.thick, to: 0 })],
+    },
+    // The groove runs out through the post's end, and bites into the edge that its height is measured to.
+    'a plate with a post that is threaded up to its flat end': {
+      numbers: { size: 6, pitch: 1, thick: 6, tall: 18, thread: 10 },
+      ofThread: ['tall'],
+      before: (n) =>
+        box([0, 0, 0], [50, 30, n.thick]).fuse(
+          punched(round(n.size, [33, 12]), 'XY', 1, n.thick + n.tall),
+        ),
+      steps: (n) => [threadOf({ face: '+Z', diameter: n.size, pitch: n.pitch, length: n.thread })],
+    },
+    // Of the round edge at each end of a hole, and at the end of the post, its thread leaves only a piece. All of them have a
+    // size to their middle.
+    'a plate with two tapped holes and a threaded post': {
+      numbers: { size: 4, pitch: 0.7, thick: 6, left: 8, along: 34, post: 8, turn: 1.25, tall: 11, up: 17 }, // prettier-ignore
+      ofThread: ['size', 'pitch', 'post', 'turn'],
+      before: (n) =>
+        less(
+          box([0, 0, 0], [50, 30, n.thick]).fuse(punched(round(n.post, [22, n.up]), 'XY', 1, n.thick + n.tall)), // prettier-ignore
+          ...each(2).map((i) => punched(round(n.size - n.pitch, [n.left + i * n.along, 12]), 'XY', -1, FAR)), // prettier-ignore
+        ),
+      steps: (n) => [
+        holesOf(n.size, n.pitch, { at: [[n.left, 12], [n.left + n.along, 12]], from: n.thick, to: 0 }), // prettier-ignore
+        threadOf({ name: 'Post', face: '+Z', diameter: n.post, pitch: n.turn, length: n.tall }),
+      ],
+    },
+    'a plate with two holes tapped from below': {
+      numbers: { size: 4, pitch: 0.7, thick: 10, thread: 5 },
+      ofThread: ['thick'],
+      before: (n) =>
+        less(
+          box([0, 0, 0], [40, 24, n.thick]),
+          ...each(2).map((i) => punched(round(n.size - n.pitch, [8 + i * 24, 11]), 'XY', -1, FAR)), // prettier-ignore
+        ),
+      steps: (n) => [
+        holesOf(n.size, n.pitch, { at: [[8, 11], [32, 11]], from: 0, to: n.thick, depth: n.thread }), // prettier-ignore
+      ],
+    },
+    // There is less than a turn between the two.
+    'a block with one hole tapped from both sides': {
+      numbers: { size: 6, pitch: 1, thick: 15, thread: 7.1 },
+      ofThread: ['thick'],
+      before: (n) =>
+        less(box([0, 0, 0], [30, 20, n.thick]), punched(round(n.size - n.pitch, [12, 9]), 'XY', -1, FAR)), // prettier-ignore
+      steps: (n) => [
+        holesOf(n.size, n.pitch, { name: 'Upper', at: [[12, 9]], from: n.thick, to: 0, depth: n.thread }), // prettier-ignore
+        holesOf(n.size, n.pitch, { name: 'Lower', at: [[12, 9]], from: 0, to: n.thick, depth: n.thread }), // prettier-ignore
+      ],
+    },
+    // A small piece of the one groove is as steep as the other, as far as it goes. And cut, the two come in another
+    // order than they are told in.
+    'a bush with a thread outside and another in its bore': {
+      numbers: { wide: 14, long: 20, thread: 14, head: 22 },
+      ofThread: ['thread'],
+      before: (n) => shafts([[n.long, n.wide], [5, n.head]], 6.75), // prettier-ignore
+      steps: (n) => [
+        holesOf(8, 1.25, { name: 'Bore', plane: 'YZ', at: [[0, 0]], from: n.long + 5, to: 0 }),
+        threadOf({ name: 'Outside', diameter: n.wide, pitch: 1.5, length: n.thread }),
+      ],
+    },
+    // On a drawing the holes in its two walls are one. The lower was drilled by itself, and stays plain.
+    'a block with a way through it, tapped in one of its walls': {
+      numbers: { size: 4, pitch: 0.7, thick: 20, wall: 5 },
+      ofThread: ['wall'],
+      before: (n) =>
+        less(
+          box([0, 0, 0], [30, 24, n.thick]),
+          box([-1, 6, n.wall], [31, 18, n.thick - n.wall]),
+          punched(round(n.size - n.pitch, [12, 12]), 'XY', -1, FAR),
+        ),
+      steps: (n) => [
+        holesOf(n.size, n.pitch, { at: [[12, 12]], from: n.thick, to: n.thick - n.wall }),
+      ],
+    },
+  }).map(([name, part]) => [
+    name,
+    { ...part, make: (n) => threadedBy(part.before(n), part.steps(n)) },
+  ]),
+);
+function tapped(n) {
+  return [7, 21].flatMap((y) => [0, 1].map((i) => [n.left + i * n.along, y]));
+}
+
+/**
+ * Parts with a view of each side, because each has something of its own, and with through holes that are tapped
+ * from one of them: `behind`, or from the other.
+ */
+export const TAPPED_FROM = {
+  'a flange with a socket in its left end': (behind) => ({
+    part: less(
+      shafts([[12, 40]]),
+      punched(hex(8), 'YZ', -1, 4),
+      ...[14, -14].map((y) => punched(round(3.3, [y, 0]), 'YZ', -1, FAR)),
+    ),
+    steps: [holesOf(4, 0.7, { plane: 'YZ', at: [[14, 0], [-14, 0]], ...(behind ? { from: 0, to: 12 } : { from: 12, to: 0 }), depth: 5 })], // prettier-ignore
+  }),
+  'a block with holes in its front, its top and its bottom': (behind) => ({
+    part: less(
+      box([0, 0, 0], [50, 24, 14]),
+      ...[4, 5, 6].map((wide, i) => punched(round(wide, [9 + i * 15, 8]), 'XY', -1, FAR)),
+      punched(round(2.5, [16, 7]), 'XZ', -18, -FAR),
+      punched(round(2, [32, 7]), 'XZ', 1, -6),
+      punched(round(3.3, [46, 7]), 'XZ', 1, -FAR),
+    ),
+    steps: [holesOf(4, 0.7, { plane: 'XZ', at: [[46, 7]], ...(behind ? { from: 0, to: 24 } : { from: 24, to: 0 }), depth: 9 })], // prettier-ignore
+  }),
+};
+
+/** A disc with three blind holes in its left end, alike but that one of them is tapped: only that asks for its view. */
+export const oneTapped = () => ({
+  part: less(
+    shafts([[12, 40]]),
+    ...each(3).map((i) => punched(round(3.3, [14 * Math.cos((i * Math.PI) / 2), 14 * Math.sin((i * Math.PI) / 2)]), 'YZ', -1, 8)), // prettier-ignore
+  ),
+  steps: [holesOf(4, 0.7, { plane: 'YZ', at: [[0, 14]], from: 0, to: 8, depth: 6 })],
+});
+
+/** A shaft with nothing cut into it yet, along X from its left end, and with a head where that is wider. */
+export const plainShaft = (long, wide, head = 0) =>
+  shafts([[long, wide], ...(head ? [[3, head]] : [])]);
+/** A rod with a pin hole, with a coarse thread at one end that COAL cut, and a finer one that a designer has cut into the other since. */
+export const finerAtOtherEnd = () => {
+  const rod = spun([0, 0], [0, 4], [1, 5], [39, 5], [40, 4], [40, 0]);
+  const made = threadedBy(less(rod, punched(round(3, [30, 0]), 'XY', -FAR, FAR)), [threadOf({ diameter: 10, pitch: 1.5, length: 18 })]); // prettier-ignore
+  const outline = closedGroove(grooveOf({ diameter: 10, pitch: 1 }));
+  const own = grooveBody({ outline, pitch: 1, starts: 1, left: false }, { begins: -0.8, long: 9.3, square: [null, null] }); // prettier-ignore
+  return made.cut(laidAlong(own, { on: [40, 0, 0], way: [-1, 0, 0], side: [0, 1, 0] }));
+};
+/** A knob with a stub that has a thread of two starts, each of which goes round it by about half a turn. */
+export const shortThread = () =>
+  threadedBy(shafts([[0.8, 6], [2, 10]]), [threadOf({ diameter: 6, pitch: 0.75, starts: 2, length: 0.8 })]); // prettier-ignore
+
+/** A part with something half round cut into it that winds round X: so deep into a shaft as wide as said, or out of its bore. */
+const wound = (part, r, wide, { inside = false, pitch, starts = 1, begins, long }) => {
+  const [far, out, q] = [wide / 2, inside ? -1 : 1, r * Math.SQRT1_2];
+  const [low, half, open] = [r, q, -0.3 * r].map((deep) => far - out * deep);
+  const outline = [
+    {
+      arc: [
+        [-r, far],
+        [-q, half],
+        [0, low],
+      ],
+    },
+    { arc: [[0, low], [q, half], [r, far]] }, // prettier-ignore
+    {
+      line: [
+        [r, far],
+        [r, open],
+      ],
+    },
+    {
+      line: [
+        [r, open],
+        [-r, open],
+      ],
+    },
+    { line: [[-r, open], [-r, far]] }, // prettier-ignore
+  ];
+  const tool = grooveBody({ outline, pitch, starts, left: false }, { begins, long, square: [null, null] }); // prettier-ignore
+  return part.cut(laidAlong(tool, { on: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0] }));
+};
+
 /** With something in them that has no size on the drawing: it has to be named. */
 export const NOT_ALL_SIZED = {
+  // These wind as a thread does. By the name of one the workshop would cut it.
+  'a bush with an oil groove in its bore': () =>
+    wound(shafts([[24, 20]], 12), 0.8, 12, { inside: true, pitch: 12, begins: 3, long: 18 }),
+  'a drill with two flutes': () =>
+    wound(shafts([[60, 6]]), 1.5, 6, { pitch: 16.3, starts: 2, begins: -4, long: 40 }),
+  // Their six sides are as far from the middle as those of a hex, and look as many ways.
+  'a sleeve with three slits in its end': () =>
+    less(
+      shafts([[30, 16]], 9),
+      ...each(3).map((i) => box([18, 0, -0.5], [FAR, FAR, 0.5]).rotate(i * 120, [0, 0, 0], [1, 0, 0])), // prettier-ignore
+    ),
+  'a block with one face missing': () => {
+    const sewing = new (cad.getOC().BRepBuilderAPI_Sewing)(1e-6, true, true, true, false);
+    for (const face of box([0, 0, 0], [20, 10, 5]).faces.slice(1)) sewing.Add(face.wrapped);
+    sewing.Perform();
+    return cad.cast(sewing.SewedShape());
+  },
   'a cap with a groove in its end': () =>
     less(
       shafts([[10, 36]], 12),
       less(punched(round(30, [0, 0]), 'YZ', 7, FAR), punched(round(24, [0, 0]), 'YZ', 6, FAR)),
     ),
   'a shaft whose thread ends out of sight': () => halfThreaded(8, 1.25, 14, 0),
+  // One side of its groove is an arc that goes on over the bottom: it is deepest where nothing marks that.
+  'a rod with a thread that is round at its foot': () => {
+    const [from, foot, to] = [[-0.9, 3.35], [-0.6, 3], [1.05, 3.35]]; // prettier-ignore
+    const outline = [{ line: [from, foot] }, { arc: [foot, [0.1977, 2.45], to] }, { line: [to, from] }]; // prettier-ignore
+    const wound = grooveBody({ outline, pitch: 2.5, starts: 1, left: false }, { begins: 4, long: 10, square: [null, null] }); // prettier-ignore
+    return shafts([[20, 6.5]]).cut(laidAlong(wound, { on: [0, 0, 0], way: [1, 0, 0], side: [0, 1, 0] })); // prettier-ignore
+  },
+  'a threaded rod with one flat side': () =>
+    threadedBy(less(shafts([[16, 8]]), over([-1, FAR], 3.6)), [
+      threadOf({ diameter: 8, pitch: 1.25, length: 16 }),
+    ]),
   'a plate with a boss that narrows': () =>
     plate({ long: 40, high: 24, thick: 6 }).fuse(
       cad.draw([0, 0]).lineTo([6, 0]).lineTo([4, 6]).lineTo([0, 6]).close().sketchOnPlane('XZ').revolve().translate(16, 12, 6), // prettier-ignore

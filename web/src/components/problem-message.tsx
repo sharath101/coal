@@ -7,14 +7,12 @@ import { SolidWorksError } from '@/lib/solidworks';
 import {
   ALLOWED_EXTENSIONS,
   CHAT_TYPES,
+  FileNotFetchedError,
   UploadCheckError,
   UploadTransferError,
 } from '@/lib/upload';
 
 type ProblemKey = Parameters<ReturnType<typeof useTranslations<'problems'>>>[0];
-
-/** What the add-in says when it doesn't know itself what broke: only what kind of thing it was tells us more. */
-const UNEXPECTED = /^something unexpected went wrong \((.+?)\)/i;
 
 /**
  * Shows a refusal or error in the user's language, by its problem code. `overrides` gives one
@@ -41,11 +39,9 @@ export function ProblemMessage({
       limit: formatSize(error.chat?.maxBytes ?? MAX_UPLOAD_BYTES),
     });
   } else if (error instanceof SolidWorksError) {
-    const unexpected = UNEXPECTED.exec(error.message)?.[1];
-    if (error.reason !== 'failed') text = t(`solidworks_${error.reason}`);
-    else if (unexpected) text = t('solidworks_unexpected', { what: unexpected });
-    else text = t('solidworks_failed', { what: error.message });
+    text = t(`solidworks_${error.reason}`, { what: error.message });
   } else if (error instanceof UploadTransferError) text = t('upload_transfer');
+  else if (error instanceof FileNotFetchedError) text = t('file_not_fetched');
   else if (code === 'NOT_ALLOWED' && error instanceof ApiError) {
     text = t('NOT_ALLOWED', { who: (error.problem.whoCan ?? []).join(', ') });
   } else {

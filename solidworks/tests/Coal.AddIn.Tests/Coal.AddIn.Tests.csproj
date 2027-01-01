@@ -18,7 +18,9 @@
   </ItemGroup>
   <ItemGroup>
     <!-- Everything of the add-in but its window. -->
+    <Compile Include="../../src/Coal.AddIn/Comfort.cs" />
     <Compile Include="../../src/Coal.AddIn/SolidWorksCad.cs" />
+    <Compile Include="../../src/Coal.AddIn/SolidWorksCad.Threads.cs" />
     <Compile Include="../../src/Coal.AddIn/Sketcher.cs" />
     <Compile Include="../../src/Coal.AddIn/SizeLinks.cs" />
     <Compile Include="../../src/Coal.AddIn/PartReader.cs" />
@@ -30,7 +32,11 @@
     <Compile Include="../../src/Coal.AddIn/Drafter.cs" />
     <Compile Include="../../src/Coal.AddIn/Sheets.cs" />
     <Compile Include="../../src/Coal.AddIn/StatusBar.cs" />
+    <Compile Include="../../src/Coal.AddIn/UnderWay.cs" />
     <None Include="../samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../sample-rounds.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../thread-samples.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../thread-ways.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../drawings.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../cut-drawings.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

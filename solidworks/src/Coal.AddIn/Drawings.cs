@@ -16,6 +16,19 @@ namespace Coal.AddIn
         private static bool Same(object? one, IModelDoc2 other) =>
             one is IModelDoc2 model && model.GetType() == other.GetType() && string.Equals(model.GetTitle(), other.GetTitle(), StringComparison.Ordinal);
 
+        /// <summary>Whether it was closed. SolidWorks then answers nothing that is asked of it any more, not even its name.</summary>
+        public static bool IsGone(IModelDoc2 model)
+        {
+            try { model.GetTitle(); return false; }
+            catch (Exception) { return true; }
+        }
+
+        /// <summary>Closes it as it is, unless the designer has.</summary>
+        public static void Close(ISldWorks app, IModelDoc2 model)
+        {
+            if (!IsGone(model)) app.CloseDoc(model.GetTitle());
+        }
+
         public static bool IsInFront(ISldWorks app, IModelDoc2 model) => Same(app.ActiveDoc, model);
 
         public static bool BringForward(ISldWorks app, IModelDoc2 model)

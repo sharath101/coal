@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Coal.Design;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
 
@@ -18,40 +19,45 @@ namespace Coal.AddIn
         private static double[] Mm(double x, double y, double z) =>
             new[] { Math.Round(x * Metre, 4), Math.Round(y * Metre, 4), Math.Round(z * Metre, 4) };
 
-        public static object Read(ISldWorks app, IModelDoc2 model)
+        /// <summary>
+        /// The numbers of the part's features that SolidWorks shows, by the names they are told by. One is told by each feature it is
+        /// in, as that of a sketch is.
+        /// </summary>
+        public static IEnumerable<(string Name, IDimension Is)> NumbersOf(IModelDoc2 model) => SolidWorksCad.FeaturesOf(model).SelectMany(NumbersIn);
+        private static IEnumerable<(string Name, IDimension Is)> NumbersIn(IFeature f)
         {
-            var box = new SolidWorksCad(app, model, _ => { }).Box();
+            for (var shown = (IDisplayDimension?)f.GetFirstDisplayDimension(); shown != null; shown = (IDisplayDimension?)f.GetNextDisplayDimension(shown))
+                if (shown.GetDimension2(0) is IDimension d) yield return (Short(SizeLinks.NameIn(d)), d);
+        }
+
+        /// <summary>What can't be read of it is left out: the assistant works with the rest.</summary>
+        public static object Read(ISldWorks app, IModelDoc2 model, Comfort comfort)
+        {
+            var box = comfort.Ask<(P3 Min, P3 Max)?>("how large the open part is", null, () => new SolidWorksCad(app, model, _ => { }).Box());
             var steps = new List<object>();
             // The sizes COAL gave the part come first, by their own names. A dimension that follows
             // them can't be set itself, so it is left out: the size is what to change.
-            var dimensions = SizeLinks.Of(model)
+            var dimensions = comfort.Ask<IReadOnlyList<(string Name, double Value, string Unit)>>("the sizes of the open part", Array.Empty<(string, double, string)>(), () => SizeLinks.Of(model))
                 .Select(s => (object)new { name = Short(s.Name), value = Math.Round(s.Value, 6), unit = s.Unit }).ToList();
-            var seen = new HashSet<string>(SizeLinks.Following(model));
-            for (var f = (IFeature?)model.FirstFeature(); f != null; f = (IFeature?)f.GetNextFeature())
+            var seen = new HashSet<string>(comfort.Ask("what follows the sizes of the open part", Array.Empty<string>(), () => SizeLinks.Following(model).Select(Short).ToArray()));
+            foreach (var f in SolidWorksCad.FeaturesOf(model))
             {
                 var kind = f.GetTypeName2();
                 if (steps.Count < MostSteps && IsStep(kind)) steps.Add(new { name = Short(f.Name), kind = Short(kind) });
-                for (var shown = (IDisplayDimension?)f.GetFirstDisplayDimension(); shown != null; shown = (IDisplayDimension?)f.GetNextDisplayDimension(shown))
+                comfort.Do("the numbers of a feature of the open part", () =>
                 {
-                    if (dimensions.Count >= MostDimensions) break;
-                    var d = (IDimension)shown.GetDimension2(0);
-                    var name = SizeLinks.NameIn(d);
-                    if (!seen.Add(name)) continue;
-                    var type = (swDimensionParamType_e)d.GetType();
-                    bool angle = type == swDimensionParamType_e.swDimensionParamTypeDoubleAngular;
-                    bool count = type == swDimensionParamType_e.swDimensionParamTypeInteger;
-                    dimensions.Add(new
+                    foreach (var (name, d) in NumbersIn(f).TakeWhile(_ => dimensions.Count < MostDimensions))
                     {
-                        name = Short(name),
-                        value = Math.Round(d.SystemValue * (angle ? 180 / Math.PI : count ? 1 : Metre), 6),
-                        unit = angle ? "deg" : count ? "count" : "mm",
-                    });
-                }
+                        if (!seen.Add(name)) continue;
+                        var (value, unit) = SizeLinks.Told(d);
+                        dimensions.Add(new { name, value = Math.Round(value, 6), unit });
+                    }
+                });
             }
             return new
             {
                 title = Short(model.GetTitle()),
-                builtFrom = BuiltFrom(model),
+                builtFrom = comfort.Ask<object?>("what the open part was built from", null, () => BuiltFrom(model)),
                 sizeMm = box == null ? null : new { x = box.Value.Max.X - box.Value.Min.X, y = box.Value.Max.Y - box.Value.Min.Y, z = box.Value.Max.Z - box.Value.Min.Z },
                 min = box == null ? null : new[] { box.Value.Min.X, box.Value.Min.Y, box.Value.Min.Z },
                 max = box == null ? null : new[] { box.Value.Max.X, box.Value.Max.Y, box.Value.Max.Z },
@@ -76,41 +82,47 @@ namespace Coal.AddIn
                 : null;
         }
 
+        /// <summary>What is selected, as far as SolidWorks tells of it: of a thread's faces and edges it may tell nothing.</summary>
         private static IEnumerable<object> Selection(IModelDoc2 model)
         {
             var selection = (ISelectionMgr)model.SelectionManager;
             for (int i = 1; i <= selection.GetSelectedObjectCount2(-1); i++)
             {
-                switch ((swSelectType_e)selection.GetSelectedObjectType3(i, -1))
-                {
-                    case swSelectType_e.swSelFACES:
+                object? told = null;
+                try { told = Selected(selection, i); }
+                catch (Exception) { }
+                if (told != null) yield return told;
+            }
+        }
+
+        private static object? Selected(ISelectionMgr selection, int i)
+        {
+            switch ((swSelectType_e)selection.GetSelectedObjectType3(i, -1))
+            {
+                case swSelectType_e.swSelFACES:
+                    var face = (IFace2)selection.GetSelectedObject6(i, -1);
+                    var box = (double[])face.GetBox();
+                    bool flat = face.GetSurface() is ISurface surface && surface.IsPlane();
+                    return new
                     {
-                        var face = (IFace2)selection.GetSelectedObject6(i, -1);
-                        var box = (double[])face.GetBox();
-                        bool flat = ((ISurface)face.GetSurface()).IsPlane();
-                        yield return new
-                        {
-                            kind = "face",
-                            faces = flat ? SolidWorksCad.Looks((double[])face.Normal) : null,
-                            min = Mm(box[0], box[1], box[2]),
-                            max = Mm(box[3], box[4], box[5]),
-                            clicked = selection.GetSelectionPoint2(i, -1) is double[] p && p.Length >= 3 ? Mm(p[0], p[1], p[2]) : null,
-                        };
-                        break;
-                    }
-                    case swSelectType_e.swSelEDGES:
+                        kind = "face",
+                        faces = flat ? SolidWorksCad.Looks((double[])face.Normal) : null,
+                        min = Mm(box[0], box[1], box[2]),
+                        max = Mm(box[3], box[4], box[5]),
+                        clicked = selection.GetSelectionPoint2(i, -1) is double[] p && p.Length >= 3 ? Mm(p[0], p[1], p[2]) : null,
+                    };
+                case swSelectType_e.swSelEDGES:
+                    var e = SolidWorksCad.Edge((IEdge)selection.GetSelectedObject6(i, -1));
+                    return new
                     {
-                        var e = SolidWorksCad.Edge((IEdge)selection.GetSelectedObject6(i, -1));
-                        yield return new
-                        {
-                            kind = "edge",
-                            from = new[] { e.Start.X, e.Start.Y, e.Start.Z },
-                            to = new[] { e.End.X, e.End.Y, e.End.Z },
-                            diameter = e.Diameter > 0 ? e.Diameter : (double?)null,
-                        };
-                        break;
-                    }
-                }
+                        kind = "edge",
+                        from = new[] { e.Start.X, e.Start.Y, e.Start.Z },
+                        to = new[] { e.End.X, e.End.Y, e.End.Z },
+                        diameter = e.Diameter > 0 ? e.Diameter : (double?)null,
+                        middle = e.Diameter > 0 ? new[] { e.Middle.X, e.Middle.Y, e.Middle.Z } : null,
+                    };
+                default:
+                    return null;
             }
         }
     }

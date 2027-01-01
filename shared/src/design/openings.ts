@@ -1,5 +1,5 @@
 import { arcOf, type FlatFace, type PartShape, type RoundFace, type Seam } from './shape';
-import { dot, isInLine, near, plus, times, type Place3 } from './vectors';
+import { boxRound, dot, isInLine, near, plus, times, type Place3 } from './vectors';
 
 /**
  * What was cut into a part, told from its faces alone (docs/drawings.md): holes, slots, windows and
@@ -61,6 +61,10 @@ export function depthOf({ from, to, open, mouths }: Opening): number | null {
   const floor = closed === 0 ? from : to;
   return Math.max(...[from, to, ...mouths.map((m) => m.from)].map((at) => Math.abs(at - floor)));
 }
+
+/** The box it lies in, from where it starts to where it ends. */
+export const boxOf = ({ middle, size }: Opening): [Place3, Place3] =>
+  boxRound(plus(middle, times(size, -0.5)), plus(middle, times(size, 0.5)));
 
 const isAlong = (p: Place3, way: Way): boolean => isInLine(p[way]);
 const isAcross = (p: Place3, way: Way): boolean => near(p[way], 0);

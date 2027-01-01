@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SIZE_NAME } from './formula';
+import type { ThreadForm } from './thread-form';
 import type { Link, Sketch } from './ties';
 
 /**
@@ -18,6 +19,9 @@ export const AXES = ['X', 'Y', 'Z'] as const;
 export type Axis = (typeof AXES)[number];
 export const FACES = ['+X', '-X', '+Y', '-Y', '+Z', '-Z'] as const;
 export type Face = (typeof FACES)[number];
+/** The way the other end looks. */
+export const opposite = (face: Face): Face =>
+  `${face.startsWith('+') ? '-' : '+'}${face.slice(1) as Axis}`;
 
 /** The two directions a drawing on a plane runs in, and the one it is pulled along. */
 export const PLANE_AXES: Readonly<Record<Plane, { first: Axis; second: Axis; out: Axis }>> = {
@@ -39,6 +43,15 @@ export type SizeSource = (typeof SIZE_SOURCES)[number];
 
 export const SIZE_UNITS = ['mm', 'deg', 'count'] as const;
 
+/**
+ * Words in one line, such as a name. A sign that nobody can see becomes a space: the database doesn't take every one of
+ * them, and a part with such a name could not be kept.
+ */
+export const OneLine = z
+  .string()
+  .overwrite((words) => words.replace(/\p{Cc}+/gu, ' '))
+  .trim();
+
 export const DesignSize = z.object({
   name: z
     .string()
@@ -51,7 +64,7 @@ export const DesignSize = z.object({
   unit: z.enum(SIZE_UNITS).default('mm'),
   source: z.enum(SIZE_SOURCES),
   /** The document and page, how it was worked out, or why it is proposed. */
-  from: z.string().trim().max(300).default(''),
+  from: OneLine.max(300).default(''),
   confirmed: z.boolean().default(false),
 });
 export type DesignSize = z.infer<typeof DesignSize>;
@@ -65,7 +78,7 @@ export const needsConfirming = (size: DesignSize): boolean =>
 /** A number, or a formula over the named sizes that starts with `=`. */
 const Amount = z.union([z.number().finite(), z.string().max(160)]);
 const Point = z.array(Amount).length(2);
-const StepName = z.string().trim().min(1).max(40);
+const StepName = OneLine.min(1).max(40);
 
 /** A corner of an outline that may curve: sharp, or rounded by `round`. */
 const Corner = z.object({ at: Point, round: Amount.optional() });
@@ -133,11 +146,85 @@ const Outline = z.discriminatedUnion('shape', [
   }),
 ]);
 
+/**
+ * The form of a thread that is no machine thread, such as a bone screw's: its ridge, as a cut through the
+ * axis shows it. Its two sides are told by how they lean and by the way of the part the steep one looks,
+ * like everything else that has a direction: told by the end where the thread starts, a screw told from
+ * its head came out turned round, and nothing could see it.
+ */
+const ToldThreadForm = z
+  .object({
+    core: Amount.optional().describe(
+      'How wide the shaft is at the bottom of the groove. Not in a hole: there it is the width of the hole itself',
+    ),
+    crest: Amount.describe('How wide the flat top of the ridge is'),
+    slanted: Amount.describe(
+      'How far the side that leans more leans, in degrees from square to the axis: 35 of “35 and 3”. A 60 degree thread leans 30 on each side',
+    ),
+    steep: Amount.describe('The same for the other side: 3 of “35 and 3”'),
+    steepFaces: z
+      .enum(FACES)
+      .optional()
+      .describe(
+        'The way of the part the steep side looks: on nearly every bone screw to the head, so that it holds against pulling out. Left out only where both sides lean alike',
+      ),
+    slantedRound: Amount.optional().describe(
+      'The radius at the foot of the slanted side. One radius that is told goes here',
+    ),
+    steepRound: Amount.optional().describe(
+      'The radius at the foot of the steep side; left out, it is as large as the other, or the largest that fits',
+    ),
+  })
+  .describe(
+    'Only for a thread that is no machine thread: a bone thread, a trapezoid, square or sawtooth one',
+  );
+
+/** What any thread can say beside its width and its pitch. */
+const threadMore = {
+  starts: Amount.optional().describe(
+    'How many ridges run side by side, such as 2 for a double, dual or twin lead; left out, one. The pitch is from one ridge to the next, not how far one turn takes it',
+  ),
+  left: z.boolean().optional().describe('Left-handed. Left out, right-handed'),
+  form: ToldThreadForm.optional(),
+  onlyMark: z
+    .boolean()
+    .optional()
+    .describe('Mark it as on a drawing and don’t cut it: only when the designer asks for that'),
+};
+
 const Thread = z.object({
   diameter: Amount,
   pitch: Amount,
-  /** How deep it goes; left out, as deep as the hole. */
-  depth: Amount.optional(),
+  depth: Amount.optional().describe(
+    'How long the thread is, from the mouth of the hole or from the bottom of its counterbore. Left out, all the way',
+  ),
+  ...threadMore,
+});
+
+/** A thread on a round shaft, from its end. The shaft is drawn as wide as the thread. */
+const ThreadOnShaft = z.object({
+  do: z.literal('thread'),
+  name: StepName,
+  /** The end of the shaft it starts at. */
+  face: z.enum(FACES),
+  /** Which shaft, where there are several of this width. */
+  at: z
+    .array(Point)
+    .min(1)
+    .max(20)
+    .optional()
+    .describe(
+      'Where the shaft stands, on the plane square to it; several places for several shafts alike. Left out when only one is this wide',
+    ),
+  skip: Amount.optional().describe(
+    'How much of the shaft stays plain before the thread begins. Counted from where the shaft gets as wide as the thread, a point or bevel there included, and never from the head or from a thinner shank before it. Left out, the thread begins there',
+  ),
+  diameter: Amount,
+  pitch: Amount,
+  length: Amount.describe(
+    'How long it is, from where it begins to the furthest place it reaches, the shaft’s point or bevel counted in',
+  ),
+  ...threadMore,
 });
 
 const EdgePick = z.discriminatedUnion('pick', [
@@ -238,16 +325,7 @@ export const DesignStep = z.discriminatedUnion('do', [
     of: z.array(StepName).min(1).max(20),
     plane: z.enum(PLANES),
   }),
-  z.object({
-    /** A thread on a round shaft, from its end. The shaft is drawn as wide as the thread. */
-    do: z.literal('thread'),
-    name: StepName,
-    /** The end of the shaft it starts at. */
-    face: z.enum(FACES),
-    diameter: Amount,
-    pitch: Amount,
-    length: Amount,
-  }),
+  ThreadOnShaft,
   z.object({
     do: z.literal('round'),
     name: StepName,
@@ -258,7 +336,9 @@ export const DesignStep = z.discriminatedUnion('do', [
     do: z.literal('bevel'),
     name: StepName,
     edges: z.array(EdgePick).min(1).max(10),
-    size: Amount,
+    size: Amount.describe(
+      'How far it goes back from the edge on both sides: it is always at 45 degrees. A slope at another angle is drawn in the outline of a spin or a pull, or cut off',
+    ),
   }),
 ]);
 export type DesignStep = z.infer<typeof DesignStep>;
@@ -296,9 +376,22 @@ export type SolidEdgePick =
   | { pick: 'circles'; diameter: number }
   | { pick: 'selected' };
 
+/** What a thread says beside its width and its pitch, with every number worked out. */
+export interface SolidThread {
+  diameter: number;
+  pitch: number;
+  /** Left out for one. */
+  starts?: number;
+  left?: true;
+  /** Left out for a machine thread. */
+  form?: ThreadForm;
+  /** It is only marked: the designer wants it so, or it is no machine thread and nobody told its form. */
+  onlyMark?: 'asked' | 'no_form';
+}
+
 /** A step with every formula worked out: what COAL's own build and the add-in are given. */
 export type SolidStep = {
-  /** Which of its numbers are a named size, by where they are (`outline.length` → `Length`): the add-in gives them that name. */
+  /** Which of its numbers are a named size, by where they are (`outline.length` → `Length`): what is said of one goes by that name. */
   names: Record<string, string>;
   /** What it draws and what ties that down, for the add-in (`ties.ts`). COAL's own build needs none of it. */
   sketch?: Sketch;
@@ -306,6 +399,8 @@ export type SolidStep = {
   top?: Sketch;
   /** What drives the numbers of the feature itself, such as its `depth`. */
   links?: Record<string, Link>;
+  /** The designer's sizes that something of it should follow in SolidWorks and doesn't: they are told so. */
+  loose?: string[];
 } & (
   | {
       do: 'pull' | 'cut';
@@ -335,7 +430,7 @@ export type SolidStep = {
       diameter: number;
       countersink?: { diameter: number; angle: number };
       counterbore?: { diameter: number; depth: number };
-      thread?: { diameter: number; pitch: number; depth: number };
+      thread?: SolidThread & { depth: number };
     }
   | { do: 'repeat_row'; name: string; of: string; axis: Axis; spacing: number; count: number }
   | { do: 'repeat_circle'; name: string; of: string; axis: Axis; count: number; angle: number }
@@ -352,14 +447,25 @@ export type SolidStep = {
       spacing: number;
     }
   | { do: 'mirror'; name: string; of: string[]; plane: Plane }
-  | {
+  | ({
       do: 'thread';
       name: string;
       face: Face;
-      diameter: number;
-      pitch: number;
+      /** Left out where only one shaft is this wide. */
+      at?: Point2[];
+      /** How much stays plain before it begins, from where the shaft gets so wide; left out when it begins there. */
+      skip?: number;
       length: number;
-    }
+    } & SolidThread)
   | { do: 'round'; name: string; edges: SolidEdgePick[]; radius: number }
   | { do: 'bevel'; name: string; edges: SolidEdgePick[]; size: number }
 );
+
+type ThreadIn<S> = S extends { do: 'thread' }
+  ? S
+  : S extends { do: 'hole'; thread?: infer T }
+    ? T
+    : undefined;
+/** The thread a step tells of: on a shaft it is the step itself, in a hole it belongs to that. */
+export const threadOf = <S extends DesignStep | SolidStep>(s: S): ThreadIn<S> | undefined =>
+  (s.do === 'thread' ? s : s.do === 'hole' ? s.thread : undefined) as ThreadIn<S> | undefined;

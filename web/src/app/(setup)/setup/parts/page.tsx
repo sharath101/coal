@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { Suspense } from 'react';
 import { DesignView } from '@/components/design/design-view';
 import { TestParts } from '@/components/design/test-parts';
+import { useSignInAgain } from '@/lib/queries';
 
 export default function TestPartsPage() {
   return (
@@ -25,6 +26,7 @@ function Parts() {
   const t = useTranslations('setup.parts');
   const router = useRouter();
   const design = useSearchParams().get('design');
+  useSignInAgain();
   if (design) {
     return (
       <div className="flex min-h-[80dvh] flex-1 flex-col lg:h-[calc(100dvh-6rem)] lg:min-h-0 lg:flex-none">

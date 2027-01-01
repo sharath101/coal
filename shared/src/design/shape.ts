@@ -67,9 +67,14 @@ export const OtherFace = z.object({
       reach: z.tuple([z.number(), z.number()]),
       /**
        * Its edges that wind: how far from the line each is, and where in a turn it stands beside the
-       * others, as a share of the pitch.
+       * others, as a share of the pitch. A small piece of a thread may have none.
        */
-      edges: z.array(z.tuple([z.number(), z.number()])).min(1),
+      edges: z.array(z.tuple([z.number(), z.number()])),
+      /**
+       * How near to the line it gets, and how far from it. Its edges alone don't tell: a groove with a
+       * round bottom is deepest between them.
+       */
+      off: z.tuple([z.number(), z.number()]).optional(),
     })
     .optional(),
 });
@@ -96,15 +101,31 @@ export type PartShape = z.infer<typeof PartShape>;
  * SolidWorks, and of a part COAL built it is known.
  */
 export const PartThread = z.object({
-  /** As it is written: M8 x 1.25. */
-  name: z.string().trim().min(1).max(60),
-  /** The round edge it starts from. */
+  /** As it is written: M8 x 1.25. A mark that also says how much stays plain has the longest. */
+  name: z.string().trim().min(1).max(80),
+  /** The round edge it is told from: where its shaft or its hole has the full width, behind a point or a bevel. */
   middle: Place,
   radius: z.number(),
   /** How long it is; null when it goes as far as what it is on. */
   long: z.number().nullable(),
+  /** How much stays plain before it begins. */
+  skip: z.number().optional(),
+  /** Both count from the end of its shaft, over a point or a bevel there. Those of a mark count from that edge. */
+  fromEnd: z.literal(true).optional(),
+  /** The ends of the wall that its steps cut its hole into: on its line there can be another, which stays plain. */
+  on: z.tuple([Place, Place]).optional(),
 });
 export type PartThread = z.infer<typeof PartThread>;
+
+/**
+ * A thread that COAL built the part with, and that SolidWorks has neither cut nor marked there: what a drawing calls it,
+ * and the round edge it would start at. Null where it starts at none, as on a round side.
+ */
+export const MissingThread = PartThread.pick({ name: true }).extend({
+  middle: Place.nullable(),
+  radius: z.number().nullable(),
+});
+export type MissingThread = z.infer<typeof MissingThread>;
 
 const Flat = z.tuple([z.number(), z.number()]);
 /**
@@ -296,8 +317,8 @@ function runOn(bands: RoundBand[], walls: RoundPart['walls']): RoundBand[] {
 
 /**
  * The part as a round one, or null when it is none. It is round when its outside turns round one
- * line from end to end, and nothing stands out further than that: a plate with a hole in it is not,
- * a handle with grooves and flats in it is.
+ * line from end to end, that line goes through it, and nothing stands out further than that: a plate
+ * with a hole in it is not, nor is a curved cage, a handle with grooves and flats in it is.
  */
 export function roundPartOf(shape: PartShape): RoundPart | null {
   if (shape.pieces !== 1) return null;
@@ -373,10 +394,14 @@ export function roundPartOf(shape: PartShape): RoundPart | null {
     const walls = upright.filter(isOutline);
     const outside = bands.filter((b) => b.outside);
     const widest = Math.max(0, ...outside.map((b) => reachOf(b).most));
-    const sticksOut = [up, toViewer].some((way) =>
-      [shape.min, shape.max].some((p) => Math.abs(dot(p, way) - dot(on, way)) > widest + SAME),
-    );
-    if (sticksOut || outside.length === 0) continue;
+    const beyond = [up, toViewer].flatMap((way) => {
+      const sides = [shape.min, shape.max].map((p) => dot(p, way) - dot(on, way));
+      return [-Math.min(...sides), Math.max(...sides)];
+    });
+    const sticksOut = beyond.some((far) => far > widest + SAME);
+    // A bent part is only a piece of a round one: its middle line lies outside it.
+    const isPiece = beyond.some((far) => far < SAME);
+    if (sticksOut || isPiece || outside.length === 0) continue;
     // From end to end: where one face stops, the next starts, or a wall stands between them.
     const whole = outside.every((b, i) => near(b.from.at, outside[i - 1]?.to.at ?? 0));
     if (!whole || !near(outside.at(-1)!.to.at, long)) continue;

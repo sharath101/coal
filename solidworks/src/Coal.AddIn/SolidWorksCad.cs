@@ -1,6 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Coal.Design;
 using SolidWorks.Interop.sldworks;
 using SolidWorks.Interop.swconst;
@@ -12,16 +15,21 @@ namespace Coal.AddIn
     /// rounding and bevels have worked on a real SolidWorks (docs/solidworks.md#what-has-been-tried).
     /// ⚠ Patterns, mirrors, thread marks and what ties a part to its sizes have not run there yet:
     /// the self-test in the panel is what proves them. SolidWorks counts in metres.
+    /// What a shape needs is asked strictly. All else is a comfort (`Comfort`), and fails by itself.
     /// </summary>
-    public sealed class SolidWorksCad : ICad
+    public sealed partial class SolidWorksCad : ICad
     {
         private const double Metre = 1000;
         private readonly ISldWorks app;
         private readonly IModelDoc2 model;
         private readonly Action<string> log;
+        private readonly Comfort comfort;
         private readonly SizeLinks sizes;
-        /// <summary>What the designer should know though the part is right, and the steps it is about.</summary>
-        private readonly List<string> notes = new List<string>(), loose = new List<string>(), unfollowed = new List<string>();
+        /// <summary>What the designer should know though the part is right, and the steps it is about: a sketch with loose lines, or one that goes by the sizes only in part; and what was to be taken away and stayed.</summary>
+        private readonly List<string> notes = new List<string>(), loose = new List<string>(), partly = new List<string>(), stayed = new List<string>();
+        private readonly List<MissingThread> missing = new List<MissingThread>();
+        /// <summary>Which of the designer's sizes a step should follow and doesn't.</summary>
+        private readonly List<(string Step, string Size)> unfollowed = new List<(string, string)>();
 
         /// <summary>`sizes`: the designer's own, for a new part. A change to a part someone else made adds none to it.</summary>
         public SolidWorksCad(ISldWorks app, IModelDoc2 model, Action<string> log, IReadOnlyList<SizeValue>? sizes = null)
@@ -29,7 +37,8 @@ namespace Coal.AddIn
             this.app = app;
             this.model = model;
             this.log = log;
-            this.sizes = new SizeLinks(model, sizes ?? Array.Empty<SizeValue>(), log);
+            comfort = new Comfort(log);
+            this.sizes = new SizeLinks(model, sizes ?? Array.Empty<SizeValue>(), log, comfort);
         }
 
         public void Log(string words) => log(words);
@@ -40,38 +49,109 @@ namespace Coal.AddIn
             log("  (" + words + ")");
         }
 
+        public void Unfollowed(string step, IReadOnlyList<string> sizes)
+        {
+            if (sizes.Count == 0) return;
+            unfollowed.AddRange(sizes.Select(size => (step, size)));
+            log($"  (“{step}” does not follow {Named(sizes)})");
+        }
+
+        public void Missing(MissingThread thread) => missing.Add(thread);
+        /// <summary>Each thread that is neither cut nor marked.</summary>
+        public IReadOnlyList<MissingThread> MissingThreads => missing;
+
+        private static string Named(IEnumerable<string> names) => string.Join(", ", names.Distinct().Select(n => $"“{n}”"));
+
+        /// <summary>What SolidWorks did not take away again, in words for the designer; null when nothing of that is there any more.</summary>
+        public string? Left()
+        {
+            var there = stayed.Count == 0 ? stayed : Tree().Intersect(stayed).ToList();
+            return there.Count == 0 ? null : $"SolidWorks did not take {Named(there)} away again. Delete {(there.Count == 1 ? "it" : "them")} by hand.";
+        }
+
         public IReadOnlyList<string> Notes()
         {
-            string Named(IEnumerable<string> steps) => string.Join(", ", steps.Distinct().Select(n => $"“{n}”"));
-            var all = new List<string>(notes);
+            // Of a row of holes each copy may have the same to say.
+            var all = notes.Distinct().ToList();
+            if (Left() is string left) all.Add(left);
             if (loose.Count > 0) all.Add($"Some lines can still be dragged in the sketch of {Named(loose)}. Fully define it before you change it.");
+            if (partly.Count > 0) all.Add($"Part of the sketch of {Named(partly)} doesn’t follow your sizes: SolidWorks holds it with plain numbers. When you change a size, change those by hand too.");
             if (sizes.Missing.Count > 0) all.Add($"These sizes are not in the part’s Equations: {Named(sizes.Missing)}. Change their numbers by hand.");
-            if (unfollowed.Count > 0) all.Add($"These steps don’t follow the sizes in Equations: {Named(unfollowed)}. Change their numbers by hand.");
+            // What isn't there at all no step can follow: that is said already.
+            foreach (var step in unfollowed.Where(u => !sizes.Missing.Contains(u.Size)).GroupBy(u => u.Step, u => u.Size))
+                all.Add($"“{step.Key}” doesn’t follow {Named(step)} in Equations: change its numbers by hand too.");
             return all;
         }
 
-        // Planes and sketches
+        // The part's tree
 
+        /// <summary>The tree from the top down, as SolidWorks walks through it. What hangs under a feature is not all in it: `AllOf`.</summary>
         public static IEnumerable<IFeature> FeaturesOf(IModelDoc2 model)
         {
             for (var f = (IFeature?)model.FirstFeature(); f != null; f = (IFeature?)f.GetNextFeature()) yield return f;
         }
+
+        /// <summary>What hangs under a feature. SolidWorks' own list of what was worked on last says nothing new: all of that stands in the tree itself.</summary>
+        private static IEnumerable<IFeature> Under(IFeature feature, Comfort comfort)
+        {
+            IFeature? Asked(Func<object?> which) => comfort.Ask("what hangs under a feature in the tree", null, which) as IFeature;
+            if (feature.GetTypeName2() == "HistoryFolder") yield break;
+            for (var f = Asked(() => feature.GetFirstSubFeature()); f != null; f = Asked(() => f.GetNextSubFeature())) yield return f;
+        }
+
+        /// <summary>
+        /// All of it, with what hangs under each feature: a thread mark is found only there, under the hole or the shaft it is
+        /// on. A sketch is met twice, in the tree and under what was made of it, so each counts once, by its name. What hangs
+        /// under a feature comes before it, as its sketch does: so from the last to the first, all of it can be taken away.
+        /// </summary>
+        public static IEnumerable<IFeature> AllOf(IModelDoc2 model, Comfort comfort)
+        {
+            var seen = new HashSet<string>();
+            IEnumerable<IFeature> With(IFeature one)
+            {
+                if (!seen.Add(one.Name)) yield break;
+                foreach (var f in Under(one, comfort).SelectMany(With)) yield return f;
+                yield return one;
+            }
+            return FeaturesOf(model).SelectMany(With);
+        }
+
+        /// <summary>
+        /// What was made in the part, in its order: all that stands behind the Origin. In front of that are SolidWorks' own folders
+        /// and the part's three planes, and what those say of themselves tells nothing. A folder can stand further down as well.
+        /// </summary>
+        private IEnumerable<IFeature> Built()
+        {
+            var all = FeaturesOf(model).Select(f => (Feature: f, Kind: f.GetTypeName2())).ToList();
+            return all.Skip(all.FindIndex(f => f.Kind == "OriginProfileFeature") + 1).Where(f => !f.Kind.EndsWith("Folder", StringComparison.Ordinal)).Select(f => f.Feature);
+        }
+
+        /// <summary>What a call made that doesn't hand it back: the one of this kind that wasn't there before.</summary>
+        private IFeature? New(string type, Action make)
+        {
+            IEnumerable<IFeature> All() => FeaturesOf(model).Where(f => f.GetTypeName2() == type);
+            var before = new HashSet<string>(All().Select(f => f.Name));
+            make();
+            return All().FirstOrDefault(f => !before.Contains(f.Name));
+        }
+
+        // Planes and sketches
 
         /// <summary>The part's own three planes are the first three in its tree, whatever language they are named in.</summary>
         private IFeature Own(PlaneInfo plane) =>
             FeaturesOf(model).Where(f => f.GetTypeName2() == "RefPlane").Take(3).ElementAtOrDefault(plane.Number - 1)
                 ?? throw new DesignException("The part's own planes were not found.");
 
-        private void Hide(IFeature feature)
+        private void Hide(IFeature feature) => comfort.Do("putting a plane, an axis or a curve out of sight", () =>
         {
             model.ClearSelection2(true);
             feature.Select2(false, 0);
             model.BlankRefGeom();
             model.ClearSelection2(true);
-        }
+        });
 
         /// <summary>A plane at a level: made, hidden, and kept with the step that uses it.</summary>
-        private IFeature PlaneAt(PlaneInfo plane, double level, string name, List<IFeature> made)
+        private IFeature PlaneAt(PlaneInfo plane, double level, string called, List<(IFeature Feature, PlaneInfo? Beside)> made)
         {
             var own = Own(plane);
             if (Math.Abs(level) < 1e-6) return own;
@@ -86,9 +166,9 @@ namespace Coal.AddIn
                 double at = placed[plane.Out == "X" ? 9 : plane.Out == "Y" ? 10 : 11] * Metre;
                 if (Math.Abs(at - level) < 1e-4)
                 {
-                    Rename(feature, name + " level");
+                    Rename(feature, called);
                     Hide(feature);
-                    made.Add(feature);
+                    made.Add((feature, plane));
                     return feature;
                 }
                 Delete(feature);
@@ -98,10 +178,31 @@ namespace Coal.AddIn
 
         private IFeature Sketch(Drawing drawing, string name, Made made, (P2 From, P2 To)? axis = null)
         {
-            var plane = PlaneAt(drawing.Plane, drawing.Level, name, made.Planes);
-            var feature = new Sketcher(app, model, log, drawing, name).Draw(plane, axis, made.Held, out made.Loose);
+            var feature = Sketch(drawing, PlaneAt(drawing.Plane, drawing.Level, name + " level", made.Planes), name + " sketch", name, made, axis);
             made.Plan = drawing.Plan;
-            Rename(feature, name + " sketch");
+            return feature;
+        }
+
+        /// <summary>`called`: its own name; `name` is the step's, for the log.</summary>
+        private IFeature Sketch(Drawing drawing, IFeature plane, string called, string name, Made made, (P2 From, P2 To)? axis = null)
+        {
+            // A list of its own: what is drawn again lets go of what held it before, and a thread has two sketches.
+            var held = new List<Held>();
+            // To measure a part with threads takes SolidWorks a while: it was done right before, mostly.
+            double whole = measured ?? Volume();
+            var feature = new Sketcher(app, model, log, comfort, drawing, name).Draw(plane, axis, held, out bool loose, out bool isHeldPlainly);
+            made.Held.AddRange(held);
+            made.Loose |= loose;
+            if (isHeldPlainly && !loose)
+            {
+                var formulas = drawing.Plan!.Ties.Select(t => t.Equation).OfType<string>().ToList();
+                // With none of COAL's own numbers left in it, it is known which sizes it goes by no more.
+                if (held.Count == 0) made.Plain.AddRange(formulas);
+                else made.IsPartlyPlain |= formulas.SelectMany(sizes.In).Any();
+            }
+            Rename(feature, called);
+            // Closing it makes the part again. What is drawn in it changes nothing of how much that holds.
+            MustBeMade(whole);
             return feature;
         }
 
@@ -110,13 +211,21 @@ namespace Coal.AddIn
         /// <summary>What one step made: its feature, and the planes and the axis made for it.</summary>
         private sealed class Made
         {
-            public readonly List<IFeature> Planes = new List<IFeature>();
+            /// <summary>Each beside one of the part's own planes. An axis is beside none.</summary>
+            public readonly List<(IFeature Feature, PlaneInfo? Beside)> Planes = new List<(IFeature, PlaneInfo?)>();
             public IFeature? Sketch;
+            /// <summary>For the groove of a thread: what it goes along, a helix or a straight line; the circle of the helix; and the groove as a body of its own, where it was made as one.</summary>
+            public IFeature? Path, Circle, Body;
             public IFeature? Feature;
             /// <summary>The dimensions that hold its sketch, what they come from, and whether something in it is still loose.</summary>
             public readonly List<Held> Held = new List<Held>();
+            /// <summary>The numbers of it that follow the sizes by now, by which formula, and what they were before.</summary>
+            public readonly List<(IDimension Dimension, string Equation, double Was)> Driven = new List<(IDimension, string, double)>();
             public SketchPlan? Plan;
             public bool Loose;
+            /// <summary>Whether SolidWorks holds some of its sketch with plain numbers; or, where it holds all of it so, the formulas those come from.</summary>
+            public bool IsPartlyPlain;
+            public readonly List<string> Plain = new List<string>();
             public double Depth;
         }
 
@@ -129,9 +238,9 @@ namespace Coal.AddIn
                 {
                     if (way() is object feature) return feature;
                 }
-                catch (Exception e)
+                catch (Exception e) when (!(e is StoppedException))
                 {
-                    log($"  (one way of {what} failed: {e.Message})");
+                    log($"  (one way of {what} failed: {e})");
                 }
             }
             return null;
@@ -146,8 +255,160 @@ namespace Coal.AddIn
                 return null;
             }
             Rename(made.Feature, name);
-            model.ForceRebuild3(false);
+            Rebuild(all: !threaded, Volume());
             return made;
+        }
+
+        /// <summary>Whether threads are cut in this part. A forced rebuild makes everything again, and each thread costs seconds: from then on only what changed is.</summary>
+        private bool threaded;
+        private void Rebuild() => Rebuild(all: !threaded);
+        /// <summary>How long SolidWorks took to make all of the part again last, and how many equations there were in it.</summary>
+        private (double Seconds, int Equations)? forced;
+        /// <summary>
+        /// `all`: every step of the part, whether it changed or not. `whole`: how much the part holds right now, where it has to hold
+        /// as much after. A stop when Esc keeps it from being made to its end.
+        /// </summary>
+        public void Rebuild(bool all, double? whole = null)
+        {
+            (isMadeAnew, measured) = (true, null);
+            var clock = Stopwatch.StartNew();
+            if (all) model.ForceRebuild3(false);
+            else model.EditRebuild3();
+            if (all) forced = (clock.Elapsed.TotalSeconds, comfort.Ask("how many equations the part has", 0, () => model.GetEquationMgr().GetCount()));
+            MustBeMade(whole);
+        }
+
+        // How far down its tree the part is made: to its end, or to where the rollback bar is
+
+        /// <summary>In front of which feature the bar belongs now, and where the designer had it themselves: null for the end of the part.</summary>
+        private string? bar, theirs;
+        private bool isStopped, isTakingBack;
+        /// <summary>What calls itself rolled back though it is made. Its word on that means nothing.</summary>
+        private readonly HashSet<string> mistaken = new HashSet<string>();
+        /// <summary>What the designer reads when they stopped it.</summary>
+        public string Stopped = "you stopped it, so everything was taken back.";
+
+        /// <summary>
+        /// To be asked before anything is made or changed in a part: from then on the bar is elsewhere because COAL put it there, or
+        /// because of Esc. All that is behind the bar is rolled back, down to the last. So what calls itself that in front of
+        /// something that is made is mistaken.
+        /// </summary>
+        public void ReadTheBar()
+        {
+            var built = Built().ToList();
+            var says = built.Select(IsBehindTheBar).ToList();
+            int made = says.LastIndexOf(false) + 1;
+            bar = theirs = made < built.Count ? built[made].Name : null;
+            mistaken.Clear();
+            mistaken.UnionWith(built.Take(made).Where((_, i) => says[i]).Select(f => f.Name));
+            if (built.Count == 0) comfort.Do("what there is in a blank part", LogBlank);
+            else log($"  (the rollback bar is {(bar == null ? "at the end of the part" : $"in front of “{bar}”")}{(mistaken.Count == 0 ? "" : $"; {Named(mistaken)} would be behind it too, by SolidWorks’ word, and isn’t")})");
+        }
+
+        /// <summary>For us: what SolidWorks says of its own folders, and of the planes and the Origin. COAL goes by none of it.</summary>
+        private void LogBlank()
+        {
+            string Says(IFeature f)
+            {
+                try { return f.IsRolledBack() ? "rolled back" : "not"; }
+                catch (Exception e) { return e.GetType().Name; }
+            }
+            var all = FeaturesOf(model).Select(f => (Kind: f.GetTypeName2(), Says: Says(f))).ToList();
+            log($"  (in the blank part there are {string.Join(", ", all.Select(f => f.Kind))}; rolled back, as SolidWorks has it: {string.Join(", ", all.Where(f => f.Says != "not").Select(f => $"{f.Kind} ({f.Says})").DefaultIfEmpty("none"))})");
+        }
+
+        /// <summary>The last of what should be made by now: when that is, all before it is as well.</summary>
+        private IFeature? Last() => Built().TakeWhile(f => f.Name != bar).LastOrDefault(f => !mistaken.Contains(f.Name));
+        /// <summary>
+        /// Whether the part is made less far than it should be, by SolidWorks' word. By its own help Esc stops it while it makes a part
+        /// again: it finishes the feature it is at, and puts the rollback bar behind that.
+        /// </summary>
+        private bool IsHalfMade => Last() is IFeature last && IsBehindTheBar(last);
+
+        /// <summary>What can't tell isn't: so often is this asked that no part may fail for it.</summary>
+        private bool IsBehindTheBar(IFeature f) => comfort.Ask("whether a feature is rolled back", false, () => f.IsRolledBack());
+
+        /// <summary>
+        /// After each time that the part is made again. What was made just now would be missing from a half made one, and a right step look
+        /// wrong: so that is a stop, and no fault of the step. But no part is thrown away for SolidWorks' word alone: where nothing of it was
+        /// missing (`whole`: how much it held right before) the work goes on. An Esc that is missed so, behind a sketch or a plane, can be
+        /// pressed again, and whatever is missing in the end shows: COAL holds the part to its own.
+        /// </summary>
+        private void MustBeMade(double? whole = null)
+        {
+            for (int again = 0; IsHalfMade; again++)
+            {
+                string last = Last()!.Name, far = Built().LastOrDefault(f => !mistaken.Contains(f.Name) && !IsBehindTheBar(f))?.Name ?? "";
+                if (!isTakingBack && HadAll(whole))
+                {
+                    if (!IsHalfMade)
+                    {
+                        log($"  (SolidWorks called “{last}” rolled back, and nothing of the part was missing: COAL goes on)");
+                        return;
+                    }
+                    // It says so even with the bar at its place: then its word on this one means nothing.
+                    mistaken.Add(last);
+                    log($"  (SolidWorks calls “{last}” rolled back, and it isn’t: nothing of the part is missing. What it says of that doesn’t count)");
+                    continue;
+                }
+                log($"  (SolidWorks was stopped while it made the part again: it was made as far as “{far}”)");
+                isStopped = !isTakingBack;
+                if (isStopped) throw new StoppedException(Stopped);
+                // Pressed again and again: that is told in the end.
+                if (again == 3) return;
+                PutTheBar();
+            }
+        }
+
+        /// <summary>Puts the bar where it belongs, and answers whether the part held as much before that as it does then. One that holds less than it should (`whole`) is left as it is.</summary>
+        private bool HadAll(double? whole)
+        {
+            double had = Volume();
+            if (whole is double before && !IsSame(had, before)) return false;
+            PutTheBar();
+            // Where nobody knows how much it should hold it may have been stopped once more: then it also has to be made to its end by SolidWorks' word.
+            return IsSame(Volume(), had) && (whole != null || !IsHalfMade);
+        }
+        private static bool IsSame(double volume, double other) => Math.Abs(volume - other) <= Math.Max(0.02, other * 2e-5);
+
+        /// <summary>When something failed: whether it did because SolidWorks was stopped half way. Then something was missing, and it is made once the bar is where it belongs.</summary>
+        public bool WasStopped() => comfort.Ask("whether it was stopped half way", false, () =>
+        {
+            if (!IsHalfMade) return false;
+            CloseSketch();
+            return !HadAll(null) && !IsHalfMade;
+        });
+
+        private bool PutTheBar()
+        {
+            var to = bar == null ? swMoveRollbackBarTo_e.swMoveRollbackBarToEnd : swMoveRollbackBarTo_e.swMoveRollbackBarToBeforeFeature;
+            (isMadeAnew, measured) = (true, null);
+            return comfort.Ask("putting the rollback bar where it belongs", false, () => model.FeatureManager.EditRollback((int)to, bar ?? ""));
+        }
+        private static DesignException DoesNotGoOn() => new DesignException("SolidWorks did not go on to the end of the part. Drag the rollback bar in its tree down to the end.");
+
+        /// <summary>On again to where the designer had the bar, from in front of the threads or from where Esc stopped it. Mostly that is the end, thread and all.</summary>
+        public void GoOn()
+        {
+            if (bar == theirs && !isStopped) return;
+            (bar, isStopped) = (theirs, false);
+            // It can answer no, as others found, and have done it all the same.
+            if (!PutTheBar() && !isTakingBack && IsHalfMade) throw DoesNotGoOn();
+            MustBeMade();
+        }
+
+        /// <summary>Has all of this taken back, and makes the part again as far as it was made before. Esc stops none of that: the designer's own part would stay half changed.</summary>
+        public void TakeBack(Action what)
+        {
+            isTakingBack = true;
+            try
+            {
+                GoOn();
+                what();
+                Rebuild(all: true);
+                if (IsHalfMade) throw DoesNotGoOn();
+            }
+            finally { isTakingBack = false; }
         }
 
         public object? Pull(Drawing drawing, double depth, bool flipped, string name)
@@ -198,11 +459,12 @@ namespace Coal.AddIn
             {
                 model.ClearSelection2(true);
                 made.Sketch.Select2(false, 0);
+                // The third points at none, so one that fails is not the end of it.
                 if (way < 3)
                 {
-                    model.Extension.SelectByID2(
+                    comfort.Do("pointing at the centre line of a sketch", () => model.Extension.SelectByID2(
                         way == 1 ? "Line1@" + made.Sketch.Name : "", "EXTSKETCHSEGMENT",
-                        middle.X / Metre, middle.Y / Metre, middle.Z / Metre, true, way == 1 ? 16 : 4, null, 0);
+                        middle.X / Metre, middle.Y / Metre, middle.Z / Metre, true, way == 1 ? 16 : 4, null, 0));
                 }
                 var feature = model.FeatureManager.FeatureRevolve2(
                     true, true, false, cut, false, false,
@@ -262,7 +524,7 @@ namespace Coal.AddIn
             return along.Select2(false, 1) && of.All(o => ((Made)o).Feature is IFeature f && f.Select2(true, 4));
         }
 
-        public object? Row(IReadOnlyList<object> of, string axis, double spacing, int count, bool flipped, string name)
+        public object? Row(IReadOnlyList<object> of, string axis, double spacing, int count, bool flipped, bool faces, string name)
         {
             var made = new Made();
             // A plane of the part's own points the way it faces, and is always there: an edge may not be.
@@ -277,11 +539,12 @@ namespace Coal.AddIn
                     data.D1Spacing = spacing / Metre;
                     data.D1TotalInstances = count;
                     data.D1ReverseDirection = flipped;
+                    data.GeometryPattern = faces;
                     return model.FeatureManager.CreateFeature(data);
                 },
                 () => !(direction() is IFeature along) || !SelectPattern(along, of) ? null : model.FeatureManager.FeatureLinearPattern5(
                     count, spacing / Metre, 1, 0, flipped, false, "NULL", "NULL",
-                    false, false, false, false, true, true, false, false, false, false, 0, 0, false, false),
+                    faces, false, false, false, true, true, false, false, false, false, 0, 0, false, false),
             };
             IFeature? line = null;
             var feature = Tried("repeating in a row", Along(() => Own(plane)))
@@ -289,12 +552,15 @@ namespace Coal.AddIn
             return Finish(made, feature, name);
         }
 
-        public object? Turn(IReadOnlyList<object> of, PlaneInfo plane, P2 about, double degrees, int count, bool bothWays, bool flipped, string name)
+        private static bool IsAllRound(double degrees) => Math.Abs(degrees - 360) < 1e-9;
+
+        public object? Turn(IReadOnlyList<object> of, PlaneInfo plane, P2 about, double degrees, int count, bool bothWays, bool flipped, bool faces, string name)
         {
             var made = new Made();
-            var axis = AxisAt(plane, about, name, made.Planes);
-            bool whole = !bothWays && Math.Abs(degrees - 360) < 1e-9;
-            // From one to the next; for a whole circle all of it, so that another number spreads out again.
+            // Without one there is no pattern, and the copies are drawn one by one.
+            var axis = Tried("making an axis", () => AxisAt(plane, about, name, made.Planes)) as IFeature;
+            bool whole = !bothWays && IsAllRound(degrees);
+            // By SolidWorks' own help the angle is that from one to the next, and all of it where they are spread evenly: so another number of them spreads out again by itself.
             double angle = (whole || bothWays ? degrees : degrees / (count - 1)) * Math.PI / 180;
             // Both ways, each side counts the one in the middle.
             int each = bothWays ? (count + 1) / 2 : count;
@@ -312,10 +578,11 @@ namespace Coal.AddIn
                         data.Direction2 = true;
                         data.Symmetric = true;
                     }
+                    data.GeometryPattern = faces;
                     return model.FeatureManager.CreateFeature(data);
                 },
                 () => !SelectPattern(axis, of) ? null : model.FeatureManager.FeatureCircularPattern5(
-                    each, angle, flipped, "NULL", false, whole, false, false, bothWays, bothWays, each, angle, "NULL", false));
+                    each, angle, flipped, "NULL", faces, whole, false, false, bothWays, bothWays, each, angle, "NULL", false));
             return Finish(made, feature, name);
         }
 
@@ -323,18 +590,15 @@ namespace Coal.AddIn
         /// The line where two planes meet, hidden and kept with its pattern: it stands on a place of
         /// `plane` and runs the way that plane faces.
         /// </summary>
-        private IFeature? AxisAt(PlaneInfo plane, P2 about, string name, List<IFeature> made)
+        private IFeature? AxisAt(PlaneInfo plane, P2 about, string name, List<(IFeature Feature, PlaneInfo? Beside)> made)
         {
             var (one, other) = plane.Name == "XY" ? (PlaneInfo.YZ, PlaneInfo.XZ) : plane.Name == "XZ" ? (PlaneInfo.YZ, PlaneInfo.XY) : (PlaneInfo.XZ, PlaneInfo.XY);
-            var (first, second) = (PlaneAt(one, about.A, name, made), PlaneAt(other, about.B, name, made));
-            int Axes() => FeaturesOf(model).Count(f => f.GetTypeName2() == "RefAxis");
-            int before = Axes();
+            var (first, second) = (PlaneAt(one, about.A, name + " level", made), PlaneAt(other, about.B, name + " level", made));
             model.ClearSelection2(true);
-            if (!first.Select2(false, 0) || !second.Select2(true, 0) || !model.InsertAxis2(true) || Axes() == before) return null;
-            var axis = FeaturesOf(model).Last(f => f.GetTypeName2() == "RefAxis");
+            if (!first.Select2(false, 0) || !second.Select2(true, 0) || !(New("RefAxis", () => model.InsertAxis2(true)) is IFeature axis)) return null;
             Rename(axis, name + " axis");
             Hide(axis);
-            made.Add(axis);
+            made.Add((axis, null));
             return axis;
         }
 
@@ -363,11 +627,31 @@ namespace Coal.AddIn
             catch (Exception e) { log($"  (the size “{name}” could not be named: {e.Message})"); }
         }
 
+        /// <summary>
+        /// A step's name as its feature has it. By SolidWorks' own help a number may not be found by its name when a point, a
+        /// slash or an at sign is in that of the feature, and a quotation mark would end it too early in an equation. So each of
+        /// them is another sign there that reads the same: “M4 x 0·7 hole”.
+        /// </summary>
+        private static string InTree(string name) => Regex.Replace(name, @"\s*@\s*", " at ").Replace('.', '·').Replace('/', '⁄').Replace('"', '″').Trim();
+
+        /// <summary>
+        /// Two features can't share a name, and SolidWorks says nothing when it doesn't take one: so the second of a
+        /// step, such as the wider mouth of a hole, is called “… 2”, and what came of it is read back.
+        /// </summary>
         private void Rename(IFeature feature, string name)
         {
-            // Two features can't share a name: the second keeps the one SolidWorks gave it.
-            try { feature.Name = name; }
-            catch (Exception e) { log($"  (the name “{name}” was not taken: {e.Message})"); }
+            name = InTree(name);
+            string was = feature.Name;
+            for (int i = 1; i < 100; i++)
+            {
+                string wanted = i == 1 ? name : $"{name} {i}";
+                if (was == wanted) return;
+                if (AllOf(model, comfort).Any(f => f.Name == wanted)) continue;
+                try { feature.Name = wanted; }
+                catch (Exception e) { log($"  (the name “{wanted}” was not taken: {e.Message})"); return; }
+                if (feature.Name == wanted) return;
+            }
+            log($"  (“{was}” could not be called “{name}”)");
         }
 
         /// <summary>
@@ -378,55 +662,87 @@ namespace Coal.AddIn
         {
             var made = (Made)what;
             if (made.Loose) loose.Add(step.Name);
+            if (made.IsPartlyPlain) partly.Add(step.Name);
+            Unfollowed(step, made.Plain);
             try
             {
-                var numbers = made.Held.Where(h => h.Tie.Equation != null)
-                    .Select(h => (h.Dimension, Equation: h.Tie.Equation!, Value: h.Tie.Value / Metre, Angle: false)).Concat(NumbersOf(made, step))
-                    .Where(n => sizes.Holds(n.Equation, n.Angle)).ToList();
+                var all = made.Held.Where(h => h.Tie.Equation != null)
+                    .Select(h => (h.Dimension, Equation: h.Tie.Equation!, Value: h.Tie.Value / Metre, Angle: false)).Concat(NumbersOf(made, step)).ToList();
+                var numbers = all.Where(n => sizes.Holds(n.Equation, n.Angle)).ToList();
+                Unfollowed(step, all.Except(numbers).Select(n => n.Equation));
                 if (numbers.Count == 0) return;
                 double before = Volume();
-                var taken = sizes.Drive(numbers.Select(n => (n.Dimension, n.Equation)));
-                if (taken.Count < numbers.Count) unfollowed.Add(step.Name);
+                var taken = sizes.Drive(numbers.Select(n => (n.Dimension, n.Equation)), atOnce: !threaded);
+                bool Follows(IDimension number) => taken.Contains(SizeLinks.NameIn(number));
+                made.Driven.AddRange(numbers.Where(n => Follows(n.Dimension)).Select(n => (n.Dimension, n.Equation, n.Value)));
+                Unfollowed(step, numbers.Where(n => !Follows(n.Dimension)).Select(n => n.Equation));
                 if (taken.Count == 0) return;
-                model.EditRebuild3();
-                if (Math.Abs(Volume() - before) <= Math.Max(0.02, before * 2e-5) && numbers.All(n => Math.Abs(n.Dimension.SystemValue - n.Value) < 1e-6)) return;
-                sizes.LetGo(taken);
-                foreach (var n in numbers) n.Dimension.SetSystemValue3(n.Value, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null);
-                model.ForceRebuild3(false);
-                unfollowed.Add(step.Name);
+                Rebuild(all: false);
+                // SolidWorks rounds an angle that an equation gives: a hundredth of a degree is still the same.
+                if (IsSame(Volume(), before) && numbers.All(n => Math.Abs(n.Dimension.SystemValue - n.Value) < (n.Angle ? 2e-4 : 1e-6))) return;
+                LetGo(made, step);
                 log($"  (“{step.Name}” came out different once it followed the sizes, so it doesn't)");
             }
-            catch (Exception e)
+            catch (Exception e) when (!(e is StoppedException))
             {
-                unfollowed.Add(step.Name);
-                log($"  (“{step.Name}” could not be made to follow the sizes: {e.Message})");
+                log($"  (“{step.Name}” could not be made to follow the sizes: {e})");
+                // Which of its numbers do by now nobody knows.
+                Unfollowed(step, made.Held.Select(h => h.Tie.Equation).Concat(step.Links.Values.Select(l => l.Equation)));
             }
+        }
+
+        /// <summary>That what these formulas give stays as it is when one of its sizes is changed.</summary>
+        private void Unfollowed(Step step, IEnumerable<string?> equations) => Unfollowed(step.Name, equations.OfType<string>().SelectMany(sizes.In).ToList());
+
+        public void LetGo(object what, Step step)
+        {
+            var made = (Made)what;
+            if (made.Driven.Count == 0) return;
+            Unfollowed(step, made.Driven.Select(d => d.Equation));
+            sizes.LetGo(made.Driven.Select(d => SizeLinks.NameIn(d.Dimension)).ToList());
+            foreach (var (dimension, _, was) in made.Driven) dimension.SetSystemValue3(was, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null);
+            made.Driven.Clear();
+            Rebuild();
         }
 
         /// <summary>The numbers of the feature itself, such as its depth, as far as a size drives them.</summary>
         private List<(IDimension Dimension, string Equation, double Value, bool Angle)> NumbersOf(Made made, Step step)
         {
             var found = new List<(IDimension, string, double, bool)>();
-            void Own(IFeature? on, string key, double value, swDimensionParamType_e type, string form = "{0}")
+            void Own(IFeature? on, string key, double value, swDimensionParamType_e type, string form = "{0}") =>
+                By(on, Told(step.Links, key), value, type, form);
+            Link? Told(Dictionary<string, Link> links, string key) => links.TryGetValue(key, out var link) ? link : null;
+            // Two numbers of a feature can be alike today, such as a thread of one turn: each has its own.
+            IDimension? NumberOf(IFeature? on, double value, swDimensionParamType_e type) => on == null ? null
+                : DimensionsOf(on).FirstOrDefault(d => d.GetType() == (int)type && Math.Abs(d.SystemValue - value) <= 1e-7 && found.All(f => f.Item1.FullName != d.FullName));
+            // `on`: nothing where there is no such feature, as for a level that is that of the part's own plane today.
+            void By(IFeature? on, Link? link, double value, swDimensionParamType_e type, string form = "{0}")
             {
-                if (on == null || !step.Links.TryGetValue(key, out var link) || link.Equation == null) return;
-                foreach (var dimension in DimensionsOf(on))
+                if (link?.Equation == null) return;
+                if (NumberOf(on, value, type) is IDimension dimension)
                 {
-                    if (dimension.GetType() != (int)type || Math.Abs(dimension.SystemValue - value) > 1e-7) continue;
                     if (link.Name != null && form == "{0}") Rename(dimension, link.Name, log);
                     found.Add((dimension, string.Format(form, link.Equation), value, type == swDimensionParamType_e.swDimensionParamTypeDoubleAngular));
                     return;
                 }
+                // Which numbers SolidWorks shows of a feature is not known for all of them: one that is missing is told, and the log has those that there are.
+                log($"  (SolidWorks shows no number of {(on == null ? $"“{step.Name}”" : $"“{on.Name}”")} that could follow {link.Equation}{(on == null ? "" : $"; what it has: {NumbersIn(on)}")})");
+                Unfollowed(step, new[] { link.Equation });
             }
             const swDimensionParamType_e Length = swDimensionParamType_e.swDimensionParamTypeDoubleLinear,
                 Angle = swDimensionParamType_e.swDimensionParamTypeDoubleAngular, Count = swDimensionParamType_e.swDimensionParamTypeInteger;
+            // Copies that had to be drawn one by one are no pattern, and have no number of one. The designer has read that they follow nothing.
+            if (step.Do.StartsWith("repeat_", StringComparison.Ordinal) && made.Sketch != null) return found;
             switch (step.Do)
             {
                 case "pull":
                 case "cut":
                 case "hole":
-                    Own(made.Feature, made.Plan != null && ReferenceEquals(made.Plan, step.Top) ? "topDepth" : "depth", made.Depth / Metre, Length);
-                    Own(made.Planes.FirstOrDefault(), "level", Math.Abs(step.From) / Metre, Length);
+                    bool isMouth = made.Plan != null && ReferenceEquals(made.Plan, step.Top);
+                    Own(made.Feature, isMouth ? "topDepth" : "depth", made.Depth / Metre, Length);
+                    // How far the cut of a cone narrows is half the angle of that.
+                    if (isMouth && step.Countersink != null) Own(made.Feature, "topAngle", step.Countersink.Angle / 2 * Math.PI / 180, Angle);
+                    Own(made.Planes.FirstOrDefault().Feature, "level", Math.Abs(step.From) / Metre, Length);
                     break;
                 case "repeat_row":
                     Own(made.Feature, "spacing", Math.Abs(step.Spacing) / Metre, Length);
@@ -434,13 +750,42 @@ namespace Coal.AddIn
                     break;
                 case "repeat_circle":
                     Own(made.Feature, "count", step.Count, Count);
+                    var (spread, many) = (Told(step.Links, "angle"), Told(step.Links, "count"));
+                    if (IsAllRound(step.Angle) || (spread ?? many) == null) break;
+                    // From one to the next, as `Turn` makes them: that hangs on how many there are too, or a fifth would go on beyond the last of four.
+                    string Or(Link? link, double plain) => link?.Equation ?? plain.ToString("0.######", CultureInfo.InvariantCulture);
+                    By(made.Feature, new Link { Equation = $"({Or(spread, step.Angle)}) / (({Or(many, step.Count)}) - 1)" }, step.Angle / (step.Count - 1) * Math.PI / 180, Angle);
                     break;
                 case "repeat_curve":
                     // Each side of the first counts it too.
                     Own(made.Feature, "count", (step.Count + 1) / 2, Count, "({0} + 1) / 2");
                     Own(made.Feature, "turn", step.Turn * Math.PI / 180, Angle);
-                    double radius = step.Spacing / (step.Turn * Math.PI / 180);
-                    foreach (var plane in made.Planes) Own(plane, "radius", radius / Metre, Length);
+                    double radius = step.Spacing / (step.Turn * Math.PI / 180) / Metre;
+                    // Of the two planes that its middle is found by it is the one that is as far away.
+                    Own(made.Planes.Select(p => p.Feature).FirstOrDefault(p => NumberOf(p, radius, Length) != null), "radius", radius, Length);
+                    break;
+                case "thread" when step is ThreadStep { Cut: ThreadCut cut }:
+                    var neck = cut.Ends.FirstOrDefault(e => e.Circle != null && ReferenceEquals(e.Circle, made.Plan));
+                    // Where its line is across: the circle of its helix is tied down there.
+                    Link? Across(PlaneInfo beside) => cut.Circle.Ties.Where(t => t.Kind == "distance" && t.Way == (beside.Out == cut.Square.First ? 0 : 1))
+                        .Select(t => new Link { Equation = t.Equation }).FirstOrDefault();
+                    // Its planes go along with the sizes: a longer shaft would leave its helix behind.
+                    foreach (var (plane, beside) in made.Planes.Where(p => p.Beside != null))
+                    {
+                        var (link, at) = beside!.Out == cut.On.Out ? (Told(step.Links, "level"), cut.Level)
+                            : beside.Out != cut.Axis ? (Across(beside), cut.About)
+                            : neck != null ? (Told(neck.Links, "at"), neck.At)
+                            : (Told(step.Links, "from"), cut.From);
+                        By(plane, link, Math.Abs(at) / Metre, Length);
+                    }
+                    if (neck != null) By(made.Feature, Told(neck.Links, "far"), made.Depth / Metre, Length);
+                    else if (made.Path == null) Own(made.Feature, "starts", cut.Starts, Count);
+                    else if (made.Circle == null) Own(made.Body ?? made.Feature, "turn", cut.Turns * 2 * Math.PI, Angle);
+                    else
+                    {
+                        Own(made.Path, "lead", cut.Lead / Metre, Length);
+                        Own(made.Path, "long", cut.Long / Metre, Length);
+                    }
                     break;
                 case "round":
                     Own(made.Feature, "radius", step.Radius / Metre, Length);
@@ -452,31 +797,100 @@ namespace Coal.AddIn
             return found;
         }
 
-        /// <summary>A feature's own dimensions, and not those of the sketch inside it.</summary>
-        private static List<IDimension> DimensionsOf(IFeature feature)
+        /// <summary>
+        /// A feature's own dimensions, and not those of the sketch inside it. SolidWorks tells them only while it shows
+        /// them, by its own help: so first those, and behind them the others, by the names it gives them itself.
+        /// </summary>
+        private IEnumerable<IDimension> DimensionsOf(IFeature feature)
         {
-            var found = new List<IDimension>();
+            const int Most = 12;
+            var found = new HashSet<string>();
             for (var shown = (IDisplayDimension?)feature.GetFirstDisplayDimension(); shown != null; shown = (IDisplayDimension?)feature.GetNextDisplayDimension(shown))
-                if (shown.GetDimension2(0) is IDimension d && d.FullName.Split('@').ElementAtOrDefault(1) == feature.Name) found.Add(d);
-            return found;
+            {
+                if (!(shown.GetDimension2(0) is IDimension own) || own.FullName.Split('@').ElementAtOrDefault(1) != feature.Name) continue;
+                found.Add(own.FullName);
+                yield return own;
+            }
+            for (int i = 1; i <= Most; i++)
+                if (model.Parameter($"D{i}@{feature.Name}") is IDimension hidden && found.Add(hidden.FullName)) yield return hidden;
         }
 
-        private void Delete(IFeature feature)
+        /// <summary>For the log: each number a feature has, by its name, in COAL's units.</summary>
+        private string NumbersIn(IFeature feature) =>
+            comfort.Ask("the numbers of a feature", "nobody can say", () => string.Join(", ", DimensionsOf(feature).Select(SizeLinks.InWords).DefaultIfEmpty("none")));
+
+        /// <summary>For the log: the numbers of all that was made, but for those of its sketches, which COAL gives them itself. What SolidWorks shows of each only it can tell.</summary>
+        public IReadOnlyList<string> Numbers() => comfort.Ask<IReadOnlyList<string>>("the numbers of the part", Array.Empty<string>(), () =>
+            Built().Where(f => f.GetTypeName2() != "ProfileFeature").Select(f => $"numbers of “{f.Name}”: {NumbersIn(f)}").ToList());
+
+        /// <summary>
+        /// For the log alone, once the part is built: whether SolidWorks has worked each equation out to the number that it stands for, and how
+        /// long it took to make all of the part again with so many of them. It says nothing by itself of one that it can't work out.
+        /// </summary>
+        public void LogEquations() => comfort.Do("what the equations are worked out to", () =>
         {
+            var (count, others) = sizes.WorkedOut();
+            foreach (var other in others) log($"  (an equation is worked out to another number: {other})");
+            log($"  (equations: {(count == 0 ? "none" : others.Count == 0 ? $"each of the {count} is worked out to the number that it stands for" : $"{others.Count} of {count} are not worked out to the number that they stand for")}"
+                + $"{(forced is (double seconds, int with) ? $". Making all of the part again took {seconds:0.0} s the last time, with {with} of them" : "")})");
+        });
+
+        private void Delete(IFeature feature, bool withSketches = true)
+        {
+            measured = null;
             model.ClearSelection2(true);
             if (feature.Select2(false, 0))
-                model.Extension.DeleteSelection2((int)swDeleteSelectionOptions_e.swDelete_Absorbed);
+                model.Extension.DeleteSelection2(withSketches ? (int)swDeleteSelectionOptions_e.swDelete_Absorbed : 0);
         }
 
-        /// <summary>Takes away what a step made: the feature with its sketch, then the axis and the planes made for it.</summary>
+        /// <summary>
+        /// Takes away what a step made: the feature with its sketch, then what was made for it. What went with something
+        /// else must not be touched again: so each is looked for by its name, which no two features share.
+        /// </summary>
         public void Remove(object what)
         {
             var made = (Made)what;
-            if (made.Feature != null) Delete(made.Feature);
-            else if (made.Sketch != null) Delete(made.Sketch);
-            for (int i = made.Planes.Count - 1; i >= 0; i--) Delete(made.Planes[i]);
+            // It may stand behind the bar, where nothing can be touched.
+            GoOn();
+            TakeAway(new[] { made.Feature, made.Sketch }.Concat(made.Planes.Select(p => p.Feature).Reverse()).OfType<IFeature>().Select(f => f.Name).ToList());
+        }
+
+        public IReadOnlyList<string> Tree() => AllOf(model, comfort).Select(f => f.Name).ToList();
+
+        /// <summary>A sketch that went wrong while it was drawn is still open.</summary>
+        private void CloseSketch() { if (model.SketchManager.ActiveSketch != null) model.SketchManager.InsertSketch(true); }
+
+        public void BackTo(IReadOnlyList<string> tree)
+        {
+            comfort.Do("closing a sketch that is still open", CloseSketch);
+            GoOn();
+            var more = Tree().Except(tree).Reverse().ToList();
+            if (more.Count > 0) TakeAway(more);
+        }
+
+        private void TakeAway(IReadOnlyList<string> names)
+        {
+            // One that fails keeps none of the others from going.
+            void Try(Action what)
+            {
+                try { what(); }
+                catch (Exception e) { log($"  (while it was taken away: {e})"); }
+            }
+            // What was said of them goes with them: what is made in their place may well follow.
+            bool Goes(string step) => names.Contains(InTree(step));
+            unfollowed.RemoveAll(u => Goes(u.Step));
+            loose.RemoveAll(Goes);
+            partly.RemoveAll(Goes);
+            // Before their numbers go: an equation for one that is gone would be marked as broken.
+            Try(() => sizes.LetGoOf(names));
+            foreach (var name in names)
+                Try(() => { if (AllOf(model, comfort).FirstOrDefault(f => f.Name == name) is IFeature there) Delete(there); });
             model.ClearSelection2(true);
-            model.ForceRebuild3(false);
+            Rebuild();
+            var left = Tree().Intersect(names).ToList();
+            if (left.Count == 0) return;
+            stayed.AddRange(left);
+            log($"  (SolidWorks did not take {Named(left)} away again)");
         }
 
         // Reading the part
@@ -487,6 +901,8 @@ namespace Coal.AddIn
         private IEnumerable<IBody2> Bodies() =>
             (((IPartDoc)model).GetBodies2((int)swBodyType_e.swSolidBody, false) as object[])?.OfType<IBody2>() ?? Enumerable.Empty<IBody2>();
 
+        /// <summary>How much the part held when it was measured last, in mm3, as long as nothing was made, taken away or made again since.</summary>
+        private double? measured;
         public Material Material()
         {
             double volume = 0, x = 0, y = 0, z = 0;
@@ -497,8 +913,9 @@ namespace Coal.AddIn
                 y += m[1] * m[3];
                 z += m[2] * m[3];
             }
+            measured = volume * Metre * Metre * Metre;
             return volume > 0
-                ? new Material(volume * Metre * Metre * Metre, new P3(x / volume * Metre, y / volume * Metre, z / volume * Metre))
+                ? new Material(measured.Value, new P3(x / volume * Metre, y / volume * Metre, z / volume * Metre))
                 : default;
         }
 
@@ -531,68 +948,150 @@ namespace Coal.AddIn
             return null;
         }
 
-        public IReadOnlyList<FaceInfo> Faces()
+        /// <summary>SolidWorks gives a list, or nothing where there is none.</summary>
+        private static IEnumerable<T> List<T>(object? found) => (found as object[] ?? Array.Empty<object>()).OfType<T>();
+
+        /// <summary>What can be read of these. One that can't is passed over, so that it doesn't hide what all the others say, and the log tells how many there were.</summary>
+        private List<TRead> Readable<T, TRead>(IEnumerable<T> all, string what, Func<T, TRead> read)
         {
-            var found = new List<FaceInfo>();
-            foreach (IFace2 face in (Body()?.GetFaces() as object[] ?? Array.Empty<object>()).Cast<IFace2>())
+            var (found, failed, count) = (new List<TRead>(), new List<Exception>(), 0);
+            foreach (var one in all)
             {
-                if (!((ISurface)face.GetSurface()).IsPlane()) continue;
-                var looks = Looks((double[])face.Normal);
-                if (looks == null) continue;
-                var loops = (face.GetLoops() as object[] ?? Array.Empty<object>()).Cast<ILoop2>().ToList();
-                object[] Of(ILoop2 loop) => loop.GetEdges() as object[] ?? Array.Empty<object>();
-                var box = (double[])face.GetBox();
-                found.Add(new FaceInfo
-                {
-                    Looks = looks,
-                    Level = box[looks[1] == 'X' ? 0 : looks[1] == 'Y' ? 1 : 2] * Metre,
-                    OutsideEdges = loops.Where(l => l.IsOuter()).SelectMany(Of).ToList(),
-                    AllEdges = loops.SelectMany(Of).ToList(),
-                });
+                count++;
+                try { found.Add(read(one)); }
+                catch (Exception e) { failed.Add(e); }
             }
+            if (failed.Count > 0) log($"  ({failed.Count} of {count} {what} could not be read: {(failed[0] is DesignException known ? known.Message : failed[0].ToString())})");
             return found;
         }
 
-        public IReadOnlyList<EdgeInfo> Edges() =>
-            (Body()?.GetEdges() as object[] ?? Array.Empty<object>()).Select(e => Edge((IEdge)e)).ToList();
+        // What a step works on is flat, or straight or round, and none of those may be missing in silence. SolidWorks need not
+        // tell the surface or the curve of what winds: that is passed over, for no step asks for it.
+
+        public IReadOnlyList<FaceInfo> Faces() => Readable(List<IFace2>(Body()?.GetFaces()), "faces", f => (Face: f, IsFlat: ((ISurface)f.GetSurface()).IsPlane()))
+            .Where(f => f.IsFlat).Select(f => Face(f.Face)).OfType<FaceInfo>().ToList();
+
+        public IReadOnlyList<EdgeInfo> Edges() => Readable(List<IEdge>(Body()?.GetEdges()), "edges", e => (Edge: e, IsPlain: CurveOf(e) is var c && (c.IsLine() || c.IsCircle())))
+            .Where(e => e.IsPlain).Select(e => Edge(e.Edge)).ToList();
+
+        /// <summary>A flat face that is square to the part; null for one that isn't.</summary>
+        private static FaceInfo? Face(IFace2 face)
+        {
+            var looks = Looks((double[])face.Normal);
+            if (looks == null) return null;
+            var loops = List<ILoop2>(face.GetLoops()).ToList();
+            var box = (double[])face.GetBox();
+            return new FaceInfo
+            {
+                Looks = looks,
+                Level = box[looks[1] == 'X' ? 0 : looks[1] == 'Y' ? 1 : 2] * Metre,
+                OutsideEdges = loops.Where(l => l.IsOuter()).SelectMany(l => List<object>(l.GetEdges())).ToList(),
+                AllEdges = loops.SelectMany(l => List<object>(l.GetEdges())).ToList(),
+            };
+        }
 
         public static EdgeInfo Edge(IEdge edge)
         {
-            var curve = (ICurve)edge.GetCurve();
+            var curve = CurveOf(edge);
             var ends = (ICurveParamData)edge.GetCurveParams3();
-            P3 Point(object p) { var v = (double[])p; return new P3(v[0] * Metre, v[1] * Metre, v[2] * Metre); }
             // A circle is told as its middle, the way it faces, and its radius.
             var circle = curve.IsCircle() ? (double[])curve.CircleParams : null;
-            return new EdgeInfo
+            var one = new EdgeInfo
             {
                 Handle = edge,
                 IsLine = curve.IsLine(),
                 Diameter = circle == null ? 0 : circle[6] * 2 * Metre,
-                Middle = circle == null ? default : Point(circle),
-                Start = Point(ends.StartPoint),
-                End = Point(ends.EndPoint),
+                Middle = circle == null ? default : Place(circle),
+                Start = Place(ends.StartPoint),
+                End = Place(ends.EndPoint),
             };
+            // Only where its ends don't tell which it is; and without it the edge is still what it is.
+            try { if (!one.IsLine && !one.IsWhole && HalfWay(edge, ends, 0) is double[] half) one.Half = Place(half); }
+            catch (Exception) { }
+            return one;
         }
 
+        /// <summary>
+        /// The place half way along an edge, and with 1 the way it goes there behind it; null when nothing tells it. The edge itself
+        /// is asked first, for the two numbers are its own. Then the curve it lies on: where the edge runs against that they are told
+        /// swapped and negated, by SolidWorks' own help, and the curve would answer with a place beyond the edge, so they are turned
+        /// back. And for the way it goes two places close together will do as well: nobody knows yet whether a groove's edge tells
+        /// more than its places. A straight one needs none of this: its ends are all there is to it.
+        /// `isOn`: whether the edge can go through there. `tell`: all that came back, where the first answer would not do.
+        /// </summary>
+        private static double[]? HalfWay(IEdge edge, ICurveParamData ends, int ways, Func<P3, bool>? isOn = null, Action<string>? tell = null)
+        {
+            double from = ends.UMinValue, to = ends.UMaxValue, half = (from + to) / 2;
+            double[] PlaceAt(double u) => ((double[])edge.Evaluate2(u, 0)).Take(3).ToArray();
+            var asked = new List<(string Who, Func<object?> Ask)> { ("the edge", () => edge.Evaluate2(half, ways)), ("its curve", () => CurveOf(edge).Evaluate2(ends.Sense ? half : -half, ways)) };
+            if (ways > 0) asked.Add(("two places of the edge", () => PlaceAt(half).Concat(PlaceAt(half + (to - from) / 1e4).Zip(PlaceAt(half - (to - from) / 1e4), (b, a) => b - a)).ToArray()));
+            int length = 3 * (ways + 1);
+            bool IsTold(double[] v) => v.Length >= length && v.Take(length).All(n => !double.IsNaN(n) && !double.IsInfinity(n)) && (ways == 0 || v.Skip(3).Take(3).Any(n => n != 0));
+            double[]? first = null;
+            bool isDone = false;
+            var came = new List<string>();
+            foreach (var (who, ask) in asked)
+            {
+                string answer;
+                try
+                {
+                    var v = ask() as double[];
+                    isDone = v != null && IsTold(v) && (isOn == null || isOn(Place(v)));
+                    if (isDone) first = v;
+                    else if (v != null && IsTold(v)) first ??= v;
+                    // Behind the edge's own numbers there is one more: two whole numbers in the place of a broken one, and the lower of them is 1 when it went well.
+                    bool hasStatus = v?.Length % 3 == 1;
+                    answer = v == null ? "nothing" : string.Join(" ", v.Take(v.Length - (hasStatus ? 1 : 0)).Select(n => n.ToString("G6", CultureInfo.InvariantCulture))) + (hasStatus ? $", status {BitConverter.DoubleToInt64Bits(v.Last()) & 0xffffffff}" : "");
+                }
+                catch (Exception e) { answer = $"{e.GetType().Name}: {e.Message}"; }
+                came.Add($"{who} answers {answer}{(isDone ? ", and COAL goes by that" : "")}");
+                if (isDone) break;
+            }
+            if (!isDone || came.Count > 1) tell?.Invoke(FormattableString.Invariant($"from {Place(ends.StartPoint)} to {Place(ends.EndPoint)}, with the numbers {from:G6} to {to:G6} {(ends.Sense ? "along" : "against")} its curve. Half way {string.Join("; ", came)}"));
+            return first;
+        }
+
+        /// <summary>It is asked for first of all: until then SolidWorks hasn't worked out where the edge begins and ends.</summary>
+        private static ICurve CurveOf(IEdge edge) => (ICurve?)edge.GetCurve() ?? throw new DesignException("SolidWorks tells no curve of it");
+
+        private static P3 Place(object of, int from = 0) { var v = (double[])of; return new P3(v[from] * Metre, v[from + 1] * Metre, v[from + 2] * Metre); }
+
+        private IReadOnlyList<EdgeInfo>? selected;
+        /// <summary>Whether the part was made again since they were selected: SolidWorks has other edges then, and the same ones are where those were.</summary>
+        private bool isMadeAnew;
         public IReadOnlyList<object> SelectedEdges()
         {
-            var selection = (ISelectionMgr)model.SelectionManager;
-            return Enumerable.Range(1, selection.GetSelectedObjectCount2(-1))
-                .Where(i => selection.GetSelectedObjectType3(i, -1) == (int)swSelectType_e.swSelEDGES)
-                .Select(i => selection.GetSelectedObject6(i, -1))
-                .ToList();
+            // One that can't be read is found nowhere again, and then the designer is told so.
+            EdgeInfo One(object edge)
+            {
+                try { return Edge((IEdge)edge); }
+                catch (Exception e) { log($"  (an edge that is selected could not be read: {e})"); return new EdgeInfo { Handle = edge }; }
+            }
+            // Asked before the first step of every change, and only a step that works on them needs it: where nobody can say, that one finds none.
+            selected ??= comfort.Ask<IReadOnlyList<EdgeInfo>>("which edges are selected", Array.Empty<EdgeInfo>(), () =>
+            {
+                var selection = (ISelectionMgr)model.SelectionManager;
+                return Enumerable.Range(1, selection.GetSelectedObjectCount2(-1))
+                    .Where(i => selection.GetSelectedObjectType3(i, -1) == (int)swSelectType_e.swSelEDGES)
+                    .Select(i => One(selection.GetSelectedObject6(i, -1)))
+                    .ToList();
+            });
+            if (!isMadeAnew || selected.Count == 0) return selected.Select(e => e.Handle).ToList();
+            var now = Readable(Bodies().SelectMany(b => List<IEdge>(b.GetEdges())), "edges", Edge);
+            return selected.Select(e => e.Among(now)?.Handle ?? throw new DesignException("the edges you selected were not found again. Select them once more.")).ToList();
         }
 
-        /// <summary>Whether anything in the part's tree is broken or warned about, in SolidWorks' own list.</summary>
-        public IReadOnlyList<string> Broken()
+        /// <summary>What of these is broken, or only warned about, in SolidWorks' own list. One that it says nothing of is not known to be.</summary>
+        private IEnumerable<(string Name, swFeatureError_e Code, bool IsWarning)> Faulty(IEnumerable<IFeature> of)
         {
-            var found = new List<string>();
-            foreach (var f in FeaturesOf(model))
+            foreach (var f in of)
             {
-                int code = f.GetErrorCode2(out bool warning);
-                if (code != (int)swFeatureError_e.swFeatureErrorNone && !warning) found.Add(f.Name);
+                var (code, warning) = comfort.Ask("whether a feature is broken", (swFeatureError_e.swFeatureErrorNone, false), () => ((swFeatureError_e)f.GetErrorCode2(out bool isWarning), isWarning));
+                if (code != swFeatureError_e.swFeatureErrorNone) yield return (f.Name, code, warning);
             }
-            return found;
         }
+
+        /// <summary>`onlySteps`: of what was made, and not of a folder of SolidWorks' own, such as its Equations.</summary>
+        public IReadOnlyList<string> Broken(bool onlySteps = false) => Faulty(onlySteps ? Built() : FeaturesOf(model)).Where(f => !f.IsWarning).Select(f => f.Name).ToList();
     }
 }

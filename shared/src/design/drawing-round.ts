@@ -28,7 +28,7 @@ import {
 } from './drawing-sizes';
 import { cutsOf } from './round-cuts';
 import { reachOf, type PartShape, type ProfileSpot, type RoundPart } from './shape';
-import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
+import { boxRound, cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * How a round part becomes a drawing (docs/drawings.md#what-a-drawing-has). It is what a designer
@@ -39,8 +39,6 @@ import { cross, dot, near, plus, SAME, times, type Place3 } from './vectors';
 
 export interface DrawingOptions {
   sheet: DrawingSheet;
-  /** The threads marked on the part; true when there are some and nothing more is known. */
-  threads: boolean | readonly Thread[];
   /** What the designer said of its sizes. */
   marks: readonly SizeMark[];
 }
@@ -134,14 +132,14 @@ const ALONG_A_CURVE = [0.5, 0.3, 0.7, 0.15, 0.85, 0.05, 0.95];
 const SLENDER = 4;
 
 /** Everything about a round part's drawing that doesn't hang on the sheet or the scale. */
-export function roundOf(found: RoundPart, shape: PartShape, threads: DrawingOptions['threads']) {
+export function roundOf(found: RoundPart, shape: PartShape, threads: readonly Thread[]) {
   const cuts = cutsOf(found, shape, threads);
   const part: RoundPart = { ...found, up: cuts.up };
   // One that goes all along its shaft says how wide that is.
-  const named = (Array.isArray(threads) ? (threads as readonly Thread[]) : []).flatMap((t) => {
+  const named = threads.flatMap((t) => {
     const radius = radiusByName(t.name);
     const { right, start } = part;
-    return radius !== null && t.long === null && t.cut?.whole !== false
+    return radius !== null && t.long === null && !t.cut?.stops.length
       ? [{ at: dot(t.middle, right) - dot(start, right), radius }]
       : [];
   });
@@ -220,6 +218,9 @@ export function roundDrawing(
     radius: r,
   });
   const line = (s: ProfileSpot, way: Place3): DrawingPick => ({ line: placeOf(s, way) });
+  /** The box of some places of the outline, on one side of the part that is always the same one, however it lies. */
+  const boxOnTop = (spots: readonly ProfileSpot[]) =>
+    boxRound(...spots.map((s) => placeOf(s, part.lies[0].up)));
   /** A place on a curve that nothing was cut from, on the side that lies `way`: that is what it is picked by. */
   const placeLeftOn = (c: Curve, way: Place3): ProfileSpot =>
     ALONG_A_CURVE.map((share) => placeOn(c, share)).find((s) => cuts.isClear(s, way)) ??
@@ -273,7 +274,7 @@ export function roundDrawing(
     // The diameters. Of a short part they stand beside it, on the side their face is, the smallest
     // nearest: the widest is put in first, for its thin lines pass all the others. A long one has
     // them on its shafts.
-    const across = (a: Across, key: string) => ({ key, value: a.r * 2, what: 'diameter' as const, count: a.count }); // prettier-ignore
+    const across = (a: Across, key: string) => ({ key, value: a.r * 2, what: 'diameter' as const, count: a.count, at: [cuts.boxAt(a.from, a.to, a.r)] }); // prettier-ignore
     const putAcross = (a: Across, key: string, column: number | null) => {
       const size = across(a, key);
       const shown = shownIn(a);
@@ -396,6 +397,7 @@ export function roundDrawing(
           value: Math.abs(a.to - a.from),
           what: 'length' as const,
           count: 1,
+          at: [cuts.boxAt(a.from, a.to)],
         };
         const from = ringsAt(part, outline, a.from)[0] ?? ringsAt(part, outline, a.from, true)[0];
         const to = a.of ? null : ringsAt(part, outline, a.to, inside)[0]!;
@@ -496,6 +498,7 @@ export function roundDrawing(
         key: `edge ${i + 1}`,
         value: by,
         count: edges.length,
+        at: edges.map((e) => boxOnTop([e.corner, e.middle, e.onWall])),
         ...(kind === 'round'
           ? { what: 'radius' as const }
           : { what: 'bevel' as const, angle: (Math.atan2(high, by) * 180) / Math.PI }),
@@ -522,6 +525,7 @@ export function roundDrawing(
         value: curves[0].radius,
         what: 'radius' as const,
         count: curves.length,
+        at: curves.map(({ band }) => boxOnTop([band.from, band.middle, band.to])),
       };
       // Pointed at where the curve is whole: half-way along it, if any view shows one of them there.
       const { outside } = curves[0].band;
@@ -540,10 +544,11 @@ export function roundDrawing(
     for (const [i, t] of cuts.threads.entries()) {
       const size = {
         key: `thread ${i + 1}`,
-        value: 0,
+        value: t.wide,
         what: 'words' as const,
         words: t.words,
         count: t.at.length,
+        at: t.boxes,
       };
       // Its name goes on the shaft or in the hole it is on, and that is what the line points at.
       const [view, away] = t.outside ? (['side', up] as const) : outlines[0]!;

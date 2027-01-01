@@ -1,4 +1,4 @@
-import type { SolidStep } from '@coal/shared';
+import type { Face, Plane, SolidStep } from '@coal/shared';
 
 type P2 = [number, number];
 type Piece = { circle: P2; diameter: number } | { from: P2; to: P2; through?: P2 };
@@ -8,7 +8,7 @@ export type Made =
   | {
       what: 'pull' | 'cut' | 'spin' | 'groove';
       name: string;
-      plane: 'XY' | 'XZ' | 'YZ';
+      plane: Plane;
       level: number;
       depth: number;
       narrows: number;
@@ -17,12 +17,26 @@ export type Made =
       axis: 'X' | 'Y' | 'Z' | null;
       outlines: Piece[][];
     }
+  /** The groove of a thread, as `ThreadCut` in shared/ tells it: drawn on a plane through its line, and wound round that. */
+  | {
+      what: 'thread cut';
+      name: string;
+      plane: Plane;
+      level: number;
+      way: Face;
+      about: number;
+      from: number;
+      lead: number;
+      long: number;
+      left: boolean;
+      outlines: Piece[][];
+    }
   /** A pattern of what was made before, by its place in the list. The rest is SolidWorks' own work. */
   | {
       what: 'row' | 'turn' | 'mirror' | 'round' | 'bevel' | 'thread';
       name: string;
       of: number[];
-      plane: 'XY' | 'XZ' | 'YZ' | null;
+      plane: Plane | null;
       axis: 'X' | 'Y' | 'Z' | null;
       about: P2;
       by: number;
@@ -31,5 +45,16 @@ export type Made =
       flipped: boolean;
     };
 
+/** How much a step or a thread added or took away, and the middle of that: no place where it is nothing. */
+export interface Did {
+  volume: number;
+  middle: number[];
+}
+
 export function startKernel(): Promise<void>;
-export function volumesOf(made: Made[], steps: SolidStep[]): number[];
+/** `part`: the CAD kernel's own shape. */
+export function makePlanned(
+  made: Made[],
+  steps: SolidStep[],
+  threads: readonly { name: string }[],
+): { steps: Did[]; threads: Did[]; part: unknown };

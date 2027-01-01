@@ -3,7 +3,6 @@ import {
   crowdedMarks,
   grown,
   inTheWay,
-  isMarkOf,
   marksOfSize,
   NEXT_SIZE,
   partsOf,
@@ -128,6 +127,7 @@ export class Room {
   constructor(
     private readonly plan: DrawingPlan,
     readonly view: DrawingView,
+    /** By the keys of this drawing (`marksOn`). */
     private readonly marks: readonly SizeMark[],
   ) {
     this.taken = sheetMarks(plan).filter(belongsTo(plan, view.key));
@@ -135,7 +135,7 @@ export class Room {
 
   /** With what the designer said of it: its text is longer then, and needs more room. */
   private marked<S extends Omit<DrawingSize, 'ways'>>(size: S): S {
-    const mark = this.marks.find((m) => isMarkOf(m, size));
+    const mark = this.marks.find((m) => m.key === size.key);
     const { tolerance, critical } = mark ?? {};
     return { ...size, ...(tolerance && { tolerance }), ...(critical && { critical }) };
   }

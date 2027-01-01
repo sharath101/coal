@@ -7,7 +7,7 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <AssemblyName>Coal.AddIn</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.5.0</Version>
     <!-- xCAD registers the add-in after a build, which only a Windows PC with administrator rights can do: install/install.ps1 does it there. -->
     <XCadRegDll>false</XCadRegDll>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>

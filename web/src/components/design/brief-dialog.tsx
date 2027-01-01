@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { api } from '@/lib/api';
 import { useRefreshDesign } from '@/lib/designs';
+import { useRemembered } from '@/lib/remembered';
 
 const LINES = [
   'purpose',
@@ -34,7 +35,8 @@ export function BriefDialog({ design }: { design: Design }) {
   const t = useTranslations('panel.brief');
   const refresh = useRefreshDesign(design);
   const [open, setOpen] = useState(false);
-  const [typed, setTyped] = useState<Partial<Record<keyof DesignBrief, string>>>({});
+  // As the sizes that are typed: it is still there after they had to sign in again.
+  const [typed, setTyped] = useRemembered<Partial<Record<keyof DesignBrief, string>>>(`brief ${design.id}`, {}); // prettier-ignore
   const save = useMutation({
     mutationFn: () => {
       const brief = Object.fromEntries(
@@ -52,7 +54,7 @@ export function BriefDialog({ design }: { design: Design }) {
     },
     onSuccess: async () => {
       await refresh();
-      setTyped({});
+      setTyped(() => ({}));
       setOpen(false);
     },
   });

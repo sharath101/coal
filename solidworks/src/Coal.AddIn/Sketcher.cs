@@ -18,7 +18,8 @@ namespace Coal.AddIn
     /// <summary>
     /// Draws one sketch and ties it down (docs/designs.md#tied-down). COAL says which relations and
     /// dimensions hold it, exactly enough of them; here they are made, one by one. When a line moves
-    /// under them the sketch is drawn again without, since the shape comes before the ties.
+    /// under them the sketch is drawn again without, since the shape comes before the ties. So each tie is
+    /// a comfort: one that SolidWorks fails at is one that it didn't take.
     /// ⚠ Not run on a real SolidWorks yet: the self-test in the panel is what proves it.
     /// </summary>
     public sealed class Sketcher
@@ -30,32 +31,41 @@ namespace Coal.AddIn
         private readonly ISldWorks app;
         private readonly IModelDoc2 model;
         private readonly Action<string> log;
+        private readonly Comfort comfort;
         private readonly Drawing drawing;
         private readonly string name;
         private readonly IMathUtility maths;
 
         // The sketch being drawn.
+        private ISketch sketch = null!;
         private IMathTransform into = null!;
         private readonly List<ISketchSegment> segments = new List<ISketchSegment>();
         private readonly Dictionary<int, ISketchPoint> guides = new Dictionary<int, ISketchPoint>();
         private readonly HashSet<string> named = new HashSet<string>();
         private readonly int[] texts = new int[2];
-        private int relations, missed;
+        /// <summary>How many relations it has, and how many of them had nothing to do any more.</summary>
+        private int relations, idle;
+        /// <summary>The ties that were not taken, and those that were asked for and don't show in the sketch.</summary>
+        private readonly List<string> missed = new List<string>(), unseen = new List<string>();
         /// <summary>Whether the plane's first direction runs across the sketch: SolidWorks lays some sketches on their side.</summary>
         private bool firstIsAcross;
 
-        public Sketcher(ISldWorks app, IModelDoc2 model, Action<string> log, Drawing drawing, string name)
+        public Sketcher(ISldWorks app, IModelDoc2 model, Action<string> log, Comfort comfort, Drawing drawing, string name)
         {
             this.app = app;
             this.model = model;
             this.log = log;
+            this.comfort = comfort;
             this.drawing = drawing;
             this.name = name;
             maths = (IMathUtility)app.GetMathUtility();
         }
 
-        /// <summary>`axis`: the line an outline is turned round, where no plan holds it. `loose`: whether a line of it can still be dragged.</summary>
-        public IFeature Draw(IFeature plane, (P2 From, P2 To)? axis, List<Held> held, out bool loose)
+        /// <summary>
+        /// `axis`: the line an outline is turned round, where no plan holds it. `loose`: whether a line of it can still be dragged.
+        /// `isHeldPlainly`: whether SolidWorks had to hold some of it, with plain numbers, that COAL's own ties should have held.
+        /// </summary>
+        public IFeature Draw(IFeature plane, (P2 From, P2 To)? axis, List<Held> held, out bool loose, out bool isHeldPlainly)
         {
             var plan = drawing.Plan;
             foreach (bool tying in plan != null ? new[] { true, false } : new[] { false })
@@ -66,34 +76,42 @@ namespace Coal.AddIn
                 plane.Select2(false, 0);
                 var drawer = model.SketchManager;
                 drawer.InsertSketch(true);
-                var sketch = (ISketch?)drawer.ActiveSketch ?? throw new DesignException("SolidWorks opened no sketch.");
+                sketch = (ISketch?)drawer.ActiveSketch ?? throw new DesignException($"“{name}”: SolidWorks opened no sketch.");
                 bool stays;
                 int status;
+                isHeldPlainly = false;
                 try
                 {
                     into = sketch.ModelToSketchTransform;
                     Pieces(drawer, plan, axis);
-                    using (new Unasked(app))
+                    using (new Unasked(app, comfort))
                     {
                         if (tying) TieDown(plan!, held);
+                        status = Status();
+                        // COAL asks for just as many as it takes. So where all of it is tied down, what doesn't show had nothing to do: SolidWorks held that already.
+                        if (status == (int)swConstrainedStatus_e.swFullyConstrained) (relations, idle) = (relations + unseen.Count, idle + unseen.Count);
+                        else missed.AddRange(unseen);
                         // Copies have no plan, and SolidWorks may not have taken every tie: it can hold what is left itself.
-                        if (sketch.GetConstrainedStatus() == (int)swConstrainedStatus_e.swUnderConstrained) HoldTheRest(drawer);
+                        bool isLoose = status == (int)swConstrainedStatus_e.swUnderConstrained;
+                        if (isLoose || status == Unknown) comfort.Do("holding what is left of a sketch with plain numbers", () => HoldTheRest(drawer));
+                        isHeldPlainly = plan != null && (isLoose || !tying || missed.Count > 0);
                     }
-                    status = sketch.GetConstrainedStatus();
-                    stays = plan == null || Stays(plan);
+                    status = Status();
+                    stays = plan == null || comfort.Ask("whether each line of a sketch is where it was drawn", false, () => Stays(plan));
                 }
                 finally
                 {
                     model.ClearSelection2(true);
                     drawer.InsertSketch(true);
                 }
-                loose = status != (int)swConstrainedStatus_e.swFullyConstrained;
+                loose = status != (int)swConstrainedStatus_e.swFullyConstrained && status != Unknown;
                 bool sound = stays && status != (int)swConstrainedStatus_e.swOverConstrained
                     && status != (int)swConstrainedStatus_e.swNoSolution && status != (int)swConstrainedStatus_e.swInvalidSolution;
                 if (tying)
                 {
-                    log($"  “{name}” sketch: {relations} relations and {held.Count} dimensions{(missed > 0 ? $", {missed} not taken" : "")}; "
-                        + (!stays ? "a line moved" : loose ? $"still loose (state {status})" : "all tied down"));
+                    foreach (var tie in missed) log($"  (“{name}” sketch: a tie was not taken: {tie})");
+                    log($"  “{name}” sketch: {relations} relations and {held.Count} dimensions{(idle > 0 ? $", {idle} with nothing to do" : "")}{(missed.Count > 0 ? $", {missed.Count} not taken" : "")}; "
+                        + (!stays ? "a line moved" : loose ? $"still loose (state {status})" : status == Unknown ? "SolidWorks doesn’t say whether it is tied down" : isHeldPlainly ? "SolidWorks holds the rest with plain numbers" : "all tied down"));
                 }
                 if (sound || !tying) return (IFeature)sketch;
                 log("  (drawn again without its ties)");
@@ -109,8 +127,14 @@ namespace Coal.AddIn
             guides.Clear();
             named.Clear();
             texts[0] = texts[1] = 0;
-            relations = missed = 0;
+            relations = idle = 0;
+            missed.Clear();
+            unseen.Clear();
         }
+
+        private const int Unknown = 0;
+        /// <summary>Whether it is tied down, as SolidWorks has it.</summary>
+        private int Status() => comfort.Ask("whether a sketch is tied down", Unknown, () => sketch.GetConstrainedStatus());
 
         // The lines
 
@@ -128,7 +152,7 @@ namespace Coal.AddIn
         private void Pieces(ISketchManager drawer, SketchPlan? plan, (P2 From, P2 To)? axis)
         {
             // Straight into the sketch, where SolidWorks would otherwise snap each line to what is near.
-            bool wasAdding = drawer.AddToDB;
+            bool wasAdding = comfort.Ask("how lines were drawn before", false, () => drawer.AddToDB);
             drawer.AddToDB = true;
             try
             {
@@ -153,7 +177,7 @@ namespace Coal.AddIn
                 {
                     if (plan.Points[i].Is != "guide") continue;
                     var at = At(Place(plan.Points[i].At));
-                    if (drawer.CreatePoint(at.X, at.Y, 0) is ISketchPoint point) guides[i] = point;
+                    if (comfort.Ask<object?>("a point that is only there to be measured to", null, () => drawer.CreatePoint(at.X, at.Y, 0)) is ISketchPoint point) guides[i] = point;
                 }
             }
             finally
@@ -195,6 +219,7 @@ namespace Coal.AddIn
             PointOf(i) is ISketchPoint p ? Apart(p, At(Place(plan.Points[i].At))) < Same : plan.Points[i].Is == "guide");
 
         private static string Id(ISketchPoint p) => string.Join(",", ((Array)p.GetID()).Cast<object>());
+        private static bool IsOne(IReadOnlyList<object?> points) => points.All(p => p is ISketchPoint) && points.Cast<ISketchPoint>().Select(Id).Distinct().Count() == 1;
 
         /// <summary>Ends that meet become one point, so that no side can be pulled off its neighbour.</summary>
         private void Join(SketchPlan plan)
@@ -209,11 +234,11 @@ namespace Coal.AddIn
                     var other = here.Skip(1).FirstOrDefault(p => Id(p) != Id(here[0]) && !beside.Contains(Id(p)));
                     if (other == null) break;
                     string id = Id(other);
-                    Relate("sgMERGEPOINTS", here[0], other);
+                    Ask("sgMERGEPOINTS", here[0], other);
                     // Where the two stay two, they are held in the same place instead.
                     here = EndsAt(at);
                     if (here.All(p => Id(p) != id) || here.All(p => Id(p) == id)) continue;
-                    Relate("sgCOINCIDENT", here.First(p => Id(p) != id), here.First(p => Id(p) == id));
+                    Ask("sgCOINCIDENT", here.First(p => Id(p) != id), here.First(p => Id(p) == id));
                     beside.Add(id);
                 }
             }
@@ -225,19 +250,15 @@ namespace Coal.AddIn
         {
             var (zero, along) = (At(new P2(0, 0)), At(new P2(1, 0)));
             firstIsAcross = Math.Abs(along.X - zero.X) > Math.Abs(along.Y - zero.Y);
-            Join(plan);
+            comfort.Do("making one point of ends that meet", () => Join(plan));
             foreach (var tie in plan.Ties)
             {
                 bool measure = tie.Kind == "distance" || tie.Kind == "radius" || tie.Kind == "diameter";
-                if (measure ? Measure(plan, tie, held) : Relate(plan, tie))
-                {
-                    if (!measure) relations++;
-                }
-                else
-                {
-                    missed++;
-                    log($"  (“{name}” sketch: a tie was not taken: {tie.Kind} {(tie.Piece >= 0 ? $"of piece {tie.Piece} " : "")}{string.Join(", ", tie.Pieces)}{string.Join(", ", tie.Points.Select(p => p?.ToString() ?? "origin"))})");
-                }
+                string told = $"{tie.Kind} {(tie.Piece >= 0 ? $"of piece {tie.Piece} " : "")}{string.Join(", ", tie.Pieces)}{string.Join(", ", tie.Points.Select(p => p?.ToString() ?? "origin"))}";
+                var taken = comfort.Ask<bool?>("what ties a sketch down", false, () => measure ? Measure(plan, tie, held) : Relate(plan, tie));
+                if (taken == null) unseen.Add(told);
+                else if (taken == false) missed.Add(told);
+                else if (!measure) relations++;
             }
             model.ClearSelection2(true);
         }
@@ -257,11 +278,23 @@ namespace Coal.AddIn
             return what.All(Pick);
         }
 
-        private bool Relate(string relation, params object?[] what)
+        private bool Ask(string relation, params object?[] what)
         {
             if (!PickOnly(what)) return false;
             model.SketchAddConstraints(relation);
             return true;
+        }
+
+        /// <summary>
+        /// Whether these are related so by now; null when nothing shows it. The call says nothing when it did nothing, as by a name that
+        /// this SolidWorks doesn't know: only one relation more in the sketch shows it. Two ends that are joined are none, and are looked
+        /// at by themselves. Where SolidWorks can't count them, one that was asked for is taken for made.
+        /// </summary>
+        private bool? Relate(string relation, params object?[] what)
+        {
+            int? Count() => comfort.Ask<int?>("how many relations a sketch has", null, () => (sketch.RelationManager as ISketchRelationManager)?.GetRelationsCount((int)swSketchRelationFilterType_e.swAll));
+            int? before = Count();
+            return !Ask(relation, what) ? false : Count() <= before ? (bool?)null : true;
         }
 
         private bool PickOrigin(int mark)
@@ -277,7 +310,7 @@ namespace Coal.AddIn
             return point.Select4(true, data);
         }
 
-        private bool Relate(SketchPlan plan, Tie tie)
+        private bool? Relate(SketchPlan plan, Tie tie)
         {
             switch (tie.Kind)
             {
@@ -285,14 +318,23 @@ namespace Coal.AddIn
                     var line = plan.Pieces[tie.Piece].Line!;
                     var (a, b) = (At(Place(line[0])), At(Place(line[1])));
                     return Relate(Math.Abs(b.X - a.X) > Math.Abs(b.Y - a.Y) ? "sgHORIZONTAL2D" : "sgVERTICAL2D", segments[tie.Piece]);
-                case "concentric": return Relate("sgCONCENTRIC", segments[tie.Pieces[0]], segments[tie.Pieces[1]]);
+                case "concentric":
+                    // SolidWorks makes one of points that lie together, of these two middles as well. They are related by that: once more might be one too many.
+                    if (comfort.Ask("whether two circles share the point in their middle", false, () => IsOne(tie.Pieces.Select(i => (segments[i] as ISketchArc)?.GetCenterPoint2()).ToList())))
+                    {
+                        idle++;
+                        return true;
+                    }
+                    return Relate("sgCONCENTRIC", segments[tie.Pieces[0]], segments[tie.Pieces[1]]);
                 case "tangent": return Relate("sgTANGENT", segments[tie.Pieces[0]], segments[tie.Pieces[1]]);
                 case "equal": return Relate("sgSAMELENGTH", segments[tie.Pieces[0]], segments[tie.Pieces[1]]);
                 case "on": return Relate("sgCOINCIDENT", PointOf(tie.Point), segments[tie.Piece]);
                 case "origin": return Relate("sgCOINCIDENT", PointOf(tie.Point), Origin);
                 case "aligned":
-                    // The same place across means that one stands straight above the other.
-                    return Relate(tie.Way == 0 == firstIsAcross ? "sgVERTPOINTS2D" : "sgHORIZONTALPOINTS2D", PointOf(tie.Points[0]), PointOf(tie.Points[1]));
+                    var two = new[] { PointOf(tie.Points[0]), PointOf(tie.Points[1]) };
+                    if (tie.Way == 0 != firstIsAcross) return Relate("sgHORIZONTALPOINTS2D", two);
+                    // The same place across means that one stands straight above the other. SolidWorks' help had the second name for that until 2022.
+                    return Relate("sgVERTICALPOINTS2D", two) ?? Relate("sgVERTPOINTS2D", two);
                 default: return false;
             }
         }
@@ -309,9 +351,9 @@ namespace Coal.AddIn
             foreach (var way in ways)
             {
                 if (!(tie.Kind == "distance" ? PickOnly(PointOf(tie.Points[0]), PointOf(tie.Points[1])) : PickOnly(segments[tie.Piece]))) return false;
-                if (!(way() is IDisplayDimension shown)) continue;
-                var dimension = (IDimension)shown.GetDimension2(0);
-                if (Math.Abs(dimension.SystemValue - tie.Value / Metre) < Same && dimension.DrivenState != (int)swDimensionDrivenState_e.swDimensionDriven)
+                if (!(comfort.Ask<object?>("one way of making a dimension of a sketch", null, way) is IDisplayDimension shown)) continue;
+                if (comfort.Ask<IDimension?>("what a dimension of a sketch measures", null, () => shown.GetDimension2(0) is IDimension one
+                    && Math.Abs(one.SystemValue - tie.Value / Metre) < Same && one.DrivenState != (int)swDimensionDrivenState_e.swDimensionDriven ? one : null) is IDimension dimension)
                 {
                     if (tie.Name != null && named.Add(tie.Name)) SolidWorksCad.Rename(dimension, tie.Name, log);
                     held.Add(new Held(dimension, tie));

@@ -13,9 +13,9 @@ import {
   type DrawingView,
   type ViewLines,
 } from '@coal/shared';
-import { beforeAll, describe, expect, it } from 'vitest';
-import { CadBuilder } from '../src/modules/designs/builder';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { shapeOf } from '../src/modules/designs/read-shape.mjs';
+import { PATIENT, patientBuilder } from './patient-builder';
 import { startKernel } from './planned-parts.mjs';
 import { viewLines } from '../src/modules/designs/view-lines.mjs';
 import {
@@ -37,17 +37,22 @@ type Place = [number, number, number];
  * built by COAL's CAD kernel and read back from their STEP file, as one from SolidWorks is. It
  * needs no outside service.
  */
-const builder = new CadBuilder({ buildTimeoutMs: 60_000 });
+const builder = patientBuilder();
+vi.setConfig({ testTimeout: PATIENT });
 
-const stepOf = async (key: string): Promise<Buffer> => {
-  const solved = solveDesign(SAMPLE_DESIGNS.find((s) => s.key === key)!.recipe);
+/** A made-up part, as it is or with some of its sizes changed. */
+const stepOf = async (key: string, sizes: Record<string, number> = {}): Promise<Buffer> => {
+  const { recipe } = SAMPLE_DESIGNS.find((s) => s.key === key)!;
+  const now = recipe.sizes.map((z) => ({ ...z, value: sizes[z.name] ?? z.value }));
+  const solved = solveDesign({ ...recipe, sizes: now });
   if (!solved.ok) throw new Error(JSON.stringify(solved.problems));
   const built = await builder.build(solved.steps);
   if (!built.ok) throw new Error('not built');
   return built.step;
 };
 
-const readOf = async (key: string) => (await builder.read(await stepOf(key), viewsToDraw))!;
+const readOf = async (key: string, sizes?: Record<string, number>) =>
+  (await builder.read(await stepOf(key, sizes), viewsToDraw))!;
 
 /** How far the lines of a view reach, from the middle of the view, in the part's millimetres. */
 function reachOf({ lines }: ViewLines, v: DrawingView) {
@@ -64,7 +69,7 @@ function reachOf({ lines }: ViewLines, v: DrawingView) {
 beforeAll(startKernel);
 
 describe('a finished part, read from its STEP file', () => {
-  it.concurrent.each(['grip', 'sunk-plate'] as const)(
+  it.concurrent.each(['grip', 'sunk-plate', 'tapped-plate'] as const)(
     'is what the panel holds of the self-test’s parts: %s',
     async (key) => {
       // Written again with COAL_WRITE_SAMPLES=1 (add-in.test.ts).
@@ -146,6 +151,26 @@ describe('a finished part, read from its STEP file', () => {
       }
     },
   );
+
+  it.concurrent.each<
+    Record<'across' | 'deep' | 'outer', string> & { sizes: Record<string, number> }
+  >([
+    { sizes: {}, across: '30.00', deep: '13.40', outer: 'R25.50' },
+    // With these two it had no drawing at all.
+    { sizes: { Length: 24 }, across: '24.00', deep: '12.09', outer: 'R25.50' },
+    { sizes: { Width: 13.2 }, across: '30.00', deep: '15.05', outer: 'R26.60' },
+  ])('is no round part where the line it bends round lies outside it: $sizes', async (curved) => {
+    const { shape, seen } = await readOf('curved-cage', curved.sizes);
+    expect(roundPartOf(shape)).toBeNull();
+    const plan = drawingOf(shape, { seen });
+    const told = plan.sizes.map(textOf);
+    // As round as the circle it is a piece of, it said 51 mm for a cage that is 30 mm long.
+    expect(told).toEqual(
+      expect.arrayContaining([curved.across, curved.deep, curved.outer, '9.00']),
+    );
+    expect(plan.sizes.filter((s) => s.what === 'diameter')).toEqual([]);
+    expect(crowdedMarks(plan)).toEqual([]);
+  });
 
   it('hatches what the cut goes through, and nothing else', async () => {
     const { shape, seen } = await readOf('grip');

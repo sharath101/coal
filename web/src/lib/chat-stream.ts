@@ -7,6 +7,7 @@ import {
   readProblem,
   sendMessage,
 } from '@coal/shared';
+import { ask } from './api';
 
 /**
  * Sends a message and yields the reply as it is written, from the event stream the API sends when
@@ -23,7 +24,7 @@ export async function* streamReply(
   openPart?: OpenPart,
   bridge?: number,
 ): AsyncGenerator<ChatStreamEvent> {
-  const response = await fetch(API_BASE_PATH + fillPath(sendMessage.path, { id: chatId }), {
+  const response = await ask(API_BASE_PATH + fillPath(sendMessage.path, { id: chatId }), {
     method: 'POST',
     headers: { accept: 'text/event-stream', 'content-type': 'application/json' },
     body: JSON.stringify({

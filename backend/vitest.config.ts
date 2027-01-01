@@ -5,7 +5,8 @@ export default defineConfig({
     include: ['src/**/*.test.ts', 'test/**/*.test.ts'],
     globalSetup: ['test/global-setup.ts'],
     env: { NODE_ENV: 'test' },
-    testTimeout: 20_000,
+    // Three times what the longest takes on four cores while other files build parts for real (test/patient-builder.ts).
+    testTimeout: 60_000,
     hookTimeout: 60_000,
   },
 });

@@ -140,7 +140,7 @@ const ChartPerson = z.object({
   me: z.boolean(),
 });
 
-/** A box of the whole chart (docs/my-team.md#the-org-chart). */
+/** A box of the whole chart (docs/my-team.md#the-pages). */
 export const OrgChartBox = z.object({
   /** The position's key, with the product line's id where the box has a seat per line. */
   id: z.string(),

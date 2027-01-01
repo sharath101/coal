@@ -232,6 +232,10 @@ export const plainText = (parts: MessagePart[]): string =>
     .replace(/\s*\[S\d+\]/g, '')
     .trim();
 
+/** What a person wrote in a message. The name of a file they attached, and its id, are no words of theirs. */
+export const ownWords = (parts: MessagePart[]): string =>
+  parts.flatMap((p) => (p.type === 'text' ? [p.text] : [])).join('\n');
+
 /** The files attached to the messages of a chat: what the assistant may read in it. */
 export async function attachedFileIds(ex: Executor, chatId: string): Promise<Set<string>> {
   const rows = await ex

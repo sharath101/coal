@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -21,14 +22,24 @@ namespace Coal.AddIn
         /// <summary>More than any part, and less than would fill a disk.</summary>
         private const long MostBytes = 500L * 1024 * 1024;
         private readonly ISldWorks app;
-        /// <summary>The last change to an open part, to take back at once.</summary>
-        private (IModelDoc2 Model, SolidWorksCad Cad, IReadOnlyList<object> Made, IReadOnlyList<Number> Sizes)? last;
+        /// <summary>The last change to an open part, to take back at once. `Missing`: which threads were missing in it before; null when that couldn't be read.</summary>
+        private (IModelDoc2 Model, SolidWorksCad Cad, IReadOnlyList<object> Made, IReadOnlyList<Number> Sizes, IReadOnlyList<string>? Missing)? last;
+        /// <summary>The way of cutting a thread that was right in this SolidWorks last: it is tried first from then on.</summary>
+        private string? threadWay;
         /// <summary>The part COAL was last given to read, as SolidWorks measured it then.</summary>
         private Material? looked;
         /// <summary>The files on their way to COAL, or from there: `Piece` and `Upload` give these and no others.</summary>
         private readonly Dictionary<string, string> collected = new Dictionary<string, string>();
+        /// <summary>For whatever is not needed of SolidWorks: a new one for each piece of work, so that its log says what failed in it.</summary>
+        private Comfort comfort;
 
-        public Actions(ISldWorks app) => this.app = app;
+        /// <summary>Made once, when SolidWorks starts.</summary>
+        public Actions(ISldWorks app)
+        {
+            this.app = app;
+            comfort = new Comfort(Log);
+            Unasked.GiveBack(app, Log);
+        }
 
         private static HttpClient OwnWeb()
         {
@@ -53,19 +64,33 @@ namespace Coal.AddIn
         }
 
         public void Log(string words) => Files.Log(words);
+        /// <summary>Before a piece of work.</summary>
+        private void Begin()
+        {
+            Files.TurnOver();
+            comfort = new Comfort(Log);
+        }
+        /// <summary>The first words of a piece of work.</summary>
+        private void LogStart(string words)
+        {
+            Begin();
+            Log(words);
+        }
 
+        private static string Version => typeof(Actions).Assembly.GetName().Version!.ToString(3);
+        private string Revision() => comfort.Ask<string?>("which SolidWorks it is", null, () => app.RevisionNumber()) ?? "of an unknown version";
         public object Hello() => new
         {
             bridge = Bridge.Version,
-            addIn = typeof(Actions).Assembly.GetName().Version.ToString(3),
-            solidworks = app.RevisionNumber(),
+            addIn = Version,
+            solidworks = Revision(),
         };
 
         private IModelDoc2? Active() => app.ActiveDoc as IModelDoc2;
 
         private IModelDoc2 OpenPartOrRefuse()
         {
-            var model = Active() ?? throw new DesignException("No part is open.");
+            var model = Active() ?? throw new DesignException("No part is open. Open the part first.");
             if (!Drawings.Is(model, swDocumentTypes_e.swDocPART)) throw new DesignException("Open the part itself: this works on parts, not on assemblies or drawings.");
             return model;
         }
@@ -87,32 +112,89 @@ namespace Coal.AddIn
             bool there = Windows.IsInFront(app, model);
             if (!there && !Windows.BringForward(app, model)) throw new DesignException($"“{model.GetTitle()}” could not be brought to the front. Click on its window, and try again.");
             try { work(); }
-            finally { if (!there && before != null) Windows.BringForward(app, before); }
+            finally { if (!there && before != null) comfort.Do("the window that was in front before", () => Windows.BringForward(app, before)); }
         }
+
+        private void Close(IModelDoc2 model) => comfort.Do("closing a window of COAL’s own", () => Windows.Close(app, model));
+        /// <summary>The part from its corner, and all of it.</summary>
+        private void Show(IModelDoc2 model) => comfort.Do("showing the part from its corner", () =>
+        {
+            model.ShowNamedView2("*Isometric", (int)swStandardViews_e.swIsometricView);
+            model.ViewZoomtofit2();
+        });
 
         public object OpenPart()
         {
             var part = PartInFront();
-            return new { part = part != null ? PartReader.Read(app, part) : null };
+            return new { part = part != null ? PartReader.Read(app, part, comfort) : null };
         }
 
         // Building
 
-        /// <summary>Builds steps in a new part. A part that comes out wrong is closed and never saved.</summary>
-        private (IModelDoc2 Model, SolidWorksCad Cad) NewFrom(PartToBuild part)
+        /// <summary>
+        /// Builds a new part: its steps, and then its threads. One that comes out wrong is closed and never saved. Between
+        /// two steps SolidWorks answers its own windows, so it looks stuck only while it works on one; Esc stops it.
+        /// </summary>
+        private async Task<(IModelDoc2 Model, SolidWorksCad Cad, ThreadCutter Threads)> NewFrom(PartToBuild part, Func<int, Task> tell, bool everyWay = false)
         {
-            var model = Blank.Part(app, Log);
+            const string Stopped = "you stopped it, so the unfinished part was closed again.";
+            StoppedException Closed() => new StoppedException("the new part was closed before it was finished. Start it again.", isMeant: false);
+            var model = Blank.Part(app, Log, comfort);
+            SolidWorksCad? cad = null;
             try
             {
-                var cad = new SolidWorksCad(app, model, Log, part.Sizes);
-                new PartBuilder(cad).Build(part.Steps, part.Volumes, part.Centres);
-                var broken = cad.Broken();
-                if (broken.Count > 0) throw new DesignException($"SolidWorks marks “{broken[0]}” as broken.");
-                return (model, cad);
+                using (new Unasked(app, model, comfort))
+                using (var bar = new StatusBar(app, "COAL is building the part", part.Steps.Count + part.Threads.Count, comfort))
+                {
+                    async Task Next(int i)
+                    {
+                        if (!bar.At(i + 1)) throw new StoppedException(Stopped);
+                        // Before anything else is asked of it: once its window is gone it answers nothing.
+                        if (Windows.IsGone(model)) throw Closed();
+                        bool IsInSketch() => comfort.Ask("whether a sketch is open", false, () => model.SketchManager.ActiveSketch != null);
+                        // One that is open by now is COAL's own, left by a call that failed: that is no click of theirs.
+                        bool was = IsInSketch();
+                        await tell(i);
+                        // The designer can click elsewhere meanwhile: what is made next has to be made in this part, and in no sketch of theirs.
+                        if (Windows.IsGone(model) || !comfort.Ask("which window is in front", true, () => Windows.IsInFront(app, model) || Windows.BringForward(app, model))) throw Closed();
+                        if (!was && IsInSketch())
+                            throw new StoppedException("a sketch was opened in the new part while COAL was building it. Start it again, and don’t click in SolidWorks until it is done.", isMeant: false);
+                    }
+                    cad = new SolidWorksCad(app, model, Log, part.Sizes) { Stopped = Stopped };
+                    cad.ReadTheBar();
+                    var ofOld = cad.Broken();
+                    await new PartBuilder(cad, marks: part.Threads.Count == 0, isNew: true).Build(part.Steps, part.Volumes, part.Centres, Next);
+                    var broken = cad.Broken(onlySteps: true);
+                    if (broken.Count > 0) throw new DesignException($"SolidWorks marks “{broken[0]}” as broken.");
+                    // A folder of SolidWorks' own, such as its Equations, is nothing of the part's shape.
+                    foreach (var folder in cad.Broken().Except(ofOld)) cad.Note($"SolidWorks marks “{folder}” as broken. The shape of the part is right all the same. Look what it says there before you change a size.");
+                    // A thread that would break something is only marked: from here on nothing refuses the part.
+                    var threads = new ThreadCutter(cad, part.Ways, threadWay, everyWay);
+                    await threads.Make(part.Threads, i => Next(part.Steps.Count + i));
+                    // To the last thread it looks like a way that failed.
+                    if (Windows.IsGone(model)) throw Closed();
+                    threadWay = threads.RightWay;
+                    cad.LogEquations();
+                    return (model, cad, threads);
+                }
+            }
+            catch (Exception e) when (!(e is StoppedException) && Windows.IsGone(model))
+            {
+                // Whatever it was that failed, it failed for that.
+                Log($"  (the window of the new part is gone: {e})");
+                throw Closed();
+            }
+            catch (Exception e) when (!(e is StoppedException))
+            {
+                bool isStopped = cad?.WasStopped() == true;
+                if (isStopped) Log($"  (SolidWorks was stopped while it made the part again: {e})");
+                Close(model);
+                if (isStopped) throw new StoppedException(Stopped);
+                throw;
             }
             catch
             {
-                app.CloseDoc(model.GetTitle());
+                Close(model);
                 throw;
             }
         }
@@ -127,19 +209,44 @@ namespace Coal.AddIn
             };
         }
 
-        public object Build(string name, string designId, int proposal, PartToBuild part)
+        public async Task<object> Build(string name, string designId, int proposal, PartToBuild part, Tell tell)
         {
-            Log($"=== Build “{name}”, proposal {proposal}: {part.Steps.Count} steps");
-            var (model, cad) = NewFrom(part);
-            // So the part is known again when it is saved to COAL, or asked about.
-            var facts = model.Extension.CustomPropertyManager[""];
-            foreach (var (key, value) in new[] { ("COAL design", designId), ("COAL proposal", proposal.ToString()) })
-                facts.Add3(key, (int)swCustomInfoType_e.swCustomInfoText, value, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue);
-            model.ShowNamedView2("*Isometric", (int)swStandardViews_e.swIsometricView);
-            model.ViewZoomtofit2();
-            Log("=== Built");
-            return new { facts = Facts(cad), notes = cad.Notes() };
+            LogStart($"=== Build “{name}”, proposal {proposal}: {part.Steps.Count} steps, {part.Threads.Count} threads");
+            var clock = Stopwatch.StartNew();
+            var (model, cad, threads) = await NewFrom(part, i => tell("steps", i, part.Steps.Count + part.Threads.Count));
+            // So the part is known again when it is saved to COAL, or asked about; and so are its threads, when something is added to it or it is drawn.
+            Remember(model, "COAL design", new[] { designId });
+            Remember(model, "COAL proposal", new[] { proposal.ToString() });
+            Remember(model, ThreadsOfPart, threads.MadeOf);
+            Remember(model, MissingInPart, cad.MissingThreads.Select(t => t.ToString()));
+            Show(model);
+            Log($"=== Built in {clock.Elapsed.TotalSeconds:0} s");
+            // `threads`: those that were really cut. COAL holds the part to what it is with these and no others. `untried`: those that to build it again can't help.
+            return new { facts = Facts(cad), notes = cad.Notes(), threads = threads.Cut, untried = threads.Untried };
         }
+
+        /// <summary>The part's own properties that say what its threads are made of, by name in the tree; and which are neither cut nor marked in it, each with where it would start.</summary>
+        private const string ThreadsOfPart = "COAL threads", MissingInPart = "COAL threads missing", Between = " | ";
+        /// <summary>
+        /// Keeps names in a property of the part, each once. As others found, SolidWorks cuts one off after 1023 characters. So
+        /// what is too much is left out by whole names: of what a thread is made of, one that isn't there counts as the
+        /// designer's own, and is looked at more closely; and of threads that are missing it keeps the first thirty or so.
+        /// </summary>
+        private void Remember(IModelDoc2 part, string property, IEnumerable<string> names)
+        {
+            const int Most = 1000;
+            int length = 0;
+            var text = string.Join(Between, names.Distinct().TakeWhile(n => (length += n.Length + Between.Length) <= Most));
+            if (text == "" && !(Remembered(part, property)?.Count > 0)) return;
+            comfort.Do("what COAL knows a part by later, kept in it", () => part.Extension.CustomPropertyManager[""].Add3(property, (int)swCustomInfoType_e.swCustomInfoText, text, (int)swCustomPropertyAddOption_e.swCustomPropertyReplaceValue));
+        }
+
+        /// <summary>Null when it can't be read.</summary>
+        private IReadOnlyList<string>? Remembered(IModelDoc2 part, string property) => comfort.Ask<IReadOnlyList<string>?>("what COAL knows a part by, as the part has kept it", null, () =>
+        {
+            part.Extension.CustomPropertyManager[""].Get6(property, false, out _, out string kept, out _, out _);
+            return (kept ?? "").Split(new[] { Between }, StringSplitOptions.RemoveEmptyEntries);
+        });
 
         /// <summary>A number of an open part that can be set: a dimension, or one of the sizes COAL gave the part.</summary>
         private sealed class Number
@@ -161,7 +268,10 @@ namespace Coal.AddIn
                 if (!set(own(to))) throw new DesignException($"SolidWorks did not take {to} for {Name}.");
             }
 
-            public void Back() => set(Was);
+            /// <summary>Whether SolidWorks took it back.</summary>
+            public bool Back() => set(Was);
+            /// <summary>What it was, as the designer knows it.</summary>
+            public override string ToString() => FormattableString.Invariant($"“{Name}” back to {Was / own(1):0.####}");
         }
 
         private static Number Find(IModelDoc2 model, string name)
@@ -172,7 +282,8 @@ namespace Coal.AddIn
                 if (size.Name == null) throw new DesignException($"The part has no size called {name}.");
                 return new Number(name, size.Value, to => SizeLinks.Set(model, name, to), to => to);
             }
-            var found = (IDimension?)model.Parameter(name) ?? throw new DesignException($"The part has no size called {name}.");
+            // By SolidWorks' own help it may find none by its name when one of three signs is in that of the feature, as in “Hole 3.5”. So then it is looked for as it was read for the list.
+            var found = (IDimension?)model.Parameter(name) ?? PartReader.NumbersOf(model).Where(n => n.Name == name).Select(n => n.Is).FirstOrDefault() ?? throw new DesignException($"The part has no size called {name}.");
             var type = (swDimensionParamType_e)found.GetType();
             return new Number(name, found.SystemValue,
                 to => found.SetSystemValue3(to, (int)swSetValueInConfiguration_e.swSetValue_InThisConfiguration, null) == (int)swSetValueReturnStatus_e.swSetValue_Successful,
@@ -184,45 +295,73 @@ namespace Coal.AddIn
         public object Change(IReadOnlyList<Step> steps, IReadOnlyList<DimensionChange> dimensions)
         {
             var model = OpenPartOrRefuse();
-            Log($"=== Change “{model.GetTitle()}”: {steps.Count} steps, {dimensions.Count} sizes");
+            LogStart($"=== Change “{model.GetTitle()}”: {steps.Count} steps, {dimensions.Count} sizes");
             var cad = new SolidWorksCad(app, model, Log);
+            cad.ReadTheBar();
             var broken = new HashSet<string>(cad.Broken());
             // All of them must be there before the first one is touched.
             var sizes = dimensions.Select(d => Find(model, d.Dimension)).ToList();
+            var (threads, missing, tree) = (Remembered(model, ThreadsOfPart) ?? Array.Empty<string>(), Remembered(model, MissingInPart), cad.Tree());
             IReadOnlyList<object> made = Array.Empty<object>();
             try
             {
-                made = new PartBuilder(cad).Build(steps, null);
-                for (int i = 0; i < sizes.Count; i++) sizes[i].Set(dimensions[i].To);
-                model.ForceRebuild3(false);
+                using (new Unasked(app, model, comfort))
+                {
+                    made = new PartBuilder(cad).Build(steps, null, null, i => { cad.GoTo(steps[i], threads); return Task.CompletedTask; }).GetAwaiter().GetResult();
+                    cad.GoOn();
+                    for (int i = 0; i < sizes.Count; i++) sizes[i].Set(dimensions[i].To);
+                    cad.Rebuild(all: true);
+                }
                 var spoilt = cad.Broken().FirstOrDefault(b => !broken.Contains(b));
                 if (spoilt != null) throw new DesignException($"it breaks “{spoilt}”, a later step of this part. Everything was taken back.");
+                // Where nobody can say what stands there by now it stays as it is.
+                if (missing != null) Remember(model, MissingInPart, missing.Concat(cad.MissingThreads.Select(t => t.ToString())));
             }
-            catch
+            catch (Exception e)
             {
-                Restore(model, cad, made, sizes);
+                bool isStopped = e is StoppedException || cad.WasStopped();
+                // Half of a step too, which is in nobody's list of what was made.
+                string left = string.Concat(Restore(model, cad, sizes, () => cad.BackTo(tree)).Select(words => " " + words));
+                if (isStopped) throw new StoppedException(cad.Stopped + left);
+                if (e is DesignException && left != "") throw new DesignException(e.Message + left);
+                if (left != "") e.Data[DesignException.Stayed] = left;
                 throw;
             }
-            last = (model, cad, made, sizes);
+            last = (model, cad, made, sizes, missing);
             Log("=== Changed");
-            return new { steps = steps.Count + dimensions.Count };
+            return new { steps = steps.Count + dimensions.Count, notes = cad.Notes() };
         }
 
-        private static void Restore(IModelDoc2 model, SolidWorksCad cad, IReadOnlyList<object> made, IReadOnlyList<Number> sizes)
+        /// <summary>Answers what stayed though it was to be taken back, in words for the designer: the sizes, and the features.</summary>
+        private IReadOnlyList<string> Restore(IModelDoc2 model, SolidWorksCad cad, IReadOnlyList<Number> sizes, Action takeAway)
         {
-            foreach (var size in sizes) size.Back();
-            foreach (var one in made.Reverse()) cad.Remove(one);
-            model.ForceRebuild3(false);
+            var stayed = new List<string>();
+            using (new Unasked(app, model, comfort))
+                cad.TakeBack(() =>
+                {
+                    // One that fails keeps nothing else from going back.
+                    stayed.AddRange(sizes.Where(size => !comfort.Ask("taking a size back", false, size.Back)).Select(size => size.ToString()));
+                    takeAway();
+                });
+            var left = new List<string>();
+            if (stayed.Count > 0) left.Add($"SolidWorks did not take {string.Join(", ", stayed)}. Change {(stayed.Count == 1 ? "it" : "them")} by hand.");
+            if (cad.Left() is string features) left.Add(features);
+            return left;
         }
 
         public object Undo()
         {
-            if (!last.HasValue) throw new DesignException("There is nothing of COAL's to take back.");
-            var (model, cad, made, sizes) = last.Value;
+            if (!last.HasValue || Windows.IsGone(last.Value.Model)) throw new DesignException("There is nothing of COAL's to take back.");
+            var (model, cad, made, sizes, missing) = last.Value;
             if (!ReferenceEquals(Active(), model) && Active()?.GetTitle() != model.GetTitle())
                 throw new DesignException($"Go back to “{model.GetTitle()}” first.");
-            Restore(model, cad, made, sizes);
+            // The designer may have moved it since.
+            cad.ReadTheBar();
+            // One by one: what they made since is theirs, and stays.
+            var left = Restore(model, cad, sizes, () => { foreach (var one in made.Reverse()) cad.Remove(one); });
+            if (missing != null) Remember(model, MissingInPart, missing);
             last = null;
+            if (left.Count > 0) throw new DesignException(string.Join(" ", left));
             Log("=== Taken back");
             return new { steps = made.Count + sizes.Count };
         }
@@ -230,44 +369,221 @@ namespace Coal.AddIn
         /// <summary>Of a folder full of them the log of the self-test has only the first.</summary>
         private const int MostSheets = 8;
 
-        public async Task<object> SelfTest(IReadOnlyList<(string Key, string Name, PartToBuild Part)> parts, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> drawings)
+        public async Task<object> SelfTest(IReadOnlyList<TestPart> parts, IReadOnlyList<(string Key, string Of, DrawingPlan Plan)> drawings, Tell tell)
         {
-            Log($"=== Self-test of {parts.Count} parts on SolidWorks {app.RevisionNumber()}");
+            LogStart($"{Files.SelfTestStarts} {parts.Count} parts on SolidWorks {Revision()}, with COAL {Version}");
             var results = new List<object>();
+            var threads = new List<string>();
+            int done = 0;
+            // What it is at, by its key; and whether it goes no further than that.
+            string at = "";
+            bool stopped = false;
             // Only a part with a file can be drawn: that one is saved here, and thrown away after.
-            var folder = Outbox();
-            foreach (var part in parts)
+            var (folder, kept) = (Outbox(), $"{DateTime.Now:yyyy-MM-dd HH.mm}");
+            string? log = null;
+            // Beside the parts that are kept: one folder is then all there is to send. It is written again when there is more to tell.
+            string? KeepLog()
             {
                 try
                 {
-                    var (model, cad) = NewFrom(part.Part);
-                    results.Add(new { key = part.Key, facts = (object?)Facts(cad), error = (string?)null, notes = cad.Notes() });
-                    foreach (var (key, _, plan) in drawings.Where(d => d.Of == part.Key)) results.Add(await TestDrawing(model, key, plan, folder));
-                    app.CloseDoc(model.GetTitle());
-                    Log($"“{part.Name}” is built");
+                    log ??= Files.Free(Path.Combine(Files.DesignFolder("Self-test", kept), "log.txt"));
+                    File.WriteAllText(log, Files.LogEnd());
+                    return Path.GetDirectoryName(log);
                 }
-                catch (Exception e)
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
                 {
-                    Log($"“{part.Name}” failed: {e}");
-                    results.Add(Failed(part.Key, e));
+                    Log($"  (no log was kept beside the parts: {e.Message})");
+                    return null;
                 }
             }
-            try { Directory.Delete(folder, true); }
-            catch (IOException e) { Log($"  ({folder} is still there: {e.Message})"); }
-            // How the company's own sheets are made is no part of the test, but the log says it.
-            foreach (var (name, _, _) in AddIn.Sheets.All(app).Take(MostSheets))
+            try
             {
-                try { AddIn.Sheets.Read(app, Log, name, inFull: true); }
-                catch (Exception e) { Log($"The sheet “{name}” was not read: {e.Message}"); }
+                foreach (var part in parts)
+                {
+                    at = part.Key;
+                    try
+                    {
+                        // Each step tells the page that it is still at it: with every way of a thread one part can take minutes.
+                        var (model, cad, cutter) = await NewFrom(part.Part, _ => tell("parts", done, parts.Count), part.EveryWay);
+                        // What the table at the end says of it, whatever fails from here on.
+                        var seen = cutter.Table.ToList();
+                        try
+                        {
+                            // Which numbers SolidWorks shows of a feature every part can tell.
+                            var numbers = cad.Numbers();
+                            if (seen.Count > 0) seen.AddRange(numbers.Concat(cad.Report()));
+                            else foreach (var line in numbers) Log("  " + line);
+                            if (part.EveryWay) seen.Add(KeepFiles(model, kept, part.Name));
+                            var facts = Facts(cad);
+                            var changes = new List<(string Size, string Wrong, double Volume, string Words)>();
+                            foreach (var change in part.Changes)
+                            {
+                                changes.Add(Changed(model, cad, part.Part, change));
+                                seen.Add(changes.Last().Words);
+                            }
+                            results.Add(new
+                            {
+                                key = part.Key,
+                                facts = (object?)facts,
+                                error = (string?)null,
+                                notes = cad.Notes(),
+                                threads = cutter.Cut,
+                                changes = changes.Select(c => new { size = c.Size, wrong = c.Wrong, volume = c.Volume }).ToList(),
+                            });
+                            foreach (var (key, _, plan) in drawings.Where(d => d.Of == part.Key))
+                            {
+                                at = key;
+                                results.Add(await TestDrawing(model, key, plan, folder));
+                            }
+                        }
+                        // Also when Esc stops its drawing: its file is thrown away below.
+                        finally
+                        {
+                            if (seen.Count > 0) threads.Add($"“{part.Name}”\n  {string.Join("\n  ", seen)}");
+                            Close(model);
+                        }
+                        Log($"“{part.Name}” is built");
+                    }
+                    catch (Exception e) when (!(e is StoppedException))
+                    {
+                        Log($"“{part.Name}” failed: {e}");
+                        results.Add(Failed(part.Key, e));
+                    }
+                    done++;
+                }
+                // How the company's own sheets are made is no part of the test, but the log says it.
+                foreach (var (name, _, _) in comfort.Ask<IReadOnlyList<(string, string, string)>>("the company’s own sheets", Array.Empty<(string, string, string)>(), () => AddIn.Sheets.All(app, comfort)).Take(MostSheets))
+                {
+                    try { AddIn.Sheets.Read(app, Log, comfort, name, inFull: true); }
+                    catch (Exception e) { Log($"The sheet “{name}” was not read: {e.Message}"); }
+                }
             }
-            return new { results };
+            catch (StoppedException e)
+            {
+                // What it has by now is told all the same: it took minutes on this computer, and is what we wait for.
+                stopped = true;
+                Log($"The self-test is stopped at “{at}”: {e.Message}");
+                // After Esc they know why. What they did without meaning to stop it they read there.
+                if (!e.IsMeant) results.Add(Failed(at, e));
+            }
+            finally
+            {
+                // Together, also when Esc stopped it: this is what the test is pressed for, and what is copied last is read first. So it comes before anything that can still fail.
+                if (threads.Count > 0) Log($"=== Threads on SolidWorks {Revision()}\n{string.Join("\n", threads)}");
+                KeepLog();
+                Files.Drop(folder);
+            }
+            if (stopped) return new { results, kept = KeepLog(), stopped };
+            TryLock();
+            return new { results, kept = KeepLog() };
+        }
+
+        /// <summary>
+        /// Whether SolidWorks still does what COAL asks while a window is locked: then a part could be built with the
+        /// designer's clicks kept out of it. Its help doesn't say, so it is tried on a part of its own, after all the
+        /// rest is done and logged. Whatever comes of it is no fault: only the log tells it.
+        /// </summary>
+        private void TryLock()
+        {
+            void Try(Action what)
+            {
+                try { what(); }
+                catch (Exception e) { Log($"  (with a locked window: {e})"); }
+            }
+            IModelDoc2? model = null;
+            string said = "it is not made";
+            Try(() =>
+            {
+                model = Blank.Part(app, Log, comfort);
+                using (new Unasked(app, model, comfort))
+                {
+                    var cad = new SolidWorksCad(app, model, Log);
+                    model.Lock();
+                    try
+                    {
+                        if (cad.Pull(new Drawing(PlaneInfo.XY, 0, new[] { new[] { Design.Piece.Circle(default, 10) } }), 5, false, "Step in a locked window") != null)
+                            said = $"it is made, {cad.Volume():0.#} mm3";
+                    }
+                    finally { model.UnLock(); }
+                }
+            });
+            Try(() => { if (model != null) Windows.Close(app, model); });
+            Log($"While its window is locked SolidWorks is asked for a step: {said}");
+        }
+
+        /// <summary>
+        /// Changes one size of a finished part, as a designer would in Equations, and holds the part to COAL's own build
+        /// of it with that size; then changes it back. The margin is that of COAL's last comparison (`buildDifferences`).
+        /// And its middle has to be where COAL's is: a thread that stays behind on a longer shaft takes just as much there.
+        /// </summary>
+        private (string Size, string Wrong, double Volume, string Words) Changed(IModelDoc2 model, SolidWorksCad cad, PartToBuild part, SizeChange change)
+        {
+            // On the disk before it is made: should SolidWorks stand still at it, the log says at what.
+            Log($"  “{change.Size}” is changed to {change.To}…");
+            string wrong;
+            double volume = 0, seconds = 0;
+            P3 off = default;
+            using (new Unasked(app, model, comfort))
+            {
+                try
+                {
+                    var (size, clock, before) = (Find(model, change.Size), Stopwatch.StartNew(), cad.Condition());
+                    try
+                    {
+                        size.Set(change.To);
+                        cad.Rebuild(all: true);
+                        var now = cad.Condition();
+                        (volume, seconds) = (now.Material.Volume, clock.Elapsed.TotalSeconds);
+                        off = new P3(now.Material.Middle.X - change.Middle[0], now.Material.Middle.Y - change.Middle[1], now.Material.Middle.Z - change.Middle[2]);
+                        double allowed = 0.001 * change.VolumeMm3 + 0.005 * part.Threads.Sum(t => t.Takes);
+                        // How far that would move the middle, were all of it at the end of the part ⚠.
+                        double beside = cad.Box() is (P3 min, P3 max) ? allowed * min.DistanceTo(max) / 2 / change.VolumeMm3 : 0;
+                        wrong = now.Broken.Count > 0 ? $"SolidWorks marks {string.Join(", ", now.Broken.Select(b => $"“{b}”"))} as broken"
+                            : now.Pieces > before.Pieces ? $"it is in {now.Pieces} pieces"
+                            : Math.Abs(volume - change.VolumeMm3) > allowed ? $"it holds {volume:0.##} mm³, and COAL’s {change.VolumeMm3:0.##}"
+                            : off.DistanceTo(default) > Math.Max(Winding.Near, beside) ? $"something of it is in the wrong place: its middle is {off.DistanceTo(default):0.###} mm from where COAL’s is"
+                            : "";
+                    }
+                    finally
+                    {
+                        // What is changed after it would be held to a part that is another one.
+                        if (!size.Back()) Log($"  (SolidWorks did not take {size}: whatever is changed from here on in this part comes out wrong)");
+                        cad.Rebuild(all: true);
+                    }
+                }
+                catch (Exception e) when (!(e is StoppedException))
+                {
+                    wrong = DesignException.InWords(e);
+                    if (!(e is DesignException)) Log($"  (“{change.Size}” was changed: {e})");
+                }
+            }
+            return (change.Size, wrong, volume, $"“{change.Size}” changed to {change.To}: {(wrong == "" ? "right" : wrong)}; {volume:0.###} mm3 of {change.VolumeMm3:0.###}, its middle off by {off}, {seconds:0.0} s; put back {cad.Volume():0.###} mm3");
+        }
+
+        /// <summary>
+        /// A part whose threads were cut in every way stays on this computer as a STEP file and as a picture: how
+        /// SolidWorks writes a face that winds, and how a thread ends, only they show.
+        /// </summary>
+        private string KeepFiles(IModelDoc2 model, string test, string name)
+        {
+            try
+            {
+                var folder = Files.DesignFolder("Self-test", test);
+                var (path, clock) = (Files.Free(Path.Combine(folder, SafeNames.Folder(name) + ".STEP")), Stopwatch.StartNew());
+                Save(model, path, true);
+                double seconds = clock.Elapsed.TotalSeconds;
+                Show(model);
+                Save(model, Path.ChangeExtension(path, ".png"), true);
+                return $"kept as {path}, {new FileInfo(path).Length / 1e6:0.0} MB in {seconds:0.0} s, and as a picture beside it";
+            }
+            catch (Exception e) { return $"no file of it was kept: {e.Message}"; }
         }
 
         private static object Failed(string key, Exception e) => new
         {
             key,
             facts = (object?)null,
-            error = (string?)(e is DesignException ? e.Message : e.GetType().Name + ": " + e.Message),
+            error = (string?)DesignException.InWords(e),
             notes = (IReadOnlyList<string>)Array.Empty<string>(),
         };
 
@@ -277,11 +593,11 @@ namespace Coal.AddIn
             try
             {
                 Save(part, Path.Combine(folder, $"COAL self-test {SafeNames.Folder(key)}.SLDPRT"), false);
-                var (drawing, sizes, notes) = await new Drafter(app, part, plan, Log, everyWay: true).Make();
-                app.CloseDoc(drawing.GetTitle());
+                var (drawing, sizes, notes) = await new Drafter(app, part, plan, Log, comfort, everyWay: true).Make();
+                Close(drawing);
                 return new { key, facts = (object?)null, error = (string?)null, notes };
             }
-            catch (Exception e)
+            catch (Exception e) when (!(e is StoppedException))
             {
                 Log($"The drawing failed: {e}");
                 return Failed(key, e);
@@ -306,60 +622,77 @@ namespace Coal.AddIn
             InFront(part, () => Save(part, step, true));
             looked = new SolidWorksCad(app, part, Log).Material();
             var key = Keep(step);
-            return new { key, name = Path.GetFileName(step), size = new FileInfo(step).Length, threads = Threads(part), stamp };
+            double[] Place(P3 p) => new[] { p.X, p.Y, p.Z };
+            var kept = Remembered(part, MissingInPart);
+            var missing = (kept ?? Array.Empty<string>()).Select(MissingThread.Read).Select(t => new { name = t.Name, middle = t.Edge is (P3 at, _) ? Place(at) : null, radius = t.Edge?.Radius }).ToList();
+            // Where nobody can say which threads are missing it is as with a mark that can't be read: the drawing says that there may be some.
+            return new { key, name = Path.GetFileName(step), size = new FileInfo(step).Length, threads = kept == null ? (object)true : Threads(part), missing, stamp };
         }
 
-        /// <summary>The threads marked on a part, by their names and where each starts; `true` when there is one that can't be read.</summary>
+        /// <summary>How many threads COAL takes, and how long the name of one may be (`shape` in shared/src/design/bridge.ts). A mark that also says how much stays plain has the longest.</summary>
+        private const int MostThreads = 200, LongestName = 80;
+
+        /// <summary>
+        /// The threads marked on a part, by their names and where each starts; `true` when there is one that can't be read, or
+        /// more than COAL takes: a drawing then says that they are missing.
+        /// </summary>
         private object Threads(IModelDoc2 part)
         {
-            var found = new List<object>();
-            foreach (var feature in SolidWorksCad.FeaturesOf(part).SelectMany(ThreadsOf).ToList())
+            var found = new List<(string Name, P3 Middle, double Radius, double? Long)>();
+            foreach (var feature in SolidWorksCad.AllOf(part, comfort).Where(f => f.GetTypeName2() == "CosmeticThread").ToList())
             {
-                var thread = feature.GetDefinition() as ICosmeticThreadFeatureData;
-                if (thread == null || !thread.AccessSelections(part, null))
-                {
-                    Log($"  (the thread {feature.Name} could not be read)");
-                    return true;
-                }
                 try
                 {
-                    if (!(thread.Edge is IEdge on)) return true;
-                    var edge = SolidWorksCad.Edge(on);
-                    string name = (thread.ThreadCallout ?? "").Trim();
-                    if (name == "") name = (thread.Size ?? "").Trim();
-                    if (name == "") name = $"M{thread.Diameter * 1000:0.##}";
-                    found.Add(new
-                    {
-                        name = name.Length > 60 ? name.Substring(0, 60) : name,
-                        middle = new[] { edge.Middle.X, edge.Middle.Y, edge.Middle.Z },
-                        radius = edge.Diameter / 2,
-                        @long = thread.ApplyThread == (int)swCosmeticThreadType_e.swApplyCosmeticThread_Blind ? thread.BlindDepth * 1000 : (double?)null,
-                    });
+                    // A copy can have a mark of its own beside the one that came along with the first.
+                    foreach (var one in Marked(part, feature))
+                        if (!found.Any(f => f.Name == one.Name && f.Middle.DistanceTo(one.Middle) < 1e-3)) found.Add(one);
                 }
-                finally { thread.ReleaseSelectionAccess(); }
+                catch (Exception e)
+                {
+                    Log($"  (the thread {feature.Name} could not be read: {e})");
+                    return true;
+                }
             }
-            return found;
+            if (found.Count > 0) Log($"  (threads marked: {string.Join(", ", found.GroupBy(f => f.Name).Select(g => $"{g.Count()} times {g.Key}"))})");
+            if (found.Count > MostThreads) return true;
+            return found.Select(f => new { name = f.Name, middle = new[] { f.Middle.X, f.Middle.Y, f.Middle.Z }, radius = f.Radius, @long = f.Long }).ToList();
         }
 
-        /// <summary>A thread mark stands by itself, or hangs under the hole or the shaft it is on.</summary>
-        private static IEnumerable<IFeature> ThreadsOf(IFeature feature)
+        /// <summary>
+        /// A mark, and what came of it where the hole it is in is repeated: SolidWorks takes it along with the pattern. Its tree
+        /// shows only the first, which tells how each of the others is moved from there.
+        /// </summary>
+        private IReadOnlyList<(string Name, P3 Middle, double Radius, double? Long)> Marked(IModelDoc2 part, IFeature feature)
         {
-            if (feature.GetTypeName2() == "CosmeticThread") yield return feature;
-            for (var f = feature.GetFirstSubFeature() as IFeature; f != null; f = f.GetNextSubFeature() as IFeature)
-                if (f.GetTypeName2() == "CosmeticThread") yield return f;
+            if (!(feature.GetDefinition() is ICosmeticThreadFeatureData thread) || !thread.AccessSelections(part, null)) throw new DesignException("SolidWorks does not open it");
+            try
+            {
+                var edge = SolidWorksCad.Edge(thread.Edge as IEdge ?? throw new DesignException("SolidWorks tells no edge of it"));
+                string name = (thread.ThreadCallout ?? "").Trim();
+                if (name == "") name = (thread.Size ?? "").Trim();
+                // One that the designer marked by hand, with no standard and no words. By SolidWorks' own help the mark tells how wide a thread on a
+                // shaft is at its bottom, and one in a hole outside: there it is the edge, and here the mark, that is as wide as the thread.
+                if (name == "") name = FormattableString.Invariant($"M{Math.Max(thread.Diameter * 1000, edge.Diameter):0.##}");
+                if (name.Length > LongestName) name = name.Substring(0, LongestName);
+                double? @long = thread.ApplyThread == (int)swCosmeticThreadType_e.swApplyCosmeticThread_Blind ? thread.BlindDepth * 1000 : (double?)null;
+                var moves = (thread.PatternedTransforms as object[] ?? Array.Empty<object>()).OfType<IMathTransform>();
+                return moves.Select(m => SolidWorksCad.Moved(app, edge.Middle, m)).Prepend(edge.Middle).Select(at => (name, at, edge.Diameter / 2, @long)).ToList();
+            }
+            finally { thread.ReleaseSelectionAccess(); }
         }
 
-        public object Sheets() => new { sheets = AddIn.Sheets.All(app).Select(s => new { name = s.Name, changed = s.Changed }) };
+        public object Sheets() => new { sheets = AddIn.Sheets.All(app, comfort).Select(s => new { name = s.Name, changed = s.Changed }) };
 
-        public object Sheet(string name) => AddIn.Sheets.Read(app, Log, name);
+        public object Sheet(string name) => AddIn.Sheets.Read(app, Log, comfort, name);
 
         public async Task<object> Draw(string project, string design, DrawingPlan plan, Tell tell)
         {
             var part = PartInFrontOrRefuse();
+            Begin();
             if (!IsAsLookedAt(part)) throw new DesignException("The part has changed since COAL looked at it. Press Make drawing again.");
             // SolidWorks draws only what has a file.
             if (string.IsNullOrEmpty(part.GetPathName())) SaveNew(part, project, design);
-            var (_, sizes, notes) = await new Drafter(app, part, plan, Log, tell: tell).Make();
+            var (_, sizes, notes) = await new Drafter(app, part, plan, Log, comfort, tell: tell).Make();
             return new { sizes, notes };
         }
 
@@ -382,7 +715,7 @@ namespace Coal.AddIn
             int options = (int)swSaveAsOptions_e.swSaveAsOptions_Silent | (copy ? (int)swSaveAsOptions_e.swSaveAsOptions_Copy : 0);
             model.ClearSelection2(true);
             bool saved = model.Extension.SaveAs(path, (int)swSaveAsVersion_e.swSaveAsCurrentVersion, options, null, ref errors, ref warnings);
-            if (!saved || !File.Exists(path)) throw new DesignException($"the file {Path.GetFileName(path)} was not saved (error {errors}).");
+            if (!saved || !File.Exists(path)) throw new DesignException($"the file {Path.GetFileName(path)} was not saved (error {errors}). Try again. If it stays so, please tell us.");
         }
 
         /// <summary>A part that has no file yet gets one, in COAL's folder on this computer.</summary>
@@ -483,8 +816,8 @@ namespace Coal.AddIn
             }
             if (opened != null)
             {
-                app.CloseDoc(opened.GetTitle());
-                Windows.BringForward(app, part);
+                Close(opened);
+                comfort.Do("the part’s window in front again", () => Windows.BringForward(app, part));
             }
             return files;
         }
@@ -494,7 +827,7 @@ namespace Coal.AddIn
 
         private void Forget(string key)
         {
-            File.Delete(collected[key]);
+            Files.Drop(collected[key]);
             collected.Remove(key);
         }
 
@@ -582,7 +915,7 @@ namespace Coal.AddIn
                 OpenFile(drawing, swDocumentTypes_e.swDocDRAWING, folder);
             }
             // The part in front: it is what the panel talks about.
-            if (drawings.Count > 0) Windows.BringForward(app, model);
+            if (drawings.Count > 0) comfort.Do("the part’s window in front of its drawing", () => Windows.BringForward(app, model));
             Log($"=== Opened version {version} from {folder}");
             return new { folder };
         }
@@ -593,7 +926,7 @@ namespace Coal.AddIn
             if (app.OpenDoc6(path, (int)kind, (int)swOpenDocOptions_e.swOpenDocOptions_Silent, "", ref errors, ref warnings) is IModelDoc2 model) return model;
             throw new DesignException((errors & (int)swFileLoadError_e.swFileWithSameTitleAlreadyOpen) != 0
                 ? $"{Path.GetFileName(path)} is already open from another folder. Close it, and open this version again."
-                : $"the file could not be opened (error {errors}). It is in {folder}.");
+                : $"the file could not be opened (error {errors}). Open it yourself: it is in {folder}.");
         }
 
         /// <summary>A drawing remembers where its part was when it was saved. Here it is told where that part is now.</summary>

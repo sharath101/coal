@@ -51,7 +51,7 @@ export const designsRoutes = [
     service.proposalLinks(deps, ctx, actor, params.id, params.n),
   ),
   implement(reportDesignBuild, ({ deps, ctx, actor, params, body }) =>
-    service.reportBuild(deps, ctx, actor, params.id, params.n, body.facts),
+    service.reportBuild(deps, ctx, actor, params.id, params.n, body),
   ),
   implement(reportDesignRefusal, ({ deps, ctx, actor, params, body }) =>
     service.reportRefusal(deps, ctx, actor, params.id, params.n, body.what),

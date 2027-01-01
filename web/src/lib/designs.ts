@@ -1,6 +1,5 @@
 import {
   allPieces,
-  completeUpload,
   createUpload,
   FILES_FROM,
   getDesign,
@@ -10,17 +9,25 @@ import {
   listDesignProjects,
   listDesigns,
   listTestParts,
-  saveDesignVersion,
+  proposeDesign,
+  stillTyped,
   TEST_PARTS_FOLDER,
+  titleWithoutSizes,
   type BridgeAnswer,
   type BridgeQuestions,
   type Design,
+  type DesignProposal,
+  type DesignSize,
+  type ProposeResult,
+  type Typed,
 } from '@coal/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from './api';
+import { useEffect } from 'react';
+import { api, isSignedOut } from './api';
 import { queryKeys } from './queries';
+import { useRemembered } from './remembered';
 import { askSolidWorks, bridgeNow, SolidWorksError } from './solidworks';
-import { sendBytes, UploadTransferError } from './upload';
+import { FileNotFetchedError, sendBytes } from './upload';
 
 export const designKeys = {
   /** Of a project, or, for null, the admin's test parts. */
@@ -67,13 +74,114 @@ export const useDesign = (id: string | null) =>
       query.state.data?.versions[0]?.model?.status === 'waiting' ? 5000 : false,
   });
 
+/** A design with what COAL just said of one of its proposals, unless there is a newer one by now. */
+function withAnswer(design: Design, answer: DesignProposal): Design {
+  const newer = (p: DesignProposal | null) => (p && p.number > answer.number ? p : answer);
+  return {
+    ...design,
+    proposal: newer(design.proposal),
+    part: answer.kind === 'part' ? newer(design.part) : design.part,
+  };
+}
+
+/**
+ * Asks for a design again. An answer about a proposal of it is shown at once: the rest can be long in coming,
+ * and the old part would stand there meanwhile as if it were the new one.
+ */
 export function useRefreshDesign(design: Pick<Design, 'id' | 'projectId'>) {
   const queryClient = useQueryClient();
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries({ queryKey: designKeys.one(design.id) }),
+  const place = designKeys.one(design.id);
+  return (answer?: DesignProposal) => {
+    if (answer) {
+      queryClient.setQueryData<Design>(place, (now) => now && withAnswer(now, answer));
+    }
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: place }),
       queryClient.invalidateQueries({ queryKey: designKeys.list(design.projectId) }),
     ]);
+  };
+}
+
+/** What a person typed over the sizes of a design's part, for as long as it is in no part yet. */
+export function useTyped(design: Design) {
+  const sizes = design.part?.sizes ?? [];
+  const [all, remember] = useRemembered<Typed>(`typed ${design.id}`, {});
+  const typed = stillTyped(sizes, all);
+  // The part has another number there by now. What was typed over the old one is gone, also should that come back.
+  const isOver = Object.keys(typed).length < Object.keys(all).length;
+  useEffect(() => {
+    if (isOver) remember((was) => stillTyped(sizes, was));
+  });
+  return {
+    typed,
+    type: (name: string, words: string) => {
+      const over = sizes.find((s) => s.name === name)?.value ?? null;
+      remember((was) => ({ ...was, [name]: { words, over } }));
+    },
+    forgetTyped: () => remember(() => ({})),
+  };
+}
+
+/** A part that a person asked COAL to make anew. It is gone once that part is there. */
+interface PartUpdate {
+  /** The part it is made from: the same steps. */
+  part: DesignProposal;
+  /** Sizes of theirs. Left out, it keeps the ones it has: then it is about its threads. */
+  sizes?: DesignSize[];
+  busy?: true;
+  /** COAL tried its threads again, and could cut no more of them: it is still the part it was. */
+  isSame?: true;
+  /** Why it could not be made: what COAL found wrong with it, or what went wrong. */
+  problems?: ProposeResult['problems'];
+  error?: unknown;
+  /** The part that was shown when that was said. */
+  shown?: number | undefined;
+}
+
+/**
+ * Makes a part anew as a person asks for it. One at a time: every button that asks for one, in either tab,
+ * knows of the other, and what COAL said of it is still there after a look at another tab.
+ */
+export function useUpdatePart(design: Design) {
+  const queryClient = useQueryClient();
+  const refresh = useRefreshDesign(design);
+  const { forgetTyped } = useTyped(design);
+  const [last, remember] = useRemembered<PartUpdate | null>(`update ${design.id}`, null);
+  const forget = () => remember(() => null);
+  const make = async (part: DesignProposal, sizes?: DesignSize[]) => {
+    const update = { part, ...(sizes && { sizes }) };
+    const failed = async (why: Pick<PartUpdate, 'problems' | 'error'>) => {
+      // There can be another part by now, and that can be what was wrong.
+      await refresh();
+      const now = queryClient.getQueryData<Design>(designKeys.one(design.id));
+      remember(() => ({ ...update, ...why, shown: now?.part?.number }));
+    };
+    remember(() => ({ ...update, busy: true }));
+    try {
+      const { proposal, problems, same } = await api(proposeDesign, {
+        params: { id: design.id },
+        body: {
+          kind: 'part',
+          // What they changed is the part that they saw, and there can be a newer one.
+          from: part.number,
+          title: sizes ? titleWithoutSizes(part.title, design.name) : part.title,
+          sizes: sizes ?? part.sizes,
+          steps: part.steps,
+          leftOut: part.leftOut,
+        },
+      });
+      if (!proposal) return await failed({ problems });
+      void refresh(proposal);
+      if (sizes) forgetTyped();
+      remember(() => (same ? { ...update, isSame: true, shown: proposal.number } : null));
+    } catch (error) {
+      if (isSignedOut(error)) forget();
+      else await failed({ error });
+    }
+  };
+  // What was wrong is of no use any more once there is a later part than was shown with it.
+  const isOfUse = last?.busy || last?.shown === design.part?.number;
+  return { update: isOfUse ? last : null, make, forget };
 }
 
 /** Where the add-in keeps a design's files on the designer's computer. */
@@ -117,34 +225,9 @@ export async function sendFile(file: { key: string; name: string; size: number }
 /** Hands the add-in a file of COAL's, for it to open. The key it is known by then. */
 async function handOver(url: string): Promise<string> {
   const got = await fetch(url).catch(() => null);
-  if (!got?.ok) throw new UploadTransferError();
+  if (!got?.ok) throw new FileNotFetchedError();
   const bytes = new Uint8Array(await got.arrayBuffer());
   return givePieces(bytes, (key, data) => askSolidWorks('give', { key, data }));
-}
-
-/**
- * Save to COAL: the add-in saves the open part, makes its STEP and the PDF of its drawing, each file
- * goes to storage, and COAL keeps them as a new version.
- */
-export async function saveOpenPart(
-  design: Design,
-  note: string,
-  onStep: (done: number, of: number) => void,
-) {
-  const { part } = await askSolidWorks('openPart', {});
-  const { files } = await askSolidWorks('collect', folderOf(design));
-  const kept = [];
-  for (const [i, file] of files.entries()) {
-    onStep(i, files.length);
-    const fileId = await sendFile(file);
-    await api(completeUpload, { params: { id: fileId } });
-    kept.push({ fileId, role: file.role });
-  }
-  const from = part?.builtFrom;
-  return api(saveDesignVersion, {
-    params: { id: design.id },
-    body: { note, files: kept, ...(from?.designId === design.id && { proposal: from.proposal }) },
-  });
 }
 
 /** Opens a saved version in SolidWorks, from copies in COAL's folder on the designer's computer. */

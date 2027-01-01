@@ -1,0 +1,68 @@
+[
+  {
+    "name": "along a helix",
+    "goes": "helix",
+    "call": "older",
+    "toFaces": true,
+    "align": 0
+  },
+  {
+    "name": "along a helix, by the newer call",
+    "goes": "helix",
+    "call": "newer",
+    "toFaces": true,
+    "align": 0
+  },
+  {
+    "name": "along a helix, not to the faces",
+    "goes": "helix",
+    "call": "older",
+    "toFaces": false,
+    "align": 0
+  },
+  {
+    "name": "along a helix, with minimum twist",
+    "goes": "helix",
+    "call": "older",
+    "toFaces": true,
+    "align": 10
+  },
+  {
+    "name": "along its line with a twist",
+    "goes": "line",
+    "call": "newer",
+    "toFaces": false,
+    "align": 0
+  },
+  {
+    "name": "along its line with a twist the other way",
+    "goes": "line",
+    "call": "newer",
+    "toFaces": false,
+    "align": 0,
+    "turned": true,
+    "onlyTested": true
+  },
+  {
+    "name": "along a helix, as a body that is taken away",
+    "goes": "helix",
+    "call": "older",
+    "toFaces": true,
+    "align": 0,
+    "body": true
+  },
+  {
+    "name": "along its line with a twist, as a body that is taken away",
+    "goes": "line",
+    "call": "newer",
+    "toFaces": false,
+    "align": 0,
+    "body": true,
+    "onlyTested": true
+  },
+  {
+    "name": "with SolidWorks’ own Thread",
+    "goes": "own",
+    "onlyTested": true
+  }
+]

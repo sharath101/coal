@@ -10,19 +10,25 @@ import {
   waysOfBend,
   type ValueOf,
 } from './outline';
-import { looseSketch, tiesOf } from './ties';
+import { looseSketch, sizesNamedIn, tiesOf } from './ties';
 import {
   PLANE_AXES,
+  threadOf,
   type Axis,
   type DesignRecipe,
   type DesignSize,
   type DesignStep,
+  type Face,
   type OutlinePiece,
   type Plane,
   type SolidEdgePick,
   type SolidOutline,
   type SolidStep,
 } from './steps';
+import { drillsFor } from './thread-standards';
+import { solveThread, type ToldThread } from './thread-told';
+import { threadsToCut, type ThreadToCut } from './threads';
+import { mm } from './words';
 
 /**
  * Every check a design passes before anything is built from it (docs/solidworks.md#the-loop). Each
@@ -33,6 +39,8 @@ export interface DesignProblem {
   step: string | null;
   code: string;
   detail: string;
+  /** What to do about it, for the assistant alone: a designer who changed a size reads only `detail`. */
+  help?: string;
 }
 
 /**
@@ -49,13 +57,21 @@ export interface UnnamedReach {
 }
 
 export type SolvedDesign =
-  | { ok: true; steps: SolidStep[]; reaches: UnnamedReach[] }
+  | {
+      ok: true;
+      steps: SolidStep[];
+      reaches: UnnamedReach[];
+      /** What is cut once all the steps are made. None on an open part: COAL can't see where they would be. */
+      threads: ThreadToCut[];
+    }
   | { ok: false; problems: DesignProblem[] };
 
 /** The smallest length a step may have and the largest a part may be, in millimetres ⚠. */
 export const MIN_LENGTH = 0.05;
 export const MAX_LENGTH = 2000;
 export const MAX_COUNT = 200;
+/** How many mirrored holes a part may have in all ⚠. Each mirror of mirrors doubles them, and each has a thread of its own. */
+const MAX_MIRRORED = 1000;
 
 const NEAR = 1e-6;
 const REPEATABLE: readonly DesignStep['do'][] = ['pull', 'cut', 'spin', 'groove', 'hole'];
@@ -72,7 +88,6 @@ const TURNABLE: readonly DesignStep['do'][] = ['pull', 'cut', 'hole'];
 
 type P2 = [number, number];
 type Outline = Extract<DesignStep, { do: 'pull' }>['outline'];
-
 const startOf = (p: OutlinePiece): P2 =>
   'line' in p ? p.line[0] : 'arc' in p ? p.arc[0] : p.circle;
 
@@ -126,6 +141,35 @@ function crossesItself(points: P2[]): boolean {
   return false;
 }
 
+/**
+ * How wide the plain round end is that a part reaches furthest with in one direction. Null where its steps so
+ * far leave a doubt, for only the build knows the edges of a part: anything but bodies pulled or turned along
+ * that direction, or two of them that end alike.
+ */
+function roundEnd(steps: readonly SolidStep[], face: Face): number | null {
+  const [sign, axis] = [face.startsWith('+') ? 1 : -1, face.slice(1)];
+  const ends: { at: number; wide: number | null }[] = [];
+  for (const s of steps) {
+    // A thread is only a mark while the steps are made, and an edge at another face is not this one.
+    if (s.do === 'thread') continue;
+    if ('edges' in s && s.edges.every((e) => e.pick === 'face' && e.face !== face)) continue;
+    if (s.do === 'pull' && PLANE_AXES[s.plane].out === axis) {
+      const wide = s.outline.shape === 'circle' ? s.outline.diameter : null;
+      ends.push({ at: Math.max(sign * s.from, sign * s.to), wide });
+    } else if (s.do === 'spin' && s.axis === axis && !s.pieces) {
+      const k = axis === PLANE_AXES[s.plane].first ? 0 : 1;
+      const at = Math.max(...s.points.map((p) => sign * p[k]));
+      const rim = s.points.filter((p) => sign * p[k] > at - NEAR).map((p) => Math.abs(p[1 - k]!));
+      // One side of the outline, from the axis out: with fewer it is a point there, with more no plain end.
+      const isPlain = rim.length === 2 && Math.min(...rim) === 0;
+      ends.push({ at, wide: isPlain ? 2 * Math.max(...rim) : null });
+    } else return null;
+  }
+  const furthest = Math.max(...ends.map(({ at }) => at));
+  const last = ends.filter(({ at }) => at > furthest - NEAR);
+  return last.length === 1 ? last[0]!.wide : null;
+}
+
 /** New numbers for sizes the open part already has, each worked out from the named sizes. */
 export function solveDimensions(
   sizes: readonly DesignSize[],
@@ -147,6 +191,22 @@ export function solveDimensions(
   return { dimensions, problems };
 }
 
+/** What is wrong with the number of a size, whatever it is used for. */
+function outOfRange({ name, value, unit }: DesignSize): string | null {
+  if (value === null) return null;
+  if (unit === 'mm' && (value <= 0 || value > MAX_LENGTH)) {
+    return `“${name}” is ${value} mm. A size is above 0 and at most ${MAX_LENGTH} mm.`;
+  }
+  // A side of a thread that stands square to it leans by 0.
+  if (unit === 'deg' && (value < 0 || value > 360)) {
+    return `“${name}” is ${value}°. An angle is 0 to 360.`;
+  }
+  if (unit === 'count' && (!Number.isInteger(value) || value < 1 || value > MAX_COUNT)) {
+    return `“${name}” is ${value}. A count is a whole number from 1 to ${MAX_COUNT}.`;
+  }
+  return null;
+}
+
 function sizeProblems(sizes: DesignSize[]): DesignProblem[] {
   const out: DesignProblem[] = [];
   const add = (code: string, detail: string) => out.push({ step: null, code, detail });
@@ -163,42 +223,30 @@ function sizeProblems(sizes: DesignSize[]): DesignProblem[] {
           : `Say where “${s.name}” comes from: the document and page, or how it was worked out.`,
       );
     }
-    if (s.value === null) continue;
-    if (s.unit === 'mm' && (s.value <= 0 || s.value > MAX_LENGTH)) {
-      add(
-        'size_range',
-        `“${s.name}” is ${s.value} mm. A size is above 0 and at most ${MAX_LENGTH} mm.`,
-      );
-    }
-    if (s.unit === 'deg' && (s.value <= 0 || s.value > 360)) {
-      add('size_range', `“${s.name}” is ${s.value}°. An angle is above 0 and at most 360.`);
-    }
-    if (s.unit === 'count' && (!Number.isInteger(s.value) || s.value < 1 || s.value > MAX_COUNT)) {
-      add(
-        'size_range',
-        `“${s.name}” is ${s.value}. A count is a whole number from 1 to ${MAX_COUNT}.`,
-      );
-    }
+    const off = outOfRange(s);
+    if (off) add('size_range', off);
   }
   return out;
 }
 
 /**
- * The same design with every size that says how many there are told as a count: "Teeth" is no length,
- * also when nobody said so, and `Teeth - 1` is then the number of gaps between them.
+ * The same design with every size that says how many there are told as a count, and every one that says how
+ * far the side of a thread leans as an angle. "Teeth" is no length, also when nobody said so, and
+ * `Teeth - 1` is then the number of gaps between them.
  */
-export function withCounts<R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R {
-  const many = new Set(
-    recipe.steps.flatMap((s) =>
-      'count' in s && typeof s.count === 'string' ? [s.count.trim().replace(/^=/, '').trim()] : [],
-    ),
-  );
-  const told = (s: DesignSize) => s.unit === 'mm' && many.has(s.name) && Number.isInteger(s.value);
-  if (!recipe.sizes.some(told)) return recipe;
-  return {
-    ...recipe,
-    sizes: recipe.sizes.map((s) => (told(s) ? { ...s, unit: 'count' as const } : s)),
-  };
+export function withUnits<R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R {
+  const nameIn = (raw: unknown) =>
+    typeof raw === 'string' ? [raw.trim().replace(/^=/, '').replace(/^-/, '').trim()] : [];
+  const threads = recipe.steps.flatMap((s) => threadOf(s) ?? []);
+  const many = new Set([
+    ...recipe.steps.flatMap((s) => ('count' in s ? nameIn(s.count) : [])),
+    ...threads.flatMap((t) => nameIn(t.starts)),
+  ]);
+  const leans = new Set(threads.flatMap((t) => [...nameIn(t.form?.slanted), ...nameIn(t.form?.steep)])); // prettier-ignore
+  const unitOf = (s: DesignSize): DesignSize['unit'] =>
+    leans.has(s.name) ? 'deg' : s.unit === 'mm' && many.has(s.name) && Number.isInteger(s.value) ? 'count' : s.unit; // prettier-ignore
+  if (recipe.sizes.every((s) => unitOf(s) === s.unit)) return recipe;
+  return { ...recipe, sizes: recipe.sizes.map((s) => ({ ...s, unit: unitOf(s) })) };
 }
 
 /**
@@ -209,7 +257,7 @@ export function withDrills<R extends { sizes: DesignSize[]; steps: DesignStep[] 
   const said = (v: number | string) =>
     String(v).trim().replace(/^=/, '').replace(/\s+/g, ' ').trim();
   const asWide = (s: DesignStep) =>
-    s.do === 'hole' && !!s.thread && said(s.diameter) === said(s.thread.diameter);
+    s.do === 'hole' && !!s.thread && !s.thread.form && said(s.diameter) === said(s.thread.diameter);
   if (!recipe.steps.some(asWide)) return recipe;
   const steps = recipe.steps.map((s) =>
     s.do === 'hole' && s.thread && asWide(s)
@@ -221,7 +269,7 @@ export function withDrills<R extends { sizes: DesignSize[]; steps: DesignStep[] 
 
 /** What the assistant writes again and again in a way of its own, as COAL tells it. */
 export const understood = <R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R =>
-  withPlaces(withDrills(withCounts(recipe)));
+  withPlaces(withDrills(withUnits(recipe)));
 
 /**
  * The same design with every place on the other side of the middle told as a size and a minus. A
@@ -259,24 +307,41 @@ const REACHES: Partial<Record<DesignStep['do'], RegExp>> = {
 /**
  * Works out every formula and checks every step. `onOpenPart`: the steps are added to the part the
  * designer has open, so they need not start with material, and may use what is selected in it.
+ * `byPerson`: a person changed the sizes of a part that stands. They can't tell a thread its form, so one
+ * from before threads were cut stays marked, where the assistant is asked for it.
  */
 export function solveDesign(
   recipe: DesignRecipe,
-  { onOpenPart = false }: { onOpenPart?: boolean } = {},
+  { onOpenPart = false, byPerson = false }: { onOpenPart?: boolean; byPerson?: boolean } = {},
 ): SolvedDesign {
+  const mayStayMarked = onOpenPart || byPerson;
   const problems = sizeProblems(recipe.sizes);
   const sizes = new Map(recipe.sizes.map((s) => [s.name, s.value]));
   const counts = new Set(recipe.sizes.filter((s) => s.unit === 'count').map((s) => s.name));
+  /**
+   * The sizes that are told to be wrong by themselves. What hangs on one of them is not worked out: a person who
+   * typed one wrong number read three lines about it.
+   */
+  const wrongSizes = new Set(recipe.sizes.filter(outOfRange).map((s) => s.name));
+  const isToldAlready = (uses: string[]) => uses.some((name) => wrongSizes.has(name));
+  /** The sizes the designer gave, or that stand in a document: what is put right is put right elsewhere first. */
+  const theirs = recipe.sizes
+    .filter((s) => ['given', 'stated', 'measured'].includes(s.source))
+    .map((s) => s.name);
   const solved: SolidStep[] = [];
   const reaches: UnnamedReach[] = [];
   const kinds = new Map<string, DesignStep['do']>();
   /** The plane each step that can be repeated is drawn on. */
   const planes = new Map<string, Plane>();
+  /** How many holes each step stands for: a row those of its first, a mirror those of all it mirrors. */
+  const holes = new Map<string, number>();
+  const holesOf = (of: string[]) => of.reduce((sum, name) => sum + (holes.get(name) ?? 0), 0);
+  let mirrored = 0;
 
   /** One step with every number worked out. `share`: how much is taken of what nobody named in a number or a formula. */
   const solve = (
     step: DesignStep,
-    fault: (code: string, detail: string) => void,
+    fault: (code: string, detail: string, help?: string) => void,
     unnamed: Map<number | string, string>,
     share: (raw: number | string) => number = () => 1,
   ): SolidStep => {
@@ -328,16 +393,20 @@ export function solveDesign(
       }
       const only = raw.trim().slice(1).trim().replace(/ +/g, ' ');
       if (sizes.has(only)) names[where] = only;
-      return r.value;
+      return isToldAlready(r.uses) ? NaN : r.value;
     };
     const length = (raw: number | string, where: string): number => {
       const v = num(raw, where);
-      if (Number.isNaN(v)) return v;
-      if (v < MIN_LENGTH)
-        fault('too_small', `The ${where} is ${v} mm. It must be at least ${MIN_LENGTH}.`);
-      if (v > MAX_LENGTH)
-        fault('too_large', `The ${where} is ${v} mm. It can be at most ${MAX_LENGTH}.`);
-      return v;
+      if (!(v < MIN_LENGTH || v > MAX_LENGTH)) return v;
+      const size = names[where];
+      const what = size ? `“${size}”` : `The ${where.split('.').at(-1)}`;
+      if (v < MIN_LENGTH) {
+        fault('too_small', `${what} is ${v} mm. It must be at least ${MIN_LENGTH}.`);
+      } else {
+        fault('too_large', `${what} is ${v} mm. It can be at most ${MAX_LENGTH}.`);
+      }
+      if (size) wrongSizes.add(size);
+      return NaN;
     };
     const point = (p: (number | string)[], where: string): P2 => [
       num(p[0] as number | string, `${where}[0]`),
@@ -348,6 +417,7 @@ export function solveDesign(
       const to = num(s.to, 'to');
       if (Math.abs(to - from) < MIN_LENGTH) {
         fault('no_depth', '“from” and “to” are the same, so nothing would be made.');
+        return { from: NaN, to: NaN };
       }
       return { from, to };
     };
@@ -362,17 +432,8 @@ export function solveDesign(
       }
       return v;
     };
-    const threaded = (
-      t: { diameter: number | string; pitch: number | string },
-      where: string,
-    ): { diameter: number; pitch: number } => {
-      const diameter = length(t.diameter, `${where}diameter`);
-      const pitch = length(t.pitch, `${where}pitch`);
-      if (pitch > diameter / 3) {
-        fault('thread', `A pitch of ${pitch} mm is too coarse for a thread of ${diameter} mm.`);
-      }
-      return { diameter, pitch };
-    };
+    const threaded = (t: Omit<ToldThread, 'depth'>, startsAt: Face, hole?: number) =>
+      solveThread(t, { num, length, fault }, { startsAt, ...(hole !== undefined && { hole }), mayStayMarked, theirs }); // prettier-ignore
     const inPlane = (plane: Plane, axis: Axis) => {
       const p = PLANE_AXES[plane];
       if (axis === p.out) fault('axis', `${axis} is not a direction of the plane ${plane}.`);
@@ -433,13 +494,13 @@ export function solveDesign(
         const pieces = draw((raw) => {
           if (typeof raw === 'number') return raw * share(raw);
           const r = workOut(raw, sizes, counts, share(raw));
-          if (!r.ok) throw new Error(r.reason);
+          if (!r.ok || isToldAlready(r.uses)) throw new Error('It is told already.');
           return r.value;
         });
         if (crossesItself(walk(pieces))) fault('outline', 'The outline crosses itself.');
         return pieces;
       } catch (error) {
-        // Any other error is a formula that was told already.
+        // Any other error is of a formula that was told already.
         if (error instanceof OutlineFault) fault('outline', `The outline can't be used: ${error.message}.`); // prettier-ignore
         return [];
       }
@@ -456,8 +517,10 @@ export function solveDesign(
     const earlier = (name: string, allowed: readonly DesignStep['do'][]) => {
       const kind = kinds.get(name);
       if (!kind) fault('no_such_step', `There is no earlier step called “${name}”.`);
-      else if (!allowed.includes(kind))
-        fault('cannot_repeat', `“${name}” can't be repeated or mirrored.`);
+      else if (!allowed.includes(kind)) {
+        const help = 'Leave it out here. One thread step does for all the shafts alike: list where each of them stands in its “at”.'; // prettier-ignore
+        fault('cannot_repeat', `“${name}” can't be repeated or mirrored.`, kind === 'thread' ? help : undefined); // prettier-ignore
+      }
     };
 
     if (kinds.has(step.name)) fault('step_twice', `Two steps are called “${step.name}”.`);
@@ -540,20 +603,32 @@ export function solveDesign(
           fault('counterbore', 'The counterbore must be wider than the hole.');
         if (bore && bore.depth >= deep)
           fault('counterbore', 'The counterbore is as deep as the hole.');
+        const { out } = PLANE_AXES[step.plane];
+        /** A thread is as long as it says from the bottom of a counterbore on. */
+        const room = deep - (bore?.depth ?? 0);
+        const told =
+          step.thread?.depth === undefined ? room : length(step.thread.depth, 'thread.depth');
         const thread = step.thread && {
-          ...threaded(step.thread, 'thread.'),
-          depth: step.thread.depth === undefined ? deep : length(step.thread.depth, 'thread.depth'),
+          ...threaded(step.thread, `${reach.from > reach.to ? '+' : '-'}${out}`, diameter),
+          // Until threads were cut they were told from the mouth on, also under a counterbore.
+          depth: byPerson && told <= deep + NEAR ? Math.min(told, room) : told,
         };
-        if (thread && thread.depth > deep + NEAR) {
-          fault('thread', 'The thread goes deeper than the hole.');
+        if (thread && thread.depth > room + NEAR) {
+          const [long, left] = [mm(thread.depth), mm(room)];
+          fault('thread', `The thread is ${long} mm long, and ${bore ? `under its counterbore there are ${left} mm` : `its hole ${left} mm deep`}. Make it ${left} mm at most, or the hole deeper.`); // prettier-ignore
         }
-        // The drill for a metric thread is as wide as the thread less its pitch.
-        const drill = thread && thread.diameter - thread.pitch;
-        if (drill && Math.abs(diameter - drill) > thread.pitch * 0.35) {
-          fault(
-            'thread',
-            `A hole for this thread is drilled ${Math.round(drill * 100) / 100} mm wide (the thread's diameter less its pitch), not ${diameter}.`,
-          );
+        // The drill for a machine thread is as wide as the thread less its pitch. Narrower than the
+        // standard's narrowest a screw jams in it.
+        const drills = thread && !step.thread?.form && drillsFor(thread.diameter, thread.pitch);
+        if (drills && !Number.isNaN(diameter + drills.usual)) {
+          const isMark = mayStayMarked || step.thread?.onlyMark;
+          const least = isMark ? drills.usual - 0.35 * thread.pitch : drills.least - 0.01;
+          if (diameter < least || diameter > drills.usual + 0.35 * thread.pitch) {
+            fault(
+              'thread',
+              `A hole for this thread is drilled ${Math.round(drills.usual * 100) / 100} mm wide (the thread's diameter less its pitch), not ${diameter}.`,
+            );
+          }
         }
         return {
           do: 'hole',
@@ -569,11 +644,24 @@ export function solveDesign(
         };
       }
       case 'thread': {
+        const skip = step.skip === undefined ? 0 : num(step.skip, 'skip');
+        if (skip < 0) fault('thread', 'A thread can’t begin before the end of its shaft.');
+        const at = step.at?.map((p, i) => point(p, `at[${i}]`));
+        if (
+          at &&
+          new Set(at.map((p) => p.join())).size < at.length &&
+          !at.flat().some(Number.isNaN)
+        ) {
+          // prettier-ignore
+          fault('thread', 'Two of its shafts are in the same place.');
+        }
         return {
           do: 'thread',
           name: step.name,
           face: step.face,
-          ...threaded(step, ''),
+          ...(at && { at }),
+          ...(skip > 0 && { skip }),
+          ...threaded(step, step.face),
           length: length(step.length, 'length'),
           names,
         };
@@ -669,21 +757,31 @@ export function solveDesign(
           radius: length(step.radius, 'radius'),
           names,
         };
-      case 'bevel':
-        return {
-          do: 'bevel',
-          name: step.name,
-          edges: edges(step.edges),
-          size: length(step.size, 'size'),
-          names,
-        };
+      case 'bevel': {
+        const size = length(step.size, 'size');
+        for (const e of onOpenPart ? [] : step.edges) {
+          const wide = e.pick === 'face' && roundEnd(solved, e.face);
+          if (!wide || !(size > wide / 2 + NEAR)) continue;
+          fault(
+            'bevel',
+            `A bevel of ${mm(size)} mm is too large for a round end ${mm(wide)} mm wide: ${mm(wide / 2)} mm is the most, and makes a point of it.`,
+            'In front of a thread it is a little deeper than the thread, whatever the pitch.',
+          );
+        }
+        return { do: 'bevel', name: step.name, edges: edges(step.edges), size, names };
+      }
     }
   };
 
   for (const step of recipe.steps) {
     const unnamed = new Map<number | string, string>();
     solved.push(
-      solve(step, (code, detail) => problems.push({ step: step.name, code, detail }), unnamed),
+      solve(
+        step,
+        (code, detail, help) =>
+          problems.push({ step: step.name, code, detail, ...(help && { help }) }),
+        unnamed,
+      ),
     );
     if (unnamed.size > 0) {
       const tenthOff = (smaller: (raw: number | string) => boolean) =>
@@ -703,6 +801,16 @@ export function solveDesign(
       });
     }
     kinds.set(step.name, step.do);
+    const made = solved.at(-1)!;
+    const own = made.do === 'hole' ? made.at.length : 'of' in made ? holesOf([made.of].flat()) : 0;
+    holes.set(step.name, own);
+    if (made.do === 'mirror') {
+      // Told once, by the first that is too many.
+      if (mirrored <= MAX_MIRRORED && mirrored + own > MAX_MIRRORED) {
+        problems.push({ step: step.name, code: 'count', detail: `With this mirror the part has ${mirrored + own} mirrored holes. It can have ${MAX_MIRRORED} at most: mirror fewer of them.` }); // prettier-ignore
+      }
+      mirrored += own;
+    }
     if ('plane' in step && step.do !== 'mirror') planes.set(step.name, step.plane);
   }
   if (problems.length > 0) return { ok: false, problems };
@@ -710,6 +818,7 @@ export function solveDesign(
     ok: true,
     steps: solved.map((s, i) => ({ ...s, ...tiedDown(recipe.steps[i]!, recipe.sizes) })),
     reaches,
+    threads: onOpenPart ? [] : threadsToCut(solved),
   };
 }
 
@@ -719,6 +828,7 @@ function tiedDown(step: DesignStep, sizes: readonly DesignSize[]): ReturnType<ty
     return tiesOf(step, sizes);
   } catch {
     const turned = step.do === 'spin' || step.do === 'groove';
-    return { links: {}, ...(turned && { sketch: looseSketch(step, sizes) }) };
+    const loose = sizesNamedIn(step);
+    return { links: {}, ...(loose.length > 0 && { loose }), ...(turned && { sketch: looseSketch(step, sizes) }) }; // prettier-ignore
   }
 }

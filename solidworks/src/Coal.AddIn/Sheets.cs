@@ -21,8 +21,8 @@ namespace Coal.AddIn
         /// <summary>More than this no sheet has, and the page takes no more (`SheetForm` in shared/src/design/sheet.ts).</summary>
         private const int MostLines = 3000, MostWords = 600;
 
-        public static IReadOnlyList<(string Name, string Path, string Changed)> All(ISldWorks app) =>
-            Blank.Templates(app, "*.drwdot")
+        public static IReadOnlyList<(string Name, string Path, string Changed)> All(ISldWorks app, Comfort comfort) =>
+            Blank.Templates(app, "*.drwdot", comfort)
                 // SolidWorks' own blank one is no company's sheet.
                 .Where(p => !string.Equals(Path.GetFileNameWithoutExtension(p), "Drawing", StringComparison.OrdinalIgnoreCase))
                 .GroupBy(p => Path.GetFileNameWithoutExtension(p), StringComparer.OrdinalIgnoreCase)
@@ -30,11 +30,11 @@ namespace Coal.AddIn
                 .OrderBy(s => s.Key, StringComparer.OrdinalIgnoreCase).ToList();
 
         /// <summary>A new drawing on one of them, as it lies in the template.</summary>
-        public static IModelDoc2 New(ISldWorks app, Action<string> log, string name)
+        public static IModelDoc2 New(ISldWorks app, Action<string> log, Comfort comfort, string name)
         {
-            var path = All(app).FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)).Path
+            var path = All(app, comfort).FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase)).Path
                 ?? throw new DesignException($"the sheet “{name}” is not in SolidWorks’ template folders on this computer. Choose another.");
-            if (!(app.NewDocument(path, 0, 0, 0) is IModelDoc2 model)) throw new DesignException($"SolidWorks made no drawing from the sheet “{name}”.");
+            if (!(app.NewDocument(path, 0, 0, 0) is IModelDoc2 model)) throw new DesignException($"SolidWorks made no drawing from the sheet “{name}”. Choose another.");
             log($"New from {path}");
             return model;
         }
@@ -50,10 +50,10 @@ namespace Coal.AddIn
         /// What is printed on a sheet, in millimetres from its lower left corner. It opens for a moment, and is
         /// closed again. `inFull`: all of it goes in the log too, so that COAL can be tried on it elsewhere.
         /// </summary>
-        public static object Read(ISldWorks app, Action<string> log, string name, bool inFull = false)
+        public static object Read(ISldWorks app, Action<string> log, Comfort comfort, string name, bool inFull = false)
         {
             var before = app.ActiveDoc as IModelDoc2;
-            var model = New(app, log, name);
+            var model = New(app, log, comfort, name);
             try
             {
                 MustBeThirdAngle(model, name);
@@ -82,8 +82,11 @@ namespace Coal.AddIn
             }
             finally
             {
-                app.CloseDoc(model.GetTitle());
-                if (before != null) Windows.BringForward(app, before);
+                comfort.Do("closing a sheet that was only looked at", () =>
+                {
+                    app.CloseDoc(model.GetTitle());
+                    if (before != null) Windows.BringForward(app, before);
+                });
             }
         }
 

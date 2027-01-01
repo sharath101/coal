@@ -104,6 +104,8 @@ export function untoldFaces(
   // ----- What the sheet says
 
   const [across, radii, depths, bevels]: [number[], number[], number[], number[]] = [[], [], [], []]; // prettier-ignore
+  /** Every width as often as it is counted: `2x Ø4.00` says nothing of a third hole that is as wide. */
+  const counted: number[] = [];
   /** How round or how slanted the edge of a hole is, and how round that of a floor: said after how wide it is. */
   const after: Record<'edges' | 'bevels' | 'floors', number[]> = { edges: [], bevels: [], floors: [] }; // prettier-ignore
   /** Both sides of something in the middle of a round part. */
@@ -113,13 +115,14 @@ export function untoldFaces(
   for (const { value, what, count, after: behind, words, ways } of plan.sizes) {
     const [{ as, on, view: name }] = ways as [(typeof ways)[number]];
     depths.push(...numbersIn(behind, /X (\d+\.\d+) DEEP/g));
-    across.push(...numbersIn(behind, /(?:BORE|SINK) Ø(\d+\.\d+)/g));
+    const wide = [...(what === 'diameter' ? [value] : []), ...numbersIn(behind, /(?:BORE|SINK) Ø(\d+\.\d+)/g)]; // prettier-ignore
+    across.push(...wide);
+    for (let i = 0; i < count; i += 1) counted.push(...wide);
     after.bevels.push(...numbersIn(behind, /(\d+\.\d+) X 45°/g));
     after.edges.push(...numbersIn(behind, /EDGE R(\d+\.\d+)/g));
     after.floors.push(...numbersIn(behind, /FLOOR R(\d+\.\d+)/g));
     if (what === 'bevel') bevels.push(value);
     if (what === 'radius') radii.push(value);
-    if (what === 'diameter') across.push(value);
     // The name of a thread says how wide its shaft is: M8 is 8.
     const byName = words === undefined ? null : radiusByName(words);
     if (byName !== null) {
@@ -232,9 +235,22 @@ export function untoldFaces(
     const wide = [...across.map((n) => n / 2), ...radii];
     return f.ends.every(([, r]) => r < 1e-3 || wide.some((n) => by.some((b) => near(Math.abs(r - n), b)))); // prettier-ignore
   };
+  // Of a part that isn't round each hole and each boss is told, or counted with those that are like it. Two can
+  // be as wide and not alike, as one that is tapped and one that isn't.
+  const lines = new Map<string, RoundFace>();
+  for (const f of round ? [] : cylinders.filter((c) => c.turn > 359)) {
+    const place = WAYS.map((k) => (isAlong(f.along, k) ? '' : key(f.on[k])));
+    lines.set([key(f.middle[1]), ...place].join(), f);
+  }
+  const alone = [...lines.values()].filter((f, i, all) => {
+    const isAsWide = (n: number) => near(n, 2 * f.middle[1]);
+    const before = all.slice(0, i).filter((g) => isAsWide(2 * g.middle[1])).length;
+    return isRoundTold(f) && before >= counted.filter(isAsWide).length;
+  });
   return [
     ...shape.flats.filter((f) => !isFlatTold(f)),
     ...cylinders.filter((f) => !isRoundTold(f)),
+    ...alone,
     ...shape.rounds.filter((f) => f.kind !== 'cylinder' && !isEdgeTold(f)),
   ];
 }

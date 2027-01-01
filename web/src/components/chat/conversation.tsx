@@ -41,6 +41,7 @@ import { api } from '@/lib/api';
 import { streamReply } from '@/lib/chat-stream';
 import { uploadFile } from '@/lib/upload';
 import { queryKeys, useChat, useMe, useMyAiUse } from '@/lib/queries';
+import { useRemembered } from '@/lib/remembered';
 import { AiUseBlockedNotice } from '@/components/ai-use-meter';
 import { pinKind, type Pin } from '@/lib/workstation';
 import { canResearch } from '@/lib/roles';
@@ -344,6 +345,13 @@ export interface Asked {
   text: string;
 }
 
+/** What is in the message box: the words, and the files that go with them. */
+interface Typed {
+  input: string;
+  attached: { id: string; name: string }[];
+}
+const NOTHING: Typed = { input: '', attached: [] };
+
 /** The conversation: messages, the reply as it is written, action cards, and the message box. */
 export function Conversation({
   chatId,
@@ -364,14 +372,16 @@ export function Conversation({
   const queryClient = useQueryClient();
   const chat = useChat(chatId);
   const me = useMe();
-  const [input, setInput] = useState(chatId ? '' : say);
+  // Beside a design, what is in the box outlives this page: it goes to sign in by itself when the session has ended.
+  const [unsent, keepUnsent] = useRemembered(`unsent ${pin.designId}`, NOTHING);
+  const [input, setInput] = useState(unsent.input || (chatId ? '' : say));
   const [replying, setLive] = useState<Live | null>(null);
   const [error, setError] = useState<unknown>(null);
   // The admin has no bar of their own: they set the limits (docs/ai-use.md).
   const admin = me.data?.role.key === 'admin';
   const aiUse = useMyAiUse(!!me.data && !admin);
   const blocked = !!aiUse.data?.blockedBy;
-  const [attached, setAttached] = useState<{ id: string; name: string }[]>([]);
+  const [attached, setAttached] = useState(unsent.attached);
   const [uploading, setUploading] = useState(false);
   // The Web switch: what the person chose in this chat, else what the chat keeps (on in a new chat).
   const [webChoice, setWebChoice] = useState<{ chatId: string | null; on: boolean } | null>(null);
@@ -389,6 +399,18 @@ export function Conversation({
   const abortRef = useRef<AbortController | null>(null);
   const idRef = useRef<string | null>(chatId);
   const sending = useRef(false);
+  // What a button beside the chat asked for while a reply was being made: it goes when that one has ended.
+  const asked = useRef<string[]>([]);
+  const [waiting, setWaiting] = useState<string[]>([]);
+  const wait = (words: string[]) => {
+    asked.current = words;
+    setWaiting(words);
+  };
+
+  const keepTyped = useEffectEvent(() => {
+    if (pin.designId) keepUnsent(() => ({ input, attached }));
+  });
+  useEffect(() => () => keepTyped(), []);
 
   // Another chat was opened: start clean. (A chat made by sending keeps its words, and a new chat
   // opened with something to say keeps what it was given.) A reply still being made stays with
@@ -412,14 +434,19 @@ export function Conversation({
   }, [chatId]);
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [chat.data?.messages.length, replying?.reply, replying?.activity.length, chatId]);
+  }, [
+    chat.data?.messages.length,
+    replying?.reply,
+    replying?.activity.length,
+    waiting.length,
+    chatId,
+  ]);
 
-  const send = async (text: string, research = researching) => {
+  const send = async (text: string, research = researching, files = attached) => {
     // One reply at a time: while one is being made, in this chat or another, nothing is sent.
     if (sending.current) return;
     setError(null);
-    const files = attached;
-    setAttached([]);
+    setAttached((all) => all.filter((f) => !files.includes(f)));
     let id = idRef.current;
     setLive({
       chatId: id,
@@ -520,9 +547,9 @@ export function Conversation({
       const stopped = e instanceof ApiError && e.code === 'RESEARCH_STOPPED';
       if (!controller.signal.aborted && !stopped && here()) setError(e);
     } finally {
-      // A message that was refused before it was saved goes back into the box.
+      // A message that was refused before it was saved goes back into the box, before what was typed since.
       if (!started && here()) {
-        setInput((current) => current || text);
+        setInput((current) => [text, current].filter(Boolean).join('\n\n'));
         setAttached((current) => (current.length > 0 ? current : files));
       }
       if (id) await queryClient.invalidateQueries({ queryKey: queryKeys.chat(id) });
@@ -533,14 +560,19 @@ export function Conversation({
       abortRef.current = null;
       setLive(null);
       onReplied?.();
+      const next = asked.current.join('\n\n');
+      wait([]);
+      if (next) void send(next, false, []);
     }
   };
 
-  const heard = useRef(ask?.n ?? 0);
+  // Also one that was pressed before the chat was there.
+  const heard = useRef(0);
   const hear = useEffectEvent((text: string) => {
-    // While a reply is being made nothing can be sent: the words wait in the box.
-    if (sending.current) setInput((current) => current || text);
-    else void send(text);
+    // It goes by itself: what is typed in the box or attached to it is another message.
+    if (!sending.current) void send(text, false, []);
+    // Pressed twice, it is being answered already, or it waits.
+    else if (text !== replying?.text && !waiting.includes(text)) wait([...waiting, text]);
   });
   useEffect(() => {
     if (!ask || ask.n === heard.current) return;
@@ -620,7 +652,9 @@ export function Conversation({
       )}
       <div
         className={cn(
-          'flex min-h-0 flex-1 flex-col overflow-y-auto px-4 py-6 sm:px-8',
+          // What stands above the message box gives way before this has less than some 150 pixels. Where the page grows with
+          // what is said, there is no height to have a share of, and this is as high as that.
+          'flex min-h-0 flex-1 basis-[min(9.5rem,100%)] flex-col overflow-y-auto px-4 py-6 sm:px-8',
           // A new chat opens under a faint light from above.
           welcome && 'bg-[radial-gradient(70%_55%_at_50%_0%,rgb(35_70_214/0.07),transparent_70%)]',
         )}
@@ -670,6 +704,12 @@ export function Conversation({
                     {live.reply && <MessageText text={live.reply} streaming />}
                   </div>
                 </article>
+                {waiting.map((text) => (
+                  <UserMessage key={text} text={text} />
+                ))}
+                {waiting.length > 0 && (
+                  <p className="text-right text-xs text-muted-foreground">{t('message.waits')}</p>
+                )}
               </>
             )}
             <div ref={endRef} />

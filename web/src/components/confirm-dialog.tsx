@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -40,25 +40,9 @@ export function ConfirmDialog({
   children?: ReactNode;
 }) {
   const t = useTranslations('confirm');
-  // The box is opened from code, not a Radix trigger, so it puts the focus back itself on closing.
-  const returnTo = useRef<HTMLElement | null>(null);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        role="alertdialog"
-        onOpenAutoFocus={() => {
-          const before = document.activeElement;
-          returnTo.current =
-            before instanceof HTMLElement && before !== document.body ? before : null;
-        }}
-        onCloseAutoFocus={(event) => {
-          const back = returnTo.current;
-          if (back?.isConnected) {
-            event.preventDefault();
-            back.focus();
-          }
-        }}
-      >
+      <DialogContent role="alertdialog">
         <DialogTitle className="text-xl font-bold">{title}</DialogTitle>
         <DialogDescription className="text-sm text-muted-foreground">{text}</DialogDescription>
         {children}

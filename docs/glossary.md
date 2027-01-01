@@ -67,6 +67,9 @@
 | **Step sign-off record** | A record COAL generates when a step is submitted, listing its outputs and their hashes. The signer signs it by approving the step |
 | **Task** | One person's piece of work. Kinds: work, review, sign, decision, corrective action, request, own |
 | **Template library** | Where COAL keeps Jayon's Word form for each document type, with its versions (draft, approved, retired). A form is added and approved in its document's row on the Documents page. One version per type is approved ("active" in the code), and it replaces the one before it |
+| **Thread, cut or marked** | A thread that is *cut* is really there in the model: a groove that winds. One that is *marked* is only told, as on a drawing, and the shaft or the hole stays plain ([threads.md](./threads.md)) |
+| **Core, crest and pitch** | Of a thread: how wide the shaft is at the bottom of its groove, how wide the flat top of its ridge is, and how far it is from one ridge to the next ([threads.md](./threads.md#how-a-thread-is-told)) |
+| **Locking hole** | A hole in a plate that holds the head of its screw, by a thread that stands on a cone. COAL makes the cone and not that thread ([designs.md](./designs.md#what-cant-be-made-yet)) |
 | **Via AI** | The mark on every request the AI makes on a user's behalf. The backend uses it to apply the AI tiers |
 | **Web assistant** | A separate model turn that searches and reads public pages for COAL's assistant. It sees only one **web brief**, never COAL's records, and reports back with the page for each statement |
 | **Web brief** | What COAL's assistant asks the web assistant: one question in general words and the facts that would answer it. The only thing that leaves COAL in a web lookup, checked by code first |

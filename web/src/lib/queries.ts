@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  ApiError,
   getActivity,
   getChat,
   getDocument,
@@ -58,7 +59,8 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query';
-import { api } from './api';
+import { useEffect } from 'react';
+import { api, notSignedIn } from './api';
 
 export const queryKeys = {
   me: ['me'] as const,
@@ -114,7 +116,33 @@ export const queryKeys = {
   researchRun: (id: string) => ['research', id] as const,
 };
 
-export const useMe = () => useQuery({ queryKey: queryKeys.me, queryFn: () => api(getMe) });
+/** `again`: how soon it is asked once more where COAL doesn't answer, such as while it is updated, in milliseconds. */
+export const useMe = (again: number | false = false) =>
+  useQuery({
+    queryKey: queryKeys.me,
+    queryFn: () => api(getMe),
+    refetchInterval: ({ state: { error } }) => {
+      // That nobody is signed in is an answer.
+      const isAnswer = error instanceof ApiError && error.code === 'NOT_SIGNED_IN';
+      return error && !isAnswer ? again : false;
+    },
+  });
+
+/**
+ * Where COAL answers that nobody is signed in any more, it is asked at once who is, and the page goes to sign in. Only
+ * where all that was typed is still there after that, as beside a design: any other form says what is wrong, and keeps
+ * the words.
+ */
+export function useSignInAgain(): void {
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    const stop = notSignedIn.watch(() => {
+      // Its own answer can be one of those too: it is not asked again while it is being asked.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me }, { cancelRefetch: false });
+    });
+    return () => void stop();
+  }, [queryClient]);
+}
 
 /** Departments, roles and positions with their open seats: seats change as people sign up, so it is read afresh. */
 export const useRoles = () =>
@@ -142,7 +170,7 @@ export const useTeam = (of: string | null, period: MeasurePeriod) =>
     placeholderData: keepPreviousData,
   });
 
-/** The whole org chart, for the VP and the Board (docs/my-team.md#the-org-chart). */
+/** The whole org chart, for the VP and the Board (docs/my-team.md#the-pages). */
 export const useTeamChart = () =>
   useQuery({ queryKey: queryKeys.teamChart, queryFn: () => api(getTeamChart) });
 

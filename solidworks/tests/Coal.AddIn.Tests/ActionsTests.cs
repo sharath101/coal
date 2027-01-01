@@ -12,14 +12,17 @@ using Xunit;
 namespace Coal.AddIn.Tests
 {
     /// <summary>What the page may ask for, done on the made-up SolidWorks.</summary>
+    [Collection(OneLog)]
     public class ActionsTests
     {
+        /// <summary>All that is asked for is written into one log. What reads that again runs after each other, or it would read what another test wrote.</summary>
+        internal const string OneLog = "one log";
         private const string Design = "0b8f6f0e-5a43-4c65-9d0a-3f6f2a0c9d11";
 
         /// <summary>A SolidWorks ready for this part. The log goes to the add-in's own file, so steps are told apart by the tree.</summary>
-        private static (MadeUpSolidWorks Sw, Actions Actions, PartToBuild Part) Ready(string key)
+        private static (MadeUpSolidWorks Sw, Actions Actions, PartToBuild Part) Ready(string key) => Ready(SolidWorksCadTests.Get(key));
+        private static (MadeUpSolidWorks Sw, Actions Actions, PartToBuild Part) Ready(PartToBuild part)
         {
-            var part = SolidWorksCadTests.Get(key);
             var sw = SolidWorksCadTests.SolidWorksFor(part);
             // Each thing that changes the shape belongs to the step of its name; a hole's wider mouth has none of its own.
             int StepOf(MadeUpSolidWorks.Node n) => part.Steps.ToList().FindIndex(s => s.Name == n.Name);
@@ -29,10 +32,11 @@ namespace Coal.AddIn.Tests
         }
 
         /// <summary>A part COAL built, still open.</summary>
-        private static (MadeUpSolidWorks Sw, Actions Actions, JObject Answer) Built(string key)
+        private static (MadeUpSolidWorks Sw, Actions Actions, JObject Answer) Built(string key) => Built(SolidWorksCadTests.Get(key));
+        private static (MadeUpSolidWorks Sw, Actions Actions, JObject Answer) Built(PartToBuild part)
         {
-            var (sw, actions, part) = Ready(key);
-            return (sw, actions, JObject.FromObject(actions.Build("Made up", Design, 3, part)));
+            var (sw, actions, _) = Ready(part);
+            return (sw, actions, JObject.FromObject(actions.Build("Made up", Design, 3, part, Quietly).GetAwaiter().GetResult()));
         }
 
         private static JToken Read(Actions actions) => JObject.FromObject(actions.OpenPart())["part"]!;
@@ -68,6 +72,39 @@ namespace Coal.AddIn.Tests
             Assert.Equal(0.0725, sw.Made.OfType<MadeUpSolidWorks.SketchNode>().First().Dimensions.Single(d => d.Name == "Length").SystemValue, 9);
             actions.Undo();
             Assert.Equal(60, Length());
+        }
+
+        [Theory]
+        [InlineData("Hole")]
+        // By SolidWorks' own help it may find no number by its name when one of these signs is in that of the feature. COAL gives none such, and designers do.
+        [InlineData("Hole 3.5")]
+        [InlineData("M4 x 0.7 tapped")]
+        [InlineData("1/4-20 hole")]
+        [InlineData("Hole @ end")]
+        public void Changes_every_number_that_it_has_listed_of_the_designers_own_features(string name)
+        {
+            var sw = new MadeUpSolidWorks { Effect = n => n.GetTypeName2() == "Extrusion" ? 1000 : n.Shapes ? -50 : 0, Ends = () => (new P3(-10, -10, -10), new P3(10, 10, 10)) };
+            var hole = new MadeUpSolidWorks.Node(sw, name, "Cut");
+            hole.Has("D1", 0.010);
+            sw.Tree.AddRange(new[] { new MadeUpSolidWorks.Node(sw, "Body", "Extrusion"), hole });
+            var actions = new Actions(sw.App);
+            var size = Assert.Single(Read(actions)["dimensions"]!);
+            Assert.Equal(($"D1@{name}", 10.0), ((string)size["name"]!, (double)size["value"]!));
+            actions.Change(Array.Empty<Step>(), new[] { new DimensionChange { Dimension = (string)size["name"]!, To = 12 } });
+            Assert.Equal(0.012, hole.Dimensions[0].SystemValue, 9);
+            actions.Undo();
+            Assert.Equal(0.010, hole.Dimensions[0].SystemValue, 9);
+        }
+
+        [Theory]
+        [InlineData(Answer.Error)]
+        [InlineData(Answer.Nothing)]
+        public void Reads_what_it_can_of_the_open_part(Answer how)
+        {
+            // One number that can't be read, or how large the part is, kept the assistant from hearing anything of it.
+            var (_, actions, _) = Built("plate");
+            foreach (var call in new[] { "Body2.GetExtremePoint", "CustomPropertyManager.Get6", "ModelDoc2.GetEquationMgr", "DisplayDimension.GetDimension2", "Dimension.GetType", "Feature.GetFirstDisplayDimension" })
+                using (MadeUp.Answers(call, how)) Assert.NotEmpty(Read(actions)["steps"]!);
         }
 
         [Fact]
@@ -116,14 +153,23 @@ namespace Coal.AddIn.Tests
         [Fact]
         public void Tells_the_threads_of_a_part_which_its_file_does_not_hold()
         {
-            var (sw, actions, _) = Built("stud");
+            var (sw, actions, _) = Built(SolidWorksCadTests.Stud(("M6 × 1", 4.917), ("M3 × 0.5", 3)));
             var threads = JObject.FromObject(actions.Shape(null))["threads"]!;
-            Assert.NotEmpty(threads);
-            Assert.All(threads, t => Assert.StartsWith("M", (string)t["name"]!));
+            Assert.Equal(new[] { "M6 × 1", "M3 × 0.5" }, threads.Select(t => (string)t["name"]!));
             Assert.All(threads, t => Assert.True((double)t["radius"]! > 0 && (double)t["long"]! > 0 && t["middle"]!.Count() == 3));
             // One that can't be read is told as one that nothing is known of.
             sw.Refuses.Add("reading a thread");
             Assert.True((bool)JObject.FromObject(actions.Shape(null))["threads"]!);
+        }
+
+        [Fact]
+        public void Names_a_mark_without_words_by_how_wide_its_thread_is_outside()
+        {
+            // As a designer marks one by hand, with no standard and no words. By SolidWorks' own help the mark tells how wide a thread on a shaft is at its bottom, and one
+            // in a hole outside: by that alone a thread as wide as the shaft of 6 was called M4.92, and the drawing was complete.
+            var (_, actions, _) = Built(SolidWorksCadTests.Stud(("", 4.917), ("", 3)));
+            var threads = JObject.FromObject(actions.Shape(null))["threads"]!;
+            Assert.Equal(new[] { ("M6", 3.0), ("M3", 1.25) }, threads.Select(t => ((string)t["name"]!, (double)t["radius"]!)));
         }
 
         [Fact]
@@ -167,7 +213,7 @@ namespace Coal.AddIn.Tests
             Assert.Same(sw.Part, sw.Front);
             // Asked for, the log has all of it: enough to try COAL on that sheet without this computer.
             var log = new List<string>();
-            Sheets.Read(sw.App, log.Add, "MADE-UP A2", inFull: true);
+            Sheets.Read(sw.App, log.Add, new Comfort(log.Add), "MADE-UP A2", inFull: true);
             Assert.True(JToken.DeepEquals(form, JObject.Parse(log.Last())));
             Assert.StartsWith("the sheet “Another” is not in", Assert.Throws<DesignException>(() => actions.Sheet("Another")).Message);
         }
@@ -347,6 +393,36 @@ namespace Coal.AddIn.Tests
             Assert.StartsWith("that file is not ready any more", Assert.Throws<DesignException>(() => actions.Piece(key, 0)).Message);
         }
 
+        /// <summary>Windows deletes nothing more until this is disposed of, and says so with this error.</summary>
+        internal static IDisposable NothingIsDeleted(Exception says)
+        {
+            var before = AddIn.Files.Delete;
+            AddIn.Files.Delete = _ => throw says;
+            return new Again(() => AddIn.Files.Delete = before);
+        }
+        private sealed class Again : IDisposable
+        {
+            private readonly Action what;
+            public Again(Action what) => this.what = what;
+            public void Dispose() => what();
+        }
+        /// <summary>The two that .NET names for a file or a folder that somebody still holds, or that Windows keeps shut.</summary>
+        internal static readonly Exception[] StillThere = { new IOException("The process cannot access the file."), new UnauthorizedAccessException("Access to the path is denied.") };
+
+        [Fact]
+        public void Hands_the_last_piece_of_a_file_over_though_the_file_can_not_be_thrown_away()
+        {
+            var (_, actions, _) = Finished();
+            foreach (var says in StillThere)
+                using (NothingIsDeleted(says))
+                {
+                    string key = Given(actions, new byte[] { 1, 2, 3 });
+                    var piece = JObject.FromObject(actions.Piece(key, 0));
+                    Assert.Equal(("AQID", true), ((string)piece["data"]!, (bool)piece["end"]!));
+                    Assert.StartsWith("that file is not ready any more", Assert.Throws<DesignException>(() => actions.Piece(key, 0)).Message);
+                }
+        }
+
         [Fact]
         public void Gives_the_part_it_was_asked_for_and_no_other_file()
         {
@@ -369,6 +445,18 @@ namespace Coal.AddIn.Tests
             Assert.Equal(part, File.ReadAllBytes(Path.Combine(folder, "Grip.sldprt")));
             Assert.Equal(drawing, File.ReadAllBytes(Path.Combine(folder, "Grip.slddrw")));
             Assert.Equal(Path.Combine(folder, "Grip.sldprt"), sw.PartPath);
+        }
+
+        [Theory]
+        // It is on their computer all the same.
+        [InlineData("OpenDoc6", @"^the file could not be opened \(error 1\)\. Open it yourself: it is in .*COAL.MU-1.Grip \w+.version 4\.$")]
+        [InlineData("two files of one name", @"^Grip\.sldprt is already open from another folder\. Close it, and open this version again\.$")]
+        public async Task Says_what_to_do_with_a_version_that_SolidWorks_does_not_open(string refused, string says)
+        {
+            var (sw, actions, _) = Finished();
+            sw.Refuses.Add(refused);
+            var files = new[] { new VersionFile("Grip.SLDPRT", Given(actions, new byte[] { 1 }), null) };
+            Assert.Matches(says, (await Assert.ThrowsAsync<DesignException>(() => actions.Open("MU-1", NewDesign(), 4, files))).Message);
         }
 
         [Fact]
@@ -397,7 +485,7 @@ namespace Coal.AddIn.Tests
             sw.Finish(shape);
             DrafterTests.GiveSheets(sw, "MADE-UP A3");
             sw.Refuses.UnionWith(refused);
-            return (sw, JObject.FromObject(actions.SelfTest(new[] { ("grip", "Turned grip", part) }, new[] { ("drawing grip", "grip", plan) }).GetAwaiter().GetResult()));
+            return (sw, JObject.FromObject(actions.SelfTest(new[] { new TestPart("grip", "Turned grip", part) }, new[] { ("drawing grip", "grip", plan) }, Quietly).GetAwaiter().GetResult()));
         }
 
         [Fact]
@@ -411,7 +499,7 @@ namespace Coal.AddIn.Tests
             // One drawing was made, and each of the company's sheets was looked at.
             Assert.Equal(3, sw.Drawings.Count);
             Assert.Empty(sw.Windows);
-            Assert.False(File.Exists(sw.PartPath));
+            Assert.False(File.Exists(Assert.Single(sw.Said, s => s.StartsWith("saved as ")).Substring(9)));
         }
 
         [Fact]
@@ -419,6 +507,46 @@ namespace Coal.AddIn.Tests
         {
             var (_, answer) = Tested("CreateDrawViewFromModelView3");
             Assert.StartsWith("SolidWorks placed no view of the part.", (string)answer["results"]![1]!["error"]!);
+        }
+
+        [Fact]
+        public void Tells_only_the_kind_of_what_nobody_foresaw_in_the_self_test()
+        {
+            // All of it is in the log, which the designer is asked to copy.
+            var (_, answer) = Tested("GetEdges");
+            Assert.Equal("something unexpected went wrong (COMException). The log says more.", (string)Assert.Single(answer["results"]!)["error"]!);
+            Assert.Contains("“Turned grip” failed: System.Runtime.InteropServices.COMException", (string)JObject.FromObject(new Actions(new MadeUpSolidWorks().App).LogText())["text"]!);
+        }
+
+        [Fact]
+        public void Says_what_to_do_where_something_does_not_open_or_is_not_there()
+        {
+            var (sw, actions, _) = Finished();
+            string Says(Action what) => Assert.Throws<DesignException>(what).Message;
+            DrafterTests.GiveSheets(sw);
+            sw.Refuses.Add("a drawing from a sheet");
+            Assert.Equal("SolidWorks made no drawing from the sheet “MADE-UP A2”. Choose another.", Says(() => actions.Sheet("MADE-UP A2")));
+            sw.Refuses.Add("SaveAs");
+            Assert.Equal("the file Part1.STEP was not saved (error 1). Try again. If it stays so, please tell us.", Says(() => actions.Shape(null)));
+            sw.App.CloseDoc(sw.Part.GetTitle());
+            Assert.Equal("No part is open. Open the part first.", Says(() => actions.Change(Array.Empty<Step>(), Array.Empty<DimensionChange>())));
+        }
+
+        [Fact]
+        public void Says_what_is_not_set_up_right_where_the_panel_can_not_open()
+        {
+            // The installer writes it beside COAL. No other test does.
+            var settings = Path.Combine(AppContext.BaseDirectory, "coal.json");
+            string Says() => Assert.Throws<DesignException>(() => AddIn.Files.PanelAddress()).Message;
+            Assert.Equal($"COAL in SolidWorks isn’t set up right: {settings} is missing. Please tell us.", Says());
+            try
+            {
+                File.WriteAllText(settings, "{ \"address\": \"http://coal.example.org/panel\" }");
+                Assert.Equal($"COAL in SolidWorks isn’t set up right: the address in {settings} doesn’t start with https. Please tell us.", Says());
+                File.WriteAllText(settings, "{ \"address\": \"https://coal.example.org/panel\" }");
+                Assert.Equal("https://coal.example.org/panel", AddIn.Files.PanelAddress().ToString());
+            }
+            finally { File.Delete(settings); }
         }
 
         // The bridge

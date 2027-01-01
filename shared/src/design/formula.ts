@@ -1,8 +1,9 @@
 /**
  * The formulas a design's steps may hold (docs/solidworks.md#three-ways-to-work-with-it): named
- * sizes, numbers, + - * / and brackets, such as `=Length/2 - Edge`, and `sqr( )` for a square root,
- * which is what SolidWorks calls it too. Nothing else is understood, so a formula can only ever be a
- * number: it is read here, never run as code.
+ * sizes, numbers, + - * / and brackets, such as `=Length/2 - Edge`, and two things by a name:
+ * `sqr( )` for a square root, which is what SolidWorks calls it too, and `tan( )` of an angle in
+ * degrees. Nothing else is understood, so a formula can only ever be a number: it is read here,
+ * never run as code.
  */
 
 /** What a size may be called: words and digits, starting with a letter. */
@@ -54,11 +55,29 @@ export function withSizes(text: string, put: ReadonlyMap<string, string>): strin
   return `=${words.join(' ')}`;
 }
 
-/** Whether this is the square root and not a size: a size is never followed by a bracket. */
-const isRoot = (tokens: readonly Token[], i: number): boolean => {
-  const [t, next] = [tokens[i], tokens[i + 1]];
-  return t?.kind === 'name' && t.text === 'sqr' && next?.kind === 'sign' && next.text === '(';
+/** What can be asked for by a name, as SolidWorks has it: the angle of a tangent is in degrees. */
+const WORKED: Readonly<Record<string, (v: number) => number>> = {
+  sqr: Math.sqrt,
+  tan: (degrees) => Math.tan((degrees * Math.PI) / 180),
 };
+/**
+ * And what only COAL itself writes, for the root of a thread (`above` in sums.ts). A step that asks for one of them is refused,
+ * as for any other name. SolidWorks' `log` is the natural one too.
+ */
+export const OWN_TOO: typeof WORKED = { ...WORKED, exp: Math.exp, log: Math.log };
+/** What this works out of the bracket behind it; undefined for a size, which is never followed by one. */
+const workedBy = (tokens: readonly Token[], i: number, all = OWN_TOO) => {
+  const [t, next] = [tokens[i], tokens[i + 1]];
+  const isAsked = t?.kind === 'name' && next?.kind === 'sign' && next.text === '(';
+  return isAsked && Object.hasOwn(all, t.text) ? all[t.text] : undefined;
+};
+
+/** The sizes a formula names, each once. */
+export function sizesIn(text: string): string[] {
+  const tokens = tokensOf(text.trim().replace(/^=/, '')) ?? [];
+  const names = tokens.flatMap((t, i) => (t.kind === 'name' && !workedBy(tokens, i) ? [t.text] : [])); // prettier-ignore
+  return [...new Set(names)];
+}
 
 /** The formula as SolidWorks reads one: each size's name in quotes, as it is among the part's own variables. */
 export function asEquation(text: string): string {
@@ -67,7 +86,7 @@ export function asEquation(text: string): string {
     .map((t, i) =>
       t.kind === 'number'
         ? String(t.value)
-        : t.kind === 'name' && !isRoot(tokens, i)
+        : t.kind === 'name' && !workedBy(tokens, i)
           ? `"${t.text}"`
           : t.text,
     )
@@ -87,13 +106,15 @@ class Missing extends Error {
 /**
  * Works a formula out. `sizes` holds every named size; one with no value yet is `null`. `counts`
  * names the ones that count something, such as how many holes. `share`: the lengths nobody named are
- * taken as this much of themselves, to see whether anything hangs on them.
+ * taken as this much of themselves, to see whether anything hangs on them. `named`: what it may ask
+ * for by a name.
  */
 export function workOut(
   text: string,
   sizes: ReadonlyMap<string, number | null>,
   counts: ReadonlySet<string> = new Set(),
   share = 1,
+  named = WORKED,
 ): Formula {
   const body = text.trim().replace(/^=/, '');
   const tokens = tokensOf(body);
@@ -107,9 +128,9 @@ export function workOut(
     i += 1;
     return t.text;
   };
-  /** The sizes named between two places, `sqr` not being one. */
+  /** The sizes named between two places, `sqr` and `tan` not being any. */
   const namesIn = (from: number, to: number): string[] =>
-    tokens.slice(from, to).flatMap((t, k) => (t.kind === 'name' && !isRoot(tokens, from + k) ? [t.text] : [])); // prettier-ignore
+    tokens.slice(from, to).flatMap((t, k) => (t.kind === 'name' && !workedBy(tokens, from + k, named) ? [t.text] : [])); // prettier-ignore
   /** Where the bracket that was just opened is closed again. */
   const closing = (): number => {
     let deep = 1;
@@ -136,9 +157,10 @@ export function workOut(
       if (!sign(')')) throw new Unreadable();
       return v;
     }
-    if (isRoot(tokens, i)) {
+    const worked = workedBy(tokens, i, named);
+    if (worked) {
       i += 1;
-      return Math.sqrt(one());
+      return worked(one());
     }
     const t = tokens[i];
     if (!t || t.kind === 'sign') throw new Unreadable();

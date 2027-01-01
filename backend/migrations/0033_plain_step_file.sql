@@ -1,0 +1,2 @@
+ALTER TABLE "design_proposals" ADD COLUMN "plain_step_file_id" uuid;--> statement-breakpoint
+ALTER TABLE "design_proposals" ADD CONSTRAINT "design_proposals_plain_step_file_id_files_id_fk" FOREIGN KEY ("plain_step_file_id") REFERENCES "public"."files"("id") ON DELETE no action ON UPDATE no action;

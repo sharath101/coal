@@ -2,24 +2,31 @@ import { z } from 'zod';
 import { BuiltFacts } from './compare';
 import type { DrawingPick, DrawingPlan, DrawingSize } from './drawing';
 import { OpenPart } from './open-part';
-import { PartThread } from './shape';
+import { MissingThread, PartThread } from './shape';
 import { SheetForm } from './sheet';
-import type { DesignSize, SolidStep } from './steps';
+import { threadOf, type DesignSize, type SolidStep } from './steps';
+import type { StepForSolidWorks, ThreadForSolidWorks, ThreadWay } from './thread-cuts';
+import { isMetric } from './thread-standards';
 
 /**
  * What COAL's page in the SolidWorks panel may ask of the add-in, and what the add-in answers
  * (docs/solidworks.md#how-it-is-built). The add-in knows these actions and no others: it can build
  * shapes, read the open part, and move a design's files. Each question carries an id, and its
- * answer the same one: `{ id, ok: true, result }` or `{ id, ok: false, error }`.
+ * answer the same one: `{ id, ok: true, result }` or `{ id, ok: false, error }`. With `reason: 'stopped'`
+ * nothing went wrong: the designer pressed Esc or closed the window, or SolidWorks is still at another
+ * part. With `reason: 'unexpected'` it met a fault that nobody foresaw, which is ours and not the part's. Both are told,
+ * and neither is a refusal of the part. While a part is built it goes on answering what touches none: `hello`, `log`,
+ * `piece` and `give`.
  */
 
 /**
  * Raised when an add-in can do more than the one before it: 2 ties sketches down, follows a bend
  * and marks threads; 3 makes 2D drawings; 4 makes them on the company's own sheet, with tolerances,
- * and says how far it is; 5 hands its files to the page, which sends them. The page goes on with an
- * older one as far as that one reaches (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`).
+ * and says how far it is; 5 hands its files to the page, which sends them; 6 really cuts threads, and
+ * says how far it is with a part too. The page goes on with an older one as far as that one reaches
+ * (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`, `CUTS_FROM`).
  */
-export const BRIDGE_VERSION = 5;
+export const BRIDGE_VERSION = 6;
 /** The first add-in that can make a drawing. */
 export const DRAWS_FROM = 3;
 /** The first that knows the company's own sheets, and everything a drawing on one can say. */
@@ -29,22 +36,34 @@ export const SHEETS_FROM = 4;
  * itself, and in SolidWorks it can't: what it offers as a secure connection is refused.
  */
 export const FILES_FROM = 5;
+/** The first that cuts threads. One from before reads past them, and marks those its steps tell of. */
+export const CUTS_FROM = 6;
 /** The oldest add-in the page still talks to. */
 export const OLDEST_BRIDGE = 1;
 
-/** Which add-in these steps need: an older one refuses a kind of shape it has never heard of. */
-export const bridgeFor = (steps: readonly SolidStep[]): number =>
-  steps.some(
-    (s) =>
-      s.do === 'repeat_curve' ||
-      s.do === 'thread' ||
-      (s.do === 'hole' && s.thread) ||
-      ((s.do === 'pull' || s.do === 'cut') && 'pieces' in s.outline) ||
-      // One that ties sketches down draws a turned outline from its sketch, arcs and all.
-      ((s.do === 'spin' || s.do === 'groove') && s.pieces),
-  )
-    ? 2
-    : 1;
+/**
+ * Whether an add-in from before `CUTS_FROM` marks the thread of a step as COAL does. It calls every thread
+ * `M6 x 1` by its width and its pitch, and marks it on the furthest round edge that is as wide. What else a
+ * thread says it reads past, and the 2D drawing would then have a thread of that name.
+ */
+function isKnownBefore(s: SolidStep): boolean {
+  const thread = threadOf(s);
+  const isElsewhere = s.do === 'thread' && !!(s.at || s.skip);
+  return !thread || (isMetric(thread) && !thread.left && !thread.starts && !thread.form && !isElsewhere); // prettier-ignore
+}
+
+/** Which add-in these steps need: an older one refuses a kind of shape it has never heard of, or marks a thread as another. */
+export function bridgeFor(steps: readonly SolidStep[]): number {
+  if (!steps.every(isKnownBefore)) return CUTS_FROM;
+  const isNewer = (s: SolidStep) =>
+    s.do === 'repeat_curve' ||
+    s.do === 'thread' ||
+    (s.do === 'hole' && s.thread) ||
+    ((s.do === 'pull' || s.do === 'cut') && 'pieces' in s.outline) ||
+    // One that ties sketches down draws a turned outline from its sketch, arcs and all.
+    ((s.do === 'spin' || s.do === 'groove') && s.pieces);
+  return steps.some(isNewer) ? 2 : 1;
+}
 
 /**
  * A drawing as an add-in of before `SHEETS_FROM` can make it. What that one would write wrong, or only
@@ -91,14 +110,21 @@ const Notes = z.array(z.string()).default([]);
 export const BRIDGE_ANSWERS = {
   hello: z.object({ bridge: z.number().int(), addIn: z.string(), solidworks: z.string() }),
   openPart: z.object({ part: OpenPart.nullable() }),
-  /** `notes`: what the designer should know though the part is right, such as a line still loose. */
-  build: z.object({ facts: BuiltFacts, notes: Notes }),
-  change: z.object({ steps: z.number().int() }),
+  /**
+   * `notes`: what the designer should know though the part is right, such as a line still loose.
+   * `threads`: the ones that were really cut (`partWith`); an older add-in cuts none, and says nothing.
+   * `untried`: those it no longer tries there, because SolidWorks never came back from one like it: to build
+   * the part again can't help.
+   */
+  build: z.object({ facts: BuiltFacts, notes: Notes, threads: Notes, untried: Notes }),
+  /** `notes`: as for a whole part, such as a thread that SolidWorks has no edge to mark on. */
+  change: z.object({ steps: z.number().int(), notes: Notes }),
   undo: z.object({ steps: z.number().int() }),
   /**
    * `same`: nothing changed on the part since the `stamp` that was asked with, so nothing is made
    * again. `threads`: those marked on the part, which its shape doesn't show; an older add-in only
-   * says whether there are any.
+   * says whether there are any. `missing`: each thread COAL built the part with that is neither cut nor marked there,
+   * so that no drawing without them is called complete.
    */
   shape: z.union([
     z.object({ same: z.literal(true) }),
@@ -107,6 +133,7 @@ export const BRIDGE_ANSWERS = {
       name: z.string(),
       size: z.number().int(),
       threads: z.union([z.boolean(), z.array(PartThread).max(200)]),
+      missing: z.array(MissingThread).max(200).default([]),
       stamp: z.string().default(''),
     }),
   ]),
@@ -136,8 +163,17 @@ export const BRIDGE_ANSWERS = {
         facts: BuiltFacts.nullable(),
         error: z.string().nullable(),
         notes: Notes,
+        threads: Notes,
+        /** What became of each size that was changed: `wrong` is empty where the part followed. */
+        changes: z
+          .array(z.object({ size: z.string(), wrong: z.string(), volume: z.number() }))
+          .default([]),
       }),
     ),
+    /** The folder on their computer with the log and what was kept of the parts: all there is to send. */
+    kept: z.string().nullish(),
+    /** Esc stopped it: these are the results it had by then. */
+    stopped: z.literal(true).optional(),
   }),
   log: z.object({ text: z.string() }),
 } as const;
@@ -145,7 +181,7 @@ export const BRIDGE_ANSWERS = {
 /** What the add-in says while it is still at it: how far it is. It has the question's id and no `ok`. */
 export const BridgeProgress = z.object({
   id: z.string(),
-  doing: z.enum(['sheet', 'views', 'sizes', 'title']),
+  doing: z.enum(['sheet', 'views', 'sizes', 'title', 'steps', 'parts']),
   done: z.number().int(),
   of: z.number().int(),
 });
@@ -156,13 +192,15 @@ export type BridgeAnswer<A extends BridgeAction> = z.infer<(typeof BRIDGE_ANSWER
 
 /** A whole part to build, and what COAL's own build of it says of each step. */
 export interface PartToBuild {
-  steps: SolidStep[];
+  steps: StepForSolidWorks[];
   /** How much each step should add or take away. */
   volumes: number[];
   /** The middle of what it adds or takes away; none when the part was built before COAL kept it. */
   centres: (number[] | null)[];
   /** The designer's sizes: they become the part's own variables, which drive its numbers. */
   sizes: { name: string; value: number; unit: DesignSize['unit'] }[];
+  /** Every thread of the part, for when all the steps are made. Without it those its steps tell of are marked. */
+  threads?: ThreadForSolidWorks[];
 }
 
 /** The sizes of a part as the add-in takes them: one without a value drives nothing yet. */
@@ -172,10 +210,20 @@ export const sizesToBuild = (sizes: readonly DesignSize[]): PartToBuild['sizes']
 export interface BridgeQuestions {
   hello: object;
   openPart: object;
-  /** A new part, in a new window. `designId` and `proposal` are kept in the part, so it is known again. */
-  build: { name: string; designId: string; proposal: number } & PartToBuild;
+  /**
+   * A new part, in a new window. `designId` and `proposal` are kept in the part, so it is known again.
+   * `progress`: say how far it is, before each step and each way of cutting a thread. `ways`: the ways of
+   * cutting one, in the order they are tried.
+   */
+  build: {
+    name: string;
+    designId: string;
+    proposal: number;
+    progress?: true;
+    ways?: readonly ThreadWay[];
+  } & PartToBuild;
   /** Onto the open part: all of it, or none if a step fails. */
-  change: { steps: SolidStep[]; dimensions: { dimension: string; to: number }[] };
+  change: { steps: StepForSolidWorks[]; dimensions: { dimension: string; to: number }[] };
   /** Takes the last change back at once. */
   undo: object;
   /** The open part as a STEP file, which `piece` then gives: COAL works its drawing out from it. */
@@ -210,10 +258,20 @@ export interface BridgeQuestions {
   /**
    * Builds the sample parts, measures each and closes it without saving. `drawings`: what to draw of
    * some of them, each answered as one more part (`selfTestDrawing`). An older add-in draws one,
-   * `drawing`, and answers it as `SELF_TEST_DRAWING`.
+   * `drawing`, and answers it as `SELF_TEST_DRAWING`. `everyWay`: try every way of cutting its threads,
+   * and not only the first that is right: what came of each is in the log, which is for us. `changes`: sizes to
+   * change in the finished part, one at a time, with what COAL's own build of that part holds and where its
+   * middle is: whether it follows them, and its threads do. They are answered in the same order.
    */
   selfTest: {
-    parts: ({ key: string; name: string } & PartToBuild)[];
+    progress?: true;
+    ways?: readonly ThreadWay[];
+    parts: ({
+      key: string;
+      name: string;
+      everyWay?: true;
+      changes?: { size: string; to: number; volumeMm3: number; middle: number[] }[];
+    } & PartToBuild)[];
     drawings?: { of: string; plan: DrawingPlan }[];
     drawing?: { of: string; plan: DrawingPlan };
   };

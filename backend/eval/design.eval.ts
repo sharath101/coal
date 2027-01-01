@@ -2,26 +2,27 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { NodeIO } from '@gltf-transform/core';
 import { BRIDGE_VERSION, DesignRecipe, solveDesign, viewFrom, type Design } from '@coal/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/core/config';
 import { createProvider } from '../src/modules/ai/gateway';
 import { aiLimits, aiRequests, aiToolCalls } from '../src/modules/ai/tables';
 import { CadBuilder } from '../src/modules/designs/builder';
 import { drawPart } from '../src/modules/designs/draw.mjs';
+import { designProposals } from '../src/modules/designs/tables';
 import { pdf } from '../test/fakes';
 import { createTestApp, type TestApp } from '../test/helpers';
 import { addAdmin, createWorld, type World } from '../test/world';
-import { DESIGN_CASES, strayNumbers, tooLong, type DesignCase } from './design-cases';
+import { DESIGN_CASES, saidByCoal, strayNumbers, tooLong, type DesignCase } from './design-cases';
 
 /**
- * The design exam, run by hand against the real model (docs/solidworks.md#the-design-exam):
+ * The design exam, run by hand against the real model (docs/designs.md#the-design-exam):
  *
  *   pnpm eval:design
  *
  * It asks for made-up parts in words, COAL builds what the assistant proposes, and the part is
  * graded on its measured size and volume. It needs the services up and the AI set up in .env, and
- * costs about US$1. EVAL_ONLY=plate,knob for some cases; EVAL_REPEAT=3 to ask each three times.
+ * costs about US$3. EVAL_ONLY=plate,knob for some cases; EVAL_REPEAT=3 to ask each three times.
  */
 const root = fileURLToPath(new URL('../../.env', import.meta.url));
 if (existsSync(root)) process.loadEnvFile(root);
@@ -89,6 +90,24 @@ describe('the design exam', () => {
           ? w.call('POST', '/designs/tests', as)
           : w.call('POST', `/projects/${project}/designs`, as, { name: `Part ${c.id}` }),
       );
+      const has = c.before ?? c.built;
+      if (has) {
+        const body = { kind: 'part', title: 'What they have', ...has };
+        const { proposal } = await w.ok(w.call('POST', `/designs/${design.id}/proposals`, as, body)); // prettier-ignore
+        if (c.built) {
+          const { sizeMm, volumeMm3 } = proposal.facts;
+          const told = { facts: { sizeMm, volumeMm3 }, bridge: BRIDGE_VERSION };
+          await w.ok(w.call('POST', `/designs/${design.id}/proposals/1/built`, as, told));
+        } else {
+          // As it was kept before COAL cut threads: nothing is known of them.
+          const facts = sql`${designProposals.facts} - 'threads'`;
+          await t.deps.db.update(designProposals).set({ facts }).where(eq(designProposals.designId, design.id)); // prettier-ignore
+        }
+      }
+      const openPart = c.openPart && {
+        ...c.openPart,
+        ...(c.built && { builtFrom: { designId: design.id, proposal: 1 } }),
+      };
       const context = { ...(!c.asAdmin && { projectId: project }), designId: design.id };
       const chat = await w.ok(w.call('POST', '/ai/chats', as, { context }));
       const replies: string[] = [];
@@ -109,7 +128,7 @@ describe('the design exam', () => {
           text,
           fileIds,
           bridge: c.bridge ?? BRIDGE_VERSION,
-          ...(c.openPart && { openPart: c.openPart }),
+          ...(openPart && { openPart }),
         };
         const sent = await w.ok(w.call('POST', `/ai/chats/${chat.id}/messages`, as, body));
         const parts = sent.message.parts as { type: string; text?: string }[];
@@ -121,7 +140,8 @@ describe('the design exam', () => {
       const failed = c.check({ design: after, reply, replies, outside: !!c.guide || !!c.openPart });
       failed.push(...tooLong(replies));
       const { found, proposal } = after;
-      const strays = strayNumbers(reply, [c.say, c.guide, c.openPart, found, proposal]);
+      const known = [c.say, c.guide, c.openPart, found, proposal, saidByCoal(proposal, c.openPart)];
+      const strays = strayNumbers(reply, known);
       if (strays.length > 0) failed.push(`numbers nobody can vouch for: ${strays.join(', ')}`);
       const requests = await t.deps.db
         .select()

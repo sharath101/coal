@@ -1,36 +1,52 @@
 import {
   buildDifferences,
+  circleOf,
   DESIGN_UPLOAD_TYPES,
   DesignBrief,
   fileExtension,
   mm,
   needsConfirming,
+  partWith,
+  PLANE_AXES,
   roundedPlaces,
   NEW_DESIGN,
   solveDesign,
   solveDimensions,
   STEP_MIME,
-  stepInWords,
+  stepsInWords,
+  threadsCut,
+  marksFromBefore,
   threadsOf,
+  ownCores,
+  straightInLocking,
+  thinCores,
+  threadOf,
   untrueSources,
   viewFrom,
   viewsToDraw,
   understood,
   type Design,
+  type DesignFacts,
   type DesignFileRole,
   type DesignProblem,
   type DesignProposal,
   type DesignSize,
+  type DesignStep,
   type DesignSummary,
   type DesignVersion,
   type DrawingNotes,
   type EndpointBody,
   type EndpointOutput,
+  type MarkedWhy,
+  type Place,
   type proposeDesign,
   type ProposeResult,
   type readForDrawing as readForDrawingEndpoint,
+  type reportDesignBuild,
   type saveDesignVersion,
   type SolidStep,
+  type ThreadFacts,
+  type ThreadToCut,
   type updateDesign as updateDesignEndpoint,
 } from '@coal/shared';
 import { and, asc, count, desc, eq, inArray, isNull } from 'drizzle-orm';
@@ -54,6 +70,7 @@ import { assertCanAccess, canAccess } from '../permissions';
 import type { DesignResource } from '../permissions/rules';
 import { activeMembers, activeProjects, findProject, memberIdsOf } from '../rnd/projects';
 import { findUsersByIds } from '../users/service';
+import { isSpiralOfAThread } from './left-out';
 import { designProposals, designs, designVersionFiles, designVersions } from './tables';
 
 /**
@@ -65,6 +82,7 @@ import { designProposals, designs, designVersionFiles, designVersions } from './
 type DesignRow = typeof designs.$inferSelect;
 type ProposalRow = typeof designProposals.$inferSelect;
 type VersionRow = typeof designVersions.$inferSelect;
+type Built = NonNullable<ProposalRow['built']>;
 type Names = Map<string, string>;
 
 const VIEW_MIME = 'model/gltf-binary';
@@ -115,6 +133,36 @@ const peopleOf = (row: ProposalRow): string[] => [
   ...[row.built?.by, row.refused?.by].filter((id) => id !== undefined),
 ];
 
+/** Why a thread is only marked that COAL can still cut: it had no time for it, or nobody told it the form. */
+const WAITS_TO_BE_CUT: readonly MarkedWhy[] = ['late', 'no_form'];
+
+/**
+ * What a part still leaves out. Once COAL has cut all of its threads their spiral is there, and a designer
+ * who read that line would cut it again. Nor is it so while COAL can still cut them, as in a part from before it cut
+ * any: what to do about those is said beside the part. In doubt a line stays: nobody looks for what is in no list.
+ */
+function stillLeftOut({ leftOut, solid, facts }: ProposalRow): string[] {
+  const told = facts?.threads;
+  const own = solid.flatMap((s) => threadOf(s) ?? []);
+  const isGone = told
+    ? told.length > 0 && told.every((t) => t.cut || WAITS_TO_BE_CUT.includes(t.why))
+    : own.length > 0 && own.every((t) => t.onlyMark !== 'asked');
+  return isGone ? leftOut.filter((what) => !isSpiralOfAThread(what)) : leftOut;
+}
+
+/**
+ * SolidWorks' part beside COAL's. A thread that it could only mark is named, and makes no difference: the
+ * part is held to COAL's with only the same threads cut.
+ */
+function compared(coal: DesignFacts, { facts, threads = [] }: Built) {
+  return {
+    differences: buildDifferences(partWith(coal, threads), facts),
+    onlyMarked: threadsCut(coal)
+      .map((t) => t.name)
+      .filter((name) => !threads.includes(name)),
+  };
+}
+
 const presentProposal = (row: ProposalRow, names: Names): DesignProposal => ({
   number: row.number,
   kind: row.kind,
@@ -124,16 +172,19 @@ const presentProposal = (row: ProposalRow, names: Names): DesignProposal => ({
   solid: row.solid,
   dimensions: row.dimensions,
   words: [
-    ...row.solid.map(stepInWords),
+    ...stepsInWords(row.solid, row.facts?.threads),
     ...row.dimensions.map((d) => `Set ${d.dimension} to ${mm(d.to)}`),
   ],
-  leftOut: row.leftOut,
+  leftOut: stillLeftOut(row),
   facts: row.facts,
   built: row.built && {
     at: row.built.at,
     by: person(names, row.built.by),
     facts: row.built.facts,
-    differences: row.facts ? buildDifferences(row.facts, row.built.facts) : [],
+    bridge: row.built.bridge ?? null,
+    untried: row.built.untried ?? [],
+    notes: row.built.notes ?? [],
+    ...(row.facts ? compared(row.facts, row.built) : { differences: [], onlyMarked: [] }),
   },
   refused: row.refused && {
     at: row.refused.at,
@@ -197,20 +248,47 @@ const proposalsOf = (ex: Executor, designId: string) =>
     .where(eq(designProposals.designId, designId))
     .orderBy(desc(designProposals.number));
 
-const latestPart = async (ex: Executor, designId: string): Promise<ProposalRow | undefined> => {
+/** The last whole part of a design; `byAssistant`: the last one that the assistant made. */
+const latestPart = async (
+  ex: Executor,
+  designId: string,
+  byAssistant = false,
+): Promise<ProposalRow | undefined> => {
   const [row] = await ex
     .select()
     .from(designProposals)
-    .where(and(eq(designProposals.designId, designId), eq(designProposals.kind, 'part')))
+    .where(
+      and(
+        eq(designProposals.designId, designId),
+        eq(designProposals.kind, 'part'),
+        byAssistant ? eq(designProposals.viaAi, true) : undefined,
+      ),
+    )
     .orderBy(desc(designProposals.number))
     .limit(1);
   return row;
 };
 
-/** What the designer has before them now: the last part or change that was proposed. */
+/**
+ * What the designer has before them now: the last part or change that was proposed, with what became of its
+ * threads. `part`: the last whole part, which stands behind a change to the open one. What the designer settled of it,
+ * such as the core of a thread, still holds. `askedAt`: when the assistant made its own last one, if it did. A person
+ * only changes the sizes of a part, so what they have asked for since then isn't in it, whoever made the last one.
+ */
 export async function lastProposed(ex: Executor, designId: string) {
-  const [row] = await proposalsOf(ex, designId).limit(1);
-  return row ? { kind: row.kind, solid: row.solid, built: !!row.built } : null;
+  const [last] = await proposalsOf(ex, designId).limit(1);
+  if (!last) return null;
+  const part = last.kind === 'part' ? last : await latestPart(ex, designId);
+  const made = part?.viaAi === false ? await latestPart(ex, designId, true) : part;
+  return {
+    kind: last.kind,
+    solid: last.solid,
+    built: !!last.built,
+    refused: !!last.refused,
+    threads: last.facts?.threads ?? [],
+    dimensions: last.dimensions,
+    part: part ? { number: part.number, solid: part.solid, askedAt: made?.createdAt } : null,
+  };
 }
 
 const versionsOf = (ex: Executor, designId: string) =>
@@ -476,14 +554,12 @@ function sizesFromAi(
   };
 }
 
-/** A person who types a new number gave it, and stands behind it. */
-const sizesFromPerson = (sizes: DesignSize[], known: readonly DesignSize[]): DesignSize[] => {
-  const before = new Map(known.map((s) => [s.name, s]));
+/** The sizes of a part with the numbers a person typed over them: those they gave, and they stand behind them. */
+const sizesFromPerson = (sizes: DesignSize[], typed: readonly DesignSize[]): DesignSize[] => {
+  const values = new Map(typed.map((s) => [s.name, s.value]));
   return sizes.map((s) => {
-    const was = before.get(s.name);
-    return was && was.value !== s.value && s.value !== null
-      ? { ...s, source: 'given', from: '', confirmed: true }
-      : s;
+    const value = values.get(s.name) ?? s.value;
+    return value === s.value ? s : { ...s, value, source: 'given', from: '', confirmed: true };
   });
 };
 
@@ -535,19 +611,47 @@ export async function updateDesign(
   });
 }
 
+/**
+ * What of a step is no part of its shape: which sizes its numbers are, and what ties its sketches down in SolidWorks.
+ * All of it follows from the formulas, and after an update COAL may write it in another way.
+ */
+const NO_SHAPE = ['names', 'sketch', 'top', 'links', 'loose'];
+
 /** Steps as they shape the part, whatever each is called and in whatever order it was stored. */
-function shapeOf(steps: SolidStep[]): string {
+export function shapeOf(steps: readonly SolidStep[]): string {
   const names = new Map(steps.map((s, i) => [s.name, `#${i}`]));
-  const unnamed: unknown = JSON.parse(JSON.stringify(steps), (_key, value: unknown) =>
-    typeof value === 'string' ? (names.get(value) ?? value) : value,
-  );
+  const unnamed: unknown = JSON.parse(JSON.stringify(steps), (key, value: unknown) => {
+    if (NO_SHAPE.includes(key)) return undefined;
+    return typeof value === 'string' ? (names.get(value) ?? value) : value;
+  });
   return canonicalJson(unnamed);
 }
 
+/** The formulas a part is told by. With other ones the same shape follows its sizes in another way. */
+const formulasOf = (steps: DesignStep[]): string =>
+  (canonicalJson(steps).match(/"=[^"]*"/g) ?? []).join().replaceAll(' ', '');
+
 /**
- * The assistant sent the part that stands already (docs/ai-issues.md, R15). It is no new proposal:
+ * Whether the nose of a part can be missing in its STEP file: it was, where an arc comes to a point on the axis it is
+ * turned round, until COAL read each file back. A ball ends there too, with its middle on the axis, and was always right.
+ */
+function canLackItsNose({ solid, facts }: ProposalRow): boolean {
+  if (facts?.isFileSound) return false;
+  return solid.some((s) => {
+    if (s.do !== 'spin' && s.do !== 'groove') return false;
+    const across = s.axis === PLANE_AXES[s.plane].first ? 1 : 0;
+    const isOnAxis = (p: Place) => Math.abs(p[across]) < 1e-4;
+    const isPointed = ([from, through, to]: [Place, Place, Place]) =>
+      (isOnAxis(from) || isOnAxis(to)) && !isOnAxis(circleOf([from, through, to]).middle);
+    return s.pieces?.some((p) => 'arc' in p && isPointed(p.arc));
+  });
+}
+
+/**
+ * The part that stands already was sent once more (docs/ai-issues.md, R15). It is no new proposal:
  * the designer has it before them, and may have built it. What is new are only words about it. A size
- * they have meanwhile written themselves is theirs from now on, and needs no more checking.
+ * they have meanwhile written themselves is theirs from now on, and needs no more checking. And where COAL has just tried
+ * to cut its threads (`tried`), it is known why the others aren't cut: of a part from before it cut any nobody knew.
  */
 async function sameAgain(
   deps: AppDeps,
@@ -555,6 +659,7 @@ async function sameAgain(
   id: string,
   part: ProposalRow,
   sent: { sizes: DesignSize[]; leftOut: string[] },
+  tried: readonly ThreadFacts[] = [],
 ): Promise<ProposeResult> {
   const given = new Map(
     sent.sizes
@@ -565,13 +670,18 @@ async function sameAgain(
     needsConfirming(s) ? (given.get(`${s.name}|${s.value}`) ?? s) : s,
   );
   const leftOut = sent.leftOut.length > 0 ? sent.leftOut : part.leftOut;
-  const news = JSON.stringify([sizes, leftOut]) !== JSON.stringify([part.sizes, part.leftOut]);
-  const row = !news
+  const { facts } = part;
+  const whyNow = (t: ThreadFacts) => tried.find((now) => now.name === t.name && !now.cut) ?? t;
+  const threads = (facts?.threads ?? tried).map((t) => (t.cut ? t : whyNow(t)));
+  const isMoreKnown = tried.length > 0 && canonicalJson(threads) !== canonicalJson(facts?.threads);
+  const isNews =
+    isMoreKnown || canonicalJson([sizes, leftOut]) !== canonicalJson([part.sizes, part.leftOut]);
+  const row = !isNews
     ? part
     : await change(deps.db, ctx, async (tx, log) => {
         const [updated] = await tx
           .update(designProposals)
-          .set({ sizes, leftOut })
+          .set({ sizes, leftOut, ...(facts && isMoreKnown && { facts: { ...facts, threads } }) })
           .where(eq(designProposals.id, part.id))
           .returning();
         log.audit({
@@ -579,7 +689,7 @@ async function sameAgain(
           recordType: 'design',
           recordId: id,
           before: { number: part.number, sizes: part.sizes, leftOut: part.leftOut },
-          after: { number: part.number, sizes, leftOut },
+          after: { number: part.number, sizes, leftOut, ...(isMoreKnown && { threads }) },
         });
         return updated!;
       });
@@ -592,11 +702,46 @@ async function sameAgain(
   };
 }
 
+/** Why a thread is only marked though nothing in the part is wrong: COAL had no time for it, or did not get it right. */
+const MAY_BE_CUT_YET: readonly MarkedWhy[] = ['late', 'failed'];
+
 const NO_SUCH_SIDE: DesignProblem = {
   step: null,
   code: 'no_such_side',
   detail:
     'The faces in view must each look along another direction (X, Y or Z), and up must not be towards the viewer.',
+};
+
+/**
+ * A person had an older part before them than the one that stands, or COAL made another one while it was at theirs. Made
+ * from the older one, theirs would undo the newer. Whoever only had its threads cut has no change to make there.
+ */
+const changedMeanwhile = (isSizeChanged: boolean): DesignProblem => ({
+  step: null,
+  code: 'overtaken',
+  detail: `The part was changed meanwhile. Look at the new one${isSizeChanged ? ', and change the size there' : ''}.`,
+});
+
+/** The same from a page from before an update. It doesn't say which part it shows, but not the one that stands. */
+const OLD_PAGE: DesignProblem = {
+  step: null,
+  code: 'old_page',
+  detail: 'COAL was updated. Close the COAL panel, open it again, and change the size there.',
+};
+
+/** What every page knows of the part it shows, whatever else of it is dropped there: the names of its steps and sizes. */
+const namesIn = ({ steps, sizes }: { steps: DesignStep[]; sizes: DesignSize[] }): string =>
+  canonicalJson([steps.map((s) => [s.do, s.name]), sizes.map((s) => s.name)]);
+
+/**
+ * The same for the assistant, which thinks for half a minute and more: another part stands than the last one it has
+ * seen. Made from that, its own would put back what the designer changed meanwhile, and nobody would hear of it.
+ */
+const OVERTAKEN: DesignProblem = {
+  step: null,
+  code: 'overtaken',
+  detail: 'The part was changed meanwhile, so this one was not kept.',
+  help: 'Call read_design, and send the whole part as it is now, with your change in it.',
 };
 
 /**
@@ -610,13 +755,9 @@ export async function propose(
   id: string,
   sent: EndpointBody<typeof proposeDesign>,
 ): Promise<ProposeResult> {
+  const asked = deps.now();
   const { row } = await open(deps.db, ctx, actor, id, 'designs.write');
-  const body = ctx.viaAi && sent.kind === 'part' ? understood(sent) : sent;
   const part = await latestPart(deps.db, id);
-  const known = [...row.found, ...(part?.sizes ?? [])];
-  const checked = ctx.viaAi
-    ? sizesFromAi(ctx, body.sizes, known)
-    : { sizes: sizesFromPerson(body.sizes, part?.sizes ?? []), problems: [] };
   const refuse = (problems: DesignProblem[]) => ({
     proposal: null,
     same: false,
@@ -625,15 +766,53 @@ export async function propose(
     picture: null,
   });
 
+  /** The part that this one was made from: which the person had before them, or the assistant had seen. */
+  const from = sent.kind === 'part' ? sent.from : undefined;
+  /** Another stands. Of a page from before an update nobody knows what it shows, but only what was asked for later. */
+  const isOvertakenBy = (now?: ProposalRow) =>
+    from === undefined ? !!now && now.createdAt > asked : (now?.number ?? null) !== from;
+
+  // A person changes the sizes of a part and never its steps, so those are taken from the part they had. A page from
+  // before an update drops every word it doesn't know: a left-handed thread came back right-handed, and nobody was told.
+  // Only the first part of a design is taken as it is sent.
+  const isTheirs = !ctx.viaAi && sent.kind === 'part';
+  const had = isTheirs ? (from ? await requireProposal(deps.db, id, from) : part) : undefined;
+  const theirSizes = had && sizesFromPerson(had.sizes, sent.sizes);
+  const isSizeChanged = !!theirSizes?.some((s, i) => s !== had?.sizes[i]);
+  const overtaken = ctx.viaAi ? OVERTAKEN : changedMeanwhile(isSizeChanged);
+  if (from !== undefined && isOvertakenBy(part)) return refuse([overtaken]);
+  if (had && from === undefined && namesIn(had) !== namesIn(sent)) return refuse([OLD_PAGE]);
+
+  const body = had
+    ? { ...sent, steps: had.steps, leftOut: had.leftOut }
+    : ctx.viaAi && sent.kind === 'part'
+      ? understood(sent)
+      : sent;
+  const known = [...row.found, ...(part?.sizes ?? [])];
+  const checked = ctx.viaAi
+    ? sizesFromAi(ctx, body.sizes, known)
+    : { sizes: theirSizes ?? body.sizes, problems: [] };
+
   const solved = solveDesign(
     { sizes: checked.sizes, steps: body.steps },
-    { onOpenPart: body.kind === 'change' },
+    { onOpenPart: body.kind === 'change', byPerson: !ctx.viaAi },
   );
   const numbers = solveDimensions(checked.sizes, body.kind === 'change' ? body.dimensions : []);
   const look = body.kind === 'part' && body.look ? viewFrom(body.look) : undefined;
+  const leftOut = body.kind === 'part' ? body.leftOut : [];
+  const { said = '', since = said } = ctx.aiChat?.grounding ?? {};
+  const standing = part && { solid: part.solid, since };
+  const whole = { sizes: checked.sizes, steps: body.steps, solid: solved.ok ? solved.steps : [] };
   const problems = [
     ...checked.problems,
     ...(solved.ok ? [] : solved.problems),
+    // What a person made of a part is theirs. The assistant is asked about each of these once in a reply.
+    ...(solved.ok && ctx.viaAi
+      ? [
+          ...straightInLocking(solved.steps, { said, title: body.title, leftOut }, standing),
+          ...thinCores(whole, said, standing),
+        ].filter(({ code }) => !body.told.some((doubt) => doubt === code))
+      : []),
     ...numbers.problems,
     ...(look === null ? [NO_SUCH_SIDE] : []),
   ];
@@ -642,15 +821,44 @@ export async function propose(
     return refuse([{ step: null, code: 'nothing', detail: 'It changes nothing.' }]);
   }
 
-  if (ctx.viaAi && body.kind === 'part' && part && shapeOf(part.solid) === shapeOf(solved.steps)) {
-    return sameAgain(deps, ctx, id, part, { sizes: checked.sizes, leftOut: body.leftOut });
-  }
+  // The core of another screw goes by the same name, and can have the same number: nobody has checked it for this one.
+  const unchecked = ctx.viaAi ? ownCores(whole, said, standing).flatMap((c) => c.sizes) : [];
+  const sizes = checked.sizes.map((s) => (unchecked.includes(s.name) ? { ...s, confirmed: false } : s)); // prettier-ignore
 
-  // Only SolidWorks can build onto a part it has open; a whole part COAL builds itself first.
-  const build =
-    body.kind === 'part'
-      ? await deps.designs.build(solved.steps, look ?? undefined, solved.reaches)
+  /**
+   * The part that stands, where just that one was sent. A size that a person changed is new, whatever it shapes. One whose
+   * STEP file can be wrong is made anew.
+   */
+  const same =
+    body.kind === 'part' &&
+    part &&
+    !isSizeChanged &&
+    shapeOf(part.solid) === shapeOf(solved.steps) &&
+    formulasOf(part.steps) === formulasOf(body.steps) &&
+    !canLackItsNose(part)
+      ? part
       : null;
+  const itsThreads = same?.facts?.threads;
+  // Of one from before COAL cut threads nobody knows yet what becomes of them.
+  const areThreadsDone =
+    itsThreads?.every((t) => t.cut || !MAY_BE_CUT_YET.includes(t.why)) ??
+    solved.threads.length === 0;
+  const asItStands = (was: ProposalRow, tried?: ThreadFacts[]) =>
+    sameAgain(deps, ctx, id, was, { sizes, leftOut }, tried);
+  // A person sends it once more to have its threads cut.
+  if (same && areThreadsDone && (ctx.viaAi || itsThreads?.length)) return asItStands(same);
+
+  const buildWith = (threads: ThreadToCut[]) =>
+    deps.designs.build(solved.steps, look ?? undefined, solved.reaches, threads, actor.userId);
+  // Only SolidWorks can build onto a part it has open; a whole part COAL builds itself first.
+  let build = body.kind === 'part' ? await buildWith(solved.threads) : null;
+  // Until COAL cut threads each was a mark, and could be told loosely: on either of two posts, or longer than its shaft. A
+  // person who changes a size of such a part has no box to tell it better. So the part stands as it did, with its threads
+  // marked and nothing said of them. Only to have them cut is refused.
+  const wrongAt = build && !build.ok ? build.problem?.step : null;
+  const staysMarked =
+    isSizeChanged && !had?.facts?.threads && solved.threads.some((t) => t.step === wrongAt);
+  if (staysMarked) build = await buildWith([]);
   if (build && !build.ok) {
     if (build.problem) return refuse([build.problem]);
     throw new AppError(
@@ -659,9 +867,20 @@ export async function propose(
       'COAL could not build the part just now. Try again in a moment.',
     );
   }
+  // Sent once more, a part is a new one only when more of its threads are cut. Else they keep the one they have: they may
+  // have built it, and nothing about it is new.
+  if (same && build && !areThreadsDone) {
+    const areMoreCut = threadsCut(build.facts).length > threadsCut(same.facts ?? {}).length;
+    if (!areMoreCut) {
+      const now = await latestPart(deps.db, id);
+      return now?.number === same.number ? asItStands(now, build.facts.threads) : refuse([overtaken]); // prettier-ignore
+    }
+  }
 
   return change(deps.db, ctx, async (tx, log) => {
     await tx.select().from(designs).where(eq(designs.id, id)).for('update');
+    // A change to the open part is no newer part, and is itself overtaken by none.
+    if (build && isOvertakenBy(await latestPart(tx, id))) return refuse([overtaken]);
     const [last] = await proposalsOf(tx, id).limit(1);
     const number = (last?.number ?? 0) + 1;
     // Nobody is their uploader, so they are opened only through the design.
@@ -670,6 +889,10 @@ export async function propose(
     const fileName = `${row.name.replace(/[^\w -]+/g, '').trim() || 'design'} ${number}`;
     const view = build?.ok ? await keep(`${fileName}.glb`, build.view, VIEW_MIME) : null;
     const step = build?.ok ? await keep(`${fileName}.step`, build.step, STEP_MIME) : null;
+    const plain =
+      build?.ok && build.plain
+        ? await keep(`${fileName}, threads marked.step`, build.plain, STEP_MIME)
+        : null;
     const [made] = await tx
       .insert(designProposals)
       .values({
@@ -678,16 +901,18 @@ export async function propose(
         number,
         kind: body.kind,
         title: body.title,
-        sizes: checked.sizes,
+        sizes,
         steps: body.steps,
         solid: solved.steps,
         dimensions: numbers.dimensions,
-        leftOut: body.kind === 'part' ? body.leftOut : [],
-        facts: build?.ok ? build.facts : null,
+        leftOut,
+        facts: build?.ok ? { ...build.facts, ...(staysMarked && { threads: undefined }) } : null,
         viewFileId: view?.id ?? null,
         stepFileId: step?.id ?? null,
+        plainStepFileId: plain?.id ?? null,
         viaAi: ctx.viaAi,
         createdBy: actor.userId,
+        createdAt: asked,
       })
       .returning();
     await tx.update(designs).set({ updatedAt: deps.now() }).where(eq(designs.id, id));
@@ -699,7 +924,7 @@ export async function propose(
         number,
         kind: body.kind,
         title: body.title,
-        sizes: checked.sizes,
+        sizes,
         steps: body.steps,
       },
     });
@@ -796,19 +1021,24 @@ export async function proposalLinks(
   };
 }
 
-/** What SolidWorks measured. The last build counts: a designer may build a proposal again. */
+/**
+ * What SolidWorks measured, and which threads it cut. The last build counts: a designer may build a
+ * proposal again.
+ */
 export async function reportBuild(
   deps: AppDeps,
   ctx: RequestContext,
   actor: Actor,
   id: string,
   number: number,
-  facts: NonNullable<ProposalRow['built']>['facts'],
+  { facts, threads, bridge, untried, notes }: EndpointBody<typeof reportDesignBuild>,
 ): Promise<DesignProposal> {
   await open(deps.db, ctx, actor, id, 'designs.write');
   return change(deps.db, ctx, async (tx, log) => {
     const row = await requireProposal(tx, id, number);
-    const built = { at: deps.now().toISOString(), by: actor.userId, facts };
+    const said = { ...(untried.length > 0 && { untried }), ...(notes.length > 0 && { notes }) };
+    const told = { facts, threads, ...(bridge && { bridge }), ...said };
+    const built = { at: deps.now().toISOString(), by: actor.userId, ...told };
     const [updated] = await tx
       .update(designProposals)
       .set({ built, refused: null })
@@ -818,7 +1048,7 @@ export async function reportBuild(
       action: 'design.built',
       recordType: 'design',
       recordId: id,
-      after: { number, facts, differences: row.facts ? buildDifferences(row.facts, facts) : null },
+      after: { number, ...told, ...(row.facts && compared(row.facts, built)) },
     });
     return presentProposal(updated!, await proposalNames(tx, ctx.orgId, updated!));
   });
@@ -857,7 +1087,10 @@ export async function reportRefusal(
 
 type DrawingBody = EndpointBody<typeof readForDrawingEndpoint>;
 
-/** A part whose drawing is asked for: one COAL built, or the open one, sent to be read and dropped. */
+/**
+ * A part whose drawing is asked for: one COAL built, or the open one, sent to be read and dropped. One
+ * COAL built is read as it was before its threads were cut: its steps say what each is called.
+ */
 async function partToDraw(
   deps: AppDeps,
   ctx: RequestContext,
@@ -873,9 +1106,25 @@ async function partToDraw(
     return { step: bytes, built: null };
   }
   const row = await requireProposal(deps.db, id, body.proposal);
-  const [file] = row.stepFileId ? await findFiles(deps.db, ctx.orgId, [row.stepFileId]) : [];
+  const fileId = row.plainStepFileId ?? row.stepFileId;
+  const [file] = fileId ? await findFiles(deps.db, ctx.orgId, [fileId]) : [];
   if (!file) throw validationFailed('That proposal is not a whole part.', 'proposal');
   return { step: await readFileBytes(deps, file), built: row };
+}
+
+/**
+ * The threads marked on the open part: its own ones as long as its steps say, where COAL built it before it cut any. What
+ * became of those can be known since (`sameAgain`), but such a part was never read back.
+ */
+async function threadsMarked(
+  ex: Executor,
+  id: string,
+  { threads, builtFrom }: Extract<DrawingBody, { fileId: string }>,
+) {
+  if (!Array.isArray(threads) || builtFrom === undefined) return threads;
+  const { facts, solid } = await requireProposal(ex, id, builtFrom);
+  const isFromBefore = facts && !(facts.threads && facts.isFileSound);
+  return isFromBefore ? marksFromBefore(threads, solid) : threads;
 }
 
 /**
@@ -891,12 +1140,14 @@ export async function readForDrawing(
 ): Promise<EndpointOutput<typeof readForDrawingEndpoint>> {
   await open(deps.db, ctx, actor, id, 'designs.write');
   const { step, built } = await partToDraw(deps, ctx, actor, id, body);
-  const read = await deps.designs.read(step, viewsToDraw);
+  const read = await deps.designs.read(step, viewsToDraw, actor.userId);
   if (!read) {
     throw new AppError(503, 'DRAWING_FAILED', 'COAL could not make a drawing of this part.');
   }
   const { shape, seen } = read;
-  const threads = built ? threadsOf(built.solid, shape) : 'threads' in body && body.threads;
+  const threads = built
+    ? threadsOf(built.solid, shape, built.facts?.threads)
+    : 'fileId' in body && (await threadsMarked(deps.db, id, body));
   return { shape, seen, threads };
 }
 

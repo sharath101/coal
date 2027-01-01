@@ -1,16 +1,21 @@
 'use client';
 
 import {
+  ApiError,
+  canForgetMarks,
+  CUTS_FROM,
   drawingOf,
   DRAWS_FROM,
   forOlderAddIn,
   isCrowded,
+  isOffPaper,
   lostMarks,
   PLAIN_SHEET,
   sheetFrom,
   SHEETS_FROM,
   textOf,
-  type BridgeProgress,
+  withMark,
+  withoutLost,
   type Design,
   type DrawingGap,
   type DrawingNotes,
@@ -21,14 +26,17 @@ import {
 import { Loader2, ZoomIn, ZoomOut } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { useMemo, useState } from 'react';
+import { DoubtOfPart } from '@/components/design/built-lines';
 import { DrawingSheet } from '@/components/design/drawing-sheet';
-import { SizeDialog, SizesDialog, withMark } from '@/components/design/drawing-size-dialog';
+import { SizeDialog, SizesDialog } from '@/components/design/drawing-size-dialog';
 import { TitleDialog } from '@/components/design/drawing-title-dialog';
+import { useDoing, Working } from '@/components/design/working';
 import { ProblemMessage } from '@/components/problem-message';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { selectClass } from '@/components/ui/select-class';
+import { useWhichPart } from '@/lib/building';
 import {
   useDrawingNotes,
   useMakeDrawing,
@@ -40,27 +48,13 @@ import {
 import { useSolidWorks } from '@/lib/solidworks';
 import { cn } from '@/lib/utils';
 
-/** What is being done and how far it is, or only that it goes on, where nobody can say how far. */
-function Working({ text, at }: { text: string; at?: { done: number; of: number } | null }) {
-  const share = at && at.of > 0 ? Math.min(1, at.done / at.of) : null;
-  return (
-    <div className="grid gap-2" role="status">
-      <p className="flex items-center gap-2 text-sm font-medium">
-        <Loader2 className="size-4 shrink-0 animate-spin text-primary" aria-hidden />
-        {text}
-      </p>
-      <span className="relative block h-1.5 overflow-hidden rounded-full bg-muted">
-        <span
-          className={cn(
-            'absolute inset-y-0 left-0 rounded-full bg-primary',
-            share === null ? 'w-1/2 animate-slide' : 'transition-[width] duration-300',
-          )}
-          style={share === null ? undefined : { width: `${share * 100}%` }}
-        />
-      </span>
-    </div>
-  );
-}
+/** What is said where the page itself can't work a drawing out: the same as where the server can't. */
+const NOT_DRAWN = new ApiError({
+  type: 'about:blank',
+  title: 'The drawing could not be worked out',
+  status: 500,
+  code: 'DRAWING_FAILED',
+});
 
 /** The sheet, whole or close up: its texts are small in SolidWorks' narrow panel. */
 function Sheet({
@@ -116,60 +110,79 @@ function useGapWords() {
   return (gap: DrawingGap): string => {
     if (gap.what === 'hole') return t('hole', { count: gap.count, diameter: gap.diameter });
     if (gap.what === 'overall') return t('overall', { along: gap.along });
-    if (gap.what === 'threads' || gap.what === 'cuts') return t(gap.what);
-    if (gap.what === 'threadEnd') return t('threadEnd', { name: gap.name });
+    if (gap.what === 'threads' || gap.what === 'cuts' || gap.what === 'open') return t(gap.what);
+    if (gap.what === 'threadForm')
+      return t(gap.noCore ? 'threadCore' : 'threadForm', { name: gap.name });
+    if (gap.what === 'thread' || gap.what === 'threadEnd') return t(gap.what, { name: gap.name });
     return t(gap.what, { count: gap.count });
   };
 }
 
 /**
  * Whether every size is on it, or what the designer still has to add. `left`: what this add-in can't
- * draw. `asBuilt`: it was worked out without the open part, so what is new on that is not on it.
+ * draw. `asBuilt`: it was worked out without the open part, so what is new on that is not on it. `onSeen`: they have
+ * seen which of their marks are lost, and those are forgotten.
  */
 function Said({
   plan,
   notes,
   left,
   asBuilt,
+  onSeen,
 }: {
   plan: DrawingPlan;
   notes: DrawingNotes;
   left: readonly DrawingSize[];
   asBuilt: boolean;
+  onSeen?: (() => void) | undefined;
 }) {
   const t = useTranslations('panel.drawing');
   const words = useGapWords();
   const lost = lostMarks(plan, notes.marks);
+  // That the part is no solid is none of the drawing's sizes: it is mended on the part.
+  const open = plan.gaps.find((gap) => gap.what === 'open');
+  const toAdd = plan.gaps.filter((gap) => gap !== open);
   return (
     <div className="grid gap-1 text-sm">
-      {plan.proven ? (
-        left.length === 0 && <p className="text-good-foreground">{t('proven')}</p>
-      ) : plan.gaps.length === 0 ? (
-        <p className="font-semibold">{t('unsure')}</p>
-      ) : (
+      {open && <p className="font-semibold text-bad-foreground">{words(open)}</p>}
+      {plan.proven
+        ? left.length === 0 && <p className="text-good-foreground">{t('proven')}</p>
+        : plan.gaps.length === 0 && <p className="font-semibold">{t('unsure')}</p>}
+      {toAdd.length > 0 && (
         <>
           <p className="font-semibold">{t('toAdd')}</p>
           <ul className="list-disc pl-5">
-            {plan.gaps.map((gap) => (
+            {toAdd.map((gap) => (
               <li key={words(gap)}>{words(gap)}</li>
             ))}
           </ul>
         </>
       )}
       {lost.length > 0 && (
-        <p className="text-bad-foreground">
-          {t('lost', {
-            count: lost.length,
-            sizes: lost.map((m) => textOf({ ...m, count: 1 })).join(', '),
-          })}
-        </p>
+        <>
+          <p className="text-bad-foreground">
+            {t('lost', {
+              count: lost.length,
+              sizes: lost.map((m) => textOf({ ...m, count: 1 })).join(', '),
+            })}
+          </p>
+          {onSeen && (
+            <Button size="sm" variant="outline" className="justify-self-start" onClick={onSeen}>
+              {t('lostSeen', { count: lost.length })}
+            </Button>
+          )}
+        </>
       )}
       {left.length > 0 && (
         <p className="text-bad-foreground">
           {t('leftOut', { count: left.length, sizes: left.map(textOf).join(', ') })}
         </p>
       )}
-      {isCrowded(plan) && <p className="text-muted-foreground">{t('crowded')}</p>}
+      {isOffPaper(plan) ? (
+        <p className="text-bad-foreground">{t('offPaper')}</p>
+      ) : (
+        isCrowded(plan) && <p className="text-muted-foreground">{t('crowded')}</p>
+      )}
       {asBuilt && <p>{t('asBuilt')}</p>}
     </div>
   );
@@ -229,7 +242,9 @@ function Choices({
  */
 export function DrawingButton({ design }: { design: Design }) {
   const t = useTranslations('panel.drawing');
+  const tPanel = useTranslations('panel');
   const solidworks = useSolidWorks();
+  const whichPart = useWhichPart(design);
   const canMake = solidworks.bridge >= DRAWS_FROM;
   /** It draws on a plain sheet only, and knows no tolerances. */
   const isOlder = canMake && solidworks.bridge < SHEETS_FROM;
@@ -237,44 +252,56 @@ export function DrawingButton({ design }: { design: Design }) {
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [box, setBox] = useState<'title' | 'sizes' | null>(null);
   const [size, setSize] = useState<DrawingSize | null>(null);
-  const [at, setAt] = useState<BridgeProgress | null>(null);
+  const doing = useDoing();
 
   const part = usePartReading(design);
   const sheet = useSheet(design, picked);
   const { own, title } = useTitle(design);
   const { notes, say, error: notKept } = useDrawingNotes(design);
-  const make = useMakeDrawing(design, setAt);
 
   const { reading } = part;
+  // What is drawn is the part in front in SolidWorks. In a browser it is COAL's own.
+  const doubt = reading?.from === undefined ? null : whichPart(reading.from).doubt;
+  const { drawn, make } = useMakeDrawing(design, reading);
   const marks = isOlder ? null : notes.marks;
-  const plan = useMemo(
-    () =>
-      open && reading
-        ? drawingOf(reading.shape, {
-            seen: reading.seen,
-            threads: reading.threads,
-            marks: marks ?? [],
-            sheet: sheet.form ? sheetFrom(sheet.form, title) : PLAIN_SHEET,
-          })
-        : null,
-    [open, reading, marks, sheet.form, title],
-  );
+  /** Of a row of threaded holes a COAL there from before it cut threads tells the first one alone. */
+  const isOneForAll = canMake && solidworks.bridge < CUTS_FROM && !reading?.asBuilt;
+  const { plan, broken = null } = useMemo((): { plan: DrawingPlan | null; broken?: ApiError } => {
+    if (!open || !reading) return { plan: null };
+    try {
+      const plan = drawingOf(reading.shape, {
+        seen: reading.seen,
+        threads: reading.threads,
+        isOneForAll,
+        missing: reading.missing,
+        marks: marks ?? [],
+        sheet: sheet.form ? sheetFrom(sheet.form, title) : PLAIN_SHEET,
+      });
+      return { plan };
+    } catch (error) {
+      // A part that COAL's rules for a drawing don't know. Without this the whole panel goes blank over it.
+      console.error(error);
+      return { plan: null, broken: NOT_DRAWN };
+    }
+  }, [open, reading, isOneForAll, marks, sheet.form, title]);
 
   if (!design.can.write || (!canMake && !design.part)) return null;
   const left = plan && isOlder ? forOlderAddIn(plan).left : [];
-  // What is chosen in SolidWorks is kept with the design; the sheet shown is part of it from then on.
-  const keep = (change: Partial<DrawingNotes>) =>
-    say({ ...(sheet.isReal && { sheet: sheet.name }), ...change });
+  // What is chosen in SolidWorks is kept with the design, and the sheet is part of it from then on.
+  const keep = (change: Pick<Partial<DrawingNotes>, 'title' | 'marks'>) =>
+    sheet.isReal ? say(change, sheet.kept) : say(change);
   const onSheet = (name: string | null) => {
     if (!sheet.isReal) return setPicked(name);
     sheet.remember(name);
-    keep({ sheet: name });
+    say({}, name);
   };
-  const making = make.isPending
-    ? at
-      ? t(`doing.${at.doing}`, { n: Math.min(at.done + 1, at.of), of: at.of })
-      : t('making')
-    : null;
+  const making = drawn?.busy ? (drawn.at ? doing(drawn.at) : t('making')) : null;
+  /** SolidWorks is at something else, such as the part itself: the drawing comes when that is done. */
+  const waits = solidworks.waiting
+    ? tPanel('waiting')
+    : solidworks.busy
+      ? tPanel('build.busy')
+      : null;
   const inBackground = making ?? (part.busy ? t('buttonReading') : null);
   return (
     <>
@@ -282,11 +309,11 @@ export function DrawingButton({ design }: { design: Design }) {
         variant="outline"
         onClick={() => {
           setOpen(true);
-          if (!make.isPending) part.look();
+          if (!drawn?.busy) void part.look();
         }}
       >
         {inBackground && !open && <Loader2 className="animate-spin" aria-hidden />}
-        {!open && inBackground ? inBackground : t(make.data ? 'buttonSee' : 'button')}
+        {!open && inBackground ? inBackground : t(drawn?.done ? 'buttonSee' : 'button')}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-4xl">
@@ -294,8 +321,10 @@ export function DrawingButton({ design }: { design: Design }) {
           <DialogDescription className="text-sm text-muted-foreground">
             {t(
               part.busy
-                ? 'textReading'
-                : part.error && !plan
+                ? waits
+                  ? 'textNone'
+                  : 'textReading'
+                : (part.error || broken) && !plan
                   ? 'textNone'
                   : canMake
                     ? 'text'
@@ -304,9 +333,10 @@ export function DrawingButton({ design }: { design: Design }) {
                       : 'textElsewhere',
             )}
           </DialogDescription>
-          {part.busy && <Working text={t(`reading.${part.step}`)} />}
+          {part.busy && <Working text={waits ?? t(`reading.${part.step}`)} />}
           {plan && reading && (
             <>
+              <DoubtOfPart doubt={doubt} />
               {!isOlder && (
                 <Choices
                   sheet={sheet}
@@ -333,18 +363,27 @@ export function DrawingButton({ design }: { design: Design }) {
                 notes={marks ? notes : { ...notes, marks: [] }}
                 left={left}
                 asBuilt={!!reading.asBuilt}
+                onSeen={
+                  canForgetMarks(part.isOpenPart && !reading.asBuilt, doubt)
+                    ? () => keep({ marks: withoutLost(plan, notes.marks) })
+                    : undefined
+                }
               />
-              {making && <Working text={making} at={at} />}
-              {making && <p className="text-sm text-muted-foreground">{t('leaveIt')}</p>}
-              {make.data && !making && (
+              {making && <Working text={making} at={drawn?.at} />}
+              {making && (
+                <p className="text-sm text-muted-foreground">
+                  {t(isOlder ? 'leaveIt' : 'leaveItOrStop')}
+                </p>
+              )}
+              {drawn?.done && (
                 <div className="well grid gap-1 p-3 text-sm">
                   <p className="font-semibold">
                     {t('made', {
-                      sizes: make.data.sizes,
+                      sizes: drawn.done.sizes,
                       of: plan.sizes.length - left.length,
                     })}
                   </p>
-                  {make.data.notes.map((note) => (
+                  {drawn.done.notes.map((note) => (
                     <p key={note}>{note}</p>
                   ))}
                   <p className="text-muted-foreground">{t('after')}</p>
@@ -352,14 +391,11 @@ export function DrawingButton({ design }: { design: Design }) {
               )}
               {canMake && !making && (
                 <Button
-                  variant={make.data ? 'outline' : 'default'}
+                  variant={drawn?.done ? 'outline' : 'default'}
                   disabled={sheet.busy}
-                  onClick={() => {
-                    setAt(null);
-                    make.mutate(plan);
-                  }}
+                  onClick={() => void make(plan)}
                 >
-                  {t(make.data ? 'again' : 'make')}
+                  {t(drawn?.done ? 'again' : 'make')}
                 </Button>
               )}
               {!canMake && solidworks.ready && (
@@ -367,9 +403,9 @@ export function DrawingButton({ design }: { design: Design }) {
               )}
             </>
           )}
-          <ProblemMessage error={part.error ?? make.error ?? sheet.error ?? notKept} />
+          <ProblemMessage error={part.error ?? broken ?? drawn?.error ?? sheet.error ?? notKept} />
           {part.error && !part.busy && (
-            <Button variant="outline" onClick={part.look}>
+            <Button variant="outline" onClick={() => void part.look()}>
               {t('tryAgain')}
             </Button>
           )}
@@ -387,11 +423,11 @@ export function DrawingButton({ design }: { design: Design }) {
       {open && box === 'sizes' && plan && (
         <SizesDialog plan={plan} onPick={setSize} onClose={() => setBox(null)} />
       )}
-      {open && size && (
+      {open && size && plan && (
         <SizeDialog
           key={size.key}
           size={size}
-          onSay={(mark) => keep({ marks: withMark(notes.marks, size, mark) })}
+          onSay={(mark) => keep({ marks: withMark(plan, notes.marks, size, mark) })}
           onClose={() => setSize(null)}
         />
       )}

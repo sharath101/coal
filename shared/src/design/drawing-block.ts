@@ -1,4 +1,4 @@
-import { openThreads, type Thread } from './cut-threads';
+import type { Thread } from './cut-threads';
 import {
   FIRST_SIZE,
   NEXT_SIZE,
@@ -16,8 +16,8 @@ import {
 } from './drawing';
 import { largest, moreAlong, onTheSheet, roomsFor, rows, textsAlong, type Room } from './drawing-place'; // prettier-ignore
 import { edgeOf, isHoop, loopsOf, onHoop, type Edge } from './edges';
-import { bossesOf, depthOf, openingsOf, unit, WAYS, type Opening, type Way } from './openings';
-import { afterHole, isIn, threadWords } from './round-cuts';
+import { bossesOf, boxOf, depthOf, openingsOf, unit, WAYS, type Opening, type Way } from './openings'; // prettier-ignore
+import { afterHole, kindOf, mouthsOf, threadGaps, threadsOn, wordsOn } from './round-cuts';
 import { sightOf } from './seen';
 import {
   arcOf,
@@ -29,7 +29,7 @@ import {
   type SeenView,
   type ViewToDraw,
 } from './shape';
-import { cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
+import { boxRound, cross, dot, isInLine, near, plus, SAME, times, type Place3 } from './vectors';
 
 /**
  * How a part that is not round becomes a drawing (docs/drawings.md#what-a-drawing-has): a plate, a
@@ -69,6 +69,11 @@ interface Item {
   from: readonly Side[];
   /** How much a view gains by showing it. */
   worth: number;
+  /**
+   * How much there is to say of it, seen from a side: where several views show it, it is said in the one that
+   * needs least.
+   */
+  wordy?(side: Side): number;
   say(look: Look): void;
 }
 
@@ -93,18 +98,13 @@ const key = (n: number) => n.toFixed(3);
 const isStraight = (p: Place3): boolean => p.some((v) => isInLine(v));
 
 /** The drawing's names for its views, and what is worked out of a part before it has a sheet. */
-export function blockOf(
-  shape: PartShape,
-  marked: boolean | readonly Thread[],
-  seen?: readonly SeenView[],
-) {
+export function blockOf(shape: PartShape, threads: readonly Thread[], seen?: readonly SeenView[]) {
   const { min, max } = shape;
   const span: Place3 = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
   const middle = plus(min, times(span, 0.5));
   const canSee = sightOf(seen, Math.hypot(...span));
   const openings = openingsOf(shape);
   const bosses = bossesOf(shape);
-  const threads = Array.isArray(marked) ? (marked as readonly Thread[]) : [];
   const inOpening = new Set(openings.flatMap((o) => [...o.faces, ...o.mouths.flatMap((m) => m.faces)])); // prettier-ignore
   const faces = new Map<number, FlatFace | RoundFace>(
     [...shape.flats, ...shape.rounds].map((f) => [f.id, f]),
@@ -113,6 +113,8 @@ export function blockOf(
   for (const s of shape.seams)
     for (const id of s.of) seamsOf.set(id, [...(seamsOf.get(id) ?? []), s]);
   const besides = (id: number, s: Seam) => faces.get(s.of[0] === id ? s.of[1] : s.of[0]);
+  const boxOfFaces = (...all: readonly (FlatFace | RoundFace)[]) =>
+    boxRound(...all.flatMap((f) => [f.min, f.max]));
   /** Whether a face can be seen from a side: it looks that way, or its middle does. */
   const looksTo = (f: FlatFace | RoundFace | undefined, to: Place3): boolean =>
     !!f && dot('looks' in f ? f.looks : looksOf(f), to) > SAME;
@@ -156,8 +158,13 @@ export function blockOf(
   const rimFrom = (wall: FlatFace, side: Side): Spot | null => {
     const across = WAYS.filter((k) => k !== wayOf(wall));
     const rim = wall.rings.find((r) => across.every((k) => near(wall.max[k] - wall.min[k], 2 * r.radius))); // prettier-ignore
+    if (!rim) return null;
     const along = cross(side.to, unit(wayOf(wall)));
-    const isSeen = rim && [1, -1].some((by) => canSee(side.to, plus(rim.middle, times(along, by * rim.radius)))); // prettier-ignore
+    // Where a thread ran out through it, the line can be cut off at both its ends.
+    const isCut = threads.some(
+      (t) => t.cut && across.every((k) => near(t.middle[k], rim.middle[k])),
+    );
+    const isSeen = (isCut ? [1, -1, 0.5, -0.5] : [1, -1]).some((by) => canSee(side.to, plus(rim.middle, times(along, by * rim.radius)))); // prettier-ignore
     return isSeen ? { at: rim.middle, pick: { ring: rim.middle, radius: rim.radius } } : null;
   };
 
@@ -196,7 +203,10 @@ export function blockOf(
     const [own, other] = [at[way] - pick.arc[way], from.at[way] - pick.arc[way]];
     return { ...pick, to: own > 0 === other > 0 ? 'near' : 'far' };
   };
-  /** A distance along one of the part's directions, said in a view that shows both its ends. */
+  /**
+   * A distance along one of the part's directions, said in a view that shows both its ends. Where it is counts in
+   * that direction alone, for it is said once for all that is so far apart: `more` says so where it isn't.
+   */
   const wishAlong = (
     look: Look,
     way: Way,
@@ -211,9 +221,10 @@ export function blockOf(
       { ...to, pick: facing(to, from, way) },
     ];
     const value = Math.abs(b.at[way] - a.at[way]);
+    const at = [boxRound(times(unit(way), a.at[way]), times(unit(way), b.at[way]))];
     wishes.push({
       view: look.key,
-      size: { key: name, value, what: 'length', count: 1, ...more },
+      size: { key: name, value, what: 'length', count: 1, at, ...more },
       goes: { as: isInLine(look.right[way]) ? 'across' : 'up', a, b },
     });
   };
@@ -246,18 +257,18 @@ export function blockOf(
 
   // Openings and bosses, those that are the same in one group.
   const things = [...openings, ...bosses];
-  /** A thread winds round the line of a hole or a boss: of one in the other, the one that is as wide as it. */
-  const isOn = (t: Thread, o: Opening): boolean => {
-    const off = (one: Opening) => Math.abs(one.radius - t.radius);
-    return isIn(t, o) && things.every((p) => !isIn(t, p) || off(o) < off(p) + SAME);
-  };
+  const inside = (o: Opening) => threadsOn(o, threads, things);
+  /** What is said of the threads in a hole or on a boss, behind how wide it is: seen from one of its ends. */
+  const threadsIn = (o: Opening, end: 1 | -1): string =>
+    wordsOn(o, inside(o), shape, end)
+      .map((words) => `, ${words}`)
+      .join('');
   const groups = new Map<string, Opening[]>();
   for (const o of things) {
     const [u, v] = WAYS.filter((k) => k !== o.way) as [Way, Way];
-    const mouths = o.mouths.map((m) => [m.kind, key(m.radius), key(Math.abs(m.from - m.to))]);
     // How high a boss is, is told where its top is.
     const deep = o.kind === 'boss' || o.open.every(Boolean) ? 'through' : key(o.size[o.way]);
-    const name = [o.way, o.kind, key(o.radius), key(o.size[u]), key(o.size[v]), deep, o.open, mouths].join('|'); // prettier-ignore
+    const name = [o.way, o.kind, key(o.radius), key(o.size[u]), key(o.size[v]), deep, o.open, mouthsOf(o), kindOf(o, inside(o), shape)].join('|'); // prettier-ignore
     groups.set(name, [...(groups.get(name) ?? []), o]);
   }
   for (const group of groups.values()) {
@@ -275,6 +286,7 @@ export function blockOf(
     items.push({
       from,
       worth: 3,
+      wordy: ({ sign }) => afterHole(o, null, sign).length + threadsIn(o, sign).length,
       say(look) {
         const { sign, to: viewer } = look.side;
         const centre = (one: Opening) => mouthOf(one, sign);
@@ -321,7 +333,7 @@ export function blockOf(
             const [a, b] = [at(start, way, -1), at(start, way, 1)];
             const isWide = way !== (o.long ?? u);
             const after = isWide ? textAfter() : '';
-            wishAlong(look, way, next(isWide ? 'wide' : 'long'), a, b, { count: group.length, ...(after && { after }) }); // prettier-ignore
+            wishAlong(look, way, next(isWide ? 'wide' : 'long'), a, b, { count: group.length, at: group.map(boxOf), ...(after && { after }) }); // prettier-ignore
             for (const one of group) say(way, one.middle[way] - one.size[way] / 2, one.middle[way] + one.size[way] / 2); // prettier-ignore
           }
           const gaps = ordered.slice(1).map((one, i) => {
@@ -338,17 +350,15 @@ export function blockOf(
           }
         }
         function textAfter(): string {
-          // A thread is on the line of its hole.
-          const thread = threads.find((t) => group.some((one) => isOn(t, one)));
           // As deep as from the face it is in, where its own edge is taken off all round.
           const walls = depthOf(o);
           const deep = walls === null ? null : walls + edgeAt(o);
-          const after = o.kind === 'boss' ? '' : afterHole(o, deep);
-          return after + (thread ? `, ${threadWords(thread)}` : '');
+          const after = o.kind === 'boss' ? '' : afterHole(o, deep, sign);
+          return after + threadsIn(o, sign);
         }
         if (isRound) {
           const after = textAfter();
-          const size = { key: next('hole'), value: 2 * radius, what: 'diameter' as const, count: group.length }; // prettier-ignore
+          const size = { key: next('hole'), value: 2 * radius, what: 'diameter' as const, count: group.length, at: group.map(boxOf) }; // prettier-ignore
           wishLine(
             look,
             { ...size, ...(after && { after }) },
@@ -370,7 +380,7 @@ export function blockOf(
         } else if (o.kind === 'window' && radius > SAME) {
           wishLine(
             look,
-            { key: next('corner'), value: radius, what: 'radius', count: 4 * group.length },
+            { key: next('corner'), value: radius, what: 'radius', count: 4 * group.length, at: group.map(boxOf) }, // prettier-ignore
             group.flatMap((one) =>
               [1, -1].map((side) => {
                 const c = centre(one);
@@ -434,7 +444,8 @@ export function blockOf(
             };
           }),
         );
-        const size = { key: next(isBevel ? 'edge' : 'round'), value: edge.by, count: all.length };
+        const at = all.map((e) => boxOfFaces(...e.faces.map((id) => faces.get(id)!)));
+        const size = { key: next(isBevel ? 'edge' : 'round'), value: edge.by, count: all.length, at }; // prettier-ignore
         wishLine(
           look,
           {
@@ -597,7 +608,8 @@ export function blockOf(
             ],
           };
         });
-        const size = { key: next('edge'), value: by, what: 'bevel' as const, angle: 45, count: group.length }; // prettier-ignore
+        const at = group.map(({ f }) => boxOfFaces(f));
+        const size = { key: next('edge'), value: by, what: 'bevel' as const, angle: 45, count: group.length, at }; // prettier-ignore
         wishLine(look, size, spots);
         for (const { f } of group) told.add(f.id);
         edgesTold.push({ kind: 'bevel', by });
@@ -761,7 +773,8 @@ export function blockOf(
         }));
         // The same line in pieces, one behind the other, is one corner.
         const count = new Set(group.map((g) => WAYS.filter((k) => k !== way).map((k) => key(g.on[k])).join())).size; // prettier-ignore
-        wishLine(look, { key: next('round'), value: radius, what: 'radius', count }, spots);
+        const at = group.map((g) => boxOfFaces(g));
+        wishLine(look, { key: next('round'), value: radius, what: 'radius', count, at }, spots);
         for (const g of group) told.add(g.id);
         edgesTold.push({ kind: 'round', by: radius });
       },
@@ -816,7 +829,8 @@ export function blockOf(
   }
   // Said in the first view that shows it. How large the part is comes first: the rest is measured from its ends.
   for (const item of [...items].sort((a, b) => Number(b.worth === 6) - Number(a.worth === 6))) {
-    const look = looks.find((l) => shows(item, l.side));
+    const wordy = ({ side }: Look) => item.wordy?.(side) ?? 0;
+    const [look] = looks.filter((l) => shows(item, l.side)).sort((a, b) => wordy(a) - wordy(b));
     if (look) item.say(look);
   }
 
@@ -833,8 +847,8 @@ export function blockOf(
         return { at: line, pick: { line } };
       }) as [Spot, Spot];
       if (![a, b].every(({ at }) => canSee(look.side.to, at))) continue;
-      const thread = threads.find((t) => isOn(t, o));
-      wishAlong(look, way, next('boss'), a, b, { what: 'diameter', ...(thread && { after: `, ${threadWords(thread)}` }) }); // prettier-ignore
+      const after = threadsIn(o, 1);
+      wishAlong(look, way, next('boss'), a, b, { what: 'diameter', at: [boxOf(o)], ...(after && { after }) }); // prettier-ignore
       for (const id of o.faces) told.add(id);
       break;
     }
@@ -874,19 +888,20 @@ export function blockOf(
     holes.set(wide, (holes.get(wide) ?? 0) + 1);
   }
   // It is said with the hole or the boss that it is on: where that has no size, it is missing too.
-  const threadLeft = threads.filter(
-    (t) => !things.some((o) => isOn(t, o) && o.faces.some((id) => told.has(id))),
-  );
+  const isTold = (o: Opening) => o.faces.some((id) => told.has(id));
+  const threadsTold = things.filter(isTold).flatMap(inside);
+  const threadLeft = threads.filter((t) => t.name && !threadsTold.includes(t));
+  const isUnsized = lost.some((l) => l.kind !== 'hole') || threads.some((t) => !t.name);
   const gaps: DrawingGap[] = [
     ...WAYS.filter((way) => !isSaid(way, max[way])).map((way) => ({ what: 'overall' as const, along: (['X', 'Y', 'Z'] as const)[way] })), // prettier-ignore
     ...[...holes].map(([diameter, many]) => ({ what: 'hole' as const, diameter, count: many })),
-    ...(lost.some((l) => l.kind !== 'hole') ? [{ what: 'cuts' as const }] : []),
+    ...(isUnsized ? [{ what: 'cuts' as const }] : []),
     ...count('walls', missing(walls)),
     ...count('slanted', missing(slanted)),
     ...count('rounds', missing(spareRounds)),
     ...count('free', shape.others),
-    ...(marked === true || threadLeft.length > 0 ? [{ what: 'threads' as const }] : []),
-    ...openThreads(threads).map((t) => ({ what: 'threadEnd' as const, name: threadWords(t) })),
+    ...(threadLeft.length > 0 ? [{ what: 'threads' as const }] : []),
+    ...threadGaps(threads),
   ];
   return { middle, span, looks, wishes, gaps };
 }

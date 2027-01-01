@@ -4,7 +4,7 @@ import { BuiltFacts, DesignFacts } from '../design/compare';
 import { DesignLook } from '../design/look';
 import { PartShape, PartThread, SeenView } from '../design/shape';
 import { DrawingNotes } from '../design/sheet';
-import { DesignSizes, DesignStep, DesignSteps, type SolidStep } from '../design/steps';
+import { DesignSizes, DesignStep, DesignSteps, OneLine, type SolidStep } from '../design/steps';
 import { Id, IdParams, Timestamp } from './common';
 import { ModelView } from './documents';
 import { FileLink } from './files';
@@ -55,7 +55,7 @@ export const PROPOSAL_KINDS = ['part', 'change'] as const;
 
 const DimensionChange = z.object({
   /** SolidWorks' own name of it in the open part. */
-  dimension: z.string().trim().min(1).max(120),
+  dimension: OneLine.min(1).max(120),
   to: z.union([z.number().finite(), z.string().max(160)]),
 });
 
@@ -74,9 +74,26 @@ export const DesignProposal = z.object({
   /** What was asked for and COAL can't make yet, in a few words each: the designer adds it by hand. */
   leftOut: z.array(z.string()),
   facts: DesignFacts.nullable(),
-  /** What SolidWorks measured when it built it, and how it differs from COAL's build. */
+  /**
+   * What SolidWorks measured when it built it, and how it differs from COAL's build. `onlyMarked`: the
+   * threads that COAL cut and SolidWorks only marked, by their names. The part is held to COAL's with
+   * those marked too. `bridge`: which COAL in SolidWorks built it (`BRIDGE_VERSION`), so that one from
+   * before it cut threads isn't said to have failed at them. Null where nobody kept it. `untried`: the
+   * threads that COAL no longer tries there, because SolidWorks never came back from one like it. `notes`: what else
+   * COAL in SolidWorks said of the part, such as which size a thread doesn't follow.
+   */
   built: z
-    .object({ at: Timestamp, by: Person, facts: BuiltFacts, differences: z.array(z.string()) })
+    .object({
+      at: Timestamp,
+      by: Person,
+      facts: BuiltFacts,
+      differences: z.array(z.string()),
+      // What came later has a default: for a moment a new page can talk to the server from before.
+      onlyMarked: z.array(z.string()).default([]),
+      bridge: z.number().int().nullable().default(null),
+      untried: z.array(z.string()).default([]),
+      notes: z.array(z.string()).default([]),
+    })
     .nullable(),
   /** SolidWorks could not make it the last time it was tried, and why, as the add-in told it. */
   refused: z.object({ at: Timestamp, by: Person, what: z.string() }).nullable(),
@@ -140,10 +157,16 @@ export type Design = z.infer<typeof Design>;
 export const DesignProblemView = z.object({
   step: z.string().nullable(),
   code: z.string(),
+  /** What is wrong, for the designer. */
   detail: z.string(),
+  /** What to do about it, for the assistant: never shown to a person. */
+  help: z.string().optional(),
 });
 
-const Numbered = z.object({ id: Id, n: z.coerce.number().int().min(1) });
+/** More than any design ever has, and less than the database can count to. */
+const MOST_PROPOSALS = 1_000_000;
+const Numbered = z.object({ id: Id, n: z.coerce.number().int().min(1).max(MOST_PROPOSALS) });
+const ProposalNumber = z.number().int().min(1).max(MOST_PROPOSALS);
 
 export const listDesignProjects = defineEndpoint({
   id: 'designs.projects',
@@ -183,7 +206,7 @@ export const createDesign = defineEndpoint({
   aiTier: 'none',
   params: IdParams,
   /** With no name it is named after what is first asked for in it. */
-  body: z.object({ name: z.string().trim().min(2).max(120).optional() }),
+  body: z.object({ name: OneLine.min(2).max(120).optional() }),
   response: Design,
   status: 201,
 });
@@ -224,7 +247,7 @@ export const getDesign = defineEndpoint({
 });
 
 export const UpdateDesignBody = z.object({
-  name: z.string().trim().min(2).max(120).optional(),
+  name: OneLine.min(2).max(120).optional(),
   /** Only the lines given are changed. */
   brief: z
     .object({
@@ -257,29 +280,44 @@ export const updateDesign = defineEndpoint({
   response: Design,
 });
 
+/** What COAL asks the assistant about once in a reply, and takes when it is sent again (`straightInLocking`, `thinCores`). */
+export const DOUBTS = ['locking_thread', 'thin_core'] as const;
+export type Doubt = (typeof DOUBTS)[number];
+/** The doubts it was told of in this reply already. */
+const Told = z.array(z.enum(DOUBTS)).max(DOUBTS.length).default([]);
+
 export const ProposeDesignBody = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('part'),
-    title: z.string().trim().min(2).max(200),
+    title: OneLine.min(2).max(200),
     sizes: DesignSizes,
     steps: DesignSteps,
-    leftOut: z.array(z.string().trim().min(1).max(160)).max(12).default([]),
+    leftOut: z.array(OneLine.min(1).max(160)).max(12).default([]),
+    /**
+     * The number of the part that this one is made from; null for none. Where a person changes sizes it is the one they had
+     * before them. They change nothing else, so its steps count and not the ones that are sent. Of the assistant's it is
+     * the last one that its reply has seen, which COAL keeps count of. Another stands by now, and theirs isn't kept: it
+     * would undo that one. Left out by a page from before, which can have dropped words of the steps.
+     */
+    from: ProposalNumber.nullable().optional(),
     /** Asks for a picture of COAL's own build, from this side. */
     look: DesignLook.optional(),
+    told: Told,
   }),
   z.object({
     kind: z.literal('change'),
-    title: z.string().trim().min(2).max(200),
+    title: OneLine.min(2).max(200),
     sizes: DesignSizes,
     steps: z.array(DesignStep).max(20).default([]),
     dimensions: z.array(DimensionChange).max(60).default([]),
+    told: Told,
   }),
 ]);
 
 /** Either the proposal, saved, or what is wrong with it: nothing is saved then. */
 export const ProposeResult = z.object({
   proposal: DesignProposal.nullable(),
-  /** The assistant sent the part that stands already: nothing new was made, and this is that part. */
+  /** The part that stands already was sent once more, and no more of its threads could be cut: this is that part. */
   same: z.boolean(),
   problems: z.array(DesignProblemView),
   /** Where the edges are that a step rounded by their width: it may be another one than was meant. */
@@ -341,17 +379,39 @@ export const getProposalLinks = defineEndpoint({
   response: z.object({ view: FileLink.nullable(), step: FileLink.nullable() }),
 });
 
+/** ⚠ A kilometre, in millimetres: larger than any part. Beyond it a number is no measure of one. */
+const LARGEST_MM = 1_000_000;
+const MOST_MM3 = LARGEST_MM ** 3;
+const Across = z.number().min(0).max(LARGEST_MM);
+const Measured = BuiltFacts.extend({
+  sizeMm: z.object({ x: Across, y: Across, z: Across }),
+  /** Below 0 of a part that is inside out: that is no mistake in measuring, and they are told that it came out wrong. */
+  volumeMm3: z.number().min(-MOST_MM3).max(MOST_MM3),
+});
+const ThreadNames = z.array(OneLine.max(120)).max(400).default([]);
+/** A sentence can name every size of a part, and there can be one for each step and each thread. */
+const Sentences = z.array(OneLine.max(6000)).max(400).default([]);
+
 export const reportDesignBuild = defineEndpoint({
   id: 'designs.reportBuild',
   method: 'POST',
   path: '/designs/{id}/proposals/{n}/built',
   summary:
-    'What SolidWorks measured when the designer built a proposal, compared with COAL’s build',
+    'What SolidWorks measured when the designer built a proposal, and which threads it cut, compared with COAL’s build',
   auth: 'session',
   permission: 'designs.write',
   aiTier: 'never',
   params: Numbered,
-  body: z.object({ facts: BuiltFacts }),
+  body: z.object({
+    facts: Measured,
+    /** The threads SolidWorks really cut, by their names: an add-in from before it could says none. */
+    threads: ThreadNames,
+    /** Which COAL in SolidWorks built it. */
+    bridge: z.number().int().min(1).optional(),
+    /** The threads it no longer tries there, and what else it said of the part. */
+    untried: ThreadNames,
+    notes: Sentences,
+  }),
   response: DesignProposal,
 });
 
@@ -365,12 +425,12 @@ export const reportDesignRefusal = defineEndpoint({
   permission: 'designs.write',
   aiTier: 'never',
   params: Numbered,
-  body: z.object({ what: z.string().trim().min(1).max(600) }),
+  body: z.object({ what: OneLine.min(1).max(600) }),
   response: DesignProposal,
 });
 
 /** The threads of a part; true where there are some and nothing more is known of them. */
-const Threads = z.union([z.boolean(), z.array(PartThread).max(200)]);
+const Threads = z.union([z.boolean(), z.array(PartThread)]);
 
 export const readForDrawing = defineEndpoint({
   id: 'designs.readForDrawing',
@@ -384,12 +444,13 @@ export const readForDrawing = defineEndpoint({
   params: IdParams,
   body: z.union([
     /** Of a part COAL built. */
-    z.object({ proposal: z.number().int() }),
+    z.object({ proposal: ProposalNumber }),
     /**
      * Of the part open in SolidWorks: its STEP file, uploaded but not completed. It is read once and
-     * thrown away. `threads`: those marked on the part, which a STEP file doesn't tell.
+     * thrown away. `threads`: those marked on the part, which a STEP file doesn't tell. `builtFrom`: the proposal
+     * that COAL built it from, where it did.
      */
-    z.object({ fileId: Id, threads: Threads }),
+    z.object({ fileId: Id, threads: Threads, builtFrom: ProposalNumber.optional() }),
   ]),
   /** `seen`: the part from every side a drawing of it can show, and the whole of it. */
   response: z.object({ shape: PartShape, seen: z.array(SeenView), threads: Threads }),
@@ -416,7 +477,7 @@ export const SaveDesignVersionBody = z.object({
     .array(z.object({ fileId: Id, role: z.enum(DESIGN_FILE_ROLES) }))
     .min(1)
     .max(60),
-  proposal: z.number().int().optional(),
+  proposal: ProposalNumber.optional(),
 });
 
 export const saveDesignVersion = defineEndpoint({

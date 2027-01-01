@@ -72,7 +72,7 @@ flowchart TB
 | Push | Later, with the app: Expo push notifications | Covers iOS and Android |
 | Tests | Vitest, against a real PostgreSQL: each test file gets its own copy of a migrated template database | Fast, and tests see the real triggers and constraints |
 | Lint and format | ESLint with typescript-eslint (type-aware), COAL's own rules in `eslint-plugin-coal.mjs`, Prettier | Catches bugs and keeps the parts apart |
-| CI | GitHub Actions: lint, type checks, formatting, tests and the website build on every push and pull request | Every change is checked |
+| CI | GitHub Actions, on every push to `main` and every pull request, in parts that run side by side (`.github/workflows/ci.yml`): the checks (lint, type checks, formatting, the shared tests and the website build); the backend's tests in three parts, for those that build parts with real threads take as long as all the others; and the SolidWorks add-in | Every change is checked, and the slowest tests don't hold up the others |
 | Hosting | Local for now; a test deployment on Railway for demos (D20); production decided later (AWS Mumbai proposed) | Simple while testing; AWS Mumbai keeps data in India |
 
 **Sized for all of Jayon.** This stack comfortably serves about 800 employees with one backend service (several copies when needed) and one PostgreSQL database. See the next section.
@@ -150,7 +150,7 @@ coal/
       rules/          Small rules both clients and the backend use: names, upload limits, templates and
                       documents, drafting checks, what a search may hold and how papers are ranked, the working calendar,
                       schedule and health, and the measures
-      design/         A part as sizes and steps, every check on it, the rules of its 2D drawing, and the bridge to SolidWorks
+      design/         A part as sizes and steps, every check on it, its threads, the rules of its 2D drawing, and the bridge to SolidWorks
   solidworks/         The SolidWorks add-in, its tests and its installer (its README says more)
   docs/               This plan
   private/            Jayon's files on this computer, such as templates. Git-ignored: never committed
@@ -178,6 +178,7 @@ The look is called **Porcelain** ([P144](./decisions.md)): a cool grey ground, w
 - **Everything pressable answers.** A button changes its fill or shadow under the pointer and gives a little when pressed; a row that leads somewhere turns pale and shows an arrow; a card deepens its shadow; the Dashboard and Workstation toggle slides; a box over the page fades in. Movement is short (0.15 to 0.35 seconds) and only says that something answered. Someone who asked their computer for less motion gets none.
 - **Tone is said in words too.** Red, amber and green never stand alone: a late row has a pill that says so, and health is a word beside its dot.
 - **The shared pieces** are in `web/src/components/ui/` (button, card, tabs, fields, dialog, popover) and `status-badge.tsx` (pills). A page is built from them.
+- **Every box gives the keyboard back** to what had it when it was opened (`ui/dialog.tsx`).
 
 Every page is laid out this way. The Dashboard is cards of widgets, numbers first ([dashboard.md](./dashboard.md#the-page)); the Projects, My tasks, People and Research lists are surfaces; a project opens with one white panel for its name, state and dates, each step is a surface with its documents and tasks in wells, and the team, the milestones, the sources and the activity are panels beside the route; a document opens in a large box over its project, with the version shown large and its versions beside it ([P157](./decisions.md)), and any button that adds, changes or previews something opens a box over the page, so nothing grows to hold a form ([P158](./decisions.md), [P163](./decisions.md)); the Workstation's chat is one white panel between the list of chats and the records used.
 
@@ -276,7 +277,8 @@ The AI lives inside the backend (`backend/src/modules/ai/`) for now. It can be s
 
 - **Name-only sign-in, for now.** A placeholder module ([roles-and-access.md](./roles-and-access.md#accounts-for-now)) creates accounts and signs people in by name. It issues an opaque session token; the database keeps only its SHA-256 hash. Sessions last 14 days (a setting), and sign-up and sign-in are rate-limited.
   - the website keeps it in an HTTP-only, SameSite=Lax cookie (`coal_session`);
-  - later, the app keeps it in the device's secure storage and sends it as a bearer token.
+  - later, the app keeps it in the device's secure storage and sends it as a bearer token;
+  - when it has ended while a page is open, a form says so and keeps the words. Only where all that was typed outlives it, beside a design, does the page go to sign in by itself (`useSignInAgain` in `web/src/lib/queries.ts`): every question of the website goes through `ask` in `api.ts` there, which sees each answer of 401.
 
   Replacing this module with real sign-in later doesn't change the rest of the backend.
 - **Passkeys** are registered and used only for signing ([documents-and-signing.md](./documents-and-signing.md#signing-with-face-id-or-fingerprint)). They're tied to COAL's web address. They work on `localhost` while testing, and passkeys made on a demo host are registered again once the final domain is set; the domain is decided at the end. When the mobile app comes, it must be linked to that domain (Associated Domains on iOS, Digital Asset Links on Android) to use the same passkeys.

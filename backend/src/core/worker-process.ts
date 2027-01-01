@@ -7,14 +7,15 @@ export type WorkerOutcome<T> =
  * Runs one piece of heavy work in a process of its own: a plain JavaScript file that is started
  * with its arguments, answers with a message, and ends. What it uses is given back when it ends,
  * and work that goes wrong can't stop the API. It is ended when it has answered or takes too long.
- * `next`: what to ask it after an answer, so that one process can go on with what it has read; its
- * last answer is the one after which there is nothing more to ask.
+ * `next`: what to `ask` it after an answer, so that one process can go on with what it has read; its
+ * last answer is the one after which there is nothing more to ask. `withinMs`: how long it has for that,
+ * counted from the question; left out, it has what is left of its time.
  */
 export function runInProcess<T>(
   file: string,
   args: string[],
   timeoutMs: number,
-  next: (answer: T) => object | null = () => null,
+  next: (answer: T) => { ask: object; withinMs?: number } | null = () => null,
 ): Promise<WorkerOutcome<T>> {
   return new Promise((resolve) => {
     // No loader flags are passed on: the worker is plain JavaScript.
@@ -29,15 +30,18 @@ export function runInProcess<T>(
     };
     const failed = (error: unknown) =>
       end({ ok: false, reason: 'error', detail: error instanceof Error ? error.message : '' });
-    const timer = setTimeout(
-      () => end({ ok: false, reason: 'timeout', detail: 'It took too long.' }),
-      timeoutMs,
-    );
+    const late = () => end({ ok: false, reason: 'timeout', detail: 'It took too long.' });
+    let timer = setTimeout(late, timeoutMs);
     child.on('message', (message) => {
       try {
         const question = next(message as T);
-        if (question) child.send(question, (error) => error && failed(error));
-        else end({ ok: true, answer: message as T });
+        if (!question) return end({ ok: true, answer: message as T });
+        const { ask, withinMs } = question;
+        if (withinMs !== undefined) {
+          clearTimeout(timer);
+          timer = setTimeout(late, withinMs);
+        }
+        child.send(ask, (error) => error && failed(error));
       } catch (error) {
         failed(error);
       }

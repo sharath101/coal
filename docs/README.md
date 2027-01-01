@@ -98,7 +98,8 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | [documents-page.md](./documents-page.md) | The Documents page: which documents each step has and needs, who prepares, reviews and signs each, changing a row, the list it started with |
 | [documents-and-signing.md](./documents-and-signing.md) | Documents, the template library, versions, signature rows, step sign-off records, passkey signing, audit trail, files |
 | [solidworks.md](./solidworks.md) | A plan in phases: COAL's panel inside SolidWorks, where the assistant designs with the designer, COAL keeps the design files and their versions, and drawings and checks follow. The 3D view, most of the beta and two of the three rounds of drawings are built |
-| [designs.md](./designs.md) | What is built of it: a project's designs, sizes and steps, COAL's own build of a part, the assistant that designs, the panel page, the bridge to SolidWorks and the add-in |
+| [designs.md](./designs.md) | What is built of it: a project's designs, sizes and steps, COAL's own build of a part, what can't be made yet, the assistant that designs, the panel page, the bridge to SolidWorks and the add-in |
+| [threads.md](./threads.md) | Threads that are really cut, in COAL's own build and in SolidWorks: how one is told, in which order and how they are cut, how a cut proves itself, when it is only marked and what the designer reads then, what they cost |
 | [drawings.md](./drawings.md) | The 2D drawing of a part by one button, on the company's own sheet: what goes on it and where, how COAL proves that no size is missing, what the designer adds, how the add-in makes it |
 | [whatsapp.md](./whatsapp.md) | COAL on WhatsApp, in phases; Phase 1 is built, on a made-up phone: what each role gets from it, the phases from no business account to Jayon's own number, what may be shown, safety, how it is built, cost, risks and questions |
 | [whatsapp-messages.md](./whatsapp-messages.md) | The messages: how they look, what comes at once and what waits for a summary, the page where the admin sets that for each role, choices, action cards, the menu, the assistant there, examples |
@@ -139,6 +140,7 @@ The full log, with reasons, is in [decisions.md](./decisions.md).
 | Documents, versions or signing | [documents-and-signing.md](./documents-and-signing.md) |
 | The 3D view of a model (a STEP file shown in COAL) | [documents-and-signing.md § The 3D view of a model](./documents-and-signing.md#the-3d-view-of-a-model) |
 | A project's designs, the assistant that designs, COAL's panel in SolidWorks or the add-in | [designs.md](./designs.md), then [solidworks.md](./solidworks.md) for the plan and [solidworks/README.md](../solidworks/README.md) for the add-in |
+| A thread: how it is told, cut and checked, and when it is only marked | [threads.md](./threads.md), then [drawings.md § Threads](./drawings.md#threads) for a thread on a drawing |
 | The 2D drawing of a part | [drawings.md](./drawings.md), then [solidworks.md § Drawings](./solidworks.md#drawings) for what comes next |
 | WhatsApp: alerts, the assistant, action cards or choices there | [whatsapp.md](./whatsapp.md), then [whatsapp-messages.md](./whatsapp-messages.md) |
 | The repo setup, the stack, hosting or security | [architecture.md](./architecture.md) |

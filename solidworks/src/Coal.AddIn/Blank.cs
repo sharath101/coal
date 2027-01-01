@@ -14,30 +14,32 @@ namespace Coal.AddIn
     /// </summary>
     public static class Blank
     {
-        public static IModelDoc2 Part(ISldWorks app, Action<string> log)
+        public static IModelDoc2 Part(ISldWorks app, Action<string> log, Comfort comfort)
         {
-            string chosen = app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swDefaultTemplatePart);
-            return First(app, log, new[] { chosen }.Concat(Templates(app, "*.prtdot")), 0, 0, 0)
+            return First(app, log, new[] { Chosen(app, swUserPreferenceStringValue_e.swDefaultTemplatePart, comfort) }.Concat(Templates(app, "*.prtdot", comfort)), 0, 0, 0)
                 ?? throw new DesignException("no blank part to start from was found. In SolidWorks: Tools, Options, Default Templates, choose one for parts.");
         }
 
         /// <summary>A sheet of this size, in metres. SolidWorks' own plain one comes first: a company's sheets bring their frame with them.</summary>
-        public static IModelDoc2 Drawing(ISldWorks app, Action<string> log, double width, double height)
+        public static IModelDoc2 Drawing(ISldWorks app, Action<string> log, Comfort comfort, double width, double height)
         {
-            string chosen = app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swDefaultTemplateDrawing);
-            var there = Templates(app, "*.drwdot").ToList();
+            string chosen = Chosen(app, swUserPreferenceStringValue_e.swDefaultTemplateDrawing, comfort);
+            var there = Templates(app, "*.drwdot", comfort).ToList();
             var plain = there.Where(t => string.Equals(Path.GetFileNameWithoutExtension(t), "Drawing", StringComparison.OrdinalIgnoreCase));
             return First(app, log, plain.Concat(new[] { chosen }).Concat(there), (int)swDwgPaperSizes_e.swDwgPapersUserDefined, width, height)
                 ?? throw new DesignException("no blank sheet to start from was found. In SolidWorks: Tools, Options, Default Templates, choose one for drawings.");
         }
 
-        internal static IEnumerable<string> Templates(ISldWorks app, string ending)
+        // There is more than one place to look in: one that can't be asked, or that Windows keeps shut, is not the end of it.
+        private static string Chosen(ISldWorks app, swUserPreferenceStringValue_e which, Comfort comfort) =>
+            comfort.Ask<string?>("which templates are chosen in SolidWorks", null, () => app.GetUserPreferenceStringValue((int)which)) ?? "";
+
+        internal static IEnumerable<string> Templates(ISldWorks app, string ending, Comfort comfort)
         {
-            var folders = (app.GetUserPreferenceStringValue((int)swUserPreferenceStringValue_e.swFileLocationsDocumentTemplates) ?? "")
-                .Split(';').Concat(Directory.Exists(@"C:\ProgramData\SolidWorks")
-                    ? Directory.GetDirectories(@"C:\ProgramData\SolidWorks", "templates", SearchOption.AllDirectories)
-                    : Array.Empty<string>());
-            return folders.Where(Directory.Exists).SelectMany(f => Directory.GetFiles(f, ending));
+            const string Beside = @"C:\ProgramData\SolidWorks";
+            var folders = Chosen(app, swUserPreferenceStringValue_e.swFileLocationsDocumentTemplates, comfort).Split(';').Concat(
+                comfort.Ask("the folders with SolidWorks’ own templates", Array.Empty<string>(), () => Directory.Exists(Beside) ? Directory.GetDirectories(Beside, "templates", SearchOption.AllDirectories) : Array.Empty<string>()));
+            return folders.Where(Directory.Exists).SelectMany(f => comfort.Ask("a folder with templates", Array.Empty<string>(), () => Directory.GetFiles(f, ending)));
         }
 
         private static IModelDoc2? First(ISldWorks app, Action<string> log, IEnumerable<string> templates, int paper, double width, double height)
