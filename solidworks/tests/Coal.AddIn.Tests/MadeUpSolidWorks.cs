@@ -389,7 +389,8 @@ namespace Coal.AddIn.Tests
             // Each hides its own kind, and passes over the other without a word.
             public void BlankRefGeom() => Blank(n => !(n is SketchNode));
             public void BlankSketch() => Blank(n => n is SketchNode);
-            private void Blank(Func<Node, bool> kind) { foreach (var node in sw.Selected.Select(s => s.What).OfType<Node>().Where(kind)) node.Hidden = true; }
+            public void UnblankSketch() => Blank(n => n is SketchNode, false);
+            private void Blank(Func<Node, bool> kind, bool isHidden = true) { foreach (var node in sw.Selected.Select(s => s.What).OfType<Node>().Where(kind)) node.Hidden = isHidden; }
             public int Kind() => (int)swDocumentTypes_e.swDocPART;
             public string GetTitle() => sw.PartPath == "" ? "Part1" : Path.GetFileNameWithoutExtension(sw.PartPath);
             public string GetPathName() => sw.PartPath;
@@ -504,7 +505,16 @@ namespace Coal.AddIn.Tests
                 {
                     var first = sw.Tree.OfType<SketchNode>().Single(s => s.Name == name.Substring(6)).Segments.First(s => s.IsLine);
                     if (!first.Construction) throw Wrong("the first line is no centre line");
+                    if (IsOutOfSight(first)) return false;
                     sw.Selected.Add((first, mark));
+                    return true;
+                }
+                if (type == "EXTSKETCHPOINT" && name.StartsWith("Point1@"))
+                {
+                    // The first that was drawn in it.
+                    var point = sw.Tree.OfType<SketchNode>().Single(s => s.Name == name.Substring(7)).All.First();
+                    if (IsOutOfSight(point)) return false;
+                    sw.Selected.Add((point, mark));
                     return true;
                 }
                 throw Wrong($"selecting {name}, a {type}");
@@ -560,8 +570,11 @@ namespace Coal.AddIn.Tests
 
         public sealed class Mark1 { public int Mark { get; set; } }
 
+        /// <summary>⚠ Whether a line or a point of a sketch that is out of sight can be picked nobody has measured. Here it can't, and nothing is said.</summary>
+        private static bool IsOutOfSight(object what) => (what is Segment s ? s.Of : what is Point p ? p.Of : null)?.Hidden == true;
         private bool Select(object what, bool append, int mark)
         {
+            if (IsOutOfSight(what)) return false;
             if (!append) Selected.Clear();
             Selected.Add((what, mark));
             return true;

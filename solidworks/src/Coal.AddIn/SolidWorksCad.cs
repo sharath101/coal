@@ -142,12 +142,15 @@ namespace Coal.AddIn
             FeaturesOf(model).Where(f => f.GetTypeName2() == "RefPlane").Take(3).ElementAtOrDefault(plane.Number - 1)
                 ?? throw new DesignException("The part's own planes were not found.");
 
-        private void Hide(IFeature feature) => OutOfSight("a plane, an axis or a curve", feature, () => model.BlankRefGeom());
-        private void OutOfSight(string what, IFeature feature, Action hide) => comfort.Do($"putting {what} out of sight", () =>
+        private void Hide(IFeature feature) => With(feature, "putting a plane, an axis or a curve out of sight", () => model.BlankRefGeom());
+        private void HideSketch(IFeature sketch) => With(sketch, "putting a sketch out of sight", () => model.BlankSketch());
+        private void ShowSketch(IFeature sketch) => With(sketch, "showing a sketch again", () => model.UnblankSketch());
+        /// <summary>Does this with a feature picked, and nothing else.</summary>
+        private void With(IFeature feature, string what, Action act) => comfort.Do(what, () =>
         {
             model.ClearSelection2(true);
             feature.Select2(false, 0);
-            hide();
+            act();
             model.ClearSelection2(true);
         });
 
@@ -181,52 +184,54 @@ namespace Coal.AddIn
         {
             var stand = drawing.Tilt == null ? null : StandOf(drawing.Tilt, name, made);
             made.FacesBack = stand?.FacesBack == true;
-            var feature = Sketch(drawing, stand?.Plane ?? PlaneAt(drawing.Plane, drawing.Level, name + " level", made.Planes), name + " sketch", name, made, axis, stand?.Start);
+            var feature = Sketch(drawing, stand?.Plane ?? PlaneAt(drawing.Plane, drawing.Level, name + " level", made.Planes), name + " sketch", name, made, axis, stand?.Lines[0]);
             made.Plan = drawing.Plan;
+            foreach (var line in stand?.Lines ?? Array.Empty<IFeature>()) HideSketch(line);
             return feature;
         }
 
         // A plane at an angle
 
-        /// <summary>What a tilted step is drawn on: its plane, which way that faces, and the sketch whose line it was turned about first.</summary>
+        /// <summary>What a tilted step is drawn on: its plane, which way that faces, and the sketches with the lines that it was turned about, one after the other.</summary>
         private sealed class Stand
         {
-            public readonly IFeature Plane, Start;
+            public readonly IFeature Plane;
+            public readonly IReadOnlyList<IFeature> Lines;
             public readonly string Name;
             public readonly bool FacesBack;
-            public Stand(IFeature plane, IFeature start, bool facesBack) { Plane = plane; Start = start; FacesBack = facesBack; Name = plane.Name; }
+            public Stand(IFeature plane, IReadOnlyList<IFeature> lines, bool facesBack) { Plane = plane; Lines = lines; FacesBack = facesBack; Name = plane.Name; }
         }
         /// <summary>A hole and its wider mouth stand on one: it is made with the first, and goes with that.</summary>
         private readonly Dictionary<Tilt, Stand> stands = new Dictionary<Tilt, Stand>();
 
         /// <summary>
         /// The plane of a tilted step, made as a designer does it: a sketch with the place that it is turned about, and a line from there; a
-        /// plane through that line at the angle; and for two angles a line on that plane, and a plane through it. All of it is kept out of sight.
+        /// plane through that line at the angle; and for two angles a line on that plane, and a plane through it. All of it is kept out of sight,
+        /// but a sketch only once nothing of it has to be picked any more: a designer can't pick what is hidden, and maybe a program can't either.
         /// </summary>
         private Stand StandOf(Tilt tilt, string name, Made made)
         {
-            if (stands.TryGetValue(tilt, out var there)) return there;
-            IFeature Line(int turn, IFeature on, IFeature? start)
+            if (stands.TryGetValue(tilt, out var there))
             {
-                var plan = turn == 0 ? tilt.Start : tilt.Again;
-                var none = Array.Empty<IReadOnlyList<Piece>>();
-                var drawing = turn == 0 ? new Drawing(tilt.Plane, tilt.Level, none, plan) : new Drawing(tilt, none, plan, turn);
-                var line = Sketch(drawing, on, name + (turn == 0 ? " start" : " turn"), name, made, tilt.Hinge(turn), start);
-                made.Planes.Add((line, null));
-                OutOfSight("a sketch", line, () => model.BlankSketch());
-                return line;
+                ShowSketch(there.Lines[0]);
+                return there;
             }
-            IFeature plane = PlaneAt(tilt.Plane, tilt.Level, name + " level", made.Planes), start = Line(0, plane, null), line = start;
+            var lines = new List<IFeature>();
+            var plane = PlaneAt(tilt.Plane, tilt.Level, name + " level", made.Planes);
             bool facesBack = false;
             for (int turn = 0; turn < tilt.Ways.Count; turn++)
             {
-                if (turn > 0) line = Line(turn, plane, start);
+                var (plan, none) = (turn == 0 ? tilt.Start : tilt.Again, Array.Empty<IReadOnlyList<Piece>>());
+                var drawing = turn == 0 ? new Drawing(tilt.Plane, tilt.Level, none, plan) : new Drawing(tilt, none, plan, turn);
+                var line = Sketch(drawing, plane, name + (turn == 0 ? " start" : " turn"), name, made, tilt.Hinge(turn), lines.FirstOrDefault());
+                lines.Add(line);
+                made.Planes.Add((line, null));
                 bool isLast = turn == tilt.Ways.Count - 1;
                 plane = PlaneThrough(line, plane, tilt.Ways[turn].Turn, tilt.After(turn + 1), tilt.Way, name, isLast ? " plane" : " first plane", out facesBack);
                 made.Planes.Add((plane, null));
                 made.Turned.Add(plane);
             }
-            return stands[tilt] = new Stand(plane, start, facesBack);
+            return stands[tilt] = new Stand(plane, lines, facesBack);
         }
 
         /// <summary>
@@ -272,12 +277,20 @@ namespace Coal.AddIn
             throw new DesignException(FormattableString.Invariant($"“{name}”: SolidWorks made no plane at {degrees:0.##}° for it."));
         }
 
-        /// <summary>The place that a tilted step is turned about: the end of its first line that lies there.</summary>
-        private Func<ISketchPoint?> TurnedAbout(IFeature start, P3 place) => () =>
+        /// <summary>
+        /// Picks the place that a tilted step is turned about, with a mark: the end of its first line that lies there. By itself, or by the name
+        /// that SolidWorks gives the first point of a sketch.
+        /// </summary>
+        private Func<SelectData, bool> TurnedAbout(IFeature start, P3 place) => data =>
         {
-            if (!(start.GetSpecificFeature2() is ISketch sketch)) return null;
-            var at = Moved(app, place, sketch.ModelToSketchTransform);
-            return List<ISketchPoint>(sketch.GetSketchPoints2()).OrderBy(p => Math.Abs(p.X * Metre - at.X) + Math.Abs(p.Y * Metre - at.Y)).FirstOrDefault();
+            bool isPicked = comfort.Ask("picking a point of another sketch", false, () =>
+            {
+                if (!(start.GetSpecificFeature2() is ISketch sketch)) return false;
+                var at = Moved(app, place, sketch.ModelToSketchTransform);
+                return List<ISketchPoint>(sketch.GetSketchPoints2()).OrderBy(p => Math.Abs(p.X * Metre - at.X) + Math.Abs(p.Y * Metre - at.Y)).FirstOrDefault()?.Select4(true, data) == true;
+            });
+            return isPicked || comfort.Ask("picking a point of another sketch by its name", false, () =>
+                model.Extension.SelectByID2("Point1@" + start.Name, "EXTSKETCHPOINT", place.X / Metre, place.Y / Metre, place.Z / Metre, true, data.Mark, null, 0));
         };
 
         /// <summary>`called`: its own name; `name` is the step's, for the log. `start`: for a sketch of a tilted step, the one with the place that it is turned about.</summary>

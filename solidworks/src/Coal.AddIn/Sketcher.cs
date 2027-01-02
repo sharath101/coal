@@ -35,8 +35,8 @@ namespace Coal.AddIn
         private readonly Drawing drawing;
         private readonly string name;
         private readonly IMathUtility maths;
-        /// <summary>Where its places are counted from, when that is not the part's own origin: the place that a tilted step is turned about, a point of another sketch.</summary>
-        private readonly Func<ISketchPoint?>? zero;
+        /// <summary>Picks the place that it is counted from, when that is not the part's own origin: the one that a tilted step is turned about, a point of another sketch.</summary>
+        private readonly Func<SelectData, bool>? zero;
 
         // The sketch being drawn.
         private ISketch sketch = null!;
@@ -52,7 +52,7 @@ namespace Coal.AddIn
         /// <summary>Whether the plane's first direction runs across the sketch: SolidWorks lays some sketches on their side.</summary>
         private bool firstIsAcross;
 
-        public Sketcher(ISldWorks app, IModelDoc2 model, Action<string> log, Comfort comfort, Drawing drawing, string name, Func<ISketchPoint?>? zero = null)
+        public Sketcher(ISldWorks app, IModelDoc2 model, Action<string> log, Comfort comfort, Drawing drawing, string name, Func<SelectData, bool>? zero = null)
         {
             this.zero = zero;
             this.app = app;
@@ -302,7 +302,7 @@ namespace Coal.AddIn
 
         private bool PickOrigin(int mark)
         {
-            if (zero != null) return zero() is ISketchPoint there && there.Select4(true, Marked(mark));
+            if (zero != null) return zero(Marked(mark));
             var origin = SolidWorksCad.FeaturesOf(model).FirstOrDefault(f => f.GetTypeName2() == "OriginProfileFeature");
             if (origin == null) return false;
             if (model.Extension.SelectByID2("Point1@" + origin.Name, "EXTSKETCHPOINT", 0, 0, 0, true, mark, null, 0)) return true;
