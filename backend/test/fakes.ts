@@ -4,6 +4,7 @@ import {
   type DesignProblem,
   type MarkedWhy,
   type PartShape,
+  type GoesThrough,
   type RoundedAt,
   type SeenView,
   type SolidStep,
@@ -59,6 +60,8 @@ export class FakeDesignBuilder implements DesignBuilder {
   /** What every part measures from end to end, and where its edges were rounded. */
   measures = { x: 60, y: 12, z: 3 };
   rounded: RoundedAt[] = [];
+  /** Where its holes at an angle go in and come out. */
+  through: GoesThrough[] = [];
   /**
    * The threads it leaves as a mark, by the step each began with, and why, also with what would help: a
    * hole's thread goes with those of its rows and mirror images. Every other thread is cut.
@@ -130,6 +133,7 @@ export class FakeDesignBuilder implements DesignBuilder {
         triangles: 620,
       },
       rounded: this.rounded,
+      through: this.through,
       picture: look ? Buffer.from(`PNG fake picture of ${steps.length} steps`) : null,
     };
   }

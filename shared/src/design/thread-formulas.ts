@@ -1,7 +1,7 @@
 import type { ThreadFacts } from './compare';
 import { sizesIn } from './formula';
 import { circleOf } from './outline';
-import { placesIn, seenAlong, together, type Met, type Place, type Shaft } from './step-places';
+import { isAskew, placesIn, seenAlong, together, type Met, type Place, type Shaft } from './step-places'; // prettier-ignore
 import { AXES, PLANE_AXES, type Axis, type DesignSize, type DesignStep } from './steps';
 import { above, divided, less, nowBy, plain, product, root, scaled, sine, smaller, sum, sumOf, tangent, written, type Now, type Sum } from './sums'; // prettier-ignore
 import { grooveOf, PAST_THE_RIDGE, threadFault, type Groove, type ThreadNumbers } from './thread-form'; // prettier-ignore
@@ -341,8 +341,9 @@ export function threadFormulas(sizes: readonly DesignSize[], steps: readonly Des
     // A row of holes has one groove, long enough for each of them: it can end where another one of them does.
     const isRepeated = mouths.length > 1 || steps.some((s) => 'of' in s && [s.of].flat().includes(step)); // prettier-ignore
     const places = [onLine.flat, onWay.flat, isRepeated ? onWay.elsewhere : []];
-    /** All that is on its way: for where no formula tells anything. */
-    const everything = () => (there.length > 0 ? there : steps).flatMap((s) => formulasOf(s.name));
+    /** All that is on its way: for where no formula tells anything. What stands at an angle may be in its way anywhere. */
+    const everything = () =>
+      steps.filter((s) => there.length === 0 || there.includes(s) || isAskew(s, now)).flatMap((s) => formulasOf(s.name)); // prettier-ignore
     const opens = own.do === 'hole' ? [mouths.filter(isHere), mouths] : [];
 
     const sides = here.flatMap((s) => seenAlong(s, axis, now).sides);

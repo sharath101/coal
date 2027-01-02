@@ -26,7 +26,7 @@ const PART = /^([-+]?)\s*(?:([A-Za-z][\w ]*?)|(\d*\.?\d+))\s*(?:\/\s*(\d*\.?\d+)
 /** A number or a formula of a step as a sum, taken apart where it is one itself. */
 export function sumOf(raw: number | string | undefined): Sum {
   const text = String(raw ?? 0).trim().replace(/^=/, ''); // prettier-ignore
-  // Brackets round a name alone say nothing, but for those of `sqr` and `tan`.
+  // Brackets round a name alone say nothing, but for those of `sqr`, `tan` and the like.
   const parts = text.replace(/(?<![a-z] *)\(([\w ]+)\)/g, '$1').split(/(?=[-+])/);
   const read = parts.map((part) => PART.exec(part.trim()));
   if (read.some((m) => !m)) return [[text, 1]];
@@ -77,7 +77,7 @@ export function tangent(degrees: Sum): Sum {
   return angle === null ? [[`tan(${written(degrees)})`, 1]] : [['1', Math.tan((angle * Math.PI) / 180)]]; // prettier-ignore
 }
 export const root = (of: Sum): Sum => [[`sqr(${written(of)})`, 1]];
-/** There is no sine in a formula. */
+/** By its tangent, as the equations of a thread had it before a formula could ask for a sine. */
 export function sine(degrees: Sum): Sum {
   const angle = numberOf(degrees);
   const slope = tangent(degrees);

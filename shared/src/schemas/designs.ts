@@ -4,7 +4,7 @@ import { BuiltFacts, DesignFacts } from '../design/compare';
 import { DesignLook } from '../design/look';
 import { PartShape, PartThread, SeenView } from '../design/shape';
 import { DrawingNotes } from '../design/sheet';
-import { DesignSizes, DesignStep, DesignSteps, OneLine, type SolidStep } from '../design/steps';
+import { DesignSizes, DesignStep, DesignSteps, FACES, OneLine, type SolidStep } from '../design/steps'; // prettier-ignore
 import { Id, IdParams, Timestamp } from './common';
 import { ModelView } from './documents';
 import { FileLink } from './files';
@@ -314,6 +314,12 @@ export const ProposeDesignBody = z.discriminatedUnion('kind', [
   }),
 ]);
 
+/** A place on the part's surface, and the way that looks there; null inside the part. */
+const Crossing = z.object({
+  at: z.tuple([z.number(), z.number(), z.number()]),
+  looks: z.enum(FACES).nullable(),
+});
+
 /** Either the proposal, saved, or what is wrong with it: nothing is saved then. */
 export const ProposeResult = z.object({
   proposal: DesignProposal.nullable(),
@@ -322,6 +328,8 @@ export const ProposeResult = z.object({
   problems: z.array(DesignProblemView),
   /** Where the edges are that a step rounded by their width: it may be another one than was meant. */
   roundedAt: z.array(z.object({ step: z.string(), at: z.array(z.array(z.number()).length(3)) })),
+  /** Where each hole or cut at an angle goes into the part and comes out of it again, along its middle. */
+  goesThrough: z.array(z.object({ step: z.string(), at: z.array(z.array(z.object({ from: Crossing, to: Crossing }))) })), // prettier-ignore
   /** COAL's build of the part as a picture (a PNG, in base64), when `look` asked for one. */
   picture: z.string().nullable(),
 });

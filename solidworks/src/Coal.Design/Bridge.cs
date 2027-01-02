@@ -99,7 +99,7 @@ namespace Coal.Design
     public sealed class Bridge
     {
         /// <summary>`BRIDGE_VERSION` in shared/src/design/bridge.ts.</summary>
-        public const int Version = 6;
+        public const int Version = 7;
         /// <summary>
         /// What touches no part, so that it is answered while SolidWorks is at one, and keeps nothing else waiting: a piece of a
         /// file is read or written at once, a page that is loaded again asks whether it is in SolidWorks, and the log is

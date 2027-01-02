@@ -1,5 +1,6 @@
-import { withSizes, workOut } from './formula';
+import { anglesIn, isQuarterTurn, sizesIn, withSizes, workOut } from './formula';
 import {
+  aboutItself,
   isCurved,
   middleOfBend,
   OutlineFault,
@@ -24,10 +25,12 @@ import {
   type SolidEdgePick,
   type SolidOutline,
   type SolidStep,
+  type SolidTilt,
 } from './steps';
 import { drillsFor } from './thread-standards';
 import { solveThread, type ToldThread } from './thread-told';
 import { threadsToCut, type ThreadToCut } from './threads';
+import { clearing, MOST_TILT, tiltedWays, waysOf } from './tilt';
 import { mm } from './words';
 
 /**
@@ -85,6 +88,7 @@ const MIRRORABLE: readonly DesignStep['do'][] = [
 ];
 /** What can be turned to stand square to a bend. A round body looks the same whichever way it stands. */
 const TURNABLE: readonly DesignStep['do'][] = ['pull', 'cut', 'hole'];
+type Tiltable = Extract<DesignStep, { do: 'pull' | 'cut' | 'hole' }>;
 
 type P2 = [number, number];
 type Outline = Extract<DesignStep, { do: 'pull' }>['outline'];
@@ -112,6 +116,24 @@ function crosses(a: P2, b: P2, c: P2, d: P2): boolean {
     (s4 === 0 && within(c, d, b))
   );
 }
+
+/** An outline that was worked out about its own middle, where that stands on its plane. */
+function putAt(o: SolidOutline, [a, b]: P2): SolidOutline {
+  const on = ([x, y]: P2): P2 => [x + a, y + b];
+  if ('at' in o) return { ...o, at: on(o.at) };
+  if (o.shape === 'points') return { ...o, points: o.points.map(on) };
+  const moved = (p: OutlinePiece): OutlinePiece =>
+    'line' in p
+      ? { line: [on(p.line[0]), on(p.line[1])] }
+      : 'arc' in p
+        ? { arc: [on(p.arc[0]), on(p.arc[1]), on(p.arc[2])] }
+        : { ...p, circle: on(p.circle) };
+  return { ...o, pieces: o.pieces.map(moved) };
+}
+
+/** Whether a hole is wider where it opens. */
+const hasTop = (step: DesignStep): boolean =>
+  step.do === 'hole' && !!(step.countersink ?? step.counterbore);
 
 /** Two places of an outline, one after the other, that are as good as one. */
 function samePlace(points: P2[]): string | null {
@@ -153,7 +175,7 @@ function roundEnd(steps: readonly SolidStep[], face: Face): number | null {
     // A thread is only a mark while the steps are made, and an edge at another face is not this one.
     if (s.do === 'thread') continue;
     if ('edges' in s && s.edges.every((e) => e.pick === 'face' && e.face !== face)) continue;
-    if (s.do === 'pull' && PLANE_AXES[s.plane].out === axis) {
+    if (s.do === 'pull' && !s.tilt && PLANE_AXES[s.plane].out === axis) {
       const wide = s.outline.shape === 'circle' ? s.outline.diameter : null;
       ends.push({ at: Math.max(sign * s.from, sign * s.to), wide });
     } else if (s.do === 'spin' && s.axis === axis && !s.pieces) {
@@ -229,10 +251,17 @@ function sizeProblems(sizes: DesignSize[]): DesignProblem[] {
   return out;
 }
 
+/** Every formula in some steps, wherever it stands. */
+const formulasIn = (part: unknown): string[] =>
+  typeof part === 'string'
+    ? part.trim().startsWith('=') ? [part] : []
+    : part && typeof part === 'object' ? Object.values(part).flatMap(formulasIn) : []; // prettier-ignore
+
 /**
  * The same design with every size that says how many there are told as a count, and every one that says how
- * far the side of a thread leans as an angle. "Teeth" is no length, also when nobody said so, and
- * `Teeth - 1` is then the number of gaps between them.
+ * far something leans or opens as an angle: the side of a thread, a hole, the cone of a seat, and whatever a
+ * tangent is taken of. "Teeth" is no length, also when nobody said so, and `Teeth - 1` is then the number of gaps
+ * between them. A "Seat angle" of 90 mm would drive nothing in SolidWorks.
  */
 export function withUnits<R extends { sizes: DesignSize[]; steps: DesignStep[] }>(recipe: R): R {
   const nameIn = (raw: unknown) =>
@@ -243,8 +272,17 @@ export function withUnits<R extends { sizes: DesignSize[]; steps: DesignStep[] }
     ...threads.flatMap((t) => nameIn(t.starts)),
   ]);
   const leans = new Set(threads.flatMap((t) => [...nameIn(t.form?.slanted), ...nameIn(t.form?.steep)])); // prettier-ignore
-  const unitOf = (s: DesignSize): DesignSize['unit'] =>
-    leans.has(s.name) ? 'deg' : s.unit === 'mm' && many.has(s.name) && Number.isInteger(s.value) ? 'count' : s.unit; // prettier-ignore
+  const turned = recipe.steps.flatMap((s) => [
+    ...('tilt' in s && s.tilt ? s.tilt.map((t) => t.by) : []),
+    ...(s.do === 'hole' && s.countersink ? [s.countersink.angle] : []),
+    ...(s.do === 'repeat_circle' ? [s.angle] : []),
+  ]);
+  const angles = new Set([...turned.flatMap((raw) => sizesIn(String(raw))), ...formulasIn(recipe.steps).flatMap(anglesIn)]); // prettier-ignore
+  const unitOf = ({ name, unit, value }: DesignSize): DesignSize['unit'] => {
+    if (leans.has(name)) return 'deg';
+    if (unit !== 'mm') return unit;
+    return many.has(name) && Number.isInteger(value) ? 'count' : angles.has(name) ? 'deg' : unit;
+  };
   if (recipe.sizes.every((s) => unitOf(s) === s.unit)) return recipe;
   return { ...recipe, sizes: recipe.sizes.map((s) => ({ ...s, unit: unitOf(s) })) };
 }
@@ -303,6 +341,11 @@ const REACHES: Partial<Record<DesignStep['do'], RegExp>> = {
   groove: /^points/,
   hole: /^(from|to)/,
 };
+/** And those that never do in a step that is tilted: where it is turned about. Elsewhere it would take away just as much, in another place. */
+const turnsAbout = (step: DesignStep, where: string): boolean =>
+  'tilt' in step &&
+  !!step.tilt &&
+  (where.startsWith('outline.at') || (where === 'from' && step.hinge === undefined));
 
 /**
  * Works out every formula and checks every step. `onOpenPart`: the steps are added to the part the
@@ -331,8 +374,8 @@ export function solveDesign(
   const solved: SolidStep[] = [];
   const reaches: UnnamedReach[] = [];
   const kinds = new Map<string, DesignStep['do']>();
-  /** The plane each step that can be repeated is drawn on. */
-  const planes = new Map<string, Plane>();
+  /** The axis that each body is turned round that is round itself. */
+  const roundAbout = new Map<string, Axis>();
   /** How many holes each step stands for: a row those of its first, a mirror those of all it mirrors. */
   const holes = new Map<string, number>();
   const holesOf = (of: string[]) => of.reduce((sum, name) => sum + (holes.get(name) ?? 0), 0);
@@ -346,7 +389,8 @@ export function solveDesign(
     share: (raw: number | string) => number = () => 1,
   ): SolidStep => {
     const names: Record<string, string> = {};
-    const mayReach = (where: string) => !onOpenPart && !!REACHES[step.do]?.test(where);
+    const mayReach = (where: string) =>
+      !onOpenPart && !!REACHES[step.do]?.test(where) && !turnsAbout(step, where);
 
     /** A number of the step. A length or a count must come from a named size, so it has a source. */
     const num = (raw: number | string, where: string, free = false): number => {
@@ -369,7 +413,8 @@ export function solveDesign(
         fault('formula', `“${raw}” (${where}) is not a number. A formula starts with “=”.`);
         return NaN;
       }
-      const r = workOut(raw, sizes, counts, share(raw));
+      // Only what may just reach past the part is taken smaller: the 90 of an angle is no reach, and would turn the step.
+      const r = workOut(raw, sizes, counts, !free && mayReach(where) ? share(raw) : 1);
       if (!r.ok) {
         const why = {
           unreadable: `“${raw}” (${where}) can't be read. Use named sizes, numbers, + - * / and brackets.`,
@@ -385,6 +430,8 @@ export function solveDesign(
         if (r.bare.length > 0 && !unnamed.has(raw)) unnamed.set(raw, what);
       } else if (!free) {
         for (const b of r.bare) {
+          // An angle is counted from a right one.
+          if (/^tilt\[\d\]\.by$/.test(where) && isQuarterTurn(b)) continue;
           fault(
             'unnamed_number',
             `${b} in “${raw}” (${where}) has no name. Add it to the sizes with where it comes from.`,
@@ -505,6 +552,62 @@ export function solveDesign(
         return [];
       }
     };
+    /**
+     * How a step is tilted that is told at an angle. `o`: what it draws about the place that it is turned about, which for
+     * a hole is its mouth. None where it goes straight in, or one of its numbers is wrong.
+     */
+    const tilted = (
+      { do: kind, plane, tilt, hinge }: Tiltable,
+      { from, to }: { from: number; to: number },
+      o: SolidOutline,
+    ): SolidTilt | undefined => {
+      if (!tilt) {
+        if (hinge !== undefined) {
+          const help = 'Leave “hinge” out, or tell in “tilt” which way it goes and by how much.';
+          fault('tilt', 'It goes straight in, so there is nothing that it is turned about.', help);
+        }
+        return undefined;
+      }
+      const { first, second, out } = PLANE_AXES[plane];
+      const axes = tilt.map(({ toward }) => toward.slice(1));
+      const along = tilt.find(({ toward }) => toward.slice(1) === out);
+      if (along) {
+        fault('tilt', `It can’t be tilted toward ${along.toward}: it is drawn on ${plane}, and goes along ${out} already. Tilt it toward ${first} or ${second}.`); // prettier-ignore
+      } else if (new Set(axes).size < axes.length) {
+        fault('tilt', `It is tilted twice along ${axes[0]}: tell one angle for each direction.`);
+      }
+      const ways = tilt.map(({ toward, by }, i) => {
+        const where = `tilt[${i}].by`;
+        const angle = num(by, where);
+        if (!(Math.abs(angle) > MOST_TILT)) return { toward, by: angle };
+        const size = names[where];
+        fault(
+          'tilt',
+          `${size ? `“${size}” is` : 'It is tilted by'} ${mm(angle)}°. ${MOST_TILT}° is the most that something can be tilted here, and 0 goes straight in.`,
+          'An angle that is told from the surface, or from the length of a bar, is 90 less here: a hole at 130 to its nail is tilted by 40. What lies nearly flat is drawn on the plane that it runs along.',
+        );
+        if (size) wrongSizes.add(size);
+        return { toward, by: NaN };
+      });
+      const level = hinge === undefined ? from : num(hinge, 'hinge');
+      const isWrong = along || new Set(axes).size < axes.length;
+      if (isWrong || [from, to, level, ...ways.map(({ by }) => by)].some(Number.isNaN)) return undefined; // prettier-ignore
+      const [low, high] = [Math.min(from, to), Math.max(from, to)];
+      if (level < low - NEAR || level > high + NEAR || Math.abs(to - level) < MIN_LENGTH) {
+        fault('tilt', `It is turned about ${mm(level)}, and that is not between ${mm(from)}, where it begins, and ${mm(to)}, where it ends.`); // prettier-ignore
+        return undefined;
+      }
+      const isAtItsMouth = Math.abs(level - from) < NEAR;
+      if (!isAtItsMouth && hasTop(step)) {
+        fault('tilt', 'A countersink or a counterbore sits where the hole opens, so this hole has to be turned about that place.', 'Leave “hinge” out.'); // prettier-ignore
+        return undefined;
+      }
+      const own = waysOf(ways);
+      if (own.length === 0) return undefined;
+      const turned = tiltedWays(plane, Math.sign(to - from), own);
+      const back = !isAtItsMouth ? Math.abs(from - level) : kind === 'pull' ? 0 : clearing(plane, o, turned); // prettier-ignore
+      return { level, ...turned, on: Math.abs(to - level), back };
+    };
     const edges = (list: Extract<DesignStep, { do: 'round' }>['edges']): SolidEdgePick[] =>
       list.map((e, i) => {
         if (e.pick === 'selected' && !onOpenPart) {
@@ -530,15 +633,23 @@ export function solveDesign(
 
     switch (step.do) {
       case 'pull':
-      case 'cut':
+      case 'cut': {
+        // One that is tilted is drawn about its own middle, for there it is turned.
+        const own = outline(step.plane, step.tilt ? aboutItself(step.outline) : step.outline);
+        const at = step.tilt && 'at' in step.outline ? step.outline.at : undefined;
+        const about: P2 = at ? point(at, 'outline.at') : [0, 0];
+        const reach = span(step);
+        const tilt = tilted(step, reach, own);
         return {
           do: step.do,
           name: step.name,
           plane: step.plane,
-          outline: outline(step.plane, step.outline),
-          ...span(step),
+          outline: tilt || !step.tilt ? own : putAt(own, about),
+          ...reach,
+          ...(tilt && { tilt: { about, ...tilt } }),
           names,
         };
+      }
       case 'spin':
       case 'groove': {
         inPlane(step.plane, step.axis);
@@ -604,6 +715,8 @@ export function solveDesign(
         if (bore && bore.depth >= deep)
           fault('counterbore', 'The counterbore is as deep as the hole.');
         const { out } = PLANE_AXES[step.plane];
+        const mouth = Math.max(diameter, sink?.diameter ?? 0, bore?.diameter ?? 0);
+        const tilt = tilted(step, reach, { shape: 'circle', at: [0, 0], diameter: mouth });
         /** A thread is as long as it says from the bottom of a counterbore on. */
         const room = deep - (bore?.depth ?? 0);
         const told =
@@ -640,6 +753,7 @@ export function solveDesign(
           ...(sink && { countersink: sink }),
           ...(bore && { counterbore: bore }),
           ...(thread && { thread }),
+          ...(tilt && { tilt }),
           names,
         };
       }
@@ -713,15 +827,8 @@ export function solveDesign(
       }
       case 'repeat_circle': {
         earlier(step.of, REPEATABLE);
-        const plane = planes.get(step.of);
-        if (plane && PLANE_AXES[plane].out !== step.axis) {
-          fault(
-            'turn',
-            `“${step.of}” is drawn on ${plane}, so it can only be repeated round the ${PLANE_AXES[plane].out} axis.`,
-          );
-        }
-        if (['spin', 'groove'].includes(kinds.get(step.of) ?? '')) {
-          fault('turn', `“${step.of}” is round already, so it can't be repeated round an axis.`);
+        if (roundAbout.get(step.of) === step.axis) {
+          fault('turn', `“${step.of}” is round about the ${step.axis} axis already, so every copy of it round that axis would be where it is.`); // prettier-ignore
         }
         const angle = num(step.angle, 'angle', true);
         if (angle <= 0 || angle > 360)
@@ -811,7 +918,7 @@ export function solveDesign(
       }
       mirrored += own;
     }
-    if ('plane' in step && step.do !== 'mirror') planes.set(step.name, step.plane);
+    if (step.do === 'spin' || step.do === 'groove') roundAbout.set(step.name, step.axis);
   }
   if (problems.length > 0) return { ok: false, problems };
   return {

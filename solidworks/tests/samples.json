@@ -6300,6 +6300,1537 @@
     ]
   },
   {
+    "key": "angled-plate",
+    "name": "Plate with screw seats at an angle",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Body",
+        "plane": "XY",
+        "outline": {
+          "shape": "rectangle",
+          "at": [
+            0,
+            0
+          ],
+          "length": 40,
+          "width": 20,
+          "corner": 0
+        },
+        "from": 0,
+        "to": 6,
+        "names": {
+          "outline.length": "Length",
+          "outline.width": "Width",
+          "to": "Thickness"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  -20,
+                  -10
+                ],
+                [
+                  20,
+                  -10
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  20,
+                  -10
+                ],
+                [
+                  20,
+                  10
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  20,
+                  10
+                ],
+                [
+                  -20,
+                  10
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  -20,
+                  10
+                ],
+                [
+                  -20,
+                  -10
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -20,
+                -10
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                -10
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                20,
+                10
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -20,
+                10
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                0
+              ],
+              "way": 0,
+              "value": 40,
+              "name": "Length",
+              "equation": "\"Length\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                0
+              ],
+              "way": 1,
+              "value": 20,
+              "name": "Width",
+              "equation": "\"Width\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 20,
+              "equation": "\"Length\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 10,
+              "equation": "\"Width\" / 2"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
+        }
+      },
+      {
+        "do": "hole",
+        "name": "Right seat",
+        "plane": "XY",
+        "at": [
+          [
+            11,
+            0
+          ]
+        ],
+        "from": 6,
+        "to": -6,
+        "diameter": 4,
+        "countersink": {
+          "diameter": 7.5,
+          "angle": 90
+        },
+        "tilt": {
+          "level": 6,
+          "ways": [
+            {
+              "toward": "+Y",
+              "by": 25,
+              "turn": 25
+            },
+            {
+              "toward": "+X",
+              "by": 10,
+              "turn": 9.07946747328211
+            }
+          ],
+          "first": [
+            0.9874704209026757,
+            -0.06669093978544727,
+            0.14301918190517793
+          ],
+          "second": [
+            0,
+            0.9063077870366499,
+            0.42261826174069944
+          ],
+          "way": [
+            0.15780420730225328,
+            0.41732303280224564,
+            -0.8949521319324533
+          ],
+          "on": 12,
+          "back": 3.738989106043454
+        },
+        "names": {
+          "from": "Thickness",
+          "diameter": "Screw hole",
+          "countersink.diameter": "Seat",
+          "countersink.angle": "Seat cone",
+          "tilt[0].by": "Angle up",
+          "tilt[1].by": "Angle out"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 4
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 4,
+              "name": "Screw hole",
+              "equation": "\"Screw hole\""
+            }
+          ]
+        },
+        "top": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 7.5
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 7.5,
+              "name": "Seat",
+              "equation": "\"Seat\""
+            }
+          ]
+        },
+        "stands": {
+          "starts": [
+            {
+              "pieces": [
+                {
+                  "line": [
+                    [
+                      11,
+                      0
+                    ],
+                    [
+                      16,
+                      0
+                    ]
+                  ],
+                  "centre": true
+                }
+              ],
+              "points": [
+                {
+                  "at": [
+                    11,
+                    0
+                  ],
+                  "is": "end"
+                },
+                {
+                  "at": [
+                    16,
+                    0
+                  ],
+                  "is": "end"
+                }
+              ],
+              "ties": [
+                {
+                  "tie": "level",
+                  "piece": 0
+                },
+                {
+                  "tie": "aligned",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 1
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 0,
+                  "value": 11,
+                  "equation": "\"Seats apart\" / 2"
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    1,
+                    null
+                  ],
+                  "way": 0,
+                  "value": 16,
+                  "equation": "0.5 * \"Seats apart\" + 5"
+                }
+              ]
+            }
+          ],
+          "again": {
+            "pieces": [
+              {
+                "line": [
+                  [
+                    0,
+                    0
+                  ],
+                  [
+                    0,
+                    5
+                  ]
+                ],
+                "centre": true
+              }
+            ],
+            "points": [
+              {
+                "at": [
+                  0,
+                  0
+                ],
+                "is": "end"
+              },
+              {
+                "at": [
+                  0,
+                  5
+                ],
+                "is": "end"
+              }
+            ],
+            "ties": [
+              {
+                "tie": "level",
+                "piece": 0
+              },
+              {
+                "tie": "origin",
+                "point": 0
+              },
+              {
+                "tie": "distance",
+                "points": [
+                  1,
+                  null
+                ],
+                "way": 1,
+                "value": 5
+              }
+            ]
+          }
+        },
+        "links": {
+          "depth": {
+            "equation": "( \"Thickness\" ) + ( \"Thickness\" )"
+          },
+          "level": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          },
+          "tilt": {
+            "name": "Angle up",
+            "equation": "\"Angle up\""
+          },
+          "tiltAgain": {
+            "equation": "atn ( tan ( \"Angle out\" ) * cos ( \"Angle up\" ) )"
+          },
+          "back": {
+            "equation": "\"Seat\" * sqr ( tan ( \"Angle up\" ) * tan ( \"Angle up\" ) + tan ( \"Angle out\" ) * tan ( \"Angle out\" ) )"
+          },
+          "topDepth": {
+            "equation": "( 0.5 * \"Seat\" - 0.5 * \"Screw hole\" ) / tan ( 0.5 * \"Seat cone\" )"
+          },
+          "topAngle": {
+            "equation": "\"Seat cone\" / 2"
+          }
+        }
+      },
+      {
+        "do": "mirror",
+        "name": "Left seat",
+        "of": [
+          "Right seat"
+        ],
+        "plane": "YZ",
+        "names": {},
+        "links": {}
+      }
+    ],
+    "volumes": [
+      4800,
+      -115.66,
+      -115.66
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        3
+      ],
+      [
+        11.244,
+        0.644,
+        3.599
+      ],
+      [
+        -11.244,
+        0.644,
+        3.599
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Length",
+        "value": 40,
+        "unit": "mm"
+      },
+      {
+        "name": "Width",
+        "value": 20,
+        "unit": "mm"
+      },
+      {
+        "name": "Thickness",
+        "value": 6,
+        "unit": "mm"
+      },
+      {
+        "name": "Screw hole",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Seat",
+        "value": 7.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Seat cone",
+        "value": 90,
+        "unit": "deg"
+      },
+      {
+        "name": "Seats apart",
+        "value": 22,
+        "unit": "mm"
+      },
+      {
+        "name": "Angle up",
+        "value": 25,
+        "unit": "deg"
+      },
+      {
+        "name": "Angle out",
+        "value": 10,
+        "unit": "deg"
+      }
+    ],
+    "changes": [
+      {
+        "size": "Angle up",
+        "to": 15,
+        "volumeMm3": 4585.69,
+        "middle": [
+          0,
+          -0.0159,
+          2.9717
+        ]
+      },
+      {
+        "size": "Angle out",
+        "to": 20,
+        "volumeMm3": 4557.8,
+        "middle": [
+          0,
+          -0.0354,
+          2.9684
+        ]
+      }
+    ]
+  },
+  {
+    "key": "angled-nail",
+    "name": "Nail with a screw hole at an angle",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Nail",
+        "plane": "YZ",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            0
+          ],
+          "diameter": 9
+        },
+        "from": -20,
+        "to": 20,
+        "names": {
+          "outline.diameter": "Nail"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 9
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 9,
+              "name": "Nail",
+              "equation": "\"Nail\""
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Length",
+            "equation": "\"Length\""
+          },
+          "level": {
+            "equation": "\"Length\" / 2"
+          }
+        }
+      },
+      {
+        "do": "hole",
+        "name": "Neck screw hole",
+        "plane": "XZ",
+        "at": [
+          [
+            -10,
+            0
+          ]
+        ],
+        "from": 9,
+        "to": -9,
+        "diameter": 5,
+        "tilt": {
+          "level": 0,
+          "ways": [
+            {
+              "toward": "-X",
+              "by": 40,
+              "turn": 40
+            }
+          ],
+          "first": [
+            0.766044443118978,
+            -0.6427876096865393,
+            0
+          ],
+          "second": [
+            0,
+            0,
+            1
+          ],
+          "way": [
+            -0.6427876096865393,
+            -0.766044443118978,
+            0
+          ],
+          "on": 9,
+          "back": 9
+        },
+        "names": {
+          "from": "Nail",
+          "diameter": "Screw hole"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 5
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 5,
+              "name": "Screw hole",
+              "equation": "\"Screw hole\""
+            }
+          ]
+        },
+        "stands": {
+          "starts": [
+            {
+              "pieces": [
+                {
+                  "line": [
+                    [
+                      -10,
+                      0
+                    ],
+                    [
+                      -10,
+                      5
+                    ]
+                  ],
+                  "centre": true
+                }
+              ],
+              "points": [
+                {
+                  "at": [
+                    -10,
+                    0
+                  ],
+                  "is": "end"
+                },
+                {
+                  "at": [
+                    -10,
+                    5
+                  ],
+                  "is": "end"
+                }
+              ],
+              "ties": [
+                {
+                  "tie": "level",
+                  "piece": 0
+                },
+                {
+                  "tie": "aligned",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 1
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 0,
+                  "value": 10,
+                  "equation": "- ( - \"Length\" / 4 )"
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    1,
+                    null
+                  ],
+                  "way": 1,
+                  "value": 5
+                }
+              ]
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Nail",
+            "equation": "\"Nail\""
+          },
+          "tilt": {
+            "equation": "\"Neck angle\" - 90"
+          },
+          "back": {
+            "name": "Nail",
+            "equation": "\"Nail\""
+          }
+        }
+      },
+      {
+        "do": "hole",
+        "name": "First mark",
+        "plane": "XY",
+        "at": [
+          [
+            10,
+            0
+          ]
+        ],
+        "from": 4.5,
+        "to": 2,
+        "diameter": 4,
+        "names": {
+          "diameter": "Mark"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                10,
+                0
+              ],
+              "diameter": 4
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                10,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "aligned",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 4,
+              "name": "Mark",
+              "equation": "\"Mark\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 10,
+              "equation": "\"Length\" / 4"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Mark depth",
+            "equation": "\"Mark depth\""
+          },
+          "level": {
+            "equation": "\"Nail\" / 2"
+          }
+        }
+      },
+      {
+        "do": "repeat_circle",
+        "name": "Other marks",
+        "of": "First mark",
+        "axis": "X",
+        "count": 3,
+        "angle": 360,
+        "names": {
+          "count": "Marks"
+        },
+        "links": {
+          "count": {
+            "name": "Marks",
+            "equation": "\"Marks\""
+          }
+        }
+      }
+    ],
+    "volumes": [
+      2544.69,
+      -221.411,
+      -29.98,
+      -59.966
+    ],
+    "centres": [
+      [
+        0,
+        0,
+        0
+      ],
+      [
+        -10,
+        0,
+        0
+      ],
+      [
+        10.002,
+        0,
+        3.196
+      ],
+      [
+        10,
+        0,
+        -1.598
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Length",
+        "value": 40,
+        "unit": "mm"
+      },
+      {
+        "name": "Nail",
+        "value": 9,
+        "unit": "mm"
+      },
+      {
+        "name": "Screw hole",
+        "value": 5,
+        "unit": "mm"
+      },
+      {
+        "name": "Neck angle",
+        "value": 130,
+        "unit": "deg"
+      },
+      {
+        "name": "Mark",
+        "value": 4,
+        "unit": "mm"
+      },
+      {
+        "name": "Mark depth",
+        "value": 2.5,
+        "unit": "mm"
+      },
+      {
+        "name": "Marks",
+        "value": 3,
+        "unit": "count"
+      }
+    ],
+    "changes": [
+      {
+        "size": "Neck angle",
+        "to": 120,
+        "volumeMm3": 2258.9,
+        "middle": [
+          0.4688,
+          0,
+          0
+        ]
+      }
+    ]
+  },
+  {
+    "key": "angled-barrel",
+    "name": "Side plate with a barrel at an angle",
+    "steps": [
+      {
+        "do": "pull",
+        "name": "Side plate",
+        "plane": "YZ",
+        "outline": {
+          "shape": "rectangle",
+          "at": [
+            0,
+            0
+          ],
+          "length": 18,
+          "width": 60,
+          "corner": 0
+        },
+        "from": 0,
+        "to": 8,
+        "names": {
+          "outline.length": "Plate width",
+          "outline.width": "Plate length",
+          "to": "Thickness"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "line": [
+                [
+                  -9,
+                  -30
+                ],
+                [
+                  9,
+                  -30
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  9,
+                  -30
+                ],
+                [
+                  9,
+                  30
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  9,
+                  30
+                ],
+                [
+                  -9,
+                  30
+                ]
+              ]
+            },
+            {
+              "line": [
+                [
+                  -9,
+                  30
+                ],
+                [
+                  -9,
+                  -30
+                ]
+              ]
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                -9,
+                -30
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                9,
+                -30
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                9,
+                30
+              ],
+              "is": "end"
+            },
+            {
+              "at": [
+                -9,
+                30
+              ],
+              "is": "end"
+            }
+          ],
+          "ties": [
+            {
+              "tie": "level",
+              "piece": 0
+            },
+            {
+              "tie": "level",
+              "piece": 1
+            },
+            {
+              "tie": "level",
+              "piece": 2
+            },
+            {
+              "tie": "level",
+              "piece": 3
+            },
+            {
+              "tie": "distance",
+              "points": [
+                2,
+                0
+              ],
+              "way": 1,
+              "value": 60,
+              "name": "Plate length",
+              "equation": "\"Plate length\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                1,
+                0
+              ],
+              "way": 0,
+              "value": 18,
+              "name": "Plate width",
+              "equation": "\"Plate width\""
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 0,
+              "value": 9,
+              "equation": "\"Plate width\" / 2"
+            },
+            {
+              "tie": "distance",
+              "points": [
+                0,
+                null
+              ],
+              "way": 1,
+              "value": 30,
+              "equation": "\"Plate length\" / 2"
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Thickness",
+            "equation": "\"Thickness\""
+          }
+        }
+      },
+      {
+        "do": "pull",
+        "name": "Barrel",
+        "plane": "YZ",
+        "outline": {
+          "shape": "circle",
+          "at": [
+            0,
+            0
+          ],
+          "diameter": 12
+        },
+        "from": 4,
+        "to": 34,
+        "tilt": {
+          "about": [
+            0,
+            12
+          ],
+          "level": 4,
+          "ways": [
+            {
+              "toward": "+Z",
+              "by": 30,
+              "turn": 30
+            }
+          ],
+          "first": [
+            0,
+            1,
+            0
+          ],
+          "second": [
+            -0.49999999999999994,
+            0,
+            0.8660254037844387
+          ],
+          "way": [
+            0.8660254037844387,
+            0,
+            0.49999999999999994
+          ],
+          "on": 30,
+          "back": 0
+        },
+        "names": {
+          "outline.diameter": "Barrel",
+          "outline.at[1]": "Barrel place"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 12
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 12,
+              "name": "Barrel",
+              "equation": "\"Barrel\""
+            }
+          ]
+        },
+        "stands": {
+          "starts": [
+            {
+              "pieces": [
+                {
+                  "line": [
+                    [
+                      0,
+                      12
+                    ],
+                    [
+                      5,
+                      12
+                    ]
+                  ],
+                  "centre": true
+                }
+              ],
+              "points": [
+                {
+                  "at": [
+                    0,
+                    12
+                  ],
+                  "is": "end"
+                },
+                {
+                  "at": [
+                    5,
+                    12
+                  ],
+                  "is": "end"
+                }
+              ],
+              "ties": [
+                {
+                  "tie": "level",
+                  "piece": 0
+                },
+                {
+                  "tie": "aligned",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 0
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 1,
+                  "value": 12,
+                  "name": "Barrel place",
+                  "equation": "\"Barrel place\""
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    1,
+                    null
+                  ],
+                  "way": 0,
+                  "value": 5
+                }
+              ]
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "name": "Barrel length",
+            "equation": "\"Barrel length\""
+          },
+          "level": {
+            "equation": "\"Thickness\" / 2"
+          },
+          "tilt": {
+            "equation": "\"Barrel angle\" - 90"
+          }
+        }
+      },
+      {
+        "do": "hole",
+        "name": "Bore",
+        "plane": "YZ",
+        "at": [
+          [
+            0,
+            12
+          ]
+        ],
+        "from": -8,
+        "to": 38,
+        "diameter": 8,
+        "tilt": {
+          "level": 4,
+          "ways": [
+            {
+              "toward": "+Z",
+              "by": 30,
+              "turn": 30
+            }
+          ],
+          "first": [
+            0,
+            1,
+            0
+          ],
+          "second": [
+            -0.49999999999999994,
+            0,
+            0.8660254037844387
+          ],
+          "way": [
+            0.8660254037844387,
+            0,
+            0.49999999999999994
+          ],
+          "on": 34,
+          "back": 12
+        },
+        "names": {
+          "diameter": "Bore",
+          "at[0][1]": "Barrel place"
+        },
+        "sketch": {
+          "pieces": [
+            {
+              "circle": [
+                0,
+                0
+              ],
+              "diameter": 8
+            }
+          ],
+          "points": [
+            {
+              "at": [
+                0,
+                0
+              ],
+              "is": "middle",
+              "of": 0
+            }
+          ],
+          "ties": [
+            {
+              "tie": "origin",
+              "point": 0
+            },
+            {
+              "tie": "diameter",
+              "piece": 0,
+              "value": 8,
+              "name": "Bore",
+              "equation": "\"Bore\""
+            }
+          ]
+        },
+        "stands": {
+          "starts": [
+            {
+              "pieces": [
+                {
+                  "line": [
+                    [
+                      0,
+                      12
+                    ],
+                    [
+                      5,
+                      12
+                    ]
+                  ],
+                  "centre": true
+                }
+              ],
+              "points": [
+                {
+                  "at": [
+                    0,
+                    12
+                  ],
+                  "is": "end"
+                },
+                {
+                  "at": [
+                    5,
+                    12
+                  ],
+                  "is": "end"
+                }
+              ],
+              "ties": [
+                {
+                  "tie": "level",
+                  "piece": 0
+                },
+                {
+                  "tie": "aligned",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 0
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    0,
+                    null
+                  ],
+                  "way": 1,
+                  "value": 12,
+                  "name": "Barrel place",
+                  "equation": "\"Barrel place\""
+                },
+                {
+                  "tie": "distance",
+                  "points": [
+                    1,
+                    null
+                  ],
+                  "way": 0,
+                  "value": 5
+                }
+              ]
+            }
+          ]
+        },
+        "links": {
+          "depth": {
+            "equation": "( \"Barrel length\" ) + ( \"Thickness\" / 2 )"
+          },
+          "level": {
+            "equation": "\"Thickness\" / 2"
+          },
+          "tilt": {
+            "equation": "\"Barrel angle\" - 90"
+          },
+          "back": {
+            "equation": "( \"Thickness\" ) + ( \"Thickness\" / 2 )"
+          }
+        }
+      }
+    ],
+    "volumes": [
+      8640,
+      2870.546,
+      -1740.131
+    ],
+    "centres": [
+      [
+        4,
+        0,
+        0
+      ],
+      [
+        19.042,
+        0,
+        20.448
+      ],
+      [
+        15.007,
+        0,
+        18.278
+      ]
+    ],
+    "sizes": [
+      {
+        "name": "Plate length",
+        "value": 60,
+        "unit": "mm"
+      },
+      {
+        "name": "Plate width",
+        "value": 18,
+        "unit": "mm"
+      },
+      {
+        "name": "Thickness",
+        "value": 8,
+        "unit": "mm"
+      },
+      {
+        "name": "Barrel",
+        "value": 12,
+        "unit": "mm"
+      },
+      {
+        "name": "Barrel length",
+        "value": 30,
+        "unit": "mm"
+      },
+      {
+        "name": "Barrel place",
+        "value": 12,
+        "unit": "mm"
+      },
+      {
+        "name": "Barrel angle",
+        "value": 120,
+        "unit": "deg"
+      },
+      {
+        "name": "Bore",
+        "value": 8,
+        "unit": "mm"
+      }
+    ],
+    "changes": [
+      {
+        "size": "Barrel angle",
+        "to": 125,
+        "volumeMm3": 9727.24,
+        "middle": [
+          6.3348,
+          0,
+          2.9044
+        ]
+      }
+    ]
+  },
+  {
     "key": "bone-screw",
     "name": "Short bone screw",
     "steps": [

@@ -10,6 +10,7 @@ import {
   walk,
   type DesignFacts,
   type DesignProblem,
+  type GoesThrough,
   type Groove,
   type MarkedWhy,
   type PartShape,
@@ -35,8 +36,9 @@ export type BuildResult =
       plain: Buffer | null;
       view: Buffer;
       facts: DesignFacts;
-      /** Where the edges are that its steps rounded or bevelled. */
+      /** Where the edges are that its steps rounded or bevelled, and where each step at an angle goes in and comes out. */
       rounded: RoundedAt[];
+      through: GoesThrough[];
       /** The part as a picture, when one was asked for and could be drawn. */
       picture: Buffer | null;
     }
@@ -90,6 +92,7 @@ interface MadePart {
   files: string;
   facts: DesignFacts;
   rounded: RoundedAt[];
+  through: GoesThrough[];
   drawn: boolean;
   /** Find where its threads are, cut them, or cut the rest of them. */
   next: 'find' | 'cut' | 'more' | null;
@@ -263,7 +266,7 @@ export class CadBuilder implements DesignBuilder {
       const [answer, trouble] = last.ok ? [last, undefined] : [made.at(-1), last.error];
       if (!answer) return { ok: false, problem: null, detail: trouble ?? 'The build failed.' };
       logThreads(answer, trouble, spent());
-      const { files, facts, rounded, drawn } = answer;
+      const { files, facts, rounded, through, drawn } = answer;
       const read = (name: string) => readFile(join(folder, name));
       return {
         ok: true,
@@ -272,6 +275,7 @@ export class CadBuilder implements DesignBuilder {
         view: await read(`${files}.glb`),
         facts,
         rounded,
+        through,
         picture: drawn ? await read(`${files}.png`) : null,
       };
     } finally {

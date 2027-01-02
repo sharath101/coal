@@ -80,9 +80,11 @@ namespace Coal.AddIn.Tests
         // Pulled and cut, with a pattern and a mirror; turned round a line, which has to be pointed at; rounded, and with copies both ways along a bend. And one with a thread that is really cut.
         [InlineData("sunk-plate", "")]
         [InlineData("sleeve", "ModelDocExtension.SelectByID2")]
-        // Without an axis or a mirror its copies would be drawn one by one, and those of a tooth on another plane can't be.
+        // Without an axis or a mirror its copies are drawn one by one.
         [InlineData("curved-cage", "ModelDoc2.InsertAxis2 FeatureManager.InsertMirrorFeature2")]
         [InlineData("bone-screw", "")]
+        // On planes at an angle, each through a line that has to be pointed at.
+        [InlineData("angled-plate", "")]
         public async Task Builds_a_part_all_the_same_whatever_fails_that_its_shape_does_not_need(string key, string needs)
         {
             var sample = SelfTestTests.Sample(key);
@@ -97,7 +99,8 @@ namespace Coal.AddIn.Tests
                 var came = await Built(sample, call => call == one.Call ? one.How : Answer.Right, hasShutBoxes: Options.Contains(one.Call));
                 // The designer may have something to read then, as which sizes a step doesn't follow.
                 bool isCut = came.Cut == right.Cut;
-                if (came.Error != "" || (isCut ? came.Volume != right.Volume : !Thread.Contains(one.Call))) lock (wrong) wrong.Add($"{one.Call} {one.How}: {came}");
+                // An angle that an equation gives is rounded to a hundredth of a degree, and a hole at that angle takes so much more or less.
+                if (came.Error != "" || (isCut ? Math.Abs(came.Volume - right.Volume) > 0.002 : !Thread.Contains(one.Call))) lock (wrong) wrong.Add($"{one.Call} {one.How}: {came}");
             });
             // An option that could not be set back waits there for SolidWorks' next start.
             File.Delete(Path.Combine(Path.GetDirectoryName(Files.LogFile)!, "options.txt"));

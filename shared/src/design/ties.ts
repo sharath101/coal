@@ -1,5 +1,6 @@
 import { asEquation, OWN_TOO, sizesIn, workOut } from './formula';
 import {
+  aboutItself,
   circleOf,
   guidesOf,
   middleOfBend,
@@ -16,8 +17,10 @@ import {
   type DesignStep,
   type OutlinePiece,
   type Plane,
+  type SolidOutline,
 } from './steps';
-import { divided, half, less, scaled, sum, sumOf, tangent, written, type Sum } from './sums';
+import { divided, half, less, plain, product, root, scaled, sum, sumOf, tangent, written, type Sum } from './sums'; // prettier-ignore
+import { clearing, LEAST_TILT, secondTurn, tiltedWays, waysOf } from './tilt';
 
 /**
  * What holds a sketch in place in SolidWorks (docs/designs.md#tied-down): the relations between its
@@ -40,7 +43,10 @@ export interface Link {
   equation: string;
 }
 
-/** `null` stands for the part's own origin. `way`: the plane's first direction (0) or its second (1). */
+/**
+ * `null` stands for the part's own origin; on a plane that is tilted, for the place that it is turned about. `way`: the plane's
+ * first direction (0) or its second (1).
+ */
 export type Tie =
   /** A straight side that runs along a direction of the plane. */
   | { tie: 'level'; piece: number }
@@ -62,6 +68,16 @@ export interface Sketch {
   pieces: (OutlinePiece & { centre?: true })[];
   points: SketchPoint[];
   ties: Tie[];
+}
+
+/**
+ * What a step that is tilted stands on in SolidWorks: in each sketch one centre line, that a plane is turned about, and its
+ * first end is the place that stays where it is. `starts`: on a plane of the part, one for each place of a hole. `again`: of
+ * one that is tilted two ways, on the plane that is turned once, for the second time.
+ */
+export interface Stands {
+  starts: Sketch[];
+  again?: Sketch;
 }
 
 type Values = ReadonlyMap<string, number | null>;
@@ -732,10 +748,12 @@ export interface Tied {
   sketch?: Sketch;
   /** The wider mouth of a hole: a sketch of its own. */
   top?: Sketch;
+  stands?: Stands;
   /**
    * What drives the numbers of the feature itself, by what they are. Of a countersink `topDepth` is how deep its cone
    * goes, and `topAngle` half its angle, in degrees: how far a cut narrows. `angle`: the part of a circle that copies are
-   * spread over; a whole circle has none.
+   * spread over; a whole circle has none. Of a step that is tilted `tilt` is how far its plane is turned, `tiltAgain` how far
+   * the second time, and `back` how far it goes the other way from there.
    */
   links: Record<string, Link>;
   /** The designer's sizes that something of it should follow and doesn't: they are told so. */
@@ -773,6 +791,18 @@ function ofBox(o: Outline, plane: Plane): Sum[] {
   return [sum(u, first), less(u, first), sum(v, second), less(v, second)];
 }
 
+/** How long the line is that a plane is turned about. Nothing hangs on it: it only has to be there. */
+const LINE = 5;
+
+/** An outline that lies evenly about its middle, with its numbers worked out, and how far it goes each way as formulas. Null for any other. */
+function evenOutline(o: Outline, v: ValueOf): SolidOutline | null {
+  const at: Place = [0, 0];
+  if (o.shape === 'circle') return { shape: 'circle', at, diameter: v(o.diameter) };
+  if (o.shape !== 'rectangle' && o.shape !== 'slot') return null;
+  const wide = { at, length: v(o.length), width: v(o.width) };
+  return o.shape === 'slot' ? { shape: 'slot', along: o.along, ...wide } : { shape: 'rectangle', corner: 0, ...wide }; // prettier-ignore
+}
+
 /** How a step is tied to the sizes. Only for a design that passed every check. */
 export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
   const told = formulasIn(step);
@@ -804,25 +834,103 @@ export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
       [...told, ...ofBand(o)],
       { last: writtenOut(ofBox(o, plane)), loose },
     );
-  const tied = (own: Pick<Tied, 'sketch' | 'top'> = {}): Tied => ({
+
+  type Tiltable = Extract<DesignStep, { do: 'pull' | 'cut' | 'hole' }>;
+  /** The ways a step is tilted with these sizes. None where it goes straight in today: then it stands on no plane of its own. */
+  const waysIn = (s: Tiltable, v: ValueOf) => waysOf((s.tilt ?? []).map(({ toward, by }) => ({ toward, by: v(by) }))); // prettier-ignore
+  const isTilted = (s: Tiltable) => waysIn(s, today).length > 0;
+  /**
+   * What holds a step that is tilted. `places`: those it is turned about, on its plane. `mouth`: what opens on the face, for a
+   * cut; a pull goes back only as far as it is told to.
+   */
+  const stand = (
+    s: Tiltable,
+    places: readonly (readonly (number | string)[])[],
+    mouth: Outline | null,
+  ): Stands => {
+    // prettier-ignore
+    const { first } = PLANE_AXES[s.plane];
+    const hinge = s.hinge ?? s.from;
+    drive('depth', (v) => Math.abs(v(s.to) - v(hinge)), less(sumOf(s.to), sumOf(hinge)));
+    const level = (v: ValueOf) => Math.abs(v(hinge));
+    if (level(today) < 1e-6) stays(level);
+    else drive('level', level);
+    const ways = s.tilt!.filter(({ by }) => Math.abs(today(by)) >= LEAST_TILT);
+    // Where one is nothing today there is no plane that could follow it.
+    const none = s.tilt!.filter((way) => !ways.includes(way));
+    for (const name of none.flatMap(({ by }) => sizesIn(String(by)))) loose.add(name);
+    const [one, other] = ways.map(({ by }) => (today(by) < 0 ? scaled(sumOf(by), -1) : sumOf(by)));
+    drive('tilt', (v) => Math.abs(v(ways[0]!.by)));
+    if (other) {
+      const turn = `atn(${written(product(tangent(other), [[`cos(${written(one!)})`, 1]]))})`;
+      drive('tiltAgain', (v) => secondTurn(Math.abs(v(ways[0]!.by)), Math.abs(v(ways[1]!.by))), [[turn, 1]]); // prettier-ignore
+    }
+
+    const isAtItsMouth = Math.abs(today(hinge) - today(s.from)) < 1e-6;
+    if (!isAtItsMouth)
+      drive('back', (v) => Math.abs(v(s.from) - v(hinge)), less(sumOf(s.from), sumOf(hinge))); // prettier-ignore
+    else if (mouth && evenOutline(mouth, today)) {
+      const back = (v: ValueOf) => clearing(s.plane, evenOutline(mouth, v)!, tiltedWays(s.plane, 1, waysIn(s, v))); // prettier-ignore
+      const slopes = [one!, ...(other ? [other] : [])].map(tangent);
+      const steep = other ? root(sum(...slopes.map((t) => product(t, t)))) : slopes[0]!;
+      const isLongFirst = mouth.shape !== 'slot' || mouth.along === first;
+      const sides = mouth.shape === 'circle' ? [] : ways.map(({ toward }) => sumOf((toward.slice(1) === first) === isLongFirst ? (mouth as { length: string }).length : (mouth as { width: string }).width)); // prettier-ignore
+      const own = mouth.shape === 'circle' ? product(sumOf(mouth.diameter), steep) : sum(...sides.map((side, i) => product(side, slopes[i]!))); // prettier-ignore
+      // It only has to be far enough back, and is twice that: where no formula says it, nothing of the part changes by it.
+      link('back', back, writtenOut([own]));
+    }
+
+    const isAcross = ways[0]!.toward.slice(1) === first;
+    /** From a place on, a line along one direction of the plane: away from the middle, where it can't end by chance. */
+    const line = (at: readonly (number | string)[], along: 0 | 1) => {
+      const long = today(at[along]!) < 0 ? -LINE : LINE;
+      return tieDown(
+        (value) => {
+          const from = [value(at[0]!), value(at[1]!)] as Place;
+          const to: Place = along === 0 ? [from[0] + long, from[1]] : [from[0], from[1] + long];
+          return { pieces: [{ line: [from, to] }], guides: [], centre: true };
+        },
+        sizes,
+        told,
+        { last: writtenOut([sum(sumOf(at[along]), plain(long))]), loose },
+      );
+    };
+    return {
+      starts: places.map((at) => line(at, isAcross ? 1 : 0)),
+      ...(other && { again: line([0, 0], isAcross ? 0 : 1) }),
+    };
+  };
+  const tied = (own: Pick<Tied, 'sketch' | 'top' | 'stands'> = {}): Tied => ({
     ...own,
     links,
     ...(loose.size > 0 && { loose: sizes.flatMap((s) => (loose.has(s.name) ? [s.name] : [])) }),
   });
   switch (step.do) {
     case 'pull':
-    case 'cut':
-      reach(step);
-      return tied({ sketch: outline(step.outline, step.plane) });
+    case 'cut': {
+      if (!isTilted(step)) {
+        reach(step);
+        return tied({ sketch: outline(step.outline, step.plane) });
+      }
+      // Drawn about the place that it is turned about.
+      const at = ('at' in step.outline ? step.outline.at : undefined) ?? [0, 0];
+      const stands = stand(step, [at], step.do === 'cut' ? step.outline : null);
+      return tied({ sketch: outline(aboutItself(step.outline), step.plane), stands });
+    }
     case 'spin':
     case 'groove':
       return tied({ sketch: tieDown((value) => turnedDrawing(step, value), sizes, told, { loose }) }); // prettier-ignore
     case 'hole': {
-      reach(step);
+      const wide = step.countersink ?? step.counterbore;
+      const mouth = { shape: 'circle', diameter: (wide ?? step).diameter } as const;
+      const stands = isTilted(step) ? stand(step, step.at, mouth) : undefined;
+      if (!stands) reach(step);
+      // One that is tilted is drawn by itself, each on a plane of its own.
+      const places = stands ? [[0, 0]] : step.at;
       const holes = (diameter: number | string) =>
         tieDown(
           (value) => ({
-            pieces: step.at.map((p) => ({
+            pieces: places.map((p) => ({
               circle: [value(p[0]!), value(p[1]!)] as Place,
               diameter: value(diameter),
             })),
@@ -833,7 +941,6 @@ export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
           told,
           { loose },
         );
-      const wide = step.countersink ?? step.counterbore;
       if (step.counterbore) {
         const { depth } = step.counterbore;
         drive('topDepth', (v) => v(depth));
@@ -844,7 +951,11 @@ export function tiesOf(step: DesignStep, sizes: readonly DesignSize[]): Tied {
         drive('topDepth', (v) => v(`=${written(deep)}`), deep);
         drive('topAngle', (v) => v(angle) / 2, half(angle));
       }
-      return tied({ sketch: holes(step.diameter), ...(wide && { top: holes(wide.diameter) }) });
+      return tied({
+        sketch: holes(step.diameter),
+        ...(wide && { top: holes(wide.diameter) }),
+        ...(stands && { stands }),
+      });
     }
     case 'repeat_row':
       drive('spacing', (v) => Math.abs(v(step.spacing)));

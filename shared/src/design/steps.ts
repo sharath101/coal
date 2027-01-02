@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { SIZE_NAME } from './formula';
 import type { ThreadForm } from './thread-form';
-import type { Link, Sketch } from './ties';
+import type { Link, Sketch, Stands } from './ties';
+import type { Place3 } from './vectors';
 
 /**
  * How a design is told (docs/solidworks.md#three-ways-to-work-with-it): named sizes, and a list of
@@ -179,6 +180,35 @@ const ToldThreadForm = z
     'Only for a thread that is no machine thread: a bone thread, a trapezoid, square or sawtooth one',
   );
 
+/**
+ * What tilts a hole, a cut or a pull (docs/designs.md#at-an-angle). It is told by the side it goes toward and never by the
+ * way it is turned: which way is clockwise about an axis is easily taken for the other, and “toward the top” is not.
+ */
+const tilting = {
+  tilt: z
+    .array(
+      z.object({
+        toward: z
+          .enum(FACES)
+          .describe(
+            'The side it goes toward on its way from “from” to “to”: one of the two directions of its plane',
+          ),
+        by: Amount.describe(
+          'By how many degrees, as somebody sees it who looks at the part from the side: 0 goes straight in. An angle that is told from the surface, or from the length of a bar, is 90 less or more',
+        ),
+      }),
+    )
+    .min(1)
+    .max(2)
+    .optional()
+    .describe(
+      'Only for one that is at an angle to the part. Everything else is told as if it went straight in from its plane, and then it is turned about the place where it begins. Two entries, one along each direction of the plane, are the angles that the two side views show. What it is deep counts along itself',
+    ),
+  hinge: Amount.optional().describe(
+    'Only with “tilt”: the place between “from” and “to”, told as those are, that it is turned about. Left out, it is “from”: where a hole opens. For one right through a round bar it is the middle of the bar, such as 0',
+  ),
+};
+
 /** What any thread can say beside its width and its pitch. */
 const threadMore = {
   starts: Amount.optional().describe(
@@ -249,6 +279,7 @@ export const DesignStep = z.discriminatedUnion('do', [
     outline: Outline,
     from: Amount,
     to: Amount,
+    ...tilting,
   }),
   z.object({
     do: z.literal('cut'),
@@ -257,6 +288,7 @@ export const DesignStep = z.discriminatedUnion('do', [
     outline: Outline,
     from: Amount,
     to: Amount,
+    ...tilting,
   }),
   z.object({
     do: z.literal('spin'),
@@ -285,6 +317,7 @@ export const DesignStep = z.discriminatedUnion('do', [
     counterbore: z.object({ diameter: Amount, depth: Amount }).optional(),
     /** A thread in it, such as M4 x 0.7. The hole itself is as wide as its drill. */
     thread: Thread.optional(),
+    ...tilting,
   }),
   z.object({
     do: z.literal('repeat_row'),
@@ -376,6 +409,22 @@ export type SolidEdgePick =
   | { pick: 'circles'; diameter: number }
   | { pick: 'selected' };
 
+/** How a step is tilted, with every number worked out (`tilt.ts`). Its outline is told about the place that it is turned about. */
+export interface SolidTilt {
+  /** That place on its plane, and how far from the part's own plane it is. Each of a hole's places (`at`) is one of its own. */
+  about?: Point2;
+  level: number;
+  /** The sides it goes toward, and by how many degrees as they are seen from the side. `turn`: how far its plane is turned for that, the second time out of the first. */
+  ways: { toward: Face; by: number; turn: number }[];
+  /** How far it goes on from there along itself, and how far back. */
+  on: number;
+  back: number;
+  /** Its own directions in the part: the two its outline is drawn along, and the way it goes. Each is as long as 1. */
+  first: Place3;
+  second: Place3;
+  way: Place3;
+}
+
 /** What a thread says beside its width and its pitch, with every number worked out. */
 export interface SolidThread {
   diameter: number;
@@ -397,6 +446,8 @@ export type SolidStep = {
   sketch?: Sketch;
   /** The wider mouth of a hole, which is a sketch of its own. */
   top?: Sketch;
+  /** Of one that is tilted: the sketches that its plane is turned about, which the others stand on. */
+  stands?: Stands;
   /** What drives the numbers of the feature itself, such as its `depth`. */
   links?: Record<string, Link>;
   /** The designer's sizes that something of it should follow in SolidWorks and doesn't: they are told so. */
@@ -409,6 +460,7 @@ export type SolidStep = {
       outline: SolidOutline;
       from: number;
       to: number;
+      tilt?: SolidTilt;
     }
   | {
       do: 'spin' | 'groove';
@@ -431,6 +483,7 @@ export type SolidStep = {
       countersink?: { diameter: number; angle: number };
       counterbore?: { diameter: number; depth: number };
       thread?: SolidThread & { depth: number };
+      tilt?: SolidTilt;
     }
   | { do: 'repeat_row'; name: string; of: string; axis: Axis; spacing: number; count: number }
   | { do: 'repeat_circle'; name: string; of: string; axis: Axis; count: number; angle: number }

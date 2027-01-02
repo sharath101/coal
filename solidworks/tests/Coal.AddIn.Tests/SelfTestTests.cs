@@ -47,8 +47,9 @@ namespace Coal.AddIn.Tests
             ThreadSamples.Play(sw, part, () => now);
             if (part.Threads.Count == 0)
             {
-                // A hole and its wider mouth, which is a cut of its own, every copy of one, and what is turned.
-                bool WorksOut(Step step) => step.Do is "hole" or "spin" || (step.Sources().Count > 0 && step.Sources().All(of => part.Steps.First(s => s.Name == of) is var first && first.Do != "spin" && WorksOut(first)));
+                // A hole and its wider mouth, which is a cut of its own, every copy of one, and what is turned. And a round bar at an angle: of a part with one each of them goes by what there is where it is.
+                sw.GoesByWhatIsThere = part.Steps.Any(s => s.Tilt != null);
+                bool WorksOut(Step step) => step.Do is "hole" or "spin" || (step.Tilt != null && step.Outline?.Shape == "circle") || (step.Sources().Count > 0 && step.Sources().All(of => part.Steps.First(s => s.Name == of) is var first && first.Do != "spin" && WorksOut(first)));
                 bool Knows(MadeUpSolidWorks.Node n) => n.Shapes && part.Steps.FirstOrDefault(s => n.Name == InTree(s.Name) || n.Name == InTree(s.Name) + " 2") is Step step && WorksOut(step);
                 var (told, where) = (sw.Effect, sw.Where);
                 sw.Effect = n => Knows(n) ? sw.WorkedOut(n).Volume : told(n);
@@ -98,7 +99,7 @@ namespace Coal.AddIn.Tests
             Assert.True((bool)answer["ok"]!, answer.ToString());
             return (sw, answer["result"]!);
         }
-        private static async Task<(MadeUpSolidWorks Sw, IReadOnlyList<JToken> Results)> Asked(IEnumerable<JToken> samples, Action<MadeUpSolidWorks>? with = null, Action<MadeUpSolidWorks, string>? begins = null)
+        internal static async Task<(MadeUpSolidWorks Sw, IReadOnlyList<JToken> Results)> Asked(IEnumerable<JToken> samples, Action<MadeUpSolidWorks>? with = null, Action<MadeUpSolidWorks, string>? begins = null)
         {
             var (sw, result) = await Answered(samples, with, begins);
             return (sw, result["results"]!.ToList());
@@ -107,12 +108,12 @@ namespace Coal.AddIn.Tests
         private static IEnumerable<string> Answers => Samples.Select(s => (string)s["key"]!).SelectMany(key => Drawn.ContainsKey(key) ? new[] { key, "drawing " + key } : new[] { key });
 
         /// <summary>What the self-test wrote that was asked for last.</summary>
-        private static string LastLog()
+        internal static string LastLog()
         {
             var all = LogText();
             return all.Substring(all.LastIndexOf(Files.SelfTestStarts, StringComparison.Ordinal));
         }
-        private static string[] Wrongs(JToken result) => result["changes"]!.Select(c => (string)c["wrong"]!).ToArray();
+        internal static string[] Wrongs(JToken result) => result["changes"]!.Select(c => (string)c["wrong"]!).ToArray();
 
         [Fact]
         public async Task Is_right_in_every_part_every_thread_every_change_of_a_size_and_every_drawing()
@@ -149,7 +150,7 @@ namespace Coal.AddIn.Tests
         // While a step of a part is to come, one more way of a thread is tried, a size is changed, and a drawing is made.
         [InlineData("knob", "steps", "drawing sunk-plate")]
         [InlineData("tapped-block", "way", "bone-screw")]
-        [InlineData("bone-screw", "size", "drawing grip")]
+        [InlineData("bone-screw", "size", "angled-barrel")]
         [InlineData("tapped-plate", "drawing", "tapped-plate")]
         public async Task Tells_all_that_it_has_when_Esc_stops_the_whole_test_in_the_middle(string at, string what, string last)
         {
@@ -213,16 +214,24 @@ namespace Coal.AddIn.Tests
         public async Task Tells_of_every_number_that_stays_behind_by_itself_when_a_size_is_changed(string key)
         {
             // How deep a cone goes and how far it opens, how many copies there are and how far from one to the next, a ball and where it ends: each of them is worth nothing without the other.
-            var size = (string)Assert.Single(Sample(key)["changes"]!)["size"]!;
+            var sizes = ChangesOf(Sample(key)).Select(c => c.Size).ToList();
             var driven = new List<string>();
-            var (_, results) = await Asked(new[] { Sample(key) }, sw => sw.Takes = e => { if (e.Split('=')[0].Contains('@') && e.Contains($"\"{size}\"")) driven.Add(e); return true; });
-            Assert.Equal(new[] { "" }, Wrongs(results[0]));
-            Assert.Equal(2, driven.Distinct().Count());
+            var (_, results) = await Asked(new[] { Sample(key) }, sw => sw.Takes = e => { if (e.Split('=')[0].Contains('@') && sizes.Any(size => e.Contains($"\"{size}\""))) driven.Add(e); return true; });
+            Assert.All(Wrongs(results[0]), wrong => Assert.Equal("", wrong));
+            // How far back a slanted hole begins is about twice what it needs: one that stays so takes as much, and the designer is told all the same.
+            var spare = Bridge.Steps(Sample(key)["steps"]).Select(s => s.Links.TryGetValue("back", out var back) ? back.Equation : null).OfType<string>().ToList();
+            bool IsSpare(string equation) => spare.Contains(equation.Split(new[] { " = " }, 2, StringSplitOptions.None)[1]);
+            Assert.Equal(key switch { "angled-plate" => 4, "angled-nail" => 1, _ => 2 }, driven.Distinct().Count());
             foreach (var stays in driven.Distinct())
             {
                 (_, results) = await Asked(new[] { Sample(key) }, sw => sw.Takes = e => e != stays);
-                Assert.NotEqual("", Assert.Single(Wrongs(results[0])));
-                Assert.Contains($"“{size}”", Assert.Single(results[0]["notes"]!).ToString());
+                var follows = sizes.Select(size => stays.Contains($"\"{size}\"")).ToList();
+                // Of two angles the second turn hangs on the first as well, by next to nothing: where that alone is changed nobody can tell.
+                var wrongs = Wrongs(results[0]).Select(wrong => wrong != "").ToList();
+                Assert.Equal(!IsSpare(stays), wrongs.Any(w => w));
+                Assert.DoesNotContain(wrongs.Zip(follows), one => one.First && !one.Second);
+                var note = Assert.Single(results[0]["notes"]!).ToString();
+                Assert.All(sizes.Where((_, i) => follows[i]), size => Assert.Contains($"“{size}”", note));
             }
         }
 

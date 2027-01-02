@@ -35,6 +35,8 @@ namespace Coal.AddIn
         private readonly Drawing drawing;
         private readonly string name;
         private readonly IMathUtility maths;
+        /// <summary>Where its places are counted from, when that is not the part's own origin: the place that a tilted step is turned about, a point of another sketch.</summary>
+        private readonly Func<ISketchPoint?>? zero;
 
         // The sketch being drawn.
         private ISketch sketch = null!;
@@ -50,8 +52,9 @@ namespace Coal.AddIn
         /// <summary>Whether the plane's first direction runs across the sketch: SolidWorks lays some sketches on their side.</summary>
         private bool firstIsAcross;
 
-        public Sketcher(ISldWorks app, IModelDoc2 model, Action<string> log, Comfort comfort, Drawing drawing, string name)
+        public Sketcher(ISldWorks app, IModelDoc2 model, Action<string> log, Comfort comfort, Drawing drawing, string name, Func<ISketchPoint?>? zero = null)
         {
+            this.zero = zero;
             this.app = app;
             this.model = model;
             this.log = log;
@@ -141,7 +144,7 @@ namespace Coal.AddIn
         /// <summary>A place of the plane in the sketch's own directions, in metres. SolidWorks works it out, so nothing here assumes which way they run.</summary>
         private (double X, double Y) At(P2 p)
         {
-            var q = drawing.Plane.At(p, drawing.Level);
+            var q = drawing.Lies.At(p);
             var point = (IMathPoint)maths.CreatePoint(new[] { q.X / Metre, q.Y / Metre, q.Z / Metre });
             var v = (double[])((IMathPoint)point.MultiplyTransform(into)).ArrayData;
             return (v[0], v[1]);
@@ -263,7 +266,7 @@ namespace Coal.AddIn
             model.ClearSelection2(true);
         }
 
-        /// <summary>The part's own origin, which is no point of the sketch.</summary>
+        /// <summary>What its places are counted from, which is no point of the sketch: the part's own origin, or the place that it is turned about.</summary>
         private static readonly object Origin = new object();
         private object? PointOf(int? i) => i.HasValue ? PointOf(i.Value) : Origin;
 
@@ -299,15 +302,19 @@ namespace Coal.AddIn
 
         private bool PickOrigin(int mark)
         {
+            if (zero != null) return zero() is ISketchPoint there && there.Select4(true, Marked(mark));
             var origin = SolidWorksCad.FeaturesOf(model).FirstOrDefault(f => f.GetTypeName2() == "OriginProfileFeature");
             if (origin == null) return false;
             if (model.Extension.SelectByID2("Point1@" + origin.Name, "EXTSKETCHPOINT", 0, 0, 0, true, mark, null, 0)) return true;
             // In another language the point may have another name. It is the only one the origin has.
             var point = ((origin.GetSpecificFeature2() as ISketch)?.GetSketchPoints2() as object[])?.OfType<ISketchPoint>().FirstOrDefault();
-            if (point == null) return false;
+            return point != null && point.Select4(true, Marked(mark));
+        }
+        private SelectData Marked(int mark)
+        {
             var data = (SelectData)((ISelectionMgr)model.SelectionManager).CreateSelectData();
             data.Mark = mark;
-            return point.Select4(true, data);
+            return data;
         }
 
         private bool? Relate(SketchPlan plan, Tie tie)
@@ -390,7 +397,7 @@ namespace Coal.AddIn
                     ? new[] { middle[0] + piece.Diameter * 0.6, middle[1] + piece.Diameter * 0.6 }
                     : new[] { middle[0] + (piece.Through.A - middle[0]) * 1.2, middle[1] + (piece.Through.B - middle[1]) * 1.2 };
             }
-            var q = drawing.Plane.At(Place(at), drawing.Level);
+            var q = drawing.Lies.At(Place(at));
             return (q.X / Metre, q.Y / Metre, q.Z / Metre);
         }
 

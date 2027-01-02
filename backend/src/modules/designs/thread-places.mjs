@@ -49,8 +49,16 @@ export class ThreadProblem extends Error {
 
 // ----- Lines, and what turns round them
 
-/** A line, and the side a groove begins on: SolidWorks draws it there too (`ThreadCut` in shared/). */
-export const lineAt = (on, way) => ({ on, way, side: isInLine(way[0]) ? [0, 1, 0] : [1, 0, 0] });
+/**
+ * A line, and the side a groove begins on: SolidWorks draws it there too (`ThreadCut` in shared/). That is the part's own X, or
+ * Y for a line along X. Of a line at an angle it is as near to that as can be square to it: all that is looked at round
+ * the line goes by it, and with one that isn't square a hole that leans toward X looked as if something stood in it.
+ */
+export function lineAt(on, way) {
+  const first = isInLine(way[0]) ? [0, 1, 0] : [1, 0, 0];
+  const aside = minus(first, times(way, dot(first, way)));
+  return { on, way, side: times(aside, 1 / Math.hypot(...aside)) };
+}
 
 export function movedLine({ on, way, side }, move) {
   if (move.by) return { on: plus(on, move.by), way, side };
@@ -249,10 +257,11 @@ export function placeOn({ rounds, faces }, told, line, endsAt) {
   );
   if (walls.length === 0) return null;
   const { foot } = drawsBack(own, walls[0][0], -1, groove);
-  // A wall that goes on in front of a hole's own mouth is that of another hole.
-  const zero = shaft ? foot : Math.max(foot, 0);
+  // A wall that goes on in front of a hole's own mouth is that of another hole. One at an angle has a slanted mouth, and its
+  // own wall begins sooner on the deeper side: the thread does too, and ends where it would all the same.
+  const zero = shaft ? foot : Math.max(foot, -(hole.back ?? 0));
   const begin = zero + (shaft?.skip ?? 0);
-  const end = endsAt ?? (shaft ? begin + shaft.length : Math.min(begin + hole.depth, hole.deep));
+  const end = endsAt ?? (shaft ? begin + shaft.length : Math.min(Math.max(begin, 0) + hole.depth, hole.deep)); // prettier-ignore
   const away = turned.filter((f) => nearest(f) > farOf(groove)).map((f) => faces[f.id]);
   const place = { told, line, rounds: own, walls, zero, begin, end, reach: reachAlong(walls, begin, end), away }; // prettier-ignore
   // A bore inside its shaft that is as wide as its core, or wider: the groove would come out into it.
@@ -282,8 +291,9 @@ export function joined(shape, one, other) {
  * steep side is told to look one way of the part, and not towards one end of the hole.
  */
 function fromOtherEnd(shape, { told, line, begin, end }) {
-  const hole = { ...told.hole, depth: end - begin };
-  const on = plus(line.on, times(line.way, hole.deep));
+  const { deep, back = 0 } = told.hole;
+  const hole = { ...told.hole, deep: deep + back, back: 0, depth: end - begin };
+  const on = plus(line.on, times(line.way, deep));
   const turned = { ...line, on, way: times(line.way, -1) };
   return { ...placeOn(shape, { ...told, ...told.fromFloor, hole }, turned), isFromFloor: true };
 }
@@ -591,7 +601,7 @@ function endAt(place, way) {
   // What hangs on to the wall. In a hole all that was drilled does, however wide or narrow its mouth is.
   const hangsOn = band.flat(2).filter(([a, b]) => a < at - TOUCH && b > at);
   let end = Math.max(at, most(hangsOn.map(([, b]) => b)));
-  const goesOn = end > (shaft ? foot : way > 0 ? told.hole.deep : 0) + room;
+  const goesOn = end > (shaft ? foot : way > 0 ? told.hole.deep : (told.hole.back ?? 0)) + room;
   // A bevel or a ball is as wide as the groove's bottom at a place that is known exactly.
   if (foot > at && Math.abs(end - way * back.at) < 10 * TOUCH) end = way * back.at;
   const next = [...band.flat(2).map(([a]) => a), ...(shaft || way > 0 ? alike.map(({ begins }) => begins) : [])]; // prettier-ignore

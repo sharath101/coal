@@ -48,6 +48,9 @@ namespace Coal.Design
         /// <summary>What it draws and what ties that down; `Top` for the wider mouth of a hole. Older proposals have none.</summary>
         [JsonProperty("sketch")] public SketchPlan? Sketch;
         [JsonProperty("top")] public SketchPlan? Top;
+        /// <summary>How a hole, a cut or a pull is tilted; and what ties down the lines that its plane is turned about.</summary>
+        [JsonProperty("tilt")] public TiltData? Tilt;
+        [JsonProperty("stands")] public StandsData? Stands;
         /// <summary>What drives the numbers of the feature itself, such as its `depth`.</summary>
         [JsonProperty("links")] public Dictionary<string, Link> Links = new Dictionary<string, Link>();
         /// <summary>The designer's sizes that something of it should follow and can't.</summary>
@@ -57,6 +60,35 @@ namespace Coal.Design
             Of is JArray many ? many.ToObject<string[]>()!
             : Of != null ? new[] { (string)Of! }
             : Array.Empty<string>();
+    }
+
+    /// <summary>`SolidTilt` in shared/src/design/steps.ts: every number of a tilt, worked out by COAL.</summary>
+    public sealed class TiltData
+    {
+        /// <summary>The place on its plane that a cut or a pull is turned about; a hole has its own places.</summary>
+        [JsonProperty("about")] public double[] About = { 0, 0 };
+        [JsonProperty("level")] public double Level;
+        [JsonProperty("ways", Required = Required.Always)] public TiltWay[] Ways = Array.Empty<TiltWay>();
+        [JsonProperty("on", Required = Required.Always)] public double On;
+        [JsonProperty("back")] public double Back;
+        [JsonProperty("first", Required = Required.Always)] public double[] First = { 0, 0, 0 };
+        [JsonProperty("second", Required = Required.Always)] public double[] Second = { 0, 0, 0 };
+        [JsonProperty("way", Required = Required.Always)] public double[] Way = { 0, 0, 0 };
+    }
+
+    public sealed class TiltWay
+    {
+        [JsonProperty("toward", Required = Required.Always)] public string Toward = "";
+        /// <summary>As somebody sees it from the side, for the words; and how far the plane is turned for it.</summary>
+        [JsonProperty("by")] public double By;
+        [JsonProperty("turn", Required = Required.Always)] public double Turn;
+    }
+
+    /// <summary>`Stands` in shared/src/design/ties.ts: the line that a plane is turned about, for each place of a hole, and the one for the second time.</summary>
+    public sealed class StandsData
+    {
+        [JsonProperty("starts")] public SketchPlan[] Starts = Array.Empty<SketchPlan>();
+        [JsonProperty("again")] public SketchPlan? Again;
     }
 
     public sealed class Outline

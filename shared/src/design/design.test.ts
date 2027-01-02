@@ -9,7 +9,7 @@ import {
   type UnnamedReach,
 } from './check';
 import { bridgeFor } from './bridge';
-import { asEquation, sizesIn, workOut } from './formula';
+import { anglesIn, asEquation, sizesIn, workOut } from './formula';
 import { viewFrom } from './look';
 import { justMissed, roundedPlaces } from './noticed';
 import { untrueSources } from './open-part';
@@ -44,13 +44,20 @@ describe('workOut', () => {
     expect(value('=0.1*Length + 0.2*Length')).toBe(18);
   });
 
-  it('takes a square root as SolidWorks writes one, and nothing else by name', () => {
+  it('takes a square root as SolidWorks writes one, and little else by name', () => {
     expect(value('=sqr(Length * Length - 48*48)')).toBe(36);
     expect(value('=2 * sqr ( Length / 15 ) - Holes')).toBe(0);
     expect(value('=sqr(-Length)')).toBe('not_a_number');
     expect(value('=sqr')).toBe('unknown_size');
     expect(value('=sqr(Length')).toBe('unreadable');
-    for (const text of ['=sin(Length)', '=Length(2)', '=sqrt(Length)', '=Length sqr(4)']) {
+    for (const text of [
+      '=atn(Length)',
+      '=arcsin(Length)',
+      '=Length(2)',
+      '=sqrt(Length)',
+      '=Length sqr(4)',
+    ]) {
+      // prettier-ignore
       expect(['unreadable', 'unknown_size'], text).toContain(value(text));
     }
     expect(asEquation('=Length - sqr(Hole spacing * 3)')).toBe(
@@ -65,6 +72,22 @@ describe('workOut', () => {
     expect(value('=tan')).toBe('unknown_size');
     expect(asEquation('=Length/2 * tan(Length)')).toBe('"Length" / 2 * tan ( "Length" )');
     expect(sizesIn('=Length*tan(Hole spacing) + sqr(Length)')).toEqual(['Length', 'Hole spacing']);
+  });
+
+  it('takes the sine and the cosine of an angle as well, for what stands round at an angle', () => {
+    expect(value('=sin(30)')).toBe(0.5);
+    expect(value('=Length * cos(Length)')).toBe(30);
+    expect(value('=Hole spacing * sin(Length + 30) - Hole spacing')).toBe(0);
+    expect(asEquation('=Length * sin(Hole spacing)')).toBe('"Length" * sin ( "Hole spacing" )');
+    expect(sizesIn('=Length*cos(Hole spacing)')).toEqual(['Length', 'Hole spacing']);
+    // They scale a size, and are no length by themselves.
+    const bare = (text: string) => workOut(text, sizes) as { bare: number[] };
+    expect(bare('=Length*sin(30)').bare).toEqual([]);
+    expect(bare('=Length - 2*sin(30)').bare).toEqual([1]);
+    // An angle is counted from a right one, and that is nobody's size. Any other number in it is, and 90 mm are too.
+    expect(bare('=Length * tan(Hole spacing - 90) + Length * sin(180 - Hole spacing)').bare).toEqual([]); // prettier-ignore
+    expect(bare('=Length * tan(Hole spacing - 85)').bare).toEqual([85]);
+    expect(bare('=Length - 90').bare).toEqual([90]);
   });
 
   it('is only ever a number: anything else is refused, never run', () => {
@@ -353,11 +376,6 @@ describe('solveDesign', () => {
       'hole_twice',
     ],
     [
-      'a repeat that turns out of its plane',
-      { do: 'repeat_circle', name: 'N', of: 'First hole', axis: 'X', count: '=Holes' },
-      'turn',
-    ],
-    [
       'a countersink deeper than its hole',
       {
         do: 'hole',
@@ -628,6 +646,18 @@ describe('what COAL understands in place of refusing it', () => {
     expect(solveDesign(told).ok).toBe(true);
     // What is counted right already, and lengths, stay as they are.
     expect(withUnits(plain)).toBe(plain);
+  });
+
+  it('a size that says how far something leans or opens is an angle, whether that was said or not', () => {
+    const size = (name: string, value: number, unit = 'mm') => ({ name, value, unit, source: 'given' }); // prettier-ignore
+    const hole = { do: 'hole', name: 'Seat', plane: 'XY', at: [['=Aside * sin(Turned + 90)', 0]], from: '=Thick', to: -50, diameter: '=Hole', countersink: { diameter: '=Sink', angle: '=Seat angle' }, tilt: [{ toward: '+Y', by: '=Neck angle - 90' }] }; // prettier-ignore
+    const ring = { do: 'repeat_circle', name: 'Seats', of: 'Seat', axis: 'Z', angle: '=Spread / (Seats in all - 1)', count: '=Seats in all' }; // prettier-ignore
+    const sizes = [size('Aside', 9), size('Turned', 20), size('Thick', 4), size('Hole', 3), size('Sink', 6), size('Seat angle', 90), size('Neck angle', 110), size('Spread', 120), size('Seats in all', 3)]; // prettier-ignore
+    const told = withUnits(DesignRecipe.parse({ sizes, steps: [hole, ring] }));
+    expect(Object.fromEntries(told.sizes.map((s) => [s.name, s.unit]))).toEqual({
+      Aside: 'mm', Turned: 'deg', Thick: 'mm', Hole: 'mm', Sink: 'mm', 'Seat angle': 'deg', 'Neck angle': 'deg', Spread: 'deg', 'Seats in all': 'count',
+    }); // prettier-ignore
+    expect(anglesIn('=Long * tan((Lean + 2) / 2) + sqr(Wide) * cos(30) - sin(Turn)')).toEqual(['Lean', 'Turn']); // prettier-ignore
   });
 
   it('a hole told as wide as its thread is drilled for it', () => {

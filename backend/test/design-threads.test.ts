@@ -474,12 +474,14 @@ describe('a thread that is left out', () => {
       expect(asked(what), what).toContain('a thread is really cut');
     }
     // It is no order to put a straight one on a cone all the same.
-    expect(asked('the thread in the holes')).toContain('none on a cone, as in a locking hole, and none at an angle'); // prettier-ignore
+    expect(asked('the thread in the holes')).toContain('none on a cone, as in a locking hole: one like that stays left out'); // prettier-ignore
   });
 
   it('is asked for with what can be made beside it, and with nothing else', () => {
     expect(asked('the hex socket and the thread')).toMatch(/six-sided.*and a thread is really cut/);
     expect(asked('the thread, the slot; the ball end')).toMatch(/a slot or a pocket.*one arc.*and a thread is really cut/); // prettier-ignore
+    // A hole at an angle can be made, with its thread.
+    expect(asked('the tilted M4 hole and its thread')).toMatch(/with “tilt”, and a thread is really cut.*also in one at an angle/); // prettier-ignore
     for (const what of [
       'the diamond knurl and the thread',
       'the thread and the core that narrows',
@@ -512,11 +514,10 @@ describe('a thread that is left out', () => {
       'the thread for the screw heads',
       'the thread in the round holes for the 3.5 screws',
       'the thread in the holes that holds the screw head',
-      // At an angle.
+      // At an angle COAL cuts one and SolidWorks doesn't: where it is named, somebody may have meant that.
       'the 15° M4 threaded hole',
       'the M4 thread in the hole at 15 degrees',
       'the M4 threaded hole at 15 degrees in the side',
-      'the tilted M4 hole and its thread',
       'the M4 thread in the angled hole',
       'the threaded hole that goes in at 20 degrees',
       'the thread in the hole along the bend',

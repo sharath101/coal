@@ -86,12 +86,18 @@ function byHandOf(key: string, recipe: DesignRecipe, { threads }: ReturnType<typ
   };
 }
 /** The same, with each number in it good to half a hundredth: two builds of a part differ by less. */
-function near(value: unknown): unknown {
-  if (typeof value === 'number') return expect.closeTo(value, 2);
-  if (Array.isArray(value)) return value.map(near);
+function near(value: unknown, digits = 2): unknown {
+  if (typeof value === 'number') return expect.closeTo(value, digits);
+  if (Array.isArray(value)) return value.map((own) => near(own, digits));
   if (!value || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, own]) => [key, near(own)]));
+  return Object.fromEntries(Object.entries(value).map(([key, own]) => [key, near(own, digits)]));
 }
+/** Where one round surface runs into another the library measures a part to about a hundred-thousandth of it, and not better. */
+const digitsOf = (key: string) => (key === 'angled-nail' ? 1 : 2);
+
+/** What is left of a sample when each of its steps has done what it should by hand. */
+const didOf = (key: string) =>
+  stepsDid(SAMPLES_BY_HAND[key]!(sizesOf(sampleOf(key).recipe)).did!).volumes.reduce((sum, v) => sum + v, 0); // prettier-ignore
 
 /** How much a part holds and where its middle is, by what each of its steps and its threads did. */
 function whole({ volumes, centres = [], threads }: Told): ChangedPart {
@@ -204,6 +210,20 @@ describe('COAL builds a part from its steps', () => {
         2 * PI * 0.125 * (12 - 0.5 / 3 + 4 + 0.5 / 3),
       0.01,
     ],
+    // What is at an angle is summed up line by line (round-bars.ts), for how it is told and with a size changed.
+    ['angled-plate', { x: 40, y: 20, z: 6 }, didOf('angled-plate'), 0.01],
+    ['angled-nail', { x: 40, y: 9, z: 9 }, didOf('angled-nail'), 0.05],
+    [
+      'angled-barrel',
+      {
+        x: 4 + 30 * Math.cos(PI / 6) + 6 * Math.sin(PI / 6),
+        y: 18,
+        // From the plate's foot to the top of the barrel's far end.
+        z: 30 + 12 + 30 * Math.sin(PI / 6) + 6 * Math.cos(PI / 6),
+      },
+      didOf('angled-barrel'),
+      0.01,
+    ],
     [
       'bone-screw',
       { x: 14, y: 8, z: 8 },
@@ -285,7 +305,7 @@ describe('COAL builds a part from its steps', () => {
     const facts = await builtWhole(design);
     const should = byHandOf(key, recipe, design);
     const { volumes, centres, threads } = facts;
-    expect({ volumes, centres, threads }).toEqual(near(should));
+    expect({ volumes, centres, threads }).toEqual(near(should, digitsOf(key)));
     const own = { ...whole(facts), volumeMm3: facts.volumeMm3 };
     const close = ({ volumeMm3, middle }: ChangedPart) => ({
       volumeMm3: expect.closeTo(volumeMm3, 1),

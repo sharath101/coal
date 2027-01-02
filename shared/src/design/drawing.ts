@@ -262,6 +262,13 @@ export const DrawingGap = z.discriminatedUnion('what', [
   z.object({ what: z.literal('blend'), count: z.number().int() }),
   /** Whatever else is cut into a round part. */
   z.object({ what: z.literal('cuts') }),
+  /** A hole at an angle, by how wide its bore is; `isBody`: or something round that stands at one. */
+  z.object({
+    what: z.literal('angled'),
+    diameter: z.number(),
+    count: z.number().int(),
+    isBody: z.literal(true).optional(),
+  }),
   /** Flat faces that stand at a slant. */
   z.object({ what: z.literal('slanted'), count: z.number().int() }),
   /** Straight and square faces that no view shows where they are. */

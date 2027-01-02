@@ -18,6 +18,7 @@ import {
   type ThreadFacts,
   type ThreadToCut,
 } from '@coal/shared';
+import { barIn, rod, slab } from './round-bars';
 
 /**
  * Made-up parts with threads, for the add-in's own tests (solidworks/tests/thread-samples.json): each way
@@ -601,6 +602,8 @@ function bow(a: P2, by: P2, b: P2): P2[] {
     return [middle[0] + radius * Math.cos(at), middle[1] + radius * Math.sin(at)];
   });
 }
+/** How far something at this angle goes aside for each millimetre in. */
+const slope = (degrees: number) => Math.tan((degrees * Math.PI) / 180);
 const plainBar = (axis: Axis, from: number, to: number, wide: number): Around => ({ axis, on: NOWHERE, outline: [[from, 0], [from, wide / 2], [to, wide / 2], [to, 0]] }); // prettier-ignore
 
 /**
@@ -680,6 +683,60 @@ export const SAMPLES_BY_HAND: Readonly<Record<string, (v: Sizes) => ByHand>> = {
       did: [
         [all.volume, [all.along, 0, 0]],
         [-ring, [v('Groove place'), 0, 0]],
+      ],
+      round: [],
+      threads: () => [],
+    };
+  },
+  'angled-plate': (v) => {
+    const [high, hole, sink, x] = [
+      v('Thickness'),
+      v('Screw hole'),
+      v('Seat'),
+      v('Seats apart') / 2,
+    ];
+    const narrows = Math.tan((v('Seat cone') * Math.PI) / 360);
+    const bored = (side: number) => {
+      // Far enough on and back that it goes right through. What the cone takes is all round that, from the face on.
+      const way: P3 = [side * slope(v('Angle out')), slope(v('Angle up')), -1];
+      const bar = { at: [side * x, 0, high] as P3, way, wide: hole, on: 3 * high, back: 3 * high };
+      const seat = { ...bar, wide: sink, within: hole, narrows, on: (sink - hole) / 2 / narrows };
+      return less(together(barIn(bar, slab([0, 0, 1], 0, high)), barIn(seat, slab([0, 0, 1], 0, high)))); // prettier-ignore
+    };
+    return {
+      did: [[v('Length') * v('Width') * high, [0, 0, high / 2]], bored(1), bored(-1)],
+      round: [],
+      threads: () => [],
+    };
+  },
+  'angled-nail': (v) => {
+    const [long, nail, mark, deep] = [v('Length'), v('Nail'), v('Mark'), v('Mark depth')];
+    const inNail = rod([1, 0, 0], nail);
+    const bar = { at: [-long / 4, 0, 0] as P3, way: [-slope(v('Neck angle') - 90), -1, 0] as P3, wide: v('Screw hole'), on: nail, back: nail }; // prettier-ignore
+    const marks = Array.from({ length: v('Marks') }, (_, i): [number, P3] => {
+      const turn = (TURN * i) / v('Marks');
+      // From the first, on its top, round as a right-handed screw goes in along X.
+      const out: P3 = [0, -Math.sin(turn), Math.cos(turn)];
+      const at = out.map((u, k) => (u * nail) / 2 + (k === 0 ? long / 4 : 0)) as P3;
+      return less(barIn({ at, way: out.map((u) => -u) as P3, wide: mark, on: deep }, inNail));
+    });
+    return {
+      did: [[held(nail, long), NOWHERE], less(barIn(bar, inNail)), marks[0]!, together(...marks.slice(1))], // prettier-ignore
+      round: [],
+      threads: () => [],
+    };
+  },
+  'angled-barrel': (v) => {
+    const [high, barrel, long, place] = [v('Thickness'), v('Barrel'), v('Barrel length'), v('Barrel place')]; // prettier-ignore
+    const bar = { at: [high / 2, 0, place] as P3, way: [1, 0, slope(v('Barrel angle') - 90)] as P3, on: long }; // prettier-ignore
+    const inPlate = slab([1, 0, 0], 0, high);
+    // Through the plate, and on through what stands on it.
+    const bore = { ...bar, wide: v('Bore') };
+    return {
+      did: [
+        [v('Plate length') * v('Plate width') * high, [high / 2, 0, 0]],
+        barIn({ ...bar, wide: barrel }, inPlate, true),
+        less(together(barIn({ ...bore, back: 2 * high }, inPlate), barIn(bore, inPlate, true))),
       ],
       round: [],
       threads: () => [],

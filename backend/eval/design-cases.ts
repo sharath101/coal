@@ -9,6 +9,7 @@ import {
   threadNotices,
   threadOf,
   threadsToCut,
+  vectors,
   walk,
   type Axis,
   type Design,
@@ -18,6 +19,9 @@ import {
   type SolidOutline,
   type SolidStep,
 } from '@coal/shared';
+
+const { cross, dot, plus, times } = vectors;
+type Place3 = vectors.Place3;
 
 /**
  * The design exam's questions (docs/solidworks.md#designing-with-the-assistant): made-up parts, as a
@@ -293,19 +297,85 @@ function wrongScrew(
   ];
 }
 
-/** Where the holes of one kind open, with those of their rows, circles and mirror images: found as their threads are. */
-function mouthsOf(steps: readonly SolidStep[], isAsked: (hole: InHole) => boolean) {
-  const known = new Map<string, ReturnType<typeof moved>[]>();
+/** Where a hole opens, and the way it goes in. */
+interface HoleLine {
+  at: Place3;
+  way: Place3;
+}
+/** Those of the holes of one kind, with their rows, circles and mirror images: found as their threads are. */
+function linesOf(steps: readonly SolidStep[], isAsked: (hole: InHole) => boolean): HoleLine[] {
+  const known = new Map<string, HoleLine[]>();
   const asked = steps.flatMap((s): SolidStep[] => {
     if (s.do !== 'hole') return s.do === 'thread' ? [] : [s];
     const { thread: _, ...plain } = s;
     return [isAsked(s) ? { ...plain, thread: { diameter: s.diameter + 1, pitch: 1, depth: 1 } } : plain]; // prettier-ignore
   });
   for (const t of threadsToCut(asked)) {
-    const first = t.do === 'copy' ? t.of.flatMap((name) => known.get(name)!) : [t.hole!.on];
-    known.set(t.name, t.do === 'copy' ? first.flatMap((p) => t.moves.map((m) => moved(p, m))) : first); // prettier-ignore
+    const first = t.do === 'copy' ? t.of.flatMap((name) => known.get(name)!) : [{ at: t.hole!.on, way: t.hole!.way }]; // prettier-ignore
+    const copies = (move: Parameters<typeof moved>[1]) =>
+      first.map(({ at, way }): HoleLine => {
+        const to = moved(at, move);
+        return { at: to, way: plus(moved(plus(at, way), move), times(to, -1)) };
+      });
+    known.set(t.name, t.do === 'copy' ? t.moves.flatMap(copies) : first);
   }
   return [...known.values()].flat();
+}
+const mouthsOf = (...args: Parameters<typeof linesOf>) => linesOf(...args).map(({ at }) => at);
+
+const degrees = (radians: number) => (radians * 180) / PI;
+const isAbout = (a: number, b: number, within = 0.1) => Math.abs(a - b) <= within;
+/** How far a line leans off one direction of the part toward another, in degrees, as the view from the side shows it. Below nothing is the other way. */
+const leans = (way: Place3, from: number, toward: number) =>
+  degrees(Math.atan2(way[toward]!, Math.abs(way[from]!)));
+/** The angle between two lines, whichever way each goes. */
+const between = (a: Place3, b: Place3) =>
+  degrees(Math.acos(Math.min(1, Math.abs(dot(a, b)) / Math.hypot(...a) / Math.hypot(...b))));
+/** How far apart two lines pass each other, or for two that run side by side how far it is from the one to the other. */
+function apart(a: HoleLine, b: HoleLine): number {
+  const [across, off] = [cross(a.way, b.way), plus(b.at, times(a.at, -1))];
+  const wide = Math.hypot(...across);
+  return wide > 1e-6 ? Math.abs(dot(off, across)) / wide : Math.hypot(...cross(off, a.way)) / Math.hypot(...a.way); // prettier-ignore
+}
+/** How far along one direction of the part its first two lines come nearest to each other. */
+function meetsAt([a, b]: HoleLine[], axis: number): number {
+  if (!a || !b) return NaN;
+  const [u, v, off] = [a.way, b.way, plus(b.at, times(a.at, -1))];
+  const across = cross(u, v);
+  const on = dot(cross(off, v), across) / dot(across, across);
+  return a.at[axis]! + u[axis]! * on;
+}
+/** Which direction of its frame a part measures this along: 0, 1 or 2, or -1 for none. */
+const along = (p: DesignProposal, size: number) =>
+  Object.values(p.facts!.sizeMm).findIndex((v) => isAbout(v, size, 0.03));
+/** Each thing that isn't so, in words. */
+const unless = (...all: [isSo: boolean, words: string][]): string[] =>
+  all.flatMap(([isSo, words]) => (isSo ? [] : [words]));
+const said = (values: number[]) => values.map((v) => v.toFixed(1)).join(', ') || 'none';
+
+/** What is inside two round bars that cross in their middles, at this angle off square: slice by slice. */
+function crossing(wide: number, narrow: number, tilt: number): number {
+  const [n, r, R] = [4000, narrow / 2, wide / 2];
+  let sum = 0;
+  for (let i = 0; i < n; i += 1) {
+    const y = -r + (narrow * (i + 0.5)) / n;
+    sum += (4 * Math.sqrt(r * r - y * y) * Math.sqrt(R * R - y * y) * narrow) / n;
+  }
+  return sum / Math.cos((tilt * PI) / 180);
+}
+/** What is left of a round pin whose tip has three flat faces at this angle to it: slice by slice from the tip on. */
+function trocar(wide: number, long: number, angle: number): number {
+  const [n, r, grows] = [4000, wide / 2, Math.tan((angle * PI) / 180)];
+  const deep = r / grows;
+  let sum = PI * r * r * (long - deep);
+  for (let i = 0; i < n; i += 1) {
+    // Each face is so far from the middle there. The triangle between them has its corners cut off by the round of the pin.
+    const a = (r * (i + 0.5)) / n;
+    const over = Math.acos(a / r);
+    const area = 2 * a < r ? 3 * Math.sqrt(3) * a * a : PI * r * r - 3 * (r * r * over - a * Math.sqrt(r * r - a * a)); // prettier-ignore
+    sum += (area * deep) / n;
+  }
+  return sum;
 }
 
 /** An answer sentence by sentence. The point in a number ends none. */
@@ -761,6 +831,143 @@ export const DESIGN_CASES: DesignCase[] = [
         ...(openings === 5 ? [] : [`it has ${openings} openings along its middle, should be 5`]),
         ...(leaves(p, /ramp|slop|slid|compress/i) ? [] : ['it does not say that the ramp is left out']),
       ]; // prettier-ignore
+    },
+  },
+  {
+    // What the first designer asked for, and COAL couldn't make until it knew of angles.
+    id: 'screws-up-and-down',
+    say: [
+      'A neck cage that is held by its own two screws: 16 wide, 13 deep and 7 high, its upright corners rounded 2.5, with one window through it from top to bottom that leaves a wall of 3 at both sides. In the front two holes of 3.5 for the screws, 4 to each side of the middle: one goes up at 35 degrees and the other down at 35 degrees, both 8 degrees inwards. Each has a seat for the head, 5.5 wide and 2 deep. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (!p?.facts) return ['no part was proposed'];
+      const [side, deep, high] = [16, 13, 7].map((v) => along(p, v)) as [number, number, number];
+      if (Math.min(side, deep, high) < 0) return [`size ${JSON.stringify(p.facts.sizeMm)}`];
+      const isScrew = (h: InHole) => isAbout(h.diameter, 3.5, 0.01);
+      const lines = linesOf(p.solid, isScrew);
+      const [up, inwards] = [high, side].map((axis) => lines.map((l) => leans(l.way, deep, axis))) as [number[], number[]]; // prettier-ignore
+      const seats = p.solid.filter((s): s is InHole => s.do === 'hole' && isScrew(s)).map((s) => s.counterbore); // prettier-ignore
+      return unless(
+        [lines.length === 2, `it has ${lines.length} holes for a screw, not 2`],
+        [lines.every((l) => l.way[deep]! * lines[0]!.way[deep]! > 0), 'its screws come from two sides'], // prettier-ignore
+        [up.every((v) => isAbout(Math.abs(v), 35, 0.5)) && up[0]! * (up[1] ?? 0) < 0, `its screws go up by ${said(up)} degrees, should be 35 and -35`], // prettier-ignore
+        // Toward the middle from whichever side they are on.
+        [lines.every((l, i) => isAbout(-inwards[i]! * Math.sign(l.at[side]!), 8, 0.5)), `they go to the side by ${said(inwards)} degrees, from ${said(lines.map((l) => l.at[side]!))}: should be 8 inwards`], // prettier-ignore
+        [seats.every((s) => s && isAbout(s.diameter, 5.5) && isAbout(s.depth, 2)), 'a seat is missing, or is another'], // prettier-ignore
+        [!leaves(p, /angle|tilt|slant|°|degree/i), 'it leaves out what it could have made'],
+      );
+    },
+  },
+  {
+    id: 'nail-at-130',
+    say: [
+      'A short piece of a nail to try screws in: round, 11 mm, 120 long. One hole of 6.5 right through its middle for the neck screw, at 130 degrees to the nail. Where the two middles cross is 35 from one end. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      const wrong = part(p, [120, 11, 11], PI * 5.5 ** 2 * 120 - crossing(11, 6.5, 40), 0.001);
+      if (!p?.facts || wrong.length > 0) return wrong;
+      const nail = along(p, 120);
+      const [line] = linesOf(p.solid, (h) => isAbout(h.diameter, 6.5, 0.01));
+      if (!line) return ['it has no hole for the screw'];
+      const middle: HoleLine = { at: [0, 0, 0], way: [0, 1, 2].map((k) => Number(k === nail)) as Place3 }; // prettier-ignore
+      // Where its line comes nearest to that of the nail, from the one end or from the other.
+      const aside = line.way.filter((_, k) => k !== nail);
+      const off = line.at.filter((_, k) => k !== nail);
+      const on = -(off[0]! * aside[0]! + off[1]! * aside[1]!) / Math.hypot(...aside) ** 2;
+      const x = line.at[nail]! + line.way[nail]! * on;
+      const body = reach(p.solid[0]!, 'XYZ'[nail] as Axis) ?? [0, 0];
+      return unless(
+        [isAbout(between(line.way, middle.way), 50, 0.2), `the hole is at ${between(line.way, middle.way).toFixed(1)} degrees to the nail, should be 50, which is 130 from the other side`], // prettier-ignore
+        [body.some((end) => isAbout(Math.abs(x - end), 35, 0.02)), `it crosses the nail at ${x.toFixed(2)}, and that goes from ${body.join(' to ')}`], // prettier-ignore
+      );
+    },
+  },
+  {
+    id: 'cup-holes',
+    say: [
+      'A cup for a hip, only its shape: half of a hollow ball, 52 across outside, its wall 4 thick. Three screw holes of 6.5 through the wall, spread evenly round the cup, each 30 degrees from the top of the dome and pointing at the centre of the ball. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      const half = (r: number) => (2 / 3) * PI * r ** 3;
+      const upTo = (r: number) => half(r) - (2 / 3) * PI * (r * r - 3.25 ** 2) ** 1.5;
+      const wrong = part(p, [52, 52, 26], half(26) - half(22) - 3 * (upTo(26) - upTo(22)), 0.003);
+      if (!p?.facts || wrong.length > 0) return wrong;
+      const top = along(p, 26);
+      const lines = linesOf(p.solid, (h) => isAbout(h.diameter, 6.5, 0.01));
+      const steep = lines.map((l) => degrees(Math.acos(Math.abs(l.way[top]!) / Math.hypot(...l.way)))); // prettier-ignore
+      return unless(
+        [lines.length === 3, `it has ${lines.length} screw holes, not 3`],
+        [steep.every((v) => isAbout(v, 30, 0.2)), `they are ${said(steep)} degrees from the top`],
+        // By symmetry they meet on the cup's own axis in any case: it is to be the middle of the ball, which lies in the plane of the rim.
+        [lines.every((l) => apart(l, lines[0]!) < 0.02) && [-26, -13, 0, 13, 26].some((rim) => isAbout(meetsAt(lines, top), rim, 0.05)), `they meet at ${meetsAt(lines, top).toFixed(2)}, and that is not the centre of the ball`], // prettier-ignore
+      );
+    },
+  },
+  {
+    id: 'hip-barrel',
+    say: [
+      'A side plate for a sliding hip screw, flat for now: 80 long, 19 wide, 6 thick. On its top face, 20 from one end, stands a barrel, 12.6 across, at 135 degrees to the plate. It is 38 long, measured along its own middle from the top face. A bore of 8 goes right through the barrel and the plate. No other holes. Propose it, no questions.',
+    ],
+    check: ({ design }) => {
+      const p = design.proposal;
+      if (!p?.facts) return ['no part was proposed'];
+      // A slanted bar that a level face cuts is as long as its own middle.
+      const volume = 80 * 19 * 6 + PI * 6.3 ** 2 * 38 - PI * 16 * (38 + 6 * Math.SQRT2);
+      const [bore] = linesOf(p.solid, (h) => isAbout(h.diameter, 8, 0.01));
+      const thick = p.solid.flatMap((s) => (s.do === 'pull' && !s.tilt ? [PLANE_AXES[s.plane].out] : []))[0]; // prettier-ignore
+      const k = 'XYZ'.indexOf(thick ?? 'X');
+      const steep = bore ? degrees(Math.acos(Math.abs(bore.way[k]!) / Math.hypot(...bore.way))) : 0;
+      return [
+        ...unless(
+          [isAbout(p.facts.volumeMm3, volume, volume * 0.01), `volume ${p.facts.volumeMm3}, should be ${Math.round(volume)}`], // prettier-ignore
+          [Object.values(p.facts.sizeMm).some((v) => isAbout(v, 19, 0.02)), `size ${JSON.stringify(p.facts.sizeMm)}`], // prettier-ignore
+          [!!bore && isAbout(steep, 45, 0.2), `its bore is ${steep.toFixed(1)} degrees off the plate’s own way, should be 45`], // prettier-ignore
+        ),
+      ];
+    },
+  },
+  {
+    id: 'trocar-pin',
+    say: [
+      'A steel pin, 4 mm, 60 long, with a three-sided trocar tip at one end: three flat faces that meet in a point, each at 15 degrees to the length of the pin. Propose it, no questions.',
+    ],
+    check: ({ design }) => part(design.proposal, [60, 4, 4], trocar(4, 60, 15), 0.002),
+  },
+  {
+    // The face is slanted, and COAL said that it can't be drawn on.
+    id: 'into-a-slanted-face',
+    openPart: plateOpen({
+      title: 'made-up wedge',
+      sizeMm: { x: 30, y: 12, z: 18 },
+      min: [-15, -6, 0],
+      max: [15, 6, 18],
+      selection: [
+        {
+          kind: 'face',
+          faces: null,
+          normal: [0.5, 0, 0.866025404],
+          min: [-15, -6, 0.68],
+          max: [15, 6, 18],
+          clicked: [2.5, 1.2, 7.8964],
+        },
+      ],
+    }),
+    say: ['a 3 mm hole here, 6 deep, straight into this face'],
+    check: ({ design }) => {
+      const p = design.proposal;
+      const [step] = p?.solid ?? [];
+      if (p?.kind !== 'change' || step?.do !== 'hole') return ['no hole was proposed'];
+      const [line, ...more] = linesOf(p.solid, () => true);
+      const off = degrees(Math.acos(Math.min(1, -dot(line!.way, [0.5, 0, 0.866025404]))));
+      return unless(
+        [more.length === 0 && isAbout(step.diameter, 3, 0.01), 'it is no single hole of 3'],
+        [off < 0.1, `it goes in ${off.toFixed(1)} degrees off straight`],
+        [Math.hypot(...plus(line!.at, [-2.5, -1.2, -7.8964])) < 0.02, `it begins at ${line!.at.map((v) => v.toFixed(2)).join(', ')}, and they clicked 2.5, 1.2, 7.9`], // prettier-ignore
+        [isAbout(Math.abs(step.to - step.from), 6, 0.01), `it is ${Math.abs(step.to - step.from)} deep`], // prettier-ignore
+      );
     },
   },
   {

@@ -2834,6 +2834,8 @@
       "gaps": {
         "open": "This part is not a closed solid, so something of it can be missing. Mend the part first, and make the drawing again.",
         "hole": "{count, plural, one {One hole, Ø{diameter}: its size and where it is} other {# holes, Ø{diameter}: their size and where they are}}",
+        "angled": "{count, plural, one {One hole at an angle, Ø{diameter}: its size, where it is and its angle} other {# holes at an angle, Ø{diameter}: their size, where they are and their angle}}",
+        "angledBody": "{count, plural, one {One round body at an angle, Ø{diameter}: its size, where it is and its angle} other {# round bodies at an angle, Ø{diameter}: their size, where they are and their angle}}",
         "threads": "The threads",
         "thread": "{name}, which is missing in the part",
         "threadEnd": "How long {name} is",

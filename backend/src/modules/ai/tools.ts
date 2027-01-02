@@ -68,11 +68,13 @@ import {
   type StandingPart,
   type WebRef,
   type WebLookup,
+  crossedTilts,
   inRightWords,
   justMissed,
   solveDesign,
   solveDimensions,
   threadNotices,
+  throughInWords,
   unaskedMarks,
 } from '@coal/shared';
 import { z } from 'zod';
@@ -1601,8 +1603,9 @@ const nextFor = (p: DesignProposal, env: ToolCallEnv): string =>
  * misses, what a designer would ask of its threads, and where a rounding went that was picked by its
  * width (docs/ai-issues.md, R20 and R21).
  */
-function noticed({ proposal, roundedAt }: EndpointOutput<typeof proposeDesign>) {
+function noticed({ proposal, roundedAt, goesThrough }: EndpointOutput<typeof proposeDesign>) {
   const { facts, sizes = [], solid = [] } = proposal ?? {};
+  const through = throughInWords(goesThrough);
   const all = facts
     ? [
         ...justMissed(sizes, facts, solid).map(
@@ -1610,9 +1613,11 @@ function noticed({ proposal, roundedAt }: EndpointOutput<typeof proposeDesign>) 
             `Along ${m.axis.toUpperCase()} the part measures ${m.is} mm from end to end, and “${m.name}” says ${m.value}. ${m.is > m.value ? 'Something reaches past it, such as an arc that bulges out beyond the corners it goes through' : 'Something takes a little off it, such as teeth or an edge'}.`,
         ),
         ...threadNotices(sizes, solid, facts),
+        ...crossedTilts(solid),
       ]
     : [];
   return {
+    ...(Object.keys(through).length > 0 && { goesThrough: through }),
     ...(roundedAt.length > 0 && {
       roundedAt: Object.fromEntries(roundedAt.map(({ step, at }) => [step, at])),
     }),
@@ -1623,9 +1628,14 @@ const SEE_NOTICED =
   'First see “noticed”: put it right and send the whole part again, but never by changing a size they gave. Where only that would help, or nothing does, or they want it so, it stays: say it in one sentence, with its numbers.';
 const SEE_ROUNDED =
   'See “roundedAt”: the middle of each edge that was rounded or bevelled there. If that is not the edge you meant, take the step out, name that edge in “leftOut”, and send the whole part again.';
+/** A hole that leaned to the wrong side came out of the wrong face, and the picture of the part didn't tell the assistant. */
+const SEE_THROUGH =
+  'See “goesThrough”: where the middle of each tilted hole goes into the part and comes out again. Look whether that is where they want it: out of the right side, and clear of the edges. If not, put its side, its place or its depth right and send the whole part again, never by changing an angle they gave. If it is, go on.';
 const SAY_NOTICED = 'What is under “noticed” stays: say it in one sentence, with its numbers.';
 const SAY_ROUNDED =
   'See “roundedAt”: the middle of each edge that was rounded or bevelled there. If that is not the edge you meant, say so in one sentence.';
+const SAY_THROUGH =
+  'See “goesThrough”: where the middle of each tilted hole goes into the part and comes out again. If one comes out where they can’t want it, say so in one sentence.';
 /**
  * What is to be done with that before anything else: it is put right, or only said once the part can't be sent again
  * in this reply.
@@ -1633,6 +1643,7 @@ const SAY_ROUNDED =
 const toSee = (seen: ReturnType<typeof noticed>, maySend = true): string[] => [
   ...(seen.noticed ? [maySend ? SEE_NOTICED : SAY_NOTICED] : []),
   ...(seen.roundedAt ? [maySend ? SEE_ROUNDED : SAY_ROUNDED] : []),
+  ...(seen.goesThrough ? [maySend ? SEE_THROUGH : SAY_THROUGH] : []),
 ];
 
 function proposed(
@@ -1791,9 +1802,13 @@ const CAN_BE_MADE: readonly [RegExp, string][] = [
     'a curved side of a turned part is one arc in its outline, by a “through” place between two corners',
   ],
   [/\b(taper\w*|nose)\b/i, 'a face that slopes one way is a wedge cut off it'],
+  [
+    /\b(?:angled|tilt\w*|slant\w*|oblique\w*|at an? (?:\w+ )?angle|\d+(?:\.\d+)? ?deg(?:rees?)?)\b|\d ?°/i,
+    'a hole, a cut or a body at an angle is told as if it went straight in, with “tilt”',
+  ],
 ];
 const A_THREAD_IS_CUT =
-  'a thread is really cut, by the step thread on a shaft and by “thread” in a hole, but none on a cone, as in a locking hole, and none at an angle: one like that stays left out';
+  'a thread is really cut, by the step thread on a shaft and by “thread” in a hole, also in one at an angle, but none on a cone, as in a locking hole: one like that stays left out';
 
 /**
  * What is said of a thing that can't be made, however much else is in the same line: “the slot in
@@ -1801,7 +1816,7 @@ const A_THREAD_IS_CUT =
  * assistant made both halves as one piece and said nothing (docs/ai-issues.md, R20).
  */
 const CANNOT_BE_MADE =
-  /\b(angle[ds]?|tilt\w*|slant\w*|oblique|degrees?|spiral\w*|helix|helical|flutes?|twist\w*|knurl\w*|diamonds?|bones?|contour\w*|blend\w*|mov(e|es|ing|able)|hal(f|ves)|joints?|hinge\w*|pivot\w*|ratchet\w*|(?:other|second|separate|moving|two) pieces?|assembl\w*|ramps?|text|letters?|numbers|engrav\w*|lattice|porous|(?:both|two) ways)\b|°/i;
+  /\b(spiral\w*|helix|helical|flutes?|twist\w*|knurl\w*|diamonds?|bones?|contour\w*|blend\w*|mov(e|es|ing|able)|hal(f|ves)|joints?|hinge\w*|pivot\w*|ratchet\w*|(?:other|second|separate|moving|two) pieces?|assembl\w*|ramps?|text|letters?|numbers|engrav\w*|lattice|porous|(?:both|two) ways)\b/i;
 
 /** How each thing that a line names is made; none where something in it can't be. */
 const waysOf = (line: string): string[] =>

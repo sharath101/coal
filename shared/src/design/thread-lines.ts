@@ -91,10 +91,12 @@ function about(
 const isOlder = (bridge: number) => bridge > 0 && bridge < CUTS_FROM;
 
 /**
- * Whether its line runs along none of the part's directions, as a hole square to a bend can. SolidWorks is not asked
- * for such a thread: it has no plane to draw the groove on (`threadsForSolidWorks`).
+ * Whether its line runs along none of the part's directions, as that of a hole at an angle, or square to a bend.
+ * SolidWorks is not asked for such a thread: it has no plane to draw the groove on (`threadsForSolidWorks`). Nor for copies
+ * of one: what they repeat isn't there.
  */
-const isSlanted = (t: ThreadFacts): boolean => t.cut && !!t.at && !t.at.way.some(isInLine);
+const isSlanted = (t: Threads, all: readonly Threads[]): boolean =>
+  t.cut && (t.at ? !t.at.way.some(isInLine) : t.copies.some((name) => all.some((o) => o.name === name && isSlanted(o, all)))); // prettier-ignore
 
 /** Why each thread that COAL cut is not cut in the part SolidWorks made, by its name; nothing of those that are. */
 export function notThere(
@@ -107,7 +109,7 @@ export function notThere(
     !!built?.untried.includes(name) || !!all.find((t) => t.name === name)?.copies.some(isUntried);
   const why = (t: Threads): NotThere => {
     // Neither an update of COAL there nor to build the part again helps these.
-    if (isSlanted(t)) return 'slanted';
+    if (isSlanted(t, all)) return 'slanted';
     if (isOlder(bridge)) return 'marked';
     // Such an old one never tried to cut any. Where nobody kept which one built the part, it was one of those. And in an
     // ordinary browser nobody knows which one is there by now.
@@ -132,7 +134,7 @@ function inSolidWorks(
     if (line !== 'untried' && line !== 'slanted') return about(line, own);
     return [true, false].flatMap((has) => about(line, own.filter((t) => t.hasMark === has))); // prettier-ignore
   });
-  const upright = cut.filter((t) => !isSlanted(t));
+  const upright = cut.filter((t) => !isSlanted(t, cut));
   if (!isOlder(bridge) || upright.every((t) => why.has(t.name))) return told;
   // One that can't make the part at all says so at the Build button.
   const willBe = bridge < bridgeFor(proposal.solid) ? [] : about('willBeMarked', upright);

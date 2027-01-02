@@ -142,11 +142,12 @@ namespace Coal.AddIn
             FeaturesOf(model).Where(f => f.GetTypeName2() == "RefPlane").Take(3).ElementAtOrDefault(plane.Number - 1)
                 ?? throw new DesignException("The part's own planes were not found.");
 
-        private void Hide(IFeature feature) => comfort.Do("putting a plane, an axis or a curve out of sight", () =>
+        private void Hide(IFeature feature) => OutOfSight("a plane, an axis or a curve", feature, () => model.BlankRefGeom());
+        private void OutOfSight(string what, IFeature feature, Action hide) => comfort.Do($"putting {what} out of sight", () =>
         {
             model.ClearSelection2(true);
             feature.Select2(false, 0);
-            model.BlankRefGeom();
+            hide();
             model.ClearSelection2(true);
         });
 
@@ -178,19 +179,116 @@ namespace Coal.AddIn
 
         private IFeature Sketch(Drawing drawing, string name, Made made, (P2 From, P2 To)? axis = null)
         {
-            var feature = Sketch(drawing, PlaneAt(drawing.Plane, drawing.Level, name + " level", made.Planes), name + " sketch", name, made, axis);
+            var stand = drawing.Tilt == null ? null : StandOf(drawing.Tilt, name, made);
+            made.FacesBack = stand?.FacesBack == true;
+            var feature = Sketch(drawing, stand?.Plane ?? PlaneAt(drawing.Plane, drawing.Level, name + " level", made.Planes), name + " sketch", name, made, axis, stand?.Start);
             made.Plan = drawing.Plan;
             return feature;
         }
 
-        /// <summary>`called`: its own name; `name` is the step's, for the log.</summary>
-        private IFeature Sketch(Drawing drawing, IFeature plane, string called, string name, Made made, (P2 From, P2 To)? axis = null)
+        // A plane at an angle
+
+        /// <summary>What a tilted step is drawn on: its plane, which way that faces, and the sketch whose line it was turned about first.</summary>
+        private sealed class Stand
+        {
+            public readonly IFeature Plane, Start;
+            public readonly string Name;
+            public readonly bool FacesBack;
+            public Stand(IFeature plane, IFeature start, bool facesBack) { Plane = plane; Start = start; FacesBack = facesBack; Name = plane.Name; }
+        }
+        /// <summary>A hole and its wider mouth stand on one: it is made with the first, and goes with that.</summary>
+        private readonly Dictionary<Tilt, Stand> stands = new Dictionary<Tilt, Stand>();
+
+        /// <summary>
+        /// The plane of a tilted step, made as a designer does it: a sketch with the place that it is turned about, and a line from there; a
+        /// plane through that line at the angle; and for two angles a line on that plane, and a plane through it. All of it is kept out of sight.
+        /// </summary>
+        private Stand StandOf(Tilt tilt, string name, Made made)
+        {
+            if (stands.TryGetValue(tilt, out var there)) return there;
+            IFeature Line(int turn, IFeature on, IFeature? start)
+            {
+                var plan = turn == 0 ? tilt.Start : tilt.Again;
+                var none = Array.Empty<IReadOnlyList<Piece>>();
+                var drawing = turn == 0 ? new Drawing(tilt.Plane, tilt.Level, none, plan) : new Drawing(tilt, none, plan, turn);
+                var line = Sketch(drawing, on, name + (turn == 0 ? " start" : " turn"), name, made, tilt.Hinge(turn), start);
+                made.Planes.Add((line, null));
+                OutOfSight("a sketch", line, () => model.BlankSketch());
+                return line;
+            }
+            IFeature plane = PlaneAt(tilt.Plane, tilt.Level, name + " level", made.Planes), start = Line(0, plane, null), line = start;
+            bool facesBack = false;
+            for (int turn = 0; turn < tilt.Ways.Count; turn++)
+            {
+                if (turn > 0) line = Line(turn, plane, start);
+                bool isLast = turn == tilt.Ways.Count - 1;
+                plane = PlaneThrough(line, plane, tilt.Ways[turn].Turn, tilt.After(turn + 1), tilt.Way, name, isLast ? " plane" : " first plane", out facesBack);
+                made.Planes.Add((plane, null));
+                made.Turned.Add(plane);
+            }
+            return stands[tilt] = new Stand(plane, start, facesBack);
+        }
+
+        /// <summary>
+        /// A plane through the line of a sketch, at an angle to the plane that the line is on. To which side it is turned SolidWorks decides by
+        /// the way the line was drawn and both planes face: so it is read back how the new one stands, and the other side is tried. Others who did
+        /// it by program had to do the same.
+        /// </summary>
+        private IFeature PlaneThrough(IFeature line, IFeature from, double degrees, Design.Frame lies, P3 way, string name, string which, out bool facesBack)
+        {
+            const int Flip = (int)swRefPlaneReferenceConstraints_e.swRefPlaneReferenceConstraint_OptionFlip;
+            var middle = lies.Origin;
+            bool PickLine()
+            {
+                // By its name, as the centre line of what is turned was picked at the trial; or itself.
+                if (comfort.Ask("picking a line by its name", false, () => model.Extension.SelectByID2("Line1@" + line.Name, "EXTSKETCHSEGMENT", middle.X / Metre, middle.Y / Metre, middle.Z / Metre, true, 1, null, 0))) return true;
+                var data = (SelectData)((ISelectionMgr)model.SelectionManager).CreateSelectData();
+                data.Mark = 1;
+                return List<ISketchSegment>((line.GetSpecificFeature2() as ISketch)?.GetSketchSegments()).FirstOrDefault()?.Select4(true, data) == true;
+            }
+            // Beyond a right angle it is the same plane from behind: then its angle is no size of the designer's, and they are told.
+            foreach (var (angle, flip) in new[] { (degrees, 0), (degrees, Flip), (180 - degrees, 0), (180 - degrees, Flip) })
+            {
+                model.ClearSelection2(true);
+                if (!from.Select2(false, 0) || !PickLine()) break;
+                if (!(model.FeatureManager.InsertRefPlane((int)swRefPlaneReferenceConstraints_e.swRefPlaneReferenceConstraint_Angle | flip, angle * Math.PI / 180,
+                    (int)swRefPlaneReferenceConstraints_e.swRefPlaneReferenceConstraint_Coincident, 0, 0, 0) is IFeature feature)) continue;
+                var placed = (double[])((IRefPlane)feature.GetSpecificFeature2()).Transform.ArrayData;
+                // Its own two directions, the way it faces, and a place on it.
+                P3 Row(int i) => new P3(placed[i], placed[i + 1], placed[i + 2]);
+                var (faces, on) = (Row(6), Place(placed, 9));
+                log(FormattableString.Invariant($"  (“{name}{which}” at {angle:0.###}°{(flip == 0 ? "" : ", turned round")}: along {Row(0)} and {Row(3)}, facing {faces})"));
+                if (Math.Abs(faces.Dot(lies.Normal)) > 1 - 1e-8 && Math.Abs(on.Along(middle, -1).Dot(lies.Normal)) < 1e-4)
+                {
+                    Rename(feature, name + which);
+                    Hide(feature);
+                    facesBack = faces.Dot(way) < 0;
+                    return feature;
+                }
+                // Where SolidWorks doesn't take it away again the part is right all the same, and the designer is told of it.
+                stayed.Add(feature.Name);
+                comfort.Do("taking away a plane that is turned the other way", () => Delete(feature));
+            }
+            throw new DesignException(FormattableString.Invariant($"“{name}”: SolidWorks made no plane at {degrees:0.##}° for it."));
+        }
+
+        /// <summary>The place that a tilted step is turned about: the end of its first line that lies there.</summary>
+        private Func<ISketchPoint?> TurnedAbout(IFeature start, P3 place) => () =>
+        {
+            if (!(start.GetSpecificFeature2() is ISketch sketch)) return null;
+            var at = Moved(app, place, sketch.ModelToSketchTransform);
+            return List<ISketchPoint>(sketch.GetSketchPoints2()).OrderBy(p => Math.Abs(p.X * Metre - at.X) + Math.Abs(p.Y * Metre - at.Y)).FirstOrDefault();
+        };
+
+        /// <summary>`called`: its own name; `name` is the step's, for the log. `start`: for a sketch of a tilted step, the one with the place that it is turned about.</summary>
+        private IFeature Sketch(Drawing drawing, IFeature plane, string called, string name, Made made, (P2 From, P2 To)? axis = null, IFeature? start = null)
         {
             // A list of its own: what is drawn again lets go of what held it before, and a thread has two sketches.
             var held = new List<Held>();
             // To measure a part with threads takes SolidWorks a while: it was done right before, mostly.
             double whole = measured ?? Volume();
-            var feature = new Sketcher(app, model, log, comfort, drawing, name).Draw(plane, axis, held, out bool loose, out bool isHeldPlainly);
+            var zero = start == null ? null : TurnedAbout(start, drawing.Lies.Origin);
+            var feature = new Sketcher(app, model, log, comfort, drawing, name, zero).Draw(plane, axis, held, out bool loose, out bool isHeldPlainly);
             made.Held.AddRange(held);
             made.Loose |= loose;
             if (isHeldPlainly && !loose)
@@ -222,11 +320,15 @@ namespace Coal.AddIn
             /// <summary>The numbers of it that follow the sizes by now, by which formula, and what they were before.</summary>
             public readonly List<(IDimension Dimension, string Equation, double Was)> Driven = new List<(IDimension, string, double)>();
             public SketchPlan? Plan;
+            /// <summary>Of a step that is tilted: the planes that were turned for it, one after the other, and whether the last faces against the way that it goes.</summary>
+            public readonly List<IFeature> Turned = new List<IFeature>();
+            public bool FacesBack;
             public bool Loose;
             /// <summary>Whether SolidWorks holds some of its sketch with plain numbers; or, where it holds all of it so, the formulas those come from.</summary>
             public bool IsPartlyPlain;
             public readonly List<string> Plain = new List<string>();
-            public double Depth;
+            /// <summary>How deep it goes, and how far the other way.</summary>
+            public double Depth, Back;
         }
 
         /// <summary>More than one way of asking for the same thing: the first that makes something.</summary>
@@ -411,30 +513,35 @@ namespace Coal.AddIn
             finally { isTakingBack = false; }
         }
 
-        public object? Pull(Drawing drawing, double depth, bool flipped, string name)
+        /// <summary>So little is no second direction: the cut of a hole whose tilt is next to nothing.</summary>
+        private const double NoWayBack = 1e-4;
+
+        public object? Pull(Drawing drawing, double depth, bool flipped, string name, double back = 0)
         {
-            var made = new Made { Depth = depth };
+            var made = new Made { Depth = depth, Back = back < NoWayBack ? 0 : back };
             made.Sketch = Sketch(drawing, name, made);
             model.ClearSelection2(true);
             made.Sketch.Select2(false, 0);
+            // By SolidWorks' own help the second direction is always the other way than the first.
             var feature = model.FeatureManager.FeatureExtrusion3(
-                true, false, flipped,
-                (int)swEndConditions_e.swEndCondBlind, (int)swEndConditions_e.swEndCondBlind, depth / Metre, 0,
+                made.Back == 0, false, flipped != made.FacesBack,
+                (int)swEndConditions_e.swEndCondBlind, (int)swEndConditions_e.swEndCondBlind, depth / Metre, made.Back / Metre,
                 false, false, false, false, 0, 0, false, false, false, false,
                 true, true, true,
                 (int)swStartConditions_e.swStartSketchPlane, 0, false);
             return Finish(made, feature, name);
         }
 
-        public object? Cut(Drawing drawing, double depth, double narrows, bool flipped, string name)
+        public object? Cut(Drawing drawing, double depth, double narrows, bool flipped, string name, double back = 0)
         {
-            var made = new Made { Depth = depth };
+            var made = new Made { Depth = depth, Back = back < NoWayBack ? 0 : back };
             made.Sketch = Sketch(drawing, name, made);
             model.ClearSelection2(true);
             made.Sketch.Select2(false, 0);
+            // Only the way in narrows: the other is as wide as the mouth.
             var feature = model.FeatureManager.FeatureCut4(
-                true, false, flipped,
-                (int)swEndConditions_e.swEndCondBlind, (int)swEndConditions_e.swEndCondBlind, depth / Metre, 0,
+                made.Back == 0, false, flipped != made.FacesBack,
+                (int)swEndConditions_e.swEndCondBlind, (int)swEndConditions_e.swEndCondBlind, depth / Metre, made.Back / Metre,
                 narrows > 0, false, false, false, narrows * Math.PI / 180, 0,
                 false, false, false, false, false,
                 true, true, true, true, false,
@@ -721,7 +828,8 @@ namespace Coal.AddIn
                 if (link?.Equation == null) return;
                 if (NumberOf(on, value, type) is IDimension dimension)
                 {
-                    if (link.Name != null && form == "{0}") Rename(dimension, link.Name, log);
+                    // How far a slanted hole goes each way can be one size: the second keeps the name SolidWorks gives it.
+                    if (link.Name != null && form == "{0}" && !found.Any(f => SizeLinks.NameIn(f.Item1) == $"{link.Name}@{on!.Name}")) Rename(dimension, link.Name, log);
                     found.Add((dimension, string.Format(form, link.Equation), value, type == swDimensionParamType_e.swDimensionParamTypeDoubleAngular));
                     return;
                 }
@@ -740,9 +848,13 @@ namespace Coal.AddIn
                 case "hole":
                     bool isMouth = made.Plan != null && ReferenceEquals(made.Plan, step.Top);
                     Own(made.Feature, isMouth ? "topDepth" : "depth", made.Depth / Metre, Length);
+                    if (made.Back > 0) Own(made.Feature, "back", made.Back / Metre, Length);
                     // How far the cut of a cone narrows is half the angle of that.
                     if (isMouth && step.Countersink != null) Own(made.Feature, "topAngle", step.Countersink.Angle / 2 * Math.PI / 180, Angle);
-                    Own(made.Planes.FirstOrDefault().Feature, "level", Math.Abs(step.From) / Metre, Length);
+                    // The wider mouth of a tilted hole is on the plane of the hole itself.
+                    if (step.Tilt != null && made.Turned.Count == 0) break;
+                    Own(made.Planes.FirstOrDefault().Feature, "level", Math.Abs(step.Tilt?.Level ?? step.From) / Metre, Length);
+                    for (int i = 0; i < made.Turned.Count; i++) Own(made.Turned[i], i == 0 ? "tilt" : "tiltAgain", step.Tilt!.Ways[i].Turn * Math.PI / 180, Angle);
                     break;
                 case "repeat_row":
                     Own(made.Feature, "spacing", Math.Abs(step.Spacing) / Metre, Length);
@@ -881,6 +993,7 @@ namespace Coal.AddIn
             unfollowed.RemoveAll(u => Goes(u.Step));
             loose.RemoveAll(Goes);
             partly.RemoveAll(Goes);
+            foreach (var gone in stands.Where(s => names.Contains(s.Value.Name)).Select(s => s.Key).ToList()) stands.Remove(gone);
             // Before their numbers go: an equation for one that is gone would be marked as broken.
             Try(() => sizes.LetGoOf(names));
             foreach (var name in names)

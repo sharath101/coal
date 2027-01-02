@@ -4,7 +4,7 @@ import type { DrawingPick, DrawingPlan, DrawingSize } from './drawing';
 import { OpenPart } from './open-part';
 import { MissingThread, PartThread } from './shape';
 import { SheetForm } from './sheet';
-import { threadOf, type DesignSize, type SolidStep } from './steps';
+import { PLANE_AXES, threadOf, type DesignSize, type SolidStep } from './steps';
 import type { StepForSolidWorks, ThreadForSolidWorks, ThreadWay } from './thread-cuts';
 import { isMetric } from './thread-standards';
 
@@ -23,10 +23,11 @@ import { isMetric } from './thread-standards';
  * Raised when an add-in can do more than the one before it: 2 ties sketches down, follows a bend
  * and marks threads; 3 makes 2D drawings; 4 makes them on the company's own sheet, with tolerances,
  * and says how far it is; 5 hands its files to the page, which sends them; 6 really cuts threads, and
- * says how far it is with a part too. The page goes on with an older one as far as that one reaches
- * (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`, `CUTS_FROM`).
+ * says how far it is with a part too; 7 makes holes, cuts and bodies at an angle. The page goes on with
+ * an older one as far as that one reaches
+ * (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`, `CUTS_FROM`, `TILTS_FROM`).
  */
-export const BRIDGE_VERSION = 6;
+export const BRIDGE_VERSION = 7;
 /** The first add-in that can make a drawing. */
 export const DRAWS_FROM = 3;
 /** The first that knows the company's own sheets, and everything a drawing on one can say. */
@@ -38,6 +39,11 @@ export const SHEETS_FROM = 4;
 export const FILES_FROM = 5;
 /** The first that cuts threads. One from before reads past them, and marks those its steps tell of. */
 export const CUTS_FROM = 6;
+/**
+ * The first that makes a step at an angle, and copies round a direction that the first isn't drawn square to. One from
+ * before reads past the angle: it would drill the hole straight in.
+ */
+export const TILTS_FROM = 7;
 /** The oldest add-in the page still talks to. */
 export const OLDEST_BRIDGE = 1;
 
@@ -52,8 +58,16 @@ function isKnownBefore(s: SolidStep): boolean {
   return !thread || (isMetric(thread) && !thread.left && !thread.starts && !thread.form && !isElsewhere); // prettier-ignore
 }
 
+/** Whether a step stands at an angle to the part, or its copies go round another direction than it is drawn square to. */
+function isAtAnAngle(s: SolidStep, all: readonly SolidStep[]): boolean {
+  if ('tilt' in s && s.tilt) return true;
+  const first = s.do === 'repeat_circle' && all.find((o) => o.name === s.of);
+  return !!first && 'plane' in first && PLANE_AXES[first.plane].out !== s.axis;
+}
+
 /** Which add-in these steps need: an older one refuses a kind of shape it has never heard of, or marks a thread as another. */
 export function bridgeFor(steps: readonly SolidStep[]): number {
+  if (steps.some((s) => isAtAnAngle(s, steps))) return TILTS_FROM;
   if (!steps.every(isKnownBefore)) return CUTS_FROM;
   const isNewer = (s: SolidStep) =>
     s.do === 'repeat_curve' ||

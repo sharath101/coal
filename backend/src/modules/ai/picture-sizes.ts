@@ -89,6 +89,20 @@ function saidOfThreads(steps: readonly DesignStep[], sizes: readonly PartSize[])
 }
 
 /**
+ * What a drawing may say of something at an angle. The part tells how far off straight it goes, and a drawing often the angle
+ * to the face or to the length: 130 or 50 of a nail's hole that is tilted by 40.
+ */
+function saidOfTilts(steps: readonly DesignStep[], sizes: readonly PartSize[]): number[] {
+  const values = new Map(sizes.map((s) => [s.name, s.value]));
+  return steps.flatMap((s) =>
+    ('tilt' in s && s.tilt ? s.tilt : []).flatMap(({ by }) => {
+      const worked = workOut(String(by), values);
+      return worked.ok ? [worked.value, 90 - worked.value, 90 + worked.value] : [];
+    }),
+  );
+}
+
+/**
  * The written sizes that a part neither has nor names as part of what it leaves out. No model decides
  * it: the one that made the part had taken two of them for one, and asked which was right
  * (docs/ai-issues.md, R14).
@@ -104,6 +118,7 @@ export const unusedSizes = (
     ...sizes.flatMap(standsFor),
     ...angles.flatMap((v) => [v, 2 * v]),
     ...saidOfThreads(steps, sizes),
+    ...saidOfTilts(steps, sizes),
     ...leftOut.flatMap((x) => x.sizes ?? []),
   ];
   return written.filter((w) => !used.some((v) => Math.abs(v - w.value) < SAME_SIZE));

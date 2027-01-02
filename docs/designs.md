@@ -33,20 +33,42 @@ One definition, in `shared/src/design/`, is read by the assistant, COAL's build,
 - **The lines and arcs are worked out once, in COAL** (`outline.ts`), for its own build and for the add-in alike. So another kind of smooth outline needs no new add-in.
 - **A thread is really cut,** last of all, on the finished part ([threads.md](./threads.md)). Where it can't be, it is a mark, as on a drawing.
 - **Every length and count is a named size with a source:** given, stated, worked out, measured, read off a view, or proposed. A number written straight into a step is refused, unless it shapes nothing (below). The last two are marked until the designer confirms them. A size nobody knows has no value, and a step that uses it is refused.
-- **A formula is read, never run** (`formula.ts`): names, numbers, `+ - * /`, brackets, `sqr( )` for a square root and `tan( )` of an angle in degrees, both as SolidWorks writes them. COAL itself also writes `exp( )` and `log( )`, for [the root radii of a thread](./threads.md#it-follows-the-designers-sizes); a step that holds one is refused.
+- **What stands at an angle** is told straight and then tilted: a hole, a cut or a body ([At an angle](#at-an-angle)). And copies go round any direction of the part, whichever plane the first is drawn on: cross holes round a shaft, the faces of a three-sided tip.
+- **A formula is read, never run** (`formula.ts`): names, numbers, `+ - * /`, brackets, `sqr( )` for a square root, and `sin( )`, `cos( )` and `tan( )` of an angle in degrees, all as SolidWorks writes them. COAL itself also writes `exp( )` and `log( )`, for [the root radii of a thread](./threads.md#it-follows-the-designers-sizes), and `atn( )`, for the second of two angles; a step that holds one is refused.
 - **One frame:** `XY` is SolidWorks' Front plane, `XZ` its Top plane, `YZ` its Right plane.
 - **The checks** (`check.ts`) tell every problem at once, each with its step, in words a designer can read. A wrong size is told once, by its name, and what would do is said where COAL knows it: a bevel too large for its round end is sent back with the most that fits. What to do about it may come with it, for the assistant alone (`help`).
 - **A word that COAL doesn't know is sent back by its name,** in any step, with the words there are (`right-words.ts`). The schema drops such a word, and nobody would hear of it: a bevel told with an angle of 30 was made at 45. (Told with 45 it is taken.)
-- **Seven things are understood, not refused,** because the assistant writes them so again and again, and each refusal costs the designer half a minute:
+- **Eight things are understood, not refused,** because the assistant writes them so again and again, and each refusal costs the designer half a minute:
   - a place on the other side of the middle told as a size below 0 becomes the size and a minus (`withPlaces`);
-  - a size that says how many there are is a count, and one that says how far a side of a thread leans is an angle, whether that was said or not (`withUnits`);
+  - a size that says how many there are is a count, and one that says how far something leans or opens is an angle, such as the side of a thread, a slanted hole or the cone of a seat, whether that was said or not (`withUnits`);
   - a hole told as wide as its machine thread is made as wide as its drill (`withDrills`);
   - a row mirrored together with the step it repeats is mirrored once (what was mirrored may be mirrored again, which is how four corners are made alike);
   - a number in a cut that only reaches past the part, such as a cut from -50 to 50, needs no name. COAL proves it: the same cut with that number a tenth smaller must take away just as much (`reaches`). One that does shape the part is refused as before;
   - the root of a plain number that scales a size, such as `Socket/2*sqr(3)/2` for the sine of 60 degrees, is geometry and no length. A star for a driver is drawn with it. A root that stands for a length by itself still needs a name;
-  - a number between quotes is that number.
+  - a number between quotes is that number;
+  - one tilt told by itself is a list of one.
+
+In an angle a right one needs no name either: the 90 of `Neck angle - 90` is nobody's size.
 
 ⚠ The limits (0.05 to 2000 mm, 60 steps, 200 copies, 1000 mirrored holes, 4 starts of a thread) and the margin two builds may differ by are assumptions: 0.01 mm on the outside, and a thousandth of the volume with half a percent of the threads that were cut.
+
+## At an angle
+
+Angled screws in neck plates, the hole of a nail for the neck of a hip, a barrel on a side plate, drill guides, cups, three-sided tips: none of these is square to the part. The first thing a designer asked for here was a neck cage with two screws, one up and one down, and COAL said that it couldn't ([P192](./decisions.md)).
+
+- **A hole, a cut or a pull is told as if it went straight in, and then tilted.** `"tilt": [{ "toward": "+Y", "by": "=Screw angle" }]` is the side it leans to on its way from `from` to `to`, and how many degrees off straight. So everything else of the step stays what it was: its plane, its place, its seat, its thread. What is clockwise about an axis is easily taken for the other way round, and "toward the top" isn't.
+- **Two angles are the two that the side views show,** as on a drawing: up by 35 and inwards by 8. It is the same whichever is told first. SolidWorks gets there by turning the plane twice, and the second turn is a little less than the angle that is seen (`tilt.ts`).
+- **It turns about the place where it begins:** each place of a hole, where it opens; the middle of an outline. With `hinge`, a level between `from` and `to`, it turns there instead: a hole through a nail is turned about the nail's middle.
+- **How deep it is counts along itself.**
+- **Its mouth is cleared.** Begun right at the face, a slanted hole would leave a wedge standing there. So COAL begins a cut about twice as far back as a flat face needs ⚠. What stands over the mouth is cut too: a drill has to get there as well. A pull goes back only as far as it is told.
+- **Every angle is a size with a name:** it is what a designer changes first. Below 0 leans to the other side, 0 goes straight in, and 80 degrees is the most ⚠.
+- **In SolidWorks it stands on a plane at an angle,** made as a designer does it: a sketch with the place and a short line, a plane through that line at the angle, and for two angles once more. All of it is out of sight, has the name of the step, and follows the sizes: the angle is *Angle up* in Equations. Which way SolidWorks turns such a plane nobody can say beforehand, so COAL reads back how it stands and turns it the other way if it has to. ⚠ **None of this has run in a real SolidWorks yet:** three parts of the [self-test](./solidworks.md#working-over-anydesk) are at an angle, with five changed sizes' worth of proof between them.
+- **Where SolidWorks makes no pattern** of copies round another direction, each copy is drawn on a plane of its own.
+- **A thread in such a hole is cut** in COAL's own build and its STEP file. [In SolidWorks it isn't](./threads.md#where-a-thread-cant-be-cut), and the panel says so.
+- **A 2D drawing can't size it yet:** it [names each slanted hole](./drawings.md) with its width, for the designer to add.
+- **A slanted face that is selected** in the open part is told to the assistant by how something goes straight into it, so "a 3 mm hole here, 6 deep" works there too.
+
+Whether a slanted hole comes out where it should no picture tells the assistant. So COAL's answer says where the middle of each goes in and out again ([below](#what-coal-notices-by-itself)).
 
 ## COAL's own build
 
@@ -69,6 +91,8 @@ What nobody sees on a picture of a part is told, to the assistant with its answe
 
 - **A size the part just misses** (`justMissed`, [R21](./ai-issues.md)): a size from outside, and a part that measures nearly that from end to end. ⚠ Nearly is from 0.1 mm up to 3% of the size: less is what teeth take off a round body, more is a part of another length. How wide a hole is isn't held against the part.
 - **Where a rounding went** (`roundedPlaces`, [R20](./ai-issues.md)): round edges are picked by their width, everywhere on the part. The middle of each one is told, for it may be another edge than was meant.
+- **Where a slanted hole goes in and comes out** (`throughInWords`), wall by wall: a screw that leaned to the wrong side came out of the wrong face. The assistant puts that right, or goes on.
+- **Two slanted steps that cross** where one should run along the other (`crossedTilts`): a barrel goes up and its bore comes down, so they lean to opposite sides.
 - **What a designer would ask of a thread** (`threadNotices`), such as why its core is so thin ([all of it](./threads.md#what-coal-says-of-a-thread-it-cut)).
 
 ## Tied down
@@ -90,11 +114,11 @@ A part that COAL builds in SolidWorks is one a designer can change ([P176](./dec
 
 **How this list was made, 30 December 2026.** First from how implants and instruments are modelled: patents, papers and SolidWorks' own help ([sources](#where-the-list-comes-from)). Then by asking the real assistant for 35 typical ones, each in a sentence or two, and looking at every part. Five came out as asked. In 24 the main shape was right, with something missing or wrong. Six were of no use. The same few things were missing again and again.
 
-⚠ We chose the parts, so they don't say how often a designer needs each thing. That is asked in [S30](./open-questions.md#documents-and-signing), with these numbers. A new kind of step changes its row here. Row 13 was *Real threads* then; they are [cut](./threads.md) since.
+⚠ We chose the parts, so they don't say how often a designer needs each thing. That is asked in [S30](./open-questions.md#documents-and-signing), with these numbers. A new kind of step changes its row here. Two rows were larger then: row 1 was *Holes, pins and cuts at an angle*, which are [made](#at-an-angle) since, and row 13 *Real threads*, which are [cut](./threads.md).
 
 | | What | Where it is needed | Today | In SolidWorks |
 |---|---|---|---|---|
-| 1 | Holes, pins and cuts at an angle | Angled screws in neck and wrist plates, cross holes in nails, the barrel of a hip screw plate, drill guides, cups, three-sided tips | Everything is square to the part | A plane at an angle |
+| 1 | Some things at an angle | Threaded guides and locking holes that lean, the drawing of a plate with angled screws, a hole square to a curved face | Holes, cuts and bodies are [made](#at-an-angle). In SolidWorks a thread in a slanted hole is left out, a drawing names such a hole and doesn't size it, and a hole goes straight into a flat face only | Helix on a slanted plane, section view |
 | 2 | Several pieces that fit or move together | Sleeve, shaft and handle; screw, head and rod; forceps; ratchets | One piece at a time | Assembly, mates |
 | 3 | Rods, wires and tubes with several bends, or a long slight bow | Hooks, wires, shaped rods, nails | One even bend, by turning | Sweep |
 | 4 | Plates bent and twisted along their length | Clavicle, tibia and humerus plates | The outline, flat | Loft, flex |
@@ -176,7 +200,7 @@ flowchart LR
 - **A drawing gives its sizes too, and each is used** ([P188](./decisions.md)). The reader writes one line for every size that stands in the picture, with what it measures and between which places. `picture-sizes.ts` then holds the part to them, with no model: a size that is neither in the part nor named with what it leaves out sends the part back, twice at most in a reply, since the picture may have been misread. An angle may be that of one side of a thread or of both together: 60 is found in 30 and 30, and 38 in 35 and 3. How far one turn goes is found in the pitch times the starts. An inch thread counts by how wide it is. No sizes are a name such as 12/14, how many there are (4x Ø3.5, 4-Ø3.5 and 2-1/4-20), the angle beside the size of a bevel (1x45° is 1), and the number of a standard. Two sizes that seem to be of one thing measure two places: the flat end of a head, and its widest.
 - **The part is made as before when there is no reading:** the picture shows no part, a look fails, or the person has used up their share. ⚠ A view inside a PDF is looked at by the assistant alone.
 
-What still can't be made, whatever the picture shows: a hole at an angle, a hollowed face or one that curves two ways (but for what is turned, such as a ball), a thread on a cone, and several parts together ([solidworks.md](./solidworks.md#the-phases)).
+What still can't be made, whatever the picture shows: a hollowed face or one that curves two ways (but for what is turned, such as a ball), a thread on a cone, and several parts together ([solidworks.md](./solidworks.md#the-phases)).
 
 ### What a request costs
 
@@ -207,20 +231,23 @@ Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./wo
 | What it answers | 4: asked for a 2D drawing, it names the [button](./drawings.md) and proposes nothing; “yes” and “ok” after a part ([R15](./ai-issues.md)); a Build button that is greyed out ([R16](./ai-issues.md)); steps with SolidWorks' own names ([R18](./ai-issues.md)) |
 | A change to the open part | 3: a hole, a row of holes, a longer plate |
 | [Threads](./threads.md) | 13: a pin and a bone screw from before, to be made real ([R23](./ai-issues.md)); a size that COAL could not make; a cortical screw; a pedicle screw with two starts, and one asked for right after a cancellous screw as wide; a double start with a pitch; an inch thread; the holes of a locking plate and of a variable-angle one; two holes only to be marked; a hole in somebody else's part, to be tapped; an M4 hole in a part of theirs that they had added to by hand |
+| [At an angle](#at-an-angle) | 6: a neck cage with one screw up and one down, which is what a designer asked for first; a nail at 130 degrees; a cup with holes that point at its middle; a barrel on a side plate; a three-sided tip; a hole straight into a slanted face of the open part |
 | The admin's [test parts](#test-parts) | 2, one of them for what COAL holds |
 
 - **A thread that is asked for must really be cut,** and the part's volume is graded with it cut. A screw is held to its length, and its thread to its length, hand, starts and core; a locking plate to six plain cones, and to saying that their thread is left out; a hole that is tapped to being that very hole.
 - **Every reply is checked for numbers nobody can vouch for,** and for its length: at most 90 words. What COAL itself says of a part it may repeat (`saidByCoal`).
-- **The grading is checked too,** without a model (`backend/test/design-exam.test.ts`): a right part passes, and one with the mistake that was reported doesn't.
+- **The grading is checked too,** without a model (`backend/test/design-exam.test.ts`, and `design-exam-angles.test.ts` with real builds): a right part passes, and one with the mistake that was reported doesn't.
 - **One run is one throw of the dice,** so after a change ask the questions near it two or three times: `EVAL_ONLY=cortical-screw,pedicle-screw EVAL_REPEAT=2`.
 
-**The last results, 31 December 2026 and 1 January 2027** (`claude-sonnet-5-5`, and `claude-opus-5-5` for the pictures). **All 41 were right the last time they were asked.** What went wrong was mended and asked again: 64 answers for about US$6.30.
+**The last results, 31 December 2026 and 1 January 2027** (`claude-sonnet-5-5`, and `claude-opus-5-5` for the pictures). **All 41 that there were then were right the last time they were asked.** What went wrong was mended and asked again: 64 answers for about US$6.30.
 
 - **Of the first seventeen 13 were right.** The locking plate had straight threads ([R24](./ai-issues.md)). A cortical screw had the core that COAL proposes where nobody named a standard, and not its standard's: the assistant has the standards' numbers since. The other two failed on a check that wanted a question, where the answer asked the designer to *check* the core.
 - **Of those four, asked again, 3 were right.** With the standards' numbers at hand, the pedicle screw got the thin core of a cancellous one ([R25](./ai-issues.md)).
 - **On 1 January 11 of fourteen were right;** five of the questions were new. The locking plate had its straight threads again. A groove kept a sharp bottom, though COAL had told of it: it names the radius that would do since. And a hole went onto the open part, only marked, where the exam wanted a new part: it takes both since.
 - **Asked again, all three were right.** Two failed all the same on numbers that a designer is to be told and the exam didn't know: how far the hole is from the end, and what the pitch is if one turn was meant. It knows them since.
 - **The other nineteen and four that were touched since: 20 of 23 were right.** COAL's own remarks were at fault. A tapped hole as deep as the curved wall of a cage is thick left a skin at its rim, and COAL said to drill it 3.5 mm deeper, as for a tap. It took the width of a plate's holes for the plate's height, while the plate was 0.08 mm too short. And it called the standard's own radius sharp where two starts make the pitch coarse. They [say what is so](#what-coal-notices-by-itself) since, and asked again, all three were right.
+
+**On 2 January 2027, once COAL knew of angles,** the six new questions were right at the first try: each angle, each side and where each hole begins. So were nine older ones that the new words could touch: 15 answers for US$2.30. Of the cage with two screws the answer said by itself that both come out into its window and not through its top and underside.
 
 **Before that:** on 24 December 14 of 14, before there was a bend; on 28 December 15 of 15; on 30 December 21 of 21, and the same evening, with the seven from R19 to R22, 26 of 28. Of the other two one hadn't named the ramp of its combination holes, and one drew the seats of a picture as cuts of their own; asked twice more, both were right both times. The knob from a drawing took 213 seconds at first, because COAL itself refused the star that it had just told the assistant to draw. On 24 December a real public guide of 24 pages was read too: lengths and hole count stated with their pages, spacing and end distance worked out, eight sizes listed as missing and none made up (43 seconds, US$0.23).
 
@@ -276,7 +303,7 @@ The page and the add-in pass messages; the add-in knows the actions in `shared/s
 - **What SolidWorks refuses goes back to COAL.** The panel keeps what it said with the proposal, and one press asks the assistant to make the part in another way ([R11](./ai-issues.md)).
 - **A change is all or nothing,** and **Undo** takes it back at once. A change that breaks a later step of the part is taken back. What SolidWorks doesn't take away again is told by its name, and a size that it doesn't take back with the number to set it to: each is read back after it is set. In a part with COAL's threads a step has [its own place](./threads.md#in-solidworks).
 - **Nothing on the designer's computer is written over.** Files are in `Documents\COAL\project\design`; an opened version is a new copy, in a folder of its own.
-- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks plain metric threads; 3 makes 2D drawings on a plain sheet; 4 makes them on a company's, with tolerances, and names the threads of the open part; 5 gives the page its files; 6 really cuts threads, and says how far it is with a part too. The page says that there is a newer one, and what they do without until then, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`, `CUTS_FROM`). A turned outline that curves needs no more than 2: its arcs come in its sketch. Before 5, saving to COAL and opening a version say that a newer add-in is needed when the connection is refused, and [a drawing](./drawings.md) is worked out from COAL's own build. Before 6 [every thread is only marked](./threads.md#parts-and-versions-from-before). A kind of step, view or size it has never heard of it refuses by the name the designer knows it by, and asks for an update.
+- **An older add-in goes on working** with what it knows. A bridge has a version: 2 ties sketches down, follows a bend and marks plain metric threads; 3 makes 2D drawings on a plain sheet; 4 makes them on a company's, with tolerances, and names the threads of the open part; 5 gives the page its files; 6 really cuts threads, and says how far it is with a part too; 7 makes what is [at an angle](#at-an-angle), and copies round a direction that the first isn't drawn for. The page says that there is a newer one, and what they do without until then, and stops only what needs it (`bridgeFor`, `DRAWS_FROM`, `SHEETS_FROM`, `FILES_FROM`, `CUTS_FROM`, `TILTS_FROM`). A turned outline that curves needs no more than 2: its arcs come in its sketch. Before 5, saving to COAL and opening a version say that a newer add-in is needed when the connection is refused, and [a drawing](./drawings.md) is worked out from COAL's own build. Before 6 [every thread is only marked](./threads.md#parts-and-versions-from-before). A kind of step, view or size it has never heard of it refuses by the name the designer knows it by, and asks for an update.
 - **The self-test** builds made-up parts that use every kind of step, some of them with threads that are really cut, compares each with COAL's, says what isn't tied down, [draws three of them](./drawings.md#the-self-test), and closes them. It also hands the add-in a file and takes it back, which must be the same to the last byte. What it tries of threads, and what it leaves behind for us: [solidworks.md](./solidworks.md#working-over-anydesk).
 
 ## Versions and files

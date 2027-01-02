@@ -86,13 +86,6 @@ namespace Coal.Design.Tests
             var s = Get(key);
             var cad = StandIn(s);
             cad.Refuses = asked => asked.What is "row" or "turn" or "mirror";
-            // Teeth that stand across the plane of their bend can only be made as a pattern.
-            if (key == "curved-cage")
-            {
-                Assert.Equal("“Teeth”: SolidWorks made no pattern of “Tooth”. COAL can’t draw the copies one by one either, because “Tooth” is not drawn on the plane they turn in.", Assert.Throws<DesignException>(() => Build(cad, s)).Message);
-                Assert.Empty(cad.Made);
-                return;
-            }
             Build(cad, s);
             // A thread is never drawn copy by copy: what repeats one is marked, and so is one whose starts can't be turned round.
             var cut = s.Threads.Where(t => t.Cut?.Starts == 1).ToList();
@@ -104,6 +97,7 @@ namespace Coal.Design.Tests
         private static string Planned(IEnumerable<Sample> samples)
         {
             object Point(P2 p) => new[] { Math.Round(p.A, 6) + 0.0, Math.Round(p.B, 6) + 0.0 };
+            double[] Place(P3 p) => new[] { p.X, p.Y, p.Z }.Select(v => Math.Round(v, 9) + 0.0).ToArray();
             object Outlines(StandInCad.Asked m) => m.Drawing!.Outlines.Select(o => o.Select(p => p.Is switch
             {
                 Piece.Kind.Circle => (object)new { circle = Point(p.Start), diameter = p.Diameter },
@@ -113,6 +107,19 @@ namespace Coal.Design.Tests
             object One(StandInCad cad, StandInCad.Asked m) => m.Cut is ThreadCut cut
                 // A groove that winds: its outline on a plane through its line, where on that plane the line is, where along it the winding begins, and how it goes on.
                 ? new { what = m.What, name = m.Name, plane = cut.Plane, level = cut.Level, way = cut.Way, about = cut.About, from = cut.From, lead = cut.Lead, @long = cut.Long, left = cut.Left, outlines = Outlines(m) }
+                : m.Drawing?.Tilt is Tilt tilt
+                // On a plane of its own: where that is and what its outline counts along, which way it goes from there, how far, and how far back.
+                ? new
+                {
+                    what = m.What,
+                    name = m.Name,
+                    lies = new[] { tilt.Lies.Origin, tilt.Lies.First, tilt.Lies.Second }.Select(Place),
+                    way = Place(default(P3).Along(tilt.Way, (m.What == "pull") == m.Flipped ? -1 : 1)),
+                    depth = Math.Round(m.Depth, 6),
+                    back = Math.Round(m.Back, 6),
+                    narrows = m.Narrows,
+                    outlines = Outlines(m),
+                }
                 : m.Drawing == null
                 ? new
                 {
@@ -143,7 +150,7 @@ namespace Coal.Design.Tests
                         outlines = Outlines(m),
                     };
             // As patterns, and once more with every copy drawn, which is what is left when SolidWorks makes none. The threads are the same both times: once is enough.
-            var planned = samples.SelectMany(s => new[] { false, true }.Where(drawn => !drawn || s.Key != "curved-cage").Select(drawn =>
+            var planned = samples.SelectMany(s => new[] { false, true }.Select(drawn =>
             {
                 var cad = StandIn(s);
                 if (drawn) cad.Refuses = asked => asked.What is "row" or "turn" or "mirror";
@@ -661,7 +668,7 @@ namespace Coal.Design.Tests
             var r = Ask(new Actions(), new { id = "q7", @do = "hello" });
             Assert.Equal("q7", (string?)r["id"]);
             Assert.True((bool)r["ok"]!);
-            Assert.Equal(6, (int)r["result"]!["bridge"]!);
+            Assert.Equal(7, (int)r["result"]!["bridge"]!);
         }
 
         /// <summary>What a designer reads where the page asks for something that this COAL in SolidWorks has never heard of.</summary>
@@ -824,7 +831,7 @@ namespace Coal.Design.Tests
             Assert.True((bool)(await Say(new { id = "2", @do = "piece", key = "k", from = 786432 }))["ok"]!);
             Assert.True((bool)(await Say(new { id = "3", @do = "give", key = (string?)null, data = "AAAA" }))["ok"]!);
             // A page that is loaded again in the middle of it knows that it is in SolidWorks, and somebody who wonders what goes on reads the log.
-            Assert.Equal(6, (int)(await Say(new { id = "3a", @do = "hello" }))["result"]!["bridge"]!);
+            Assert.Equal(7, (int)(await Say(new { id = "3a", @do = "hello" }))["result"]!["bridge"]!);
             Assert.True((bool)(await Say(new { id = "3b", @do = "log" }))["ok"]!);
             foreach (var other in new[] { "undo", "openPart", "shape", "sheets", "collect" })
             {

@@ -97,14 +97,16 @@ namespace Coal.AddIn.Tests
                 Assert.False(sketch.HeldBySolidWorks, $"“{sketch.Name}” was left to SolidWorks\n{Log(sw)}");
                 Assert.Equal((int)swConstrainedStatus_e.swFullyConstrained, sketch.GetConstrainedStatus());
             }
-            var plans = part.Steps.SelectMany(s => new[] { s.Sketch, s.Top }).Where(p => p != null).ToList();
+            var plans = PlansOf(part).ToList();
             Assert.Equal(plans.Count, sketches.Count);
             // What SolidWorks has done by itself has nothing left to do. The log says so: it looked like a tie that was not taken, in up to half of all sketches, and whoever reads it looked for a fault that isn't there.
             int Told(string pattern) => Regex.Matches(Log(sw), pattern).Sum(m => int.Parse(m.Groups[1].Value));
             int idle = Told(@"(\d+) with nothing to do"), relations = plans.Sum(p => p!.Ties.Count(t => t.Value == 0));
             Assert.Equal(relations, sketches.Sum(s => s.Relations.Count) + idle);
             Assert.Equal(relations, Told(@"sketch: (\d+) relations"));
-            Assert.Equal(keepsPointsApart ? 0 : plans.Sum(p => p!.Ties.Count(t => t.Kind == "origin" || (t.Kind == "concentric" && IsOne(p, t)))), idle);
+            // What is drawn for a tilted step is tied to a place of another sketch, and nothing holds it there by itself.
+            var tilted = part.Steps.Where(s => s.Tilt != null).SelectMany(s => new[] { s.Sketch, s.Top, s.Stands!.Again }).ToList();
+            Assert.Equal(keepsPointsApart ? 0 : plans.Sum(p => p!.Ties.Count(t => (t.Kind == "origin" && !tilted.Contains(p)) || (t.Kind == "concentric" && IsOne(p, t)))), idle);
             Assert.DoesNotContain("not taken", Log(sw));
             Assert.Equal(plans.Sum(p => p!.Ties.Count(t => t.Value != 0)), sketches.Sum(s => s.Dimensions.Count));
             Assert.Empty(cad.Notes());
@@ -112,6 +114,10 @@ namespace Coal.AddIn.Tests
             Assert.Equal((true, true, false), (sw.Toggles[10], sw.Toggles[100], sw.Toggles[101]));
             Assert.All(sw.Made.Where(n => n.GetTypeName2() is "RefPlane" or "RefAxis"), n => Assert.True(n.Hidden, n.Name));
         }
+
+        /// <summary>What ties down each sketch that COAL draws for a part: with those of the lines that a tilted step is turned about.</summary>
+        private static IEnumerable<SketchPlan?> PlansOf(PartToBuild part) =>
+            part.Steps.SelectMany(s => new[] { s.Sketch, s.Top, s.Stands?.Again }.Concat(s.Stands?.Starts ?? Array.Empty<SketchPlan>())).Where(p => p != null);
 
         /// <summary>Whether two circles go round one place.</summary>
         private static bool IsOne(SketchPlan plan, Tie tie)
@@ -132,7 +138,10 @@ namespace Coal.AddIn.Tests
             // made-up SolidWorks refused any equation that did not give the number that was there.
             foreach (var size in part.Sizes) Assert.Contains(sw.Equations, e => e.StartsWith($"\"{size.Name}\" = "));
             var measures = sw.Made.OfType<MadeUpSolidWorks.SketchNode>().SelectMany(s => s.Dimensions).ToList();
-            Assert.All(measures, d => Assert.Contains(sw.Equations, e => e.StartsWith($"\"{d.Name}@{d.Owner.Name}\" = ")));
+            // But for how long the line is that a plane is turned about: that is nobody's size.
+            int plain = PlansOf(part).Sum(p => p!.Ties.Count(t => t.Value != 0 && t.Equation == null));
+            Assert.Equal(part.Steps.Any(s => s.Tilt != null), plain > 0);
+            Assert.Equal(plain, measures.RemoveAll(d => !sw.Equations.Any(e => e.StartsWith($"\"{d.Name}@{d.Owner.Name}\" = "))));
             // And the numbers of the features themselves: depths, roundings, how many and how far apart.
             int linked = part.Steps.Sum(s => s.Links.Count);
             int followed = sw.Equations.Count - part.Sizes.Count - measures.Count;

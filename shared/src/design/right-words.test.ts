@@ -26,7 +26,8 @@ describe('the words the assistant tells a step in', () => {
     ]);
     for (const [step, words] of [
       [{ ...body, name: 'Block', draft: 5 }, ['1: “draft” is no word of “pull”']],
-      [hole({ tilt: 20 }), ['1: “tilt” is no word of “hole”']],
+      [hole({ slant: 20 }), ['1: “slant” is no word of “hole”']],
+      [hole({ tilt: [{ toward: '+Y', by: '=Up', axis: 'X' }] }), ['1.tilt.0: “axis” is no word of “tilt”']], // prettier-ignore
       [hole({ tapped: 'M6' }), ['1: “tapped” is no word of “hole”']],
       [hole({ countersink: { diameter: '=Cone', angle: 90, depth: 1 } }), ['1.countersink: “depth” is no word of “countersink”']], // prettier-ignore
       [hole({ counterbore: { diameter: '=Seat', depth: '=Deep', angle: 90 } }), ['1.counterbore: “angle” is no word of “counterbore”']], // prettier-ignore
@@ -50,6 +51,13 @@ describe('the words the assistant tells a step in', () => {
     for (const angle of [30, '=Slope', null, '', 45.5]) {
       expect(said({ ...bevel, angle }), String(angle)).toEqual([expect.stringContaining('“angle” is no word of “bevel”')]); // prettier-ignore
     }
+  });
+
+  it('may tell one angle by itself, and not as a list of one', () => {
+    const tilt = { toward: '+Y', by: '=Up' };
+    const { data } = inRightWords(DesignSteps).safeParse([body, hole({ tilt })]);
+    expect(data).toEqual(DesignSteps.parse([body, hole({ tilt: [tilt] })]));
+    expect(said(hole({ tilt: 20 }))).toEqual([expect.stringMatching(/^1\.tilt: Invalid input/)]);
   });
 
   it('are taken where each is one there is, and keep what they say', () => {

@@ -7,6 +7,7 @@ import {
   type SolidOutline,
   type SolidStep,
   type SolidThread,
+  type SolidTilt,
 } from './steps';
 import { machineThread } from './thread-standards';
 
@@ -76,6 +77,10 @@ const edgeWords = (e: SolidEdgePick): string => {
 
 const listed = (all: readonly string[]): string =>
   all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+
+/** By how much a step is tilted, and to which side: nothing of one that goes straight in. */
+const tiltInWords = (tilt: SolidTilt | undefined): string =>
+  tilt ? `, tilted ${listed(tilt.ways.map(({ toward, by }) => `${mm(by)}° to the ${FACE_WORDS[toward]} side`))}` : ''; // prettier-ignore
 
 /** How far beside the axis the middle of an arc may be, as a share of its radius, and still look like a ball. */
 const LIKE_A_BALL = 0.05;
@@ -156,9 +161,9 @@ function inWords(s: SolidStep, threads: readonly ThreadFacts[]): string {
         : 'marked';
   switch (s.do) {
     case 'pull':
-      return `Pull ${outlineWords(s.outline)} into ${mm(Math.abs(s.to - s.from))} mm of material`;
+      return `Pull ${outlineWords(s.outline)} into ${mm(Math.abs(s.to - s.from))} mm of material${tiltInWords(s.tilt)}`; // prettier-ignore
     case 'cut':
-      return `Cut ${outlineWords(s.outline)}, ${mm(Math.abs(s.to - s.from))} mm deep`;
+      return `Cut ${outlineWords(s.outline)}, ${mm(Math.abs(s.to - s.from))} mm deep${tiltInWords(s.tilt)}`; // prettier-ignore
     case 'spin': {
       const lines = s.pieces?.filter((p) => 'line' in p).length ?? 0;
       const straight = lines === 0 ? [] : [`${lines} ${lines === 1 ? 'line' : 'lines'}`];
@@ -187,7 +192,7 @@ function inWords(s: SolidStep, threads: readonly ThreadFacts[]): string {
       const cut = thread
         ? `, with ${threadInWords(thread)}${thread.depth < all - 1e-6 ? `, ${mm(thread.depth)} mm long` : ' all the way'}${IN_A_HOLE[became(thread)]}${formInWords(thread, sides)}`
         : '';
-      return `${s.at.length === 1 ? 'A hole' : `${s.at.length} holes`} of ${mm(s.diameter)}, ${mm(deep)} mm deep${top}${where}${cut}`;
+      return `${s.at.length === 1 ? 'A hole' : `${s.at.length} holes`} of ${mm(s.diameter)}, ${mm(deep)} mm deep${top}${where}${tiltInWords(s.tilt)}${cut}`;
     }
     case 'thread': {
       const [end, other] = [s.face, opposite(s.face)].map((f) => `the ${FACE_WORDS[f]} end`) as [string, string]; // prettier-ignore

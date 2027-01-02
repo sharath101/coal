@@ -8,6 +8,7 @@ import {
   type SheetPoint,
   type ViewKey,
 } from './drawing';
+import { isAskewTo, slantedOf } from './angled';
 import { moreAlong, rows, textsAlong, type Room, type Rooms } from './drawing-place';
 import { CLOSE, fromItsEnd, isAtEdge, isEdgeOf, isSameThread, pitchByName, radiusByName, type Thread } from './cut-threads'; // prettier-ignore
 import { bossesOf, boxOf, depthOf, openingsOf, unit, WAYS, type Mouth, type Opening, type Way } from './openings'; // prettier-ignore
@@ -1359,7 +1360,8 @@ export function cutsOf(
   const inLost = new Set(lost.flatMap((o) => [...o.faces, ...o.mouths.flatMap((m) => m.faces)]));
   const holes = lost.filter((o) => o.kind === 'hole');
   const isLost = (f: { id: number }) => !part.own.has(f.id) && !told.has(f.id) && !inLost.has(f.id);
-  const rest = [...shape.flats, ...shape.rounds, ...shape.others].filter(isLost);
+  const angled = slantedOf([...shape.flats, ...shape.rounds].filter(isLost), isAskewTo(part.right)); // prettier-ignore
+  const rest = [...shape.flats, ...shape.rounds, ...shape.others].filter((f) => isLost(f) && !angled.faces.has(f.id)); // prettier-ignore
   const isUnsized = lost.length > holes.length || rest.length > 0 || ownThreads.some((t) => !t.name); // prettier-ignore
   const gaps: DrawingGap[] = [
     ...grouped(holes, (o) => alike(o.radius)).map((all) => ({
@@ -1367,6 +1369,7 @@ export function cutsOf(
       diameter: Math.round(all[0].radius * 2000) / 1000,
       count: all.length,
     })),
+    ...angled.gaps,
     ...(isUnsized ? [{ what: 'cuts' as const }] : []),
     ...(ownThreads.some((t) => t.name && !named.has(t)) ? [{ what: 'threads' as const }] : []),
     ...threadGaps([...named], ended),

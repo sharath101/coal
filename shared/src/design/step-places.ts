@@ -1,6 +1,7 @@
 import { AXES, PLANE_AXES, type Axis, type DesignStep, type Plane } from './steps';
 import { divided, half, less, plain, product, root, scaled, sum, sumOf, type Now, type Sum } from './sums'; // prettier-ignore
 import { formulasIn } from './ties';
+import { LEAST_TILT } from './tilt';
 import { near, SAME } from './vectors';
 
 /**
@@ -107,6 +108,12 @@ function throughThree([a, b, c]: [Corner, Corner, Corner]): Round {
 }
 
 type Amount = number | string;
+/**
+ * Whether a step stands at an angle to the part. No formula here says where one like that meets a line, or how far it goes:
+ * so it has no place of its own among those a thread can end at, and its sizes are told by name (`thread-formulas.ts`).
+ */
+export const isAskew = (step: DesignStep, now: Now): boolean =>
+  'tilt' in step && !!step.tilt?.some(({ by }) => Math.abs(now(sumOf(by))) >= LEAST_TILT);
 const spotOf = (p: readonly Amount[] = [0, 0]): Spot => [sumOf(p[0]), sumOf(p[1])];
 const closed = (all: Corner[]) => all.map((p, i): Side => [p, all[(i + 1) % all.length]!]);
 
@@ -260,6 +267,7 @@ export function placesIn(steps: readonly DesignStep[], now: Now) {
       return together(back.map((from) => metBy(step.of, axis, from, far, inner)));
     }
     if ('of' in step) return metBy(step.of, axis, line, far, inner);
+    if (isAskew(step, now)) return { flat: [], sloped: [], elsewhere: [], solid: [], gone: [] };
 
     /** From where to where it goes beside the line, one way across and the other. */
     const besides = AXES.flatMap((a, i) => {
@@ -308,6 +316,7 @@ export function placesIn(steps: readonly DesignStep[], now: Now) {
       return eachOf(step.count).flatMap((i) => moved(all, (at) => sum(at, scaled(sumOf(step.spacing), i)))); // prettier-ignore
     }
     if ('of' in step) return shaftsOf(step.of, axis);
+    if (isAskew(step, now)) return [];
     if (step.do === 'pull') {
       const { outline, plane, from, to } = step;
       const isShaft = outline.shape === 'circle' && PLANE_AXES[plane].out === axis;
@@ -321,7 +330,7 @@ export function placesIn(steps: readonly DesignStep[], now: Now) {
   const boresOf = (name: string, axis: Axis): Sum[] => {
     const step = byName.get(name)!;
     if ('of' in step) return [step.of].flat().flatMap((of) => boresOf(of, axis));
-    if (!('from' in step) || PLANE_AXES[step.plane].out !== axis) return [];
+    if (!('from' in step) || PLANE_AXES[step.plane].out !== axis || isAskew(step, now)) return [];
     if (step.do === 'hole') return [sumOf(step.diameter)];
     return step.do === 'cut' && step.outline.shape === 'circle'
       ? [sumOf(step.outline.diameter)]

@@ -38,7 +38,9 @@ function putRightIn(step: unknown): unknown {
     const { angle: _, ...own } = step;
     return own;
   }
-  return step.do === 'hole' && step.thread ? { ...step, thread: putRight(step.thread, 'hole') } : step; // prettier-ignore
+  // One angle is often told by itself, and not as a list of one.
+  const own = isWords(step.tilt) ? { ...step, tilt: [step.tilt] } : step;
+  return own.do === 'hole' && own.thread ? { ...own, thread: putRight(own.thread, 'hole') } : own;
 }
 
 /** What is told in these words, for whoever told it: by its kind, or by the word it stands under. */
@@ -47,6 +49,7 @@ function nameOf(told: Words, path: readonly PropertyKey[]): string {
   if (told.do === 'thread') return 'a thread on a shaft';
   if (under === 'thread') return 'a thread in a hole';
   if (under === 'form') return 'the form of a thread';
+  if (path.at(-2) === 'tilt') return '“tilt”';
   const kind = told.do ?? told.shape ?? told.pick ?? under;
   return typeof kind === 'string' ? `“${kind}”` : 'a place of an outline';
 }

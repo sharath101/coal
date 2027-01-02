@@ -23,7 +23,10 @@ const SIZES = [
   size('Hole', 3.5),
   size('Hole spacing', 12),
   size('Holes', 4, 'count'),
+  size('Lean', 25, 'deg'),
+  size('Turn', 9, 'deg'),
 ];
+const tilted = (...tilt: [string, string][]) => ({ tilt: tilt.map(([toward, by]) => ({ toward, by })) }); // prettier-ignore
 const nose = [
   ['=-Length/2', '=-Width/2'],
   ['=Length/2 - Nose length', '=-Width/2'],
@@ -60,6 +63,46 @@ const OUTLINES: Record<string, unknown> = {
     to: '=-Height/2',
     diameter: '=Hole',
     countersink: { diameter: '=Hole*2', angle: 90 },
+  },
+  // Each of them on a plane of its own, about the place where it opens.
+  'two holes at an angle, with room for a head': {
+    do: 'hole',
+    name: 'Holes',
+    plane: 'XY',
+    at: [
+      ['=Hole spacing', '=Crown'],
+      ['=-Hole spacing', 0],
+    ],
+    from: '=Height/2',
+    to: '=-Length',
+    diameter: '=Hole',
+    countersink: { diameter: '=Hole*2', angle: 90 },
+    ...tilted(['-X', '=Lean'], ['+Y', '=Turn']),
+  },
+  'a pocket at an angle, beside the middle': {
+    do: 'cut',
+    name: 'Pocket',
+    plane: 'XZ',
+    outline: {
+      shape: 'rectangle',
+      at: ['=Wall', '=-Crown'],
+      length: '=Nose length',
+      width: '=Crown',
+      corner: '=Corner/2',
+    },
+    from: '=Width',
+    to: 0,
+    ...tilted(['+Z', '=Lean']),
+  },
+  'a post that leans, from below its plate': {
+    do: 'pull',
+    name: 'Post',
+    plane: 'YZ',
+    outline: { shape: 'circle', at: ['=Crown', 0], diameter: '=Nose tip width' },
+    from: '=-Wall',
+    to: '=Length',
+    hinge: 0,
+    ...tilted(['-Y', '=Lean']),
   },
   'a turned knob': {
     do: 'spin',
@@ -162,10 +205,12 @@ const all: [string, DesignStep, DesignSize[]][] = [
 
 const changed = (sizes: DesignSize[], by: (s: DesignSize, i: number) => number) =>
   sizes.map((s, i) => ({ ...s, value: s.value! * by(s, i) }));
+/** Every sketch of a step: those that its plane is turned about, where it is tilted, and what is drawn on that. */
+const sketchesOf = ({ sketch, top, stands }: ReturnType<typeof tiesOf>) =>
+  [...(stands ? [...stands.starts, stands.again] : []), sketch, top].filter((s) => !!s);
 describe('a sketch that is tied down', () => {
   it.each(all)('%s: stays exactly where it was drawn', (_name, step, sizes) => {
-    const { sketch, top } = tiesOf(step, sizes);
-    for (const s of [sketch!, ...(top ? [top] : [])]) {
+    for (const s of sketchesOf(tiesOf(step, sizes))) {
       expect(furthest(settle(s, (t) => t.value), s)).toBeLessThan(HAIR); // prettier-ignore
     }
   });
@@ -178,9 +223,12 @@ describe('a sketch that is tied down', () => {
     ];
     for (const by of ways) {
       const after = changed(sizes, by);
-      const [was, is] = [tiesOf(step, sizes).sketch!, tiesOf(step, after).sketch!];
-      const settled = settle(was, (t) => valueOf((t as { equation: string }).equation, after));
-      expect(furthest(settled, is)).toBeLessThan(HAIR);
+      const [was, is] = [tiesOf(step, sizes), tiesOf(step, after)].map(sketchesOf);
+      was!.forEach((sketch, i) => {
+        // Only the line that a plane is turned about has a number that no size gives: how long it is.
+        const settled = settle(sketch, (t) => (t as { equation?: string }).equation ? valueOf((t as { equation: string }).equation, after) : t.value); // prettier-ignore
+        expect(furthest(settled, is![i]!)).toBeLessThan(HAIR);
+      });
     }
   });
 
@@ -298,16 +346,22 @@ describe('what drives the numbers of a feature', () => {
  * SolidWorksCad.cs, `Shapes.cs`). The middle of a bend stands on two planes: `radius` drives one that is so far out.
  */
 function numbersOf(s: SolidStep): [link: string, value: number][] {
+  /** How deep it goes, and where its plane is: of one that is tilted also how far that is turned, and how far it goes back. */
+  const reach = (r: Extract<SolidStep, { do: 'pull' | 'cut' | 'hole' }>): [string, number][] => {
+    if (!r.tilt) return [['depth', Math.abs(r.to - r.from)], ['level', Math.abs(r.from)]]; // prettier-ignore
+    const { on, back, level, ways } = r.tilt;
+    const turns = ways.map(({ turn }, i): [string, number] => [i ? 'tiltAgain' : 'tilt', turn]);
+    return [['depth', on], ['back', back], ['level', Math.abs(level)], ...turns]; // prettier-ignore
+  };
   switch (s.do) {
     case 'pull':
     case 'cut':
-      return [['depth', Math.abs(s.to - s.from)], ['level', Math.abs(s.from)]]; // prettier-ignore
+      return reach(s);
     case 'hole': {
       const [sink, bore] = [s.countersink, s.counterbore];
       const half = (sink?.angle ?? 0) / 2;
       return [
-        ['depth', Math.abs(s.to - s.from)],
-        ['level', Math.abs(s.from)],
+        ...reach(s),
         ...(sink ? [['topDepth', (sink.diameter - s.diameter) / 2 / Math.tan((half * Math.PI) / 180)], ['topAngle', half]] as [string, number][] : []), // prettier-ignore
         ...(bore ? [['topDepth', bore.depth] as [string, number]] : []),
       ];
@@ -331,6 +385,8 @@ function numbersOf(s: SolidStep): [link: string, value: number][] {
 }
 
 const PLATE = [size('Long', 40), size('Wide', 24), size('Thick', 5), size('Hole', 4), size('Sink', 9), size('Cone', 82, 'deg'), size('Aside', 11), size('Up', 6), size('Holes', 4, 'count'), size('Row', 3, 'count'), size('Spread', 150, 'deg'), size('Whole', 360, 'deg'), size('Apart', 7), size('Bend', 50), size('Back', 5), size('Front', 3), size('Deep', 2), size('Beside', 5.002)]; // prettier-ignore
+/** What the steps are tilted by, where one is. */
+const ANGLES = [size('Lean', 25, 'deg'), size('Turn', 9, 'deg'), size('Level', 0, 'deg')];
 const plate = body({ shape: 'rectangle', length: '=Long', width: '=Wide' });
 const holeIn = (more: object) => ({ do: 'hole', name: 'Hole', plane: 'XY', at: [['=Aside', 0]], from: '=Thick', to: 0, diameter: '=Hole', ...more }); // prettier-ignore
 const round = (more: object) => ({ do: 'repeat_circle', name: 'Ring', of: 'Hole', axis: 'Z', count: '=Holes', ...more }); // prettier-ignore
@@ -358,13 +414,21 @@ const LED: Record<string, { steps: unknown[]; loose?: string[] }> = {
   'a pull that stands over the middle today': { steps: [pin(['=Back - Thick', '=Up'], '=Deep')], loose: ['Back', 'Thick'] }, // prettier-ignore
   // 0.002 over it: with hardly any change of either it would be on the other side, and no formula says how far from it both are.
   'a pull that begins a hair beside the middle': { steps: [pin(['=Aside', '=Up'], '=Beside - Thick')], loose: ['Beside', 'Thick'] }, // prettier-ignore
+  'a hole at an angle': { steps: [holeIn({ at: [['=Aside', '=Up']], to: '=-Long', ...tilted(['+Y', '=Lean']) })] }, // prettier-ignore
+  'holes at two angles, with room for a head': { steps: [holeIn({ at: [['=Aside', '=Up'], [0, 0]], to: '=-Long', countersink: { diameter: '=Sink', angle: '=Cone' }, ...tilted(['-X', '=Lean'], ['+Y', '=Turn']) })] }, // prettier-ignore
+  'a hole through the middle of a bar, at an angle': { steps: [holeIn({ from: 50, to: -50, hinge: 0, ...tilted(['+X', '=Spread - Cone - Lean']) })] }, // prettier-ignore
+  'a pocket at two angles': { steps: [windowIn({ shape: 'rectangle', at: ['=Aside', '=-Up'], length: '=Sink', width: '=Hole' }, { from: '=Thick', to: '=-Deep', ...tilted(['+Y', '=Turn'], ['+X', '=Lean']) })] }, // prettier-ignore
+  'a slot that lies across, at an angle': { steps: [windowIn({ shape: 'slot', at: [0, '=Up'], length: '=Sink', width: '=Hole', along: 'Y' }, { from: '=Thick', to: '=-Deep', ...tilted(['-X', '=Lean']) })] }, // prettier-ignore
+  'a post at an angle': { steps: [{ ...pin(['=Aside', 0], '=-Deep'), hinge: '=Thick/2', ...tilted(['-X', '=Lean']) }] }, // prettier-ignore
+  // It goes straight in today: there is no plane that could follow the second.
+  'a hole with one angle that is nothing today': { steps: [holeIn({ ...tilted(['+Y', '=Lean'], ['+X', '=Level']) })], loose: ['Level'] }, // prettier-ignore
   // Another shape as soon as a size changes: it is held by plain numbers.
   'a window that is a pill today': { steps: [windowIn({ shape: 'rectangle', length: '=Long', width: '=Wide', corner: '=Apart + Back' })], loose: ['Long', 'Wide', 'Apart', 'Back'] }, // prettier-ignore
 };
 
 describe('a step in SolidWorks when a size changes', () => {
   const recipes: [string, DesignRecipe, string[] | undefined][] = [
-    ...Object.entries(LED).map(([name, { steps, loose }]): [string, DesignRecipe, string[] | undefined] => [name, DesignRecipe.parse({ sizes: [...PLATE, size('Height', 5)], steps: [plate, ...steps] }), loose ?? []]), // prettier-ignore
+    ...Object.entries(LED).map(([name, { steps, loose }]): [string, DesignRecipe, string[] | undefined] => [name, DesignRecipe.parse({ sizes: [...PLATE, ...ANGLES, size('Height', 5)], steps: [plate, ...steps] }), loose ?? []]), // prettier-ignore
     ...SAMPLE_DESIGNS.map((s): [string, DesignRecipe, undefined] => [`the sample ${s.key}`, s.recipe, undefined]), // prettier-ignore
   ];
 
@@ -374,13 +438,13 @@ describe('a step in SolidWorks when a size changes', () => {
     if (!was.ok) throw new Error(JSON.stringify(was.problems));
     const stays = was.steps.map(() => new Set<string>());
     for (const s of sizes) {
-      const by = s.unit === 'count' ? [s.value! + 2] : [s.value! * 0.98, s.value! * 1.01];
+      const by = s.unit === 'count' ? [s.value! + 2] : s.value === 0 ? [1] : [s.value! * 0.98, s.value! * 1.01]; // prettier-ignore
       for (const value of by) {
         const after = sizes.map((o) => (o === s ? { ...s, value } : o));
         const is = solve(after);
         if (!is.ok) continue;
         was.steps.forEach((step, i) => {
-          const { links = {}, sketch, top } = step;
+          const { links = {}, sketch, top, stands } = step;
           const anew = is.steps[i]!;
           const should = numbersOf(anew);
           const isLed = numbersOf(step).every(([key, today], n) => {
@@ -391,6 +455,8 @@ describe('a step in SolidWorks when a size changes', () => {
             [
               [sketch, anew.sketch],
               [top, anew.top],
+              ...(stands?.starts.map((start, n) => [start, anew.stands!.starts[n]] as const) ?? []),
+              [stands?.again, anew.stands?.again],
             ] as const
           ).every(([before, now]) => {
             if (!before?.ties.length) return true;

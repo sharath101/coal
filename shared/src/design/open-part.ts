@@ -20,6 +20,8 @@ export const OpenSelection = z.discriminatedUnion('kind', [
     kind: z.literal('face'),
     /** The way a flat face looks, when it is square to the part; null for any other face. */
     faces: z.enum(FACES).nullable(),
+    /** And of a flat one that isn't: as long as 1. An older add-in doesn't tell it. */
+    normal: Point3.nullable().optional(),
     /** Where the face starts and ends. */
     min: Point3,
     max: Point3,

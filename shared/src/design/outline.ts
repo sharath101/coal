@@ -303,6 +303,13 @@ export function circleOf([a, b, c]: [Place, Place, Place]): { middle: Place; rad
   return { middle: [a[0] + x, a[1] + y], radius: Math.hypot(x, y) };
 }
 
+/** An outline as it is told about its own middle, wherever that is on its plane. */
+export function aboutItself(o: Outline): Outline {
+  if (!('at' in o)) return o;
+  const { at: _, ...own } = o;
+  return own;
+}
+
 /** From where to where an outline goes along one direction of its plane: an arc may go further than its ends. */
 export function spanOf(pieces: readonly OutlinePiece[], way: 0 | 1): [number, number] {
   const all = pieces.flatMap((piece) => {

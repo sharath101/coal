@@ -307,6 +307,10 @@ describe('the bridge between the page and the add-in', () => {
       stud: 2,
       'ball-stud': 2,
       grip: 1,
+      // A plane at an angle, and copies that stand on other planes than the first.
+      'angled-plate': 7,
+      'angled-nail': 7,
+      'angled-barrel': 7,
       // One from before threads were cut would call these by another name, or mark them elsewhere.
       'bone-screw': 6,
       'tapped-block': 2,

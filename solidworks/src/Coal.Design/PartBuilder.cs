@@ -32,8 +32,9 @@ namespace Coal.Design
     /// </summary>
     public interface ICad
     {
-        object? Pull(Drawing drawing, double depth, bool flipped, string name);
-        object? Cut(Drawing drawing, double depth, double narrows, bool flipped, string name);
+        /// <summary>`back`: how far it also goes the other way from its sketch. On the plane of a tilted step forward is the way that goes, whichever way the plane came to face.</summary>
+        object? Pull(Drawing drawing, double depth, bool flipped, string name, double back = 0);
+        object? Cut(Drawing drawing, double depth, double narrows, bool flipped, string name, double back = 0);
         object? Spin(Drawing drawing, P2 axisPoint, string axis, bool cut, string name);
         object? Round(IReadOnlyList<object> edges, double radius, string name);
         object? Bevel(IReadOnlyList<object> edges, double size, string name);
@@ -170,7 +171,7 @@ namespace Coal.Design
                         var own = new Lazy<IReadOnlyList<Shape>>(() => Shapes.Of(step, name => Earlier(shapes, name)()));
                         bool again = step.Do == "mirror" || step.Do.StartsWith("repeat_", StringComparison.Ordinal), drawn = !again;
                         var one = again
-                            ? Again(step, step.Sources().SelectMany(name => Earlier(parts, name)).ToList(), () => { drawn = true; return own.Value; }, expected)
+                            ? Again(step, step.Sources().SelectMany(name => Earlier(parts, name)).ToList(), () => { var copies = own.Value; drawn = true; return copies; }, expected)
                             : Make(step, own.Value, expected);
                         made.AddRange(one);
                         if (step.Do.StartsWith("repeat_", StringComparison.Ordinal))
@@ -245,15 +246,15 @@ namespace Coal.Design
             var tapped = shapes.Where(s => s.Tapped != null).ToList();
             if (tapped.Count == 0) return false;
             var edges = cad.Edges();
-            return tapped.All(hole => MouthsOf(hole, edges).FirstOrDefault() is EdgeInfo mouth
-                && (hole.To - mouth.Middle.On(hole.Plane.Out)) * Math.Sign(hole.To - hole.From) > 1e-3);
+            return tapped.All(hole => MouthsOf(hole, edges).FirstOrDefault() is EdgeInfo mouth && hole.Along(mouth.Middle) < Math.Abs(hole.To - (hole.Tilt == null ? hole.From : 0)) - 1e-3);
         }
 
         /// <summary>The round edges of a threaded hole, as wide as that is: first the one where it opens, or where its wider mouth ends.</summary>
         private static IEnumerable<EdgeInfo> MouthsOf(Shape hole, IEnumerable<EdgeInfo> edges)
         {
-            var at = hole.Outline[0].Start;
-            return edges.Where(e => Math.Abs(e.Diameter - hole.Tapped!.Diameter) < 1e-3 && IsOn(e, hole.Plane, at)).OrderBy(e => e.Middle.DistanceTo(hole.Plane.At(at, hole.From)));
+            var opens = hole.Opens;
+            bool IsOnItsLine(EdgeInfo e) => hole.Tilt == null ? IsOn(e, hole.Plane, hole.Outline[0].Start) : e.Middle.DistanceTo(opens.Along(hole.Tilt.Way, hole.Along(e.Middle))) < 1e-3;
+            return edges.Where(e => Math.Abs(e.Diameter - hole.Tapped!.Diameter) < 1e-3 && IsOnItsLine(e)).OrderBy(e => e.Middle.DistanceTo(opens));
         }
 
         /// <summary>
@@ -264,7 +265,14 @@ namespace Coal.Design
         /// </summary>
         private IReadOnlyList<object> Again(Step step, IReadOnlyList<object> of, Func<IReadOnlyList<Shape>> drawn, Change? expected)
         {
-            if (!expected.HasValue && step.Do != "repeat_curve") return Make(step, drawn(), expected);
+            if (!expected.HasValue && step.Do != "repeat_curve")
+            {
+                IReadOnlyList<Shape>? copies = null;
+                // What is turned itself can't be drawn so round another line. All the way round its copies can't go wrong as a pattern either.
+                try { copies = drawn(); }
+                catch (DesignException) when (step.Do == "repeat_circle" && Math.Abs(step.Angle - 360) < 1e-9) { }
+                if (copies != null) return Make(step, copies, expected);
+            }
             var before = cad.Material();
             bool? adds = expected.HasValue ? expected.Value.Volume > 0 : (bool?)null;
             foreach (var (_, way) in Patterns(cad, step, of))
@@ -285,10 +293,10 @@ namespace Coal.Design
                 for (int i = made.Count - 1; i >= 0; i--) cad.Remove(made[i]);
             }
             cad.Log("  (no pattern of it: the copies are drawn one by one)");
-            var copies = Make(step, drawn(), expected);
+            var byHand = Make(step, drawn(), expected);
             // Only a new part has sizes that anything follows.
             if (expected.HasValue) cad.Note($"“{step.Name}”: SolidWorks made no copies of {string.Join(" and ", step.Sources().Select(s => $"“{s}”"))}, so COAL drew them one by one. They do not follow your sizes: change them by hand too.");
-            return copies;
+            return byHand;
         }
 
         /// <summary>The ways of repeating something, the one a designer would choose first. Each is one pattern, or two that belong together.</summary>
@@ -424,9 +432,12 @@ namespace Coal.Design
             return did.IsAt(expected.Value, whole);
         }
 
-        /// <summary>Shapes alike but for their place on the plane go in one sketch: six holes are one cut, as a designer draws them.</summary>
+        /// <summary>
+        /// Shapes alike but for their place on the plane go in one sketch: six holes are one cut, as a designer draws them. One
+        /// that is tilted has a plane to itself.
+        /// </summary>
         private static IEnumerable<IReadOnlyList<Shape>> Together(IReadOnlyList<Shape> shapes) =>
-            shapes.GroupBy(s => s.SpinAxis != null
+            shapes.GroupBy(s => s.SpinAxis != null || s.Tilt != null
                     ? (object)s
                     : (s.Adds, s.Plane.Name, Math.Round(s.From, 6), Math.Round(s.To, 6), Math.Round(s.Narrows, 6)))
                 .Select(g => (IReadOnlyList<Shape>)g.ToList());
@@ -434,14 +445,16 @@ namespace Coal.Design
         private object? One(IReadOnlyList<Shape> group, bool flipped, string name)
         {
             var s = group[0];
-            var drawing = new Drawing(s.Plane, s.From, group.Select(x => x.Outline).ToList(), s.Plan);
+            var outlines = group.Select(x => x.Outline).ToList();
+            var drawing = s.Tilt != null ? new Drawing(s.Tilt, outlines, s.Plan) : new Drawing(s.Plane, s.From, outlines, s.Plan);
             if (s.SpinAxis != null) return flipped ? null : cad.Spin(drawing, s.AxisPoint, s.SpinAxis, !s.Adds, name);
-            double depth = Math.Abs(s.To - s.From);
+            // One that is tilted is drawn at the place that it is turned about, and goes both ways from there.
+            var (depth, back) = s.Tilt != null ? (s.To, -s.From) : (Math.Abs(s.To - s.From), 0);
             bool up = s.To > s.From;
             // SolidWorks pulls the way the plane faces and cuts the other way, unless it is told to flip.
             return s.Adds
-                ? cad.Pull(drawing, depth, up == flipped, name)
-                : cad.Cut(drawing, depth, s.Narrows, up != flipped, name);
+                ? cad.Pull(drawing, depth, up == flipped, name, back)
+                : cad.Cut(drawing, depth, s.Narrows, up != flipped, name, back);
         }
     }
 }

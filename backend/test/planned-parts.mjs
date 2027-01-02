@@ -44,36 +44,34 @@ function wound(m, pieces) {
 function body(m, pieces) {
   if (m.what === 'thread cut') return wound(m, pieces);
   const p = PLANES[m.plane];
-  const at = ([a, b], level = m.level) =>
-    add(times(UNIT[p.first], a), times(UNIT[p.second], b), times(UNIT[p.out], level));
-  const way = m.up ? 1 : -1;
+  // Where it lies, and the way it goes: on a plane of its own, or beside one of the part's three.
+  const [origin, side, up] = m.lies ?? [times(UNIT[p.out], m.level), UNIT[p.first], UNIT[p.second]];
+  const way = m.way ?? times(UNIT[p.out], m.up ? 1 : -1);
+  const back = m.back ?? 0;
+  /** A place of its outline, that far along the way it goes. */
+  const at = ([a, b], far = 0) => add(origin, times(side, a), times(up, b), times(way, far));
   const [first] = pieces;
   if ('circle' in first) {
     // A cylinder, or a cone where the cut narrows on its way in. A second circle round the same middle leaves what is in it.
     const r = first.diameter / 2;
     const inner = (pieces[1]?.diameter ?? 0) / 2;
     const end = r - m.depth * Math.tan((m.narrows * Math.PI) / 180);
-    const side = UNIT[p.first];
-    const [foot, top] = [at(first.circle), at(first.circle, m.level + way * m.depth)];
-    const wire = cad.assembleWire([
-      cad.makeLine(add(foot, times(side, inner)), add(foot, times(side, r))),
-      cad.makeLine(add(foot, times(side, r)), add(top, times(side, end))),
-      cad.makeLine(add(top, times(side, end)), add(top, times(side, inner))),
-      cad.makeLine(add(top, times(side, inner)), add(foot, times(side, inner))),
-    ]);
-    return cad.revolution(cad.makeFace(wire), foot, UNIT[p.out]);
+    const on = (far, out) => add(at(first.circle, far), times(side, out));
+    const corners = [on(-back, inner), on(-back, r), ...(back > 0 && m.narrows > 0 ? [on(0, r)] : []), on(m.depth, end), on(m.depth, inner)]; // prettier-ignore
+    const wire = cad.assembleWire(corners.map((c, i) => cad.makeLine(c, corners[(i + 1) % corners.length]))); // prettier-ignore
+    return cad.revolution(cad.makeFace(wire), at(first.circle), way);
   }
   const wire = cad.assembleWire(
     pieces.map((x) =>
       x.through
-        ? cad.makeThreePointArc(at(x.from), at(x.through), at(x.to))
-        : cad.makeLine(at(x.from), at(x.to)),
+        ? cad.makeThreePointArc(at(x.from, -back), at(x.through, -back), at(x.to, -back))
+        : cad.makeLine(at(x.from, -back), at(x.to, -back)),
     ),
   );
   const face = cad.makeFace(wire);
   return m.axis
     ? cad.revolution(face, at(m.axisPoint), UNIT[m.axis])
-    : cad.basicFaceExtrusion(face, new cad.Vector(times(UNIT[p.out], way * m.depth)));
+    : cad.basicFaceExtrusion(face, new cad.Vector(times(way, back + m.depth)));
 }
 
 export async function startKernel() {

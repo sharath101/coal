@@ -57,9 +57,10 @@ export type ThreadToCut = {
       shaft?: { face: Face; at?: [number, number][]; skip: number; length: number };
       /**
        * The hole it is in: its mouth, the way it goes in and how deep. The thread begins there, or at the bottom
-       * of its counterbore, and is so long.
+       * of its counterbore, and is so long. `back`: one at an angle is begun so far before its mouth, for that is
+       * slanted, and on its deeper side the wall begins sooner. The thread begins there too, and ends where it is told to.
        */
-      hole?: { on: Place3; way: Place3; deep: number; depth: number };
+      hole?: { on: Place3; way: Place3; deep: number; depth: number; back?: number };
     }
   /**
    * The same threads again, each moved whole: a copy is never mirrored, which would make it left-handed.
@@ -78,10 +79,19 @@ function placeOn(plane: Plane, [a, b]: readonly [number, number], out: number): 
 }
 
 type Hole = Extract<SolidStep, { do: 'hole' }>;
+type Mouth = Pick<NonNullable<Extract<ThreadToCut, { do: 'cut' }>['hole']>, 'on' | 'way' | 'back'>;
+/** Where each place of a hole opens, and the way it goes in from there. One that is tilted can begin before the place that it is turned about. */
+function mouthsOf({ plane, at, from, to, tilt }: Hole): Mouth[] {
+  const way: Place3 = tilt?.way ?? placeOn(plane, [0, 0], Math.sign(to - from));
+  const begins = tilt ? Math.abs(from - tilt.level) : 0;
+  const back = tilt ? tilt.back - begins : 0;
+  return at.map((p) => ({ on: plus(placeOn(plane, p, tilt?.level ?? from), times(way, -begins)), way, ...(back > SAME && { back }) })); // prettier-ignore
+}
+
 /** Threads that belong together: those of one hole step, or of its mirror image, and what repeats them. */
 interface Together {
   hole: Hole;
-  mouths: { on: Place3; way: Place3 }[];
+  mouths: Mouth[];
   repeat?: Repeat;
   /** Whether it goes round the other way: the mirror image of one that is turned. */
   back?: boolean;
@@ -93,7 +103,7 @@ function mirrorImage({ hole, mouths, repeat, back = false }: Together, axis: Axi
   const k = INDEX[axis];
   const image: Together = {
     hole,
-    mouths: mouths.map(({ on, way }) => ({ on: mirrored(on, k), way: mirrored(way, k) })),
+    mouths: mouths.map(({ on, way, ...m }) => ({ on: mirrored(on, k), way: mirrored(way, k), ...m })), // prettier-ignore
   };
   if (!repeat) return image;
   if (repeat.do === 'repeat_row') {
@@ -183,7 +193,7 @@ export function threadsToCut(steps: readonly SolidStep[]): ThreadToCut[] {
   };
   /** The threads of a hole step, one for each mouth, by the name of the step that puts them there. */
   const inHoles = (step: string, { hole, mouths }: Together): string[] =>
-    mouths.map(({ on, way }, i) => {
+    mouths.map((mouth, i) => {
       const thread = hole.thread!;
       const deep = Math.abs(hole.to - hole.from);
       return cut(
@@ -191,7 +201,7 @@ export function threadsToCut(steps: readonly SolidStep[]): ThreadToCut[] {
         step,
         hole.name,
         { ...thread, hole: hole.diameter },
-        { hole: { on, way, deep, depth: thread.depth } },
+        { hole: { ...mouth, deep, depth: thread.depth } },
       );
     });
   const copy = (step: string, of: string[], { hole, repeat, back }: Together) => {
@@ -209,12 +219,7 @@ export function threadsToCut(steps: readonly SolidStep[]): ThreadToCut[] {
         shaft: { face: s.face, ...(s.at && { at: s.at }), skip: s.skip ?? 0, length: s.length },
       });
     } else if (s.do === 'hole' && s.thread) {
-      const way: Place3 = [0, 0, 0];
-      way[INDEX[PLANE_AXES[s.plane].out]] = Math.sign(s.to - s.from);
-      const own: Together = {
-        hole: s,
-        mouths: s.at.map((p) => ({ on: placeOn(s.plane, p, s.from), way })),
-      };
+      const own: Together = { hole: s, mouths: mouthsOf(s) };
       by.set(s.name, [own]);
       names.set(s.name, inHoles(s.name, own));
     } else if (s.do === 'repeat_row' || s.do === 'repeat_circle' || s.do === 'repeat_curve') {

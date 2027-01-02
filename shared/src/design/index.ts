@@ -3,6 +3,8 @@ export * from './steps';
 export * from './look';
 export * from './outline';
 export * from './ties';
+export * from './tilt';
+export * as vectors from './vectors';
 export * from './check';
 export * from './words';
 export * from './compare';

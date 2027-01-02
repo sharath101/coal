@@ -196,6 +196,20 @@ describe('the sizes written in a designer’s picture (R14)', () => {
     expect(unusedSizes(angle, [], [], hole)).toEqual(angle);
   });
 
+  it('are used when a drawing tells an angle from the face or from the length, and the part how far off straight it is', () => {
+    const at = (value: number) => [{ value, what: 'between the screw hole and the nail' }];
+    const hole = (by: string) => stepsLike({ do: 'hole', tilt: [{ toward: '+X', by }] });
+    const tilt = [{ name: 'Tilt', value: 40, unit: 'deg' }];
+    for (const said of [40, 50, 130]) {
+      expect(unusedSizes(at(said), tilt, [], hole('=Tilt')), String(said)).toEqual([]);
+    }
+    expect(unusedSizes(at(45), tilt, [], hole('=Tilt'))).toEqual(at(45));
+    // The size that the designer gave is the one it goes by.
+    const neck = [{ name: 'Neck angle', value: 130, unit: 'deg' }];
+    expect(unusedSizes(at(50), neck, [], hole('=Neck angle - 90'))).toEqual([]);
+    expect(unusedSizes(at(50), neck, [])).toEqual(at(50));
+  });
+
   it('are used when one angle stands for both sides of a sawtooth thread: 38 for 35 and 3', () => {
     const both = [{ value: 38, what: 'between the two sides of the thread' }];
     const sizes = [
@@ -508,5 +522,10 @@ describe('what is open in SolidWorks (R18)', () => {
     };
     expect(openPartText(open)).toContain('Cut-Extrude6');
     expect(openPartText(open)).toMatch(/never say that somebody added, changed or removed/);
+    // A slanted face that is selected is told by how something goes straight into it. An older add-in says only that it is none of the six.
+    const face = { kind: 'face' as const, faces: null, min: [0, 0, 0], max: [9, 9, 9], clicked: [4, 4, 4] }; // prettier-ignore
+    const told = (more: object) => JSON.parse(openPartText({ ...open, selection: [{ ...face, ...more }] }).split('\n')[1]!).selection[0]; // prettier-ignore
+    expect(told({ normal: [0.5, 0, 0.866025404] })).toEqual({ ...face, straightInto: { plane: 'XY', goes: '-Z', tilt: [{ toward: '-X', by: 30 }] } }); // prettier-ignore
+    expect([told({ normal: null }), told({})]).toEqual([face, face]);
   });
 });

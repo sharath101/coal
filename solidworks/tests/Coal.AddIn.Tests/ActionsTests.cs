@@ -32,7 +32,7 @@ namespace Coal.AddIn.Tests
         }
 
         /// <summary>A part COAL built, still open.</summary>
-        private static (MadeUpSolidWorks Sw, Actions Actions, JObject Answer) Built(string key) => Built(SolidWorksCadTests.Get(key));
+        internal static (MadeUpSolidWorks Sw, Actions Actions, JObject Answer) Built(string key) => Built(SolidWorksCadTests.Get(key));
         private static (MadeUpSolidWorks Sw, Actions Actions, JObject Answer) Built(PartToBuild part)
         {
             var (sw, actions, _) = Ready(part);

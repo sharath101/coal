@@ -21,6 +21,8 @@ namespace Coal.Design.Tests
             /// <summary>Of a mark: the edge it is on, and how wide it is.</summary>
             public EdgeInfo? Edge;
             public double Width;
+            /// <summary>How far it goes the other way as well, for one that is tilted.</summary>
+            public double Back;
             /// <summary>For a thread that is cut: all of it, and in which way.</summary>
             public ThreadCut? Cut;
             public string Way = "";
@@ -51,8 +53,8 @@ namespace Coal.Design.Tests
             return asked;
         }
 
-        public object? Pull(Drawing d, double depth, bool flipped, string name) => Keep(new Asked("pull", d, depth, 0, flipped, name));
-        public object? Cut(Drawing d, double depth, double narrows, bool flipped, string name) => Keep(new Asked("cut", d, depth, narrows, flipped, name));
+        public object? Pull(Drawing d, double depth, bool flipped, string name, double back = 0) => Keep(new Asked("pull", d, depth, 0, flipped, name) { Back = back });
+        public object? Cut(Drawing d, double depth, double narrows, bool flipped, string name, double back = 0) => Keep(new Asked("cut", d, depth, narrows, flipped, name) { Back = back });
         public object? Spin(Drawing d, P2 point, string axis, bool cut, string name) => Keep(new Asked(cut ? "groove" : "spin", d, 0, 0, false, name, point, axis));
         public object? Round(IReadOnlyList<object> edges, double radius, string name) => Keep(new Asked("round", null, radius, 0, false, name));
         public object? Bevel(IReadOnlyList<object> edges, double size, string name) => Keep(new Asked("bevel", null, size, 0, false, name));

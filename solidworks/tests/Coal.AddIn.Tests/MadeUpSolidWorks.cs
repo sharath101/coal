@@ -76,6 +76,11 @@ namespace Coal.AddIn.Tests
         /// Nobody knows yet what the real one makes of that. Here it goes over to the other side.
         /// </summary>
         public Func<double, double> Below = v => v;
+        // How it makes a plane at an angle nobody has seen yet, so every way is tried.
+        /// <summary>It turns the other way round the line; the plane looks back; and its own two directions are the other way about.</summary>
+        public bool PlanesTurnBack, PlanesFaceBack, PlanesLieOnTheirSide;
+        /// <summary>How far its own directions are turned from the line that it goes through, in degrees.</summary>
+        public double PlanesLieAskewBy;
         /// <summary>
         /// Told when the part is made again with other numbers, before anything of it is: how much its steps do then, and what
         /// stands round its lines, only the test can say.
@@ -171,7 +176,7 @@ namespace Coal.AddIn.Tests
             foreach (var name in new[] { "Front Plane", "Top Plane", "Right Plane" })
                 Tree.Add(new Node(this, name, "RefPlane") { Plane = name[0] == 'F' ? PlaneInfo.XY : name[0] == 'T' ? PlaneInfo.XZ : PlaneInfo.YZ });
             Tree.Add(new SketchNode(this, "Origin", "OriginProfileFeature", PlaneInfo.XY, 0));
-            Origin = new Point(this, 0, 0);
+            Origin = new Point(this, (SketchNode)Tree[3], 0, 0);
             ((SketchNode)Tree[3]).Points.Add(Origin);
         }
 
@@ -337,13 +342,31 @@ namespace Coal.AddIn.Tests
             public object MultiplyTransform(object by) => MadeUp.Of<IMathPoint>(new MathPlace(MadeUp.Behind<Way>(by).Of((double[])ArrayData)));
         }
 
-        /// <summary>A transform: only what it does to a point, and where it has its own middle.</summary>
+        /// <summary>A transform: only what it does to a point, where it has its own middle, and of a plane its two directions and the way it faces.</summary>
         public sealed class Way
         {
             public readonly Func<double[], double[]> Of;
             public object ArrayData { get; }
-            public Way(Func<double[], double[]> of, double[] middle) { Of = of; ArrayData = new double[9].Concat(middle).Concat(new double[4]).ToArray(); }
+            public Way(Func<double[], double[]> of, double[] middle, IEnumerable<double>? turned = null) { Of = of; ArrayData = (turned ?? new double[9]).Concat(middle).Concat(new double[] { 1, 0, 0, 0 }).ToArray(); }
         }
+
+        /// <summary>How a plane, and what is drawn on it, lies in the part: its own middle, and its own two directions. It faces the way that a right-handed screw goes in from the first to the second.</summary>
+        public readonly record struct Lie(P3 Middle, P3 Across, P3 Up)
+        {
+            public P3 Faces => Cross(Across, Up);
+            /// <summary>So SolidWorks lays out the part's own three planes: Top upside down, and Right on its side.</summary>
+            public static Lie Of(PlaneInfo plane, double level)
+            {
+                var middle = plane.At(new P2(0, 0), level);
+                P3 back = Plus(default, One("Z"), -1);
+                return plane.Name == "XY" ? new Lie(middle, One("X"), One("Y")) : plane.Name == "XZ" ? new Lie(middle, One("X"), back) : new Lie(middle, back, One("Y"));
+            }
+            /// <summary>A place of a sketch there, in metres, in the part; and a place of the part there, in metres too. What is beside the plane is seen straight down on it.</summary>
+            public P3 InPart(double x, double y) => Plus(Plus(Middle, Across, x * 1000), Up, y * 1000);
+            public double[] On(P3 p) { var from = Plus(p, Middle, -1); return new[] { Dot(from, Across) / 1000, Dot(from, Up) / 1000, Dot(from, Faces) / 1000 }; }
+        }
+        /// <summary>A direction turned round another, as a right-handed screw goes in along that.</summary>
+        private static P3 Turned(P3 way, P3 round, double turn) => Plus(Plus(Plus(default, way, Math.Cos(turn)), Cross(round, way), Math.Sin(turn)), round, Dot(way, round) * (1 - Math.Cos(turn)));
 
         public sealed partial class Model : IMayBeGone
         {
@@ -363,7 +386,10 @@ namespace Coal.AddIn.Tests
             public bool ForceRebuild3(bool top) { sw.ForcedRebuilds++; sw.MakeAgain(); sw.TimesCut += sw.Here.Count(n => n.Grooves.Count > 0); sw.MadeAnew(); sw.MakeEdgesAnew(); return true; }
             public bool EditRebuild3() { if (sw.MakeAgain()) sw.TimesCut += sw.Here.Count(n => n.Grooves.Count > 0); sw.MadeAnew(); return true; }
             public bool ShowFeatureErrorDialog { get => sw.ShowsErrors; set => sw.ShowsErrors = value; }
-            public void BlankRefGeom() => ((Node)sw.Selected.Single().What).Hidden = true;
+            // Each hides its own kind, and passes over the other without a word.
+            public void BlankRefGeom() => Blank(n => !(n is SketchNode));
+            public void BlankSketch() => Blank(n => n is SketchNode);
+            private void Blank(Func<Node, bool> kind) { foreach (var node in sw.Selected.Select(s => s.What).OfType<Node>().Where(kind)) node.Hidden = true; }
             public int Kind() => (int)swDocumentTypes_e.swDocPART;
             public string GetTitle() => sw.PartPath == "" ? "Part1" : Path.GetFileNameWithoutExtension(sw.PartPath);
             public string GetPathName() => sw.PartPath;
@@ -569,11 +595,18 @@ namespace Coal.AddIn.Tests
             }
             /// <summary>Whether it changes the shape: a sketch, a plane, an axis and a thread mark don't.</summary>
             public bool Shapes => !(this is SketchNode) && type != "RefPlane" && type != "RefAxis" && type != "CosmeticThread" && type != "Helix";
+            /// <summary>For a plane, and for what is drawn on it: beside which of the part's own it is, and how far. One at an angle is beside none, and `Askew` says how it lies.</summary>
             public PlaneInfo? Plane;
             public double Level;
+            public Lie? Askew;
+            public virtual Lie Lies => Askew ?? Lie.Of(Plane ?? throw Wrong($"where “{Name}” lies"), Level);
             public bool Hidden;
             /// <summary>What it is made of: a sketch, the features it repeats, the planes of an axis.</summary>
             public List<Node> Of = new();
+            /// <summary>For a plane at an angle: the plane and the sketch that it was made by. It takes in neither.</summary>
+            public List<Node> By = new();
+            /// <summary>For a pull and a cut: how far it goes, how far the other way, and how far it narrows.</summary>
+            public Dimension? Deep, Back, Lean;
             /// <summary>For a thread mark: the feature whose edge it is on. It hangs under that, and nowhere else.</summary>
             public Node? Under;
             /// <summary>What it was made with.</summary>
@@ -670,8 +703,8 @@ namespace Coal.AddIn.Tests
             {
                 get
                 {
-                    var at = node.Plane!.At(new P2(0, 0), node.Level);
-                    return MadeUp.Of<MathTransform>(new Way(p => p, new[] { at.X / 1000, at.Y / 1000, at.Z / 1000 }));
+                    var at = node.Lies;
+                    return MadeUp.Of<MathTransform>(new Way(p => Metres(at.InPart(p[0], p[1])), Metres(at.Middle), new[] { at.Across, at.Up, at.Faces }.SelectMany(w => new[] { w.X, w.Y, w.Z })));
                 }
             }
         }
@@ -679,7 +712,7 @@ namespace Coal.AddIn.Tests
         private void Delete(Node node, bool absorbed = true)
         {
             if (Stays(node)) return;
-            foreach (var other in Tree.Where(n => n.Of.Contains(node) && n != node)) throw Wrong($"“{node.Name}” is deleted while “{other.Name}” still needs it");
+            foreach (var other in Tree.Where(n => (n.Of.Contains(node) || n.By.Contains(node) || (n as SketchNode)?.On == node) && n != node)) throw Wrong($"“{node.Name}” is deleted while “{other.Name}” still needs it");
             void Out(Node n)
             {
                 // The bar stays where it is: between the same two.
@@ -778,11 +811,11 @@ namespace Coal.AddIn.Tests
                     return;
                 }
                 var on = (Node)sw.Selected.Single().What;
-                sw.Open = new SketchNode(sw, "Sketch" + ++sw.ids, "ProfileFeature", on.Plane!, on.Level) { On = on };
+                sw.Open = new SketchNode(sw, "Sketch" + ++sw.ids, "ProfileFeature", on.Plane, on.Level) { On = on };
                 sw.Put(sw.Open);
             }
 
-            private object Add(Segment s) { if (!sw.adding) throw Wrong("a line drawn while SolidWorks snaps"); sw.Sketching.Segments.Add(s); return s.Proxy; }
+            private object Add(Segment s) { if (!sw.adding) throw Wrong("a line drawn while SolidWorks snaps"); sw.Sketching.Segments.Add(s); s.Of = sw.Sketching; return s.Proxy; }
             public object CreateLine(double a, double b, double _, double c, double d, double __) => Add(new Segment(sw, sw.Sketching.PointAt(a, b), sw.Sketching.PointAt(c, d)));
             public object CreateCenterLine(double a, double b, double _, double c, double d, double __) => Add(new Segment(sw, sw.Sketching.PointAt(a, b), sw.Sketching.PointAt(c, d)) { Construction = true });
             public object CreateCircleByRadius(double x, double y, double _, double r) => Add(new Segment(sw, sw.Sketching.PointAt(x, y), r));
@@ -805,7 +838,8 @@ namespace Coal.AddIn.Tests
             public object? AddAlongYDimension(double x, double y, double z) => sw.Sketching.Between(p => p.Y, "AddAlongYDimension");
             public int FullyDefineSketch(bool all, bool useRelations, int relations, bool useDimensions, int h, object? hd, int v, object? vd, int hp, int vp)
             {
-                if (sw.Selected.Count != 1 || sw.Selected[0].What != sw.Origin || sw.Selected[0].Mark != 6) return (int)swAutodimStatus_e.swAutodimStatusDatumNotSupplied;
+                // From the part's own origin, or from a point that is no part of this sketch.
+                if (sw.Selected.Count != 1 || !(sw.Selected[0].What is Point from) || from.Of == sw.Open || sw.Selected[0].Mark != 6) return (int)swAutodimStatus_e.swAutodimStatusDatumNotSupplied;
                 if (sw.Refuses.Contains("FullyDefineSketch")) return (int)swAutodimStatus_e.swAutodimStatusAlgorithmFailed;
                 sw.Sketching.HeldBySolidWorks = true;
                 return 0;
@@ -825,7 +859,9 @@ namespace Coal.AddIn.Tests
             private readonly MadeUpSolidWorks sw;
             private readonly int id;
             public readonly object Proxy;
-            public Point(MadeUpSolidWorks sw, double x, double y) { this.sw = sw; X = x; Y = y; id = ++sw.ids; Proxy = MadeUp.Of<SketchPoint>(this); }
+            /// <summary>The sketch it is in. Another one can be tied to it, and never moves it.</summary>
+            public readonly SketchNode Of;
+            public Point(MadeUpSolidWorks sw, SketchNode of, double x, double y) { this.sw = sw; Of = of; X = x; Y = y; id = ++sw.ids; Proxy = MadeUp.Of<SketchPoint>(this); }
             public double X { get; set; }
             public double Y { get; set; }
             public object GetID() => new[] { 0, id };
@@ -836,6 +872,7 @@ namespace Coal.AddIn.Tests
         {
             private readonly MadeUpSolidWorks sw;
             public readonly object Proxy;
+            public SketchNode? Of;
             public Point? A, B, Middle;
             public double Radius;
             /// <summary>For an arc: how far it turns from its first end to its second, with its sign.</summary>
@@ -873,13 +910,16 @@ namespace Coal.AddIn.Tests
             /// <summary>What has to come to nothing for each relation and each dimension to be true, and the dimension it is of.</summary>
             private readonly List<(Dimension? Of, Func<double> Off)> rules = new();
 
-            public SketchNode(MadeUpSolidWorks sw, string name, string type, PlaneInfo plane, double level) : base(sw, name, type) { Plane = plane; Level = level; Again = Settle; }
+            public SketchNode(MadeUpSolidWorks sw, string name, string type, PlaneInfo? plane, double level) : base(sw, name, type) { Plane = plane; Level = level; Again = Settle; }
 
-            /// <summary>How SolidWorks lays the three planes out: Top upside down, and Right on its side.</summary>
-            public MathTransform ModelToSketchTransform => MadeUp.Of<MathTransform>(new Way(
-                p => Plane!.Name == "XY" ? new[] { p[0], p[1], 0 } : Plane.Name == "XZ" ? new[] { p[0], -p[2], 0 } : new[] { -p[2], p[1], 0 }, new double[3]));
+            public override Lie Lies => On?.Lies ?? base.Lies;
+            public MathTransform ModelToSketchTransform => MadeUp.Of<MathTransform>(new Way(p => Lies.On(new P3(p[0] * 1000, p[1] * 1000, p[2] * 1000)), new double[3]));
+            /// <summary>Where a point is as it is seen here: one of another sketch straight down on the plane of this one.</summary>
+            private (double X, double Y) Seen(Point p) => p.Of == this ? (p.X, p.Y) : Lies.On(p.Of.InPart(p.X, p.Y)) is var at ? (at[0], at[1]) : default;
 
-            public object GetSketchPoints2() => Points.Select(p => p.Proxy).ToArray();
+            /// <summary>The ends of its lines too.</summary>
+            public object GetSketchPoints2() => All.Select(p => p.Proxy).ToArray();
+            public object GetSketchSegments() => Segments.Select(s => s.Proxy).ToArray();
             public SketchRelationManager RelationManager => MadeUp.Of<SketchRelationManager>(new Counted(this));
             /// <summary>It counts its dimensions among its relations. Two ends that were joined are none: there is one point less.</summary>
             public sealed class Counted
@@ -896,9 +936,9 @@ namespace Coal.AddIn.Tests
             /// <summary>For something that is drawn there: the point that is there already, or a new one.</summary>
             public Point PointAt(double x, double y)
             {
-                bool IsThere(Point p) => Math.Sqrt((p.X - x) * (p.X - x) + (p.Y - y) * (p.Y - y)) < Together;
+                bool IsThere(Point p) => Seen(p) is var (a, b) && Math.Sqrt((a - x) * (a - x) + (b - y) * (b - y)) < Together;
                 if (!sw.KeepsPointsApart && All.FirstOrDefault(IsThere) is Point known) return known;
-                var made = new Point(sw, x, y);
+                var made = new Point(sw, this, x, y);
                 if (!sw.KeepsPointsApart && IsThere(sw.Origin)) atTheOrigin.Add(made);
                 return made;
             }
@@ -922,18 +962,18 @@ namespace Coal.AddIn.Tests
                 {
                     ("sgHORIZONTAL2D", 0, 1) when segments[0].IsLine => These(() => segments[0].A!.Y - segments[0].B!.Y),
                     ("sgVERTICAL2D", 0, 1) when segments[0].IsLine => These(() => segments[0].A!.X - segments[0].B!.X),
-                    ("sgHORIZONTALPOINTS2D", 2, 0) => These(() => points[0].Y - points[1].Y),
-                    ("sgVERTPOINTS2D" or "sgVERTICALPOINTS2D", 2, 0) => These(() => points[0].X - points[1].X),
+                    ("sgHORIZONTALPOINTS2D", 2, 0) => These(() => Seen(points[0]).Y - Seen(points[1]).Y),
+                    ("sgVERTPOINTS2D" or "sgVERTICALPOINTS2D", 2, 0) => These(() => Seen(points[0]).X - Seen(points[1]).X),
                     ("sgCONCENTRIC", 0, 2) => These(() => segments[0].Middle!.X - segments[1].Middle!.X, () => segments[0].Middle!.Y - segments[1].Middle!.Y),
                     ("sgSAMELENGTH", 0, 2) => These(() => segments[0].Far - segments[1].Far),
-                    ("sgCOINCIDENT", 2, 0) or ("sgMERGEPOINTS", 2, 0) => These(() => points[0].X - points[1].X, () => points[0].Y - points[1].Y),
-                    ("sgCOINCIDENT", 1, 1) => These(() => Off(points[0], segments[0])),
+                    ("sgCOINCIDENT", 2, 0) or ("sgMERGEPOINTS", 2, 0) => These(() => Seen(points[0]).X - Seen(points[1]).X, () => Seen(points[0]).Y - Seen(points[1]).Y),
+                    ("sgCOINCIDENT", 1, 1) when points[0].Of == this => These(() => Off(points[0], segments[0])),
                     ("sgTANGENT", 0, 2) => These(() => Kink(segments[0], segments[1])),
                     _ => throw Wrong($"{relation} of {points.Count} points and {segments.Count} segments"),
                 };
                 if (Math.Sqrt(holds.Sum(off => off() * off())) >= (relation == "sgTANGENT" ? 1e-5 : 1e-8)) throw Wrong($"{relation} is not true of the lines of “{Name}” as they are drawn");
                 // Between what is one point already, and of one that is held at the origin to that, there is nothing left to do: no relation is made, and nothing said.
-                bool IsFixed(Point p) => p == sw.Origin || atTheOrigin.Contains(p);
+                bool IsFixed(Point p) => p.Of != this || atTheOrigin.Contains(p);
                 if (segments.Count == 0 && (points[0] == points[1] || points.All(IsFixed))) return;
                 // ⚠ Nobody has tried it for two circles round one point. Here it is one relation too many, for COAL needs none.
                 if (relation != "sgMERGEPOINTS")
@@ -983,13 +1023,14 @@ namespace Coal.AddIn.Tests
                 return made.Shown;
             }
 
-            public object? Between(Func<Point, double> along, string call)
+            public object? Between(Func<(double X, double Y), double> along, string call)
             {
                 var points = sw.Selected.Select(s => s.What as Point ?? throw Wrong("a distance of something that is no point")).ToList();
                 if (points.Count != 2) throw Wrong($"a distance between {points.Count} points");
                 // The one stays on that side of the other where it is.
-                int side = along(points[0]) < along(points[1]) ? -1 : 1;
-                return Measured(() => side * (along(points[0]) - along(points[1])), call);
+                double At(Point p) => along(Seen(p));
+                int side = At(points[0]) < At(points[1]) ? -1 : 1;
+                return Measured(() => side * (At(points[0]) - At(points[1])), call);
             }
 
             public object? Across(int times, string call)
@@ -1081,11 +1122,14 @@ namespace Coal.AddIn.Tests
                 if (sw.Selected.Count(s => s.What is SketchNode && s.Mark == 0) != 1) throw Wrong("one sketch must be selected");
             }
 
-            public object? InsertRefPlane(int first, double by, int b, double c, int d, double e)
+            public object? InsertRefPlane(int first, double by, int second, double c, int third, double e)
             {
+                const int Coincident = 4, Distance = 8, Angle = 16, Flip = 256;
+                int side = (first & Flip) != 0 ? -1 : 1;
+                if ((first & ~Flip) == Angle && second == Coincident && third == 0) return AtAnAngle(side, by);
                 var from = (Node)sw.Selected.Single().What;
-                if ((first & 8) == 0 || by <= 0) throw Wrong("a plane at no distance");
-                int side = (first & 256) != 0 ? -1 : 1;
+                if ((first & ~Flip) != Distance || by <= 0 || second + third != 0) throw Wrong("a plane at no distance");
+                if (from.Plane == null) throw Wrong("a plane beside one that is at an angle");
                 return Add("InsertRefPlane", "RefPlane", n =>
                 {
                     n.Plane = from.Plane;
@@ -1095,14 +1139,51 @@ namespace Coal.AddIn.Tests
                 });
             }
 
+            /// <summary>
+            /// At an angle to a plane, through a line, as SolidWorks' own example has it: the plane is marked 0 and the line 1. The line has to lie along
+            /// the plane, or there is none. ⚠ To which side it is turned, which way it looks and how its own directions lie nobody has measured.
+            /// </summary>
+            private object? AtAnAngle(int side, double by)
+            {
+                if (sw.Selected.Count != 2 || !(sw.Selected[0] is ({ } plane, 0) && plane is Node from && from.GetTypeName2() == "RefPlane") || !(sw.Selected[1] is ({ } picked, 1) && picked is Segment { IsLine: true } line)) throw Wrong("a plane at an angle needs a plane, marked 0, and then a line, marked 1");
+                if (by <= 0 || by >= Math.PI) throw Wrong($"a plane at {by * 180 / Math.PI} degrees");
+                P3 A() => line.Of!.InPart(line.A!.X, line.A.Y);
+                P3 Along() => Plus(line.Of!.InPart(line.B!.X, line.B.Y), A(), -1);
+                if (sw.Refuses.Contains("a plane at an angle") || Math.Abs(Dot(Along(), from.Lies.Faces)) > 1e-6) return null;
+                return Add("InsertRefPlane", "RefPlane", n =>
+                {
+                    n.By.AddRange(new[] { from, line.Of! });
+                    var far = n.Has("D1", by, swDimensionParamType_e.swDimensionParamTypeDoubleAngular);
+                    n.Again = () =>
+                    {
+                        var way = Plus(default, Along(), 1 / Length(Along()));
+                        var faces = Turned(from.Lies.Faces, way, far.SystemValue * side * (sw.PlanesTurnBack ? -1 : 1));
+                        if (sw.PlanesFaceBack) faces = Plus(default, faces, -1);
+                        var across = Turned(way, faces, sw.PlanesLieAskewBy * Math.PI / 180 + (sw.PlanesLieOnTheirSide ? Math.PI / 2 : 0));
+                        // Its own middle is somewhere on the line.
+                        n.Askew = new Lie(Plus(A(), Along(), 0.3), across, Cross(faces, across));
+                    };
+                    n.Again();
+                });
+            }
+
+            /// <summary>How far it goes, and how far the other way when it is told to go both: then, and only then, that has to be told.</summary>
+            private static void GoesSoFar(Node x, bool oneWay, double depth, double back)
+            {
+                if (depth <= 0 || (back > 0) == oneWay || back < 0) throw Wrong("how far it goes, or how far the other way");
+                x.Deep = x.Has("D1", depth);
+                if (!oneWay) x.Back = x.Has("D2", back);
+            }
+
             public Feature? FeatureExtrusion3(bool sd, bool flip, bool dir, int t1, int t2, double depth, double d2, bool a, bool b, bool c, bool d, double e, double f, bool g, bool h, bool i, bool j, bool k, bool l, bool m, int n, double o, bool p)
             {
                 OneSketch();
                 var sketch = (SketchNode)sw.Selected.Single(s => s.What is SketchNode).What;
                 return Add("FeatureExtrusion3", "Extrusion", x =>
                 {
-                    var far = x.Has("D1", depth);
-                    x.Again = () => sw.PullOnto(x, sketch, far.SystemValue * 1000, dir != sw.PullsBack);
+                    GoesSoFar(x, sd, depth, d2);
+                    if (sketch.Plane == null) return;
+                    x.Again = () => sw.PullOnto(x, sketch, x.Deep!.SystemValue * 1000, dir != sw.PullsBack);
                     x.Again();
                 }, ("dir", dir));
             }
@@ -1110,11 +1191,12 @@ namespace Coal.AddIn.Tests
             public Feature? FeatureCut4(bool sd, bool flip, bool dir, int t1, int t2, double depth, double d2, bool draft, bool b, bool c, bool d, double angle, double f, bool g, bool h, bool i, bool j, bool k, bool l, bool m, bool n, bool o, bool p, int q, double r, bool s, bool t)
             {
                 OneSketch();
+                if (b) throw Wrong("a cut that narrows on its way back too");
                 return Add("FeatureCut4", "Cut", x =>
                 {
-                    x.Has("D1", depth);
+                    GoesSoFar(x, sd, depth, d2);
                     // How far it narrows is a number of its own, as in the box of the feature.
-                    if (draft) x.Has("D2", angle, swDimensionParamType_e.swDimensionParamTypeDoubleAngular);
+                    if (draft) x.Lean = x.Has("D" + (x.Dimensions.Count + 1), angle, swDimensionParamType_e.swDimensionParamTypeDoubleAngular);
                 }, ("dir", dir));
             }
 
@@ -1553,13 +1635,13 @@ namespace Coal.AddIn.Tests
             return true;
         }
 
-        /// <summary>In what a `tan` in an equation takes its angle.</summary>
+        /// <summary>In what a `sin`, a `cos` and a `tan` in an equation take their angle, and an `atn` gives one.</summary>
         public bool CountsDegrees;
 
-        /// <summary>Works an equation out as SolidWorks reads one: names in quotes, the four signs, brackets, `sqr`, `tan`, `exp` and `log`, the natural one.</summary>
+        /// <summary>Works an equation out as SolidWorks reads one: names in quotes, the four signs, brackets, `sqr`, `sin`, `cos`, `tan` and its opposite `atn`, `exp` and `log`, the natural one.</summary>
         public double WorkOut(string text)
         {
-            var parts = Regex.Matches(text, "\"[^\"]+\"|[\\d.]+(?:E-?\\d+)?|sqr|tan|exp|log|[-+*/()]").Select(m => m.Value).ToList();
+            var parts = Regex.Matches(text, "\"[^\"]+\"|[\\d.]+(?:E-?\\d+)?|sqr|sin|cos|tan|atn|exp|log|[-+*/()]").Select(m => m.Value).ToList();
             if (string.Concat(parts).Replace(" ", "") != text.Replace(" ", "")) throw Wrong($"it can’t read {text}");
             int i = 0;
             double One()
@@ -1567,7 +1649,11 @@ namespace Coal.AddIn.Tests
                 string p = parts[i++];
                 if (p == "-") return -One();
                 if (p == "sqr") return Math.Sqrt(One());
-                if (p == "tan") return Math.Tan(One() * (CountsDegrees ? Math.PI / 180 : 1));
+                double per = CountsDegrees ? Math.PI / 180 : 1;
+                if (p == "sin") return Math.Sin(One() * per);
+                if (p == "cos") return Math.Cos(One() * per);
+                if (p == "tan") return Math.Tan(One() * per);
+                if (p == "atn") return Math.Atan(One()) / per;
                 if (p == "exp") return Math.Exp(One());
                 if (p == "log") return Math.Log(One());
                 if (p == "(") { double v = Sum(); if (parts[i++] != ")") throw Wrong($"a bracket in {text}"); return v; }

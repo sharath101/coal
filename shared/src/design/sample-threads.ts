@@ -65,6 +65,16 @@ export const SAMPLE_THREADS: Readonly<Record<string, SampleThreads>> = {
     changed: {},
   },
   'ball-stud': { changed: { 'Ball 12': { volumeMm3: 1632.85, middle: [15.0844, 0, 0] } } },
+  'angled-plate': {
+    changed: {
+      'Angle up 15': { volumeMm3: 4585.69, middle: [0, -0.0159, 2.9717] },
+      'Angle out 20': { volumeMm3: 4557.8, middle: [0, -0.0354, 2.9684] },
+    },
+  },
+  'angled-nail': { changed: { 'Neck angle 120': { volumeMm3: 2258.9, middle: [0.4688, 0, 0] } } },
+  'angled-barrel': {
+    changed: { 'Barrel angle 125': { volumeMm3: 9727.24, middle: [6.3348, 0, 2.9044] } },
+  },
   'bone-screw': {
     threads: [
       {

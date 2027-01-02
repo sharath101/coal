@@ -97,6 +97,64 @@ export function roundedPlaces(
   });
 }
 
+/** Where the middle of a hole at an angle meets the part's surface, and which way that looks there; null where it ends inside. */
+export interface Crossing {
+  at: [number, number, number];
+  looks: Face | null;
+}
+/** What a step at an angle goes through along its middle, for each of its places: one wall after the other. */
+export interface GoesThrough {
+  step: string;
+  at: { from: Crossing; to: Crossing }[][];
+}
+
+/**
+ * The same in words, for the assistant. Nobody sees on a picture whether two angles together lead where they were meant to:
+ * a screw of a cage has to come out of its top, and not run on into its back wall.
+ */
+export function throughInWords(all: readonly GoesThrough[]): Record<string, string[]> {
+  const place = ({ at, looks }: Crossing) =>
+    `at X ${mm(at[0])}, Y ${mm(at[1])}, Z ${mm(at[2])}${looks ? ` of the side that looks ${looks}` : ''}`; // prettier-ignore
+  const along = (walls: GoesThrough['at'][number]) => {
+    if (walls.length === 0) return 'its middle goes past the part: only its edge cuts into it';
+    const words = walls.flatMap(({ from, to }, i) => [
+      from.looks ? `in ${i > 0 ? 'again ' : ''}${place(from)}` : `begins inside the part ${place(from)}`, // prettier-ignore
+      to.looks ? `out ${place(to)}` : `ends inside the part ${place(to)}`,
+    ]);
+    return words.join('; ');
+  };
+  return Object.fromEntries(
+    all.flatMap(({ step, at }) => (at.length > MOST_PLACES ? [] : [[step, at.map(along)]])),
+  );
+}
+
+/** The places that a step at an angle is turned about, each on its plane. */
+const turnsAt = (s: SolidStep): [number, number][] =>
+  s.do === 'hole' ? s.at : 'tilt' in s && s.tilt?.about ? [s.tilt.about] : [];
+
+/**
+ * Two steps at an angle that are turned about one place, toward the same side and by as much, where one goes up and the
+ * other down: so their lines cross, as those of a barrel and of the bore that was meant to run through it. Which side a step
+ * goes toward is told along its own way, and that is easily forgotten for the second of two.
+ */
+export function crossedTilts(steps: readonly SolidStep[]): string[] {
+  const tilted = steps.flatMap((s) => ('tilt' in s && s.tilt ? [{ ...s, tilt: s.tilt }] : []));
+  const isOne = (a: number, b: number) => Math.abs(a - b) < EXACTLY;
+  return tilted.flatMap((s, i) =>
+    tilted.slice(0, i).flatMap((o) => {
+      const isAlike =
+        s.plane === o.plane &&
+        isOne(s.tilt.level, o.tilt.level) &&
+        s.tilt.ways.length === o.tilt.ways.length &&
+        s.tilt.ways.every(({ toward, by }) => o.tilt.ways.some((w) => w.toward === toward && isOne(w.by, by))); // prettier-ignore
+      const isThere = turnsAt(s).some(([a, b]) => turnsAt(o).some(([c, d]) => isOne(a, c) && isOne(b, d))); // prettier-ignore
+      if (!isAlike || !isThere || Math.sign(s.to - s.from) === Math.sign(o.to - o.from)) return [];
+      const sides = s.tilt.ways.map(({ toward }) => opposite(toward)).join(' and ');
+      return [`“${s.name}” and “${o.name}” are tilted toward the same side, but go opposite ways, so they cross. If the one is to run along the other, tilt “${s.name}” toward ${sides}.`]; // prettier-ignore
+    }),
+  );
+}
+
 type OnShaft = Extract<SolidStep, { do: 'thread' }>;
 type InHole = Extract<SolidStep, { do: 'hole' }>;
 type At = NonNullable<CutThread['at']>;
@@ -176,13 +234,15 @@ const reachOf = (at: At): Reach => {
 };
 
 type Bore = Reach & Pick<InHole, 'name' | 'plane'> & { at: [number, number]; wide: number };
-/** What a step drills, or cuts round, one by one. */
+/** What a step drills, or cuts round, one by one. One at an angle runs along no shaft. */
 const boresOf = (s: SolidStep): Bore[] =>
-  s.do === 'hole'
-    ? s.at.map((at) => ({ ...s, at, wide: s.diameter }))
-    : s.do === 'cut' && s.outline.shape === 'circle'
-      ? [{ ...s, at: s.outline.at, wide: s.outline.diameter }]
-      : [];
+  'tilt' in s && s.tilt
+    ? []
+    : s.do === 'hole'
+      ? s.at.map((at) => ({ ...s, at, wide: s.diameter }))
+      : s.do === 'cut' && s.outline.shape === 'circle'
+        ? [{ ...s, at: s.outline.at, wide: s.outline.diameter }]
+        : [];
 
 /** A bore that runs along inside the shaft, and leaves less of it than the thread is deep ⚠. */
 function aboutBores(

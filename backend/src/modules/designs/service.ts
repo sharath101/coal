@@ -615,7 +615,7 @@ export async function updateDesign(
  * What of a step is no part of its shape: which sizes its numbers are, and what ties its sketches down in SolidWorks.
  * All of it follows from the formulas, and after an update COAL may write it in another way.
  */
-const NO_SHAPE = ['names', 'sketch', 'top', 'links', 'loose'];
+const NO_SHAPE = ['names', 'sketch', 'top', 'stands', 'links', 'loose'];
 
 /** Steps as they shape the part, whatever each is called and in whatever order it was stored. */
 export function shapeOf(steps: readonly SolidStep[]): string {
@@ -698,6 +698,7 @@ async function sameAgain(
     same: true,
     problems: [],
     roundedAt: [],
+    goesThrough: [],
     picture: null,
   };
 }
@@ -763,6 +764,7 @@ export async function propose(
     same: false,
     problems,
     roundedAt: [],
+    goesThrough: [],
     picture: null,
   });
 
@@ -933,6 +935,7 @@ export async function propose(
       same: false,
       problems: [],
       roundedAt: build?.ok ? roundedPlaces(solved.steps, build.rounded) : [],
+      goesThrough: build?.ok ? build.through : [],
       picture: build?.ok ? (build.picture?.toString('base64') ?? null) : null,
     };
   });

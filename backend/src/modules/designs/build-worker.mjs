@@ -20,7 +20,7 @@ import initOpenCascade from 'replicad-opencascadejs';
 import * as cad from 'replicad';
 import { drawPart } from './draw.mjs';
 import { fromSurface, isSound, listOf, stepFileOf } from './library.mjs';
-import { circleThrough } from './read-shape.mjs';
+import { circleThrough, cross, dot } from './read-shape.mjs';
 import { boundsOf, SHOWN, shownWhole, surfaceOf } from './surface.mjs';
 import { ThreadProblem } from './thread-places.mjs';
 import { cuttingThreads, findThreads, onlyMarked } from './threads.mjs';
@@ -102,6 +102,19 @@ function pulled(plane, drawing, from, to) {
   return drawing.sketchOnPlane(planeAt(plane, from)).extrude((to - from) * PLANES[plane].sign);
 }
 
+/** So far on from a place along a step that is tilted. Which way that goes, and everything else of it, was worked out before (shared/src/design/tilt.ts). */
+const along = ({ way }, place, far) => place.map((v, i) => v + way[i] * far);
+
+/** The same for one that is tilted: drawn about the place that it is turned about, and pulled both ways from there. */
+function pulledAtAnAngle({ plane, outline, tilt }) {
+  const { about, level, first, second, way, on, back } = tilt;
+  const normal = cross(first, second);
+  const begins = along(tilt, placeOn(plane, about, level), -back);
+  return drawingOf(plane, outline)
+    .sketchOnPlane(new cad.Plane(begins, first, normal))
+    .extrude((back + on) * Math.sign(dot(normal, way)));
+}
+
 /** Whether a turned outline is drawn with its arcs in two halves: see `made`. */
 let inHalves = false;
 
@@ -176,30 +189,30 @@ function spun(step) {
 /**
  * The body a hole takes away. Half of it is drawn beside the hole's own axis, from where it opens
  * inwards, and spun round that axis: the countersink or the counterbore is part of the one outline.
+ * One that is tilted begins a little before that, as wide as its mouth, or a wedge would stand there.
  */
 function holeBody(step, at) {
   const p = PLANES[step.plane];
-  const deep = Math.abs(step.to - step.from);
+  const { tilt } = step;
+  const deep = tilt ? tilt.on : Math.abs(step.to - step.from);
+  const begins = tilt ? -tilt.back : 0;
   const r = step.diameter / 2;
   const top = [];
   if (step.countersink) {
     const wide = step.countersink.diameter / 2;
+    if (begins < 0) top.push([wide, begins]);
     top.push([wide, 0], [r, (wide - r) / Math.tan((step.countersink.angle * Math.PI) / 360)]);
   } else if (step.counterbore) {
     const wide = step.counterbore.diameter / 2;
-    top.push([wide, 0], [wide, step.counterbore.depth], [r, step.counterbore.depth]);
-  } else top.push([r, 0]);
+    top.push([wide, begins], [wide, step.counterbore.depth], [r, step.counterbore.depth]);
+  } else top.push([r, begins]);
 
-  const side = DIRECTION[p.first];
-  const inward = DIRECTION[p.out].map((v) => v * Math.sign(step.to - step.from));
-  const origin = placeOn(step.plane, at, step.from);
-  const normal = [
-    side[1] * inward[2] - side[2] * inward[1],
-    side[2] * inward[0] - side[0] * inward[2],
-    side[0] * inward[1] - side[1] * inward[0],
-  ];
-  return drawingOf(step.plane, { shape: 'points', points: [[0, 0], ...top, [r, deep], [0, deep]] })
-    .sketchOnPlane(new cad.Plane(origin, side, normal))
+  const side = tilt?.first ?? DIRECTION[p.first];
+  const inward = tilt?.way ?? DIRECTION[p.out].map((v) => v * Math.sign(step.to - step.from));
+  const origin = placeOn(step.plane, at, tilt?.level ?? step.from);
+  const outline = [[0, begins], ...top, [r, deep], [0, deep]];
+  return drawingOf(step.plane, { shape: 'points', points: outline })
+    .sketchOnPlane(new cad.Plane(origin, side, cross(side, inward)))
     .revolve(inward, { origin });
 }
 
@@ -262,6 +275,7 @@ function bodiesOf(step) {
   switch (step.do) {
     case 'pull':
     case 'cut':
+      if (step.tilt) return [pulledAtAnAngle(step)];
       return [pulled(step.plane, drawingOf(step.plane, step.outline), step.from, step.to)];
     case 'spin':
     case 'groove':
@@ -331,6 +345,40 @@ function combined(part, tools, adds) {
   return { shape: isSound(joined) ? joined : inPieces, marked };
 }
 
+/** The way a face of the part looks at a place on it, by the nearest of the part's own six; none where nothing of the part ends there. */
+function looksAt(part, place) {
+  const spot = cad.makeVertex(place);
+  const face = part.faces.find((f) => cad.measureDistanceBetween(f, spot) < NEAR);
+  if (!face) return null;
+  const normal = face.normalAt(place).toTuple();
+  const k = [0, 1, 2].reduce((a, b) => (Math.abs(normal[b]) > Math.abs(normal[a]) ? b : a));
+  return `${normal[k] > 0 ? '+' : '-'}${AXES[k]}`;
+}
+
+/**
+ * Where the middle of a hole at an angle goes into the part and comes out of it again, as far as the hole goes: one
+ * after the other, for it can go through more than one wall. Nobody sees on a picture whether two angles together lead
+ * where they were meant to.
+ */
+function throughPart(part, { plane, tilt }, at) {
+  const oc = cad.getOC();
+  const start = placeOn(plane, at, tilt.level);
+  const line = cad.makeLine(along(tilt, start, -tilt.back), along(tilt, start, tilt.on));
+  const work = new oc.BRepAlgoAPI_Common();
+  work.SetArguments(listOf([line]));
+  work.SetTools(listOf([part]));
+  work.Build();
+  const far = (place) => dot(tilt.way, place) - dot(tilt.way, start);
+  const spot = (place) => ({ at: place.map((v) => round(v, 2)), looks: looksAt(part, place) });
+  return [...cad.iterTopo(work.Shape(), 'edge')]
+    .map((edge) => cad.cast(edge))
+    .map((edge) =>
+      [edge.startPoint.toTuple(), edge.endPoint.toTuple()].sort((a, b) => far(a) - far(b)),
+    ) // prettier-ignore
+    .sort(([a], [b]) => far(a) - far(b))
+    .map(([from, to]) => ({ from: spot(from), to: spot(to) }));
+}
+
 /** What the assistant is told of a part COAL can't trust its own build of. It is never shown (R19). */
 const NOT_SOUND =
   'COAL’s own build of it came out broken: its surface has gaps, a cut added material, or its STEP file holds another part. Nobody would see that, so it is not shown. Make the same shape in other steps or in another order, such as the openings before the face is curved. If that fails too, leave that part of it out and name it in “leftOut”.';
@@ -366,8 +414,9 @@ function build({ steps, reaches = [] }) {
   /** What each step added or took away, for the ones that repeat or mirror it. */
   const bodies = new Map();
   const report = [];
-  /** Where the edges are that a step rounded or bevelled. */
+  /** Where the edges are that a step rounded or bevelled; and where each hole at an angle goes in and comes out. */
   const rounded = [];
+  const through = [];
 
   /** Adds or takes away a step's bodies, and notices one that misses the part. */
   const apply = (step, adds, tools, what) => {
@@ -410,6 +459,10 @@ function build({ steps, reaches = [] }) {
         case 'hole': {
           const whole = part;
           apply(step, false, bodiesOf(step), step.do === 'hole' ? 'Hole' : 'Piece');
+          if (step.tilt) {
+            const places = step.do === 'hole' ? step.at : [step.tilt.about];
+            through.push({ step: step.name, at: places.map((at) => throughPart(whole, step, at)) });
+          }
           const reach = reaches.find((r) => r.step === step.name);
           if (reach && !reachesPast(whole, reach.smaller, sum)) {
             // The others only reach past the part, and need no name.
@@ -539,7 +592,7 @@ function build({ steps, reaches = [] }) {
       },
     };
   }
-  return { ok: true, part, report, rounded, volume: total[0] };
+  return { ok: true, part, report, rounded, through, volume: total[0] };
 }
 
 async function writeView(mesh, path) {
@@ -662,6 +715,7 @@ async function run() {
       step,
       at: at.map((place) => place.map((v) => round(v, 3))),
     })),
+    through: built.through,
     facts: { ...facts, threads: threads.map(onlyMarked) },
     ...{ next, faults },
   });

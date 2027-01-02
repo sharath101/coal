@@ -1,9 +1,9 @@
 /**
  * The formulas a design's steps may hold (docs/solidworks.md#three-ways-to-work-with-it): named
- * sizes, numbers, + - * / and brackets, such as `=Length/2 - Edge`, and two things by a name:
- * `sqr( )` for a square root, which is what SolidWorks calls it too, and `tan( )` of an angle in
- * degrees. Nothing else is understood, so a formula can only ever be a number: it is read here,
- * never run as code.
+ * sizes, numbers, + - * / and brackets, such as `=Length/2 - Edge`, and four things by a name:
+ * `sqr( )` for a square root, which is what SolidWorks calls it too, and `sin( )`, `cos( )` and
+ * `tan( )` of an angle in degrees. Nothing else is understood, so a formula can only ever be a
+ * number: it is read here, never run as code.
  */
 
 /** What a size may be called: words and digits, starting with a letter. */
@@ -55,16 +55,27 @@ export function withSizes(text: string, put: ReadonlyMap<string, string>): strin
   return `=${words.join(' ')}`;
 }
 
-/** What can be asked for by a name, as SolidWorks has it: the angle of a tangent is in degrees. */
+const RADIANS = Math.PI / 180;
+/** A quarter, a half or a whole turn. An angle is counted from one, as in `=Neck angle - 90`, and that is no size of the part. */
+export const isQuarterTurn = (degrees: number): boolean => Math.abs(degrees) <= 360 && degrees % 90 === 0; // prettier-ignore
+/** What can be asked for by a name, as SolidWorks has it: its angles are in degrees. */
 const WORKED: Readonly<Record<string, (v: number) => number>> = {
   sqr: Math.sqrt,
-  tan: (degrees) => Math.tan((degrees * Math.PI) / 180),
+  sin: (degrees) => Math.sin(degrees * RADIANS),
+  cos: (degrees) => Math.cos(degrees * RADIANS),
+  tan: (degrees) => Math.tan(degrees * RADIANS),
 };
 /**
- * And what only COAL itself writes, for the root of a thread (`above` in sums.ts). A step that asks for one of them is refused,
- * as for any other name. SolidWorks' `log` is the natural one too.
+ * And what only COAL itself writes: for the root of a thread (`above` in sums.ts), and for the second angle of a step that
+ * is tilted two ways (`tilt.ts`). A step that asks for one of them is refused, as for any other name. SolidWorks' `log` is
+ * the natural one too, and its `atn` gives an angle.
  */
-export const OWN_TOO: typeof WORKED = { ...WORKED, exp: Math.exp, log: Math.log };
+export const OWN_TOO: typeof WORKED = {
+  ...WORKED,
+  exp: Math.exp,
+  log: Math.log,
+  atn: (slope) => Math.atan(slope) / RADIANS,
+};
 /** What this works out of the bracket behind it; undefined for a size, which is never followed by one. */
 const workedBy = (tokens: readonly Token[], i: number, all = OWN_TOO) => {
   const [t, next] = [tokens[i], tokens[i + 1]];
@@ -77,6 +88,22 @@ export function sizesIn(text: string): string[] {
   const tokens = tokensOf(text.trim().replace(/^=/, '')) ?? [];
   const names = tokens.flatMap((t, i) => (t.kind === 'name' && !workedBy(tokens, i) ? [t.text] : [])); // prettier-ignore
   return [...new Set(names)];
+}
+
+/** Those of them that a sine, a cosine or a tangent is taken of: an angle, whatever it was called. */
+export function anglesIn(text: string): string[] {
+  const tokens = tokensOf(text.trim().replace(/^=/, '')) ?? [];
+  const found: string[] = [];
+  tokens.forEach((t, i) => {
+    if (t.kind !== 'name' || !['sin', 'cos', 'tan'].includes(t.text) || !workedBy(tokens, i)) return; // prettier-ignore
+    let deep = 0;
+    for (const [k, own] of tokens.slice(i + 1).entries()) {
+      if (own.kind === 'sign') deep += own.text === '(' ? 1 : own.text === ')' ? -1 : 0;
+      if (deep === 0) break;
+      if (own.kind === 'name' && !workedBy(tokens, i + 1 + k)) found.push(own.text);
+    }
+  });
+  return [...new Set(found)];
 }
 
 /** The formula as SolidWorks reads one: each size's name in quotes, as it is among the part's own variables. */
@@ -128,7 +155,7 @@ export function workOut(
     i += 1;
     return t.text;
   };
-  /** The sizes named between two places, `sqr` and `tan` not being any. */
+  /** The sizes named between two places, `sqr` and the like not being any. */
   const namesIn = (from: number, to: number): string[] =>
     tokens.slice(from, to).flatMap((t, k) => (t.kind === 'name' && !workedBy(tokens, from + k, named) ? [t.text] : [])); // prettier-ignore
   /** Where the bracket that was just opened is closed again. */
@@ -146,6 +173,8 @@ export function workOut(
    * scales a size or is a length nobody named is told by what stands around it.
    */
   let plain = 0;
+  /** Inside what takes an angle. */
+  let turning = 0;
   const one = (): number => {
     if (sign('-')) return -one();
     if (sign('+')) return one();
@@ -159,8 +188,12 @@ export function workOut(
     }
     const worked = workedBy(tokens, i, named);
     if (worked) {
+      const takesAngle = worked === named.sin || worked === named.cos || worked === named.tan;
       i += 1;
-      return worked(one());
+      if (takesAngle) turning += 1;
+      const v = one();
+      if (takesAngle) turning -= 1;
+      return worked(v);
     }
     const t = tokens[i];
     if (!t || t.kind === 'sign') throw new Unreadable();
@@ -194,8 +227,9 @@ export function workOut(
     const counting = parts.some((p) => p.count);
     let v = 0;
     for (const p of parts) {
-      const unnamed = plain === 0 && p.plain && p.v !== 0 && !(counting && Number.isInteger(p.v)); // prettier-ignore
-      if (unnamed) bare.push(p.v);
+      const isTurn = turning > 0 && isQuarterTurn(p.v);
+      const unnamed = plain === 0 && p.plain && p.v !== 0 && !isTurn && !(counting && Number.isInteger(p.v)); // prettier-ignore
+      if (unnamed) bare.push(Math.round(p.v * 1e6) / 1e6);
       v += p.way * p.v * (unnamed ? share : 1);
     }
     return v;

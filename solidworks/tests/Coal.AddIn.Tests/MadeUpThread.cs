@@ -371,7 +371,7 @@ namespace Coal.AddIn.Tests
         public sealed partial class SketchNode
         {
             /// <summary>A place of the sketch in the part: the other way round than `ModelToSketchTransform`.</summary>
-            public P3 InPart(double x, double y) => Plane!.Name == "XY" ? new P3(x * 1000, y * 1000, Level) : Plane.Name == "XZ" ? new P3(x * 1000, Level, -y * 1000) : new P3(Level, y * 1000, -x * 1000);
+            public P3 InPart(double x, double y) => Lies.InPart(x, y);
 
             /// <summary>The closed outline it holds, place after place, its arcs in small pieces; the corners are where its pieces meet. `spun`: it has a centre line too, which is no side of it.</summary>
             public IReadOnlyList<(P3 At, bool IsCorner)> Outline(int pieces = 48, bool spun = false)

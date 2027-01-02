@@ -12,6 +12,12 @@ namespace Coal.Design
         public double On(string axis) => axis == "X" ? X : axis == "Y" ? Y : Z;
         public double DistanceTo(P3 o) =>
             Math.Sqrt((X - o.X) * (X - o.X) + (Y - o.Y) * (Y - o.Y) + (Z - o.Z) * (Z - o.Z));
+        /// <summary>So far on from here along a direction.</summary>
+        public P3 Along(P3 way, double far) => new P3(X + way.X * far, Y + way.Y * far, Z + way.Z * far);
+        public double Dot(P3 o) => X * o.X + Y * o.Y + Z * o.Z;
+        public P3 Cross(P3 o) => new P3(Y * o.Z - Z * o.Y, Z * o.X - X * o.Z, X * o.Y - Y * o.X);
+        /// <summary>The direction of an axis of the part.</summary>
+        public static P3 Unit(string axis) => new P3(axis == "X" ? 1 : 0, axis == "Y" ? 1 : 0, axis == "Z" ? 1 : 0);
         public override string ToString() => $"({X:0.###}, {Y:0.###}, {Z:0.###})";
     }
 
@@ -59,6 +65,103 @@ namespace Coal.Design
             : new P3(level, p.A, p.B);
     }
 
+    /// <summary>Where a sketch lies in the part: one place of it, and the two directions that its numbers count along.</summary>
+    public readonly struct Frame
+    {
+        public readonly P3 Origin, First, Second;
+        public Frame(P3 origin, P3 first, P3 second) { Origin = origin; First = first; Second = second; }
+        public static Frame Of(PlaneInfo plane, double level) => new Frame(plane.At(default, level), P3.Unit(plane.First), P3.Unit(plane.Second));
+        public P3 At(P2 p) => Origin.Along(First, p.A).Along(Second, p.B);
+        /// <summary>The line that a plane there stands square on, whichever way it looks.</summary>
+        public P3 Normal => First.Cross(Second);
+    }
+
+    /// <summary>
+    /// How a step is tilted (`SolidTilt` in shared/src/design/steps.ts): its plane is one of the part's own, turned about a line
+    /// through one place, and for two angles once more about a line of its own. COAL has worked all of it out. A copy of a step is
+    /// tilted another way, and has nothing that ties it down.
+    /// </summary>
+    public sealed class Tilt
+    {
+        /// <summary>The plane it is turned out of, the place on it that stays where it is, and how far from the part's own that is.</summary>
+        public readonly PlaneInfo Plane;
+        public readonly P2 About;
+        public readonly double Level;
+        /// <summary>The side it goes toward, and how far the plane is turned for that, in degrees: one, or two after each other.</summary>
+        public readonly IReadOnlyList<(string Toward, double Turn)> Ways;
+        /// <summary>What it is drawn along, and the way it goes.</summary>
+        public readonly Frame Lies;
+        public readonly P3 Way;
+        /// <summary>How far it goes on from that place, and how far back.</summary>
+        public readonly double On, Back;
+        /// <summary>What ties down the line that its plane is turned about, and the one for the second time.</summary>
+        public readonly SketchPlan? Start, Again;
+
+        public Tilt(PlaneInfo plane, P2 about, double level, IReadOnlyList<(string, double)> ways, P3 first, P3 second, P3 way, double on, double back, SketchPlan? start = null, SketchPlan? again = null)
+        {
+            Plane = plane; About = about; Level = level; Ways = ways; Way = way; On = on; Back = back; Start = start; Again = again;
+            Lies = new Frame(plane.At(about, level), first, second);
+        }
+
+        /// <summary>Whether this one is turned about the same place, as far and to the same sides: then it is one plane.</summary>
+        public bool IsAs(Tilt o) => Plane == o.Plane && Lies.Origin.DistanceTo(o.Lies.Origin) < 1e-6 && Ways.Count == o.Ways.Count && Ways.Zip(o.Ways, (a, b) => a.Toward == b.Toward && Math.Abs(a.Turn - b.Turn) < 1e-7).All(same => same);
+
+        /// <summary>How its plane lies when it is turned so many times: the first time only the direction goes along that it is turned toward.</summary>
+        public Frame After(int turns) =>
+            turns >= Ways.Count ? Lies
+            : turns == 0 ? new Frame(Lies.Origin, P3.Unit(Plane.First), P3.Unit(Plane.Second))
+            : Ways[0].Toward.Substring(1) == Plane.First ? new Frame(Lies.Origin, Lies.First, P3.Unit(Plane.Second))
+            : new Frame(Lies.Origin, P3.Unit(Plane.First), Lies.Second);
+
+        /// <summary>The line that its plane is turned about that time, in the numbers of the sketch it is in: along the direction that stays where it is.</summary>
+        public (P2 From, P2 To) Hinge(int turn)
+        {
+            const double Long = 5;
+            bool isAlongFirst = Ways[turn].Toward.Substring(1) != Plane.First;
+            var from = turn == 0 ? About : default;
+            return (from, isAlongFirst ? new P2(from.A + Long, from.B) : new P2(from.A, from.B + Long));
+        }
+
+        /// <summary>The same step somewhere else: each place and each direction of it goes along. Null where it stands square to the part there.</summary>
+        public (Tilt? Tilt, Func<P2, P2> Outline, PlaneInfo Plane) Moved(Func<P3, P3> place, Func<P3, P3> way) => Toward(new Frame(place(Lies.Origin), way(Lies.First), way(Lies.Second)), way(Way), On, Back);
+
+        /// <summary>
+        /// What goes this way from here, told as COAL tells it: out of which plane of the part it is turned, and by how much. That is the plane it goes
+        /// most nearly square to. `lies`: how its outline lay until then. Its own directions are other ones after those turns, so `Outline` says where each of its places is.
+        /// </summary>
+        public static (Tilt? Tilt, Func<P2, P2> Outline, PlaneInfo Plane) Toward(Frame lies, P3 way, double on, double back)
+        {
+            const double Radians = Math.PI / 180, None = 1e-9;
+            var plane = new[] { PlaneInfo.XY, PlaneInfo.XZ, PlaneInfo.YZ }.OrderByDescending(p => Math.Abs(way.On(p.Out))).First();
+            var (first, second, straight) = (P3.Unit(plane.First), P3.Unit(plane.Second), default(P3).Along(P3.Unit(plane.Out), Math.Sign(way.On(plane.Out))));
+            var (about, level) = (new P2(lies.Origin.On(plane.First), lies.Origin.On(plane.Second)), lies.Origin.On(plane.Out));
+            var ways = new List<(string Toward, double Turn)>();
+            P3 goes = straight;
+            void Turn(ref P3 own, string axis)
+            {
+                // As it is seen from the side, and how far that is when it was turned once already.
+                double far = way.On(axis) / way.Dot(straight) * (ways.Count > 0 ? Math.Cos(ways[0].Turn * Radians) : 1);
+                if (Math.Abs(far) < None) return;
+                double by = Math.Atan(Math.Abs(far)), side = Math.Sign(far);
+                ways.Add(((side > 0 ? "+" : "-") + axis, by / Radians));
+                var (to, was) = (default(P3).Along(own, side), goes);
+                own = default(P3).Along(own, Math.Cos(by)).Along(was, -side * Math.Sin(by));
+                goes = default(P3).Along(was, Math.Cos(by)).Along(to, Math.Sin(by));
+            }
+            Turn(ref first, plane.First);
+            Turn(ref second, plane.Second);
+            var (u, v) = (first, second);
+            P2 Seen(P2 p)
+            {
+                var at = default(P3).Along(lies.First, p.A).Along(lies.Second, p.B);
+                return new P2(at.Dot(u), at.Dot(v));
+            }
+            return ways.Count > 0
+                ? (new Tilt(plane, about, level, ways, first, second, goes, on, back), Seen, plane)
+                : ((Tilt?)null, p => new P2(about.A + Seen(p).A, about.B + Seen(p).B), plane);
+        }
+    }
+
     /// <summary>One piece of an outline: a line, an arc through three points, or a whole circle.</summary>
     public sealed class Piece
     {
@@ -89,10 +192,18 @@ namespace Coal.Design
         public readonly IReadOnlyList<IReadOnlyList<Piece>> Outlines;
         /// <summary>What ties it down, piece for piece as in `Outlines`; null for copies, which SolidWorks ties down itself.</summary>
         public readonly SketchPlan? Plan;
+        /// <summary>Where it lies. Of a step that is tilted that is no plane of the part, and `Tilt` says how it is turned out of `Plane`.</summary>
+        public readonly Frame Lies;
+        public readonly Tilt? Tilt;
 
         public Drawing(PlaneInfo plane, double level, IReadOnlyList<IReadOnlyList<Piece>> outlines, SketchPlan? plan = null)
         {
-            Plane = plane; Level = level; Outlines = outlines; Plan = plan;
+            Plane = plane; Level = level; Outlines = outlines; Plan = plan; Lies = Frame.Of(plane, level);
+        }
+        /// <summary>On the plane of a tilted step, once that is turned so many times: by all of its turns, or for its second hinge by one.</summary>
+        public Drawing(Tilt tilt, IReadOnlyList<IReadOnlyList<Piece>> outlines, SketchPlan? plan, int turns = int.MaxValue)
+        {
+            Plane = tilt.Plane; Level = tilt.Level; Outlines = outlines; Plan = plan; Tilt = tilt; Lies = tilt.After(turns);
         }
     }
 

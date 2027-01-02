@@ -102,11 +102,14 @@ namespace Coal.AddIn
                 case swSelectType_e.swSelFACES:
                     var face = (IFace2)selection.GetSelectedObject6(i, -1);
                     var box = (double[])face.GetBox();
-                    bool flat = face.GetSurface() is ISurface surface && surface.IsPlane();
+                    var normal = face.GetSurface() is ISurface surface && surface.IsPlane() ? (double[])face.Normal : null;
+                    var looks = normal == null ? null : SolidWorksCad.Looks(normal);
                     return new
                     {
                         kind = "face",
-                        faces = flat ? SolidWorksCad.Looks((double[])face.Normal) : null,
+                        faces = looks,
+                        // One that is flat and not square to the part: what goes straight into it is at an angle.
+                        normal = looks == null ? normal?.Take(3).Select(v => Math.Round(v, 9)).ToArray() : null,
                         min = Mm(box[0], box[1], box[2]),
                         max = Mm(box[3], box[4], box[5]),
                         clicked = selection.GetSelectionPoint2(i, -1) is double[] p && p.Length >= 3 ? Mm(p[0], p[1], p[2]) : null,

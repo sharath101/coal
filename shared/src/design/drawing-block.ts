@@ -1,3 +1,4 @@
+import { slantedOf } from './angled';
 import type { Thread } from './cut-threads';
 import {
   FIRST_SIZE,
@@ -892,13 +893,16 @@ export function blockOf(shape: PartShape, threads: readonly Thread[], seen?: rea
   const threadsTold = things.filter(isTold).flatMap(inside);
   const threadLeft = threads.filter((t) => t.name && !threadsTold.includes(t));
   const isUnsized = lost.some((l) => l.kind !== 'hole') || threads.some((t) => !t.name);
+  const angled = slantedOf([...missing(spareRounds), ...missing(slanted)], (way) => !isStraight(way)); // prettier-ignore
+  const other = <T extends { id: number }>(all: readonly T[]) => missing(all).filter((f) => !angled.faces.has(f.id)); // prettier-ignore
   const gaps: DrawingGap[] = [
     ...WAYS.filter((way) => !isSaid(way, max[way])).map((way) => ({ what: 'overall' as const, along: (['X', 'Y', 'Z'] as const)[way], size: max[way] - min[way] })), // prettier-ignore
     ...[...holes].map(([diameter, many]) => ({ what: 'hole' as const, diameter, count: many })),
     ...(isUnsized ? [{ what: 'cuts' as const }] : []),
     ...count('walls', missing(walls)),
-    ...count('slanted', missing(slanted)),
-    ...count('rounds', missing(spareRounds)),
+    ...angled.gaps,
+    ...count('slanted', other(slanted)),
+    ...count('rounds', other(spareRounds)),
     ...count('free', shape.others),
     ...(threadLeft.length > 0 ? [{ what: 'threads' as const }] : []),
     ...threadGaps(threads),

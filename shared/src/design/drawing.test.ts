@@ -407,7 +407,7 @@ describe('what is cut into a round part', () => {
   it('is named as missing when COAL can’t size it', () => {
     // A hole at a slant.
     const slanted: RoundFace = { ...across(35, 2), along: [0.6, 0, 0.8] };
-    expect(gapsOf(slanted)).toEqual([{ what: 'cuts' }]);
+    expect(gapsOf(slanted)).toEqual([{ what: 'angled', diameter: 4, count: 1 }]);
     // A groove across it, which doesn't go all the way round, and a free form.
     expect(gapsOf({ ...across(35, 2), turn: 140 })).toEqual([{ what: 'cuts' }]);
     const free = { id: 999, min: [0, 0, 0] as Place3, max: [1, 1, 1] as Place3 };

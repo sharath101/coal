@@ -62,7 +62,7 @@ describe('what stands in the place of what was asked for (R20)', () => {
   it('is no thing that was forgotten: nobody is asked to make a joint out of its slot', async () => {
     const leftOut = [
       { what: 'the slot of the box joint, through which the other half passes' },
-      { what: 'the barrel tilted by 135 degrees' },
+      { what: 'the spiral flutes, at 30 degrees to the length' },
       { what: 'the diamond knurl: straight lines and square fields stand there' },
       { what: 'the ball-shaped ramp of each hole' },
       { what: 'the taper of the second piece' },
@@ -198,6 +198,49 @@ describe('what COAL notices of a part made from a picture', () => {
   it('is nothing to speak of where there is nothing', async () => {
     const [first] = await ask(['SAME'], drawn(12));
     expect(first.next).toMatch(/^Compared with the designer’s picture, your part has its shape\. Do not send it again\./); // prettier-ignore
+  });
+});
+
+describe('what stands at an angle', () => {
+  it('can be made, so it is asked for where the part leaves it out', async () => {
+    const lines = ['the barrel tilted by 135 degrees', 'the two angled screw holes', 'the 130° screw hole', 'the oblique slot']; // prettier-ignore
+    for (const [i, what] of lines.entries()) {
+      const script = [propose('plate', {}, { leftOut: [{ what }] }), propose('plate'), { say: 'Ready.' }]; // prettier-ignore
+      if (i === 0) ai.reply(...script);
+      else ai.queue(...script);
+      const before = ai.results.length;
+      await send('a side plate');
+      expect(ai.results[before], what).toMatch(/^Not sent\. .*with “tilt”/);
+    }
+  });
+
+  it('is told by where it goes in and where it comes out, and is put right only where that is wrong', async () => {
+    const at = (x: number, y: number, z: number) => ({ at: [x, y, z], looks: z > 0 ? '+Z' : '-Z' });
+    t.designs.through = [{ step: 'Right seat', at: [[{ from: at(11, 0, 6), to: at(12, 2.8, 0) }]] }] as never; // prettier-ignore
+    ai.reply(propose('angled-plate'), { say: 'The plate is ready.' });
+    await send('a plate with two screw seats at an angle');
+    const { saved, goesThrough, next, noticed } = answer();
+    expect(saved).toBe(true);
+    expect(goesThrough).toEqual({ 'Right seat': [expect.stringMatching(/^in at X 11, Y 0, Z 6 .*out at X 12, Y 2\.8, Z 0 /)] }); // prettier-ignore
+    expect(next).toMatch(/^See “goesThrough”.*never by changing an angle they gave\. If it is, go on\. The designer sees it now/); // prettier-ignore
+    expect(noticed).toBeUndefined();
+    t.designs.through = [];
+    ai.queue(propose('plate'), { say: 'The plate is ready.' });
+    await send('now without them');
+    expect(answer()).not.toHaveProperty('goesThrough');
+  });
+
+  it('is noticed where it crosses what it should run along', async () => {
+    const { steps } = recipeOf('angled-barrel');
+    // The bore comes from the other end of the barrel and is tilted toward the same side.
+    const turned = steps.map((s) => (s.do === 'hole' ? { ...s, from: '=Thickness + Barrel length', to: '=-Thickness' } : s)); // prettier-ignore
+    ai.reply(propose('angled-barrel', {}, { steps: turned }), propose('angled-barrel'), { say: 'Ready.' }); // prettier-ignore
+    const before = ai.results.length;
+    await send('a side plate with its barrel at 120 degrees');
+    const [crossed, right] = ai.results.slice(before).map(told);
+    expect(crossed.noticed).toEqual([expect.stringContaining('so they cross')]);
+    expect(crossed.next).toMatch(/^First see “noticed”/);
+    expect(right.noticed).toBeUndefined();
   });
 });
 
