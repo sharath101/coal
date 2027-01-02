@@ -220,7 +220,7 @@ Measured on 24 December 2026, at Anthropic's list prices ([how COAL counts](./wo
 
 ### The design exam
 
-`pnpm eval:design` puts 41 questions to the real model, and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It is run by hand, when the design instructions, tools, steps or model change: all of it costs about US$3 and takes five minutes ⚠.
+`pnpm eval:design` puts 47 questions to the real model, and grades the part COAL builds on its size and volume, never on the reply's words (`backend/eval/design-cases.ts`). It is run by hand, when the design instructions, tools, steps or model change: all of it costs about US$5 and takes five minutes ⚠.
 
 | What it is about | The questions |
 |---|---|
